@@ -25,6 +25,7 @@ from .services import (
     create_settlement,
     record_payment,
     transition,
+    void_payment,
 )
 
 SETTLEMENT_ROLES = roles("settlement.manage")
@@ -213,6 +214,22 @@ def settlement_detail(request, pk):
             except (SettlementError, InvalidOperation) as exc:
                 messages.error(request, f"Gagal mencatat pembayaran: {exc}")
 
+        elif action == "void_payment":
+            payment = get_object_or_404(SettlementPayment, pk=request.POST.get("payment_id"), settlement=settlement)
+            if payment.receipt_id:
+                messages.error(request, f"Pembayaran ini bagian dari penerimaan {payment.receipt.number}. "
+                    "Batalkan penerimaan itu; pembayaran settlement ikut dibatalkan.")
+            else:
+                from apps.shops.audit import log
+                try:
+                    void_payment(payment, actor=request.user, reason=request.POST.get("reason", "").strip())
+                except SettlementError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    log(store, request.user, "settlement.payment_voided", settlement, amount=payment.amount,
+                        payment=payment.pk)
+                    messages.success(request, "Pembayaran dibatalkan dan jurnalnya dibalik.")
+
         elif action == "add_orders" and not settlement.is_locked:
                 raw_ids = request.POST.getlist("order_ids")
                 try:
@@ -224,7 +241,7 @@ def settlement_detail(request, pk):
         return redirect("settlement-detail", pk=pk)
 
     lines = settlement.lines.select_related("order").order_by("sale_date")
-    payments = settlement.payments.order_by("payment_date")
+    payments = settlement.payments.select_related("receipt").order_by("payment_date", "created_at")
 
     # Candidate orders to add (unlocked settlements only)
     candidate_orders = []
@@ -247,7 +264,8 @@ def settlement_detail(request, pk):
             if settlement.can_transition_to(s)
         ],
         payment_methods=SettlementPayment.METHODS, banks=bank_accounts_for(store),
-        today=date.today(),
+        today=date.today(), may_void=merchant_role_from_request(request, store) in SETTLEMENT_ROLES
+            and settlement.status != Settlement.STATUS_CLOSED,
     ))
 
 

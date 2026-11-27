@@ -224,6 +224,13 @@ def void_receipt(receipt, *, actor=None):
             raise ReceiptError("Penerimaan ini sudah dicocokkan dengan mutasi bank. Batalkan "
                 "pencocokannya dulu di Rekonsiliasi bank.")
     memo = f"Pembatalan penerimaan {receipt.number}"
+    # One mitra transfer may also have paid settlements (settlements/partner_account.receive): they go with it.
+    from apps.settlements.services import SettlementError, void_payment
+    for part in receipt.settlement_payments.filter(voided_at__isnull=True):
+        try:
+            void_payment(part, actor=actor, reason=f"Penerimaan {receipt.number} dibatalkan")
+        except SettlementError as error:
+            raise ReceiptError(f"{part.settlement.invoice_number or 'Settlement'}: {error}") from error
     try:
         for payment in payments:
             reverse_source(receipt.store, "invoice_payment", payment.pk, strict=True,

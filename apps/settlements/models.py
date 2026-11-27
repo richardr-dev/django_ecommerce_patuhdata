@@ -229,6 +229,14 @@ class SettlementPayment(models.Model):
         null=True, blank=True, related_name="+")
     recorded_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Set when it came with one mitra transfer that also paid invoices (Terima pembayaran mitra): voiding
+    # that receipt voids this payment too.
+    receipt = models.ForeignKey("tax.CustomerReceipt", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="settlement_payments")
+    # A payment is never deleted: voiding reverses its entry and takes it off ``amount_paid``.
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["payment_date", "created_at"]
@@ -239,6 +247,10 @@ class SettlementPayment(models.Model):
 
     def __str__(self):
         return f"Rp{self.amount} · {self.payment_date} · {self.get_method_display()}"
+
+    @property
+    def voided(self):
+        return self.voided_at is not None
 
 
 class ConsignmentStock(models.Model):

@@ -11,7 +11,8 @@ its closing balance equals what ``open_items`` still owes (pinned by the tests).
 One transfer from a mitra usually pays many documents at once. ``receive`` spreads it: the invoice part becomes
 one ordinary ``CustomerReceipt`` (number RC/…, payer = the mitra's name) whose allocations are invoice payments,
 so voiding that receipt reopens those invoices as usual; each settlement part is a ``SettlementPayment`` carrying
-the same reference. All in one transaction, or nothing. A payment above what is open is refused (no credit is
+the same reference and linked to that receipt (``SettlementPayment.receipt``), so voiding the receipt voids those too.
+All in one transaction, or nothing. A payment above what is open is refused (no credit is
 left with a mitra: record the rest as uang muka on Terima pembayaran if it is really meant)."""
 from dataclasses import dataclass
 from datetime import date
@@ -89,6 +90,8 @@ def _settlement_events(store, partner):
         yield (_settlement_date(settlement), 0, "settlement", settlement.invoice_number or "Settlement",
             f"Settlement konsinyasi {period}", settlement.total_due, ZERO, None)
         for payment in settlement.payments.all():
+            if payment.voided:
+                continue
             text = f"Pembayaran · {payment.get_method_display()}" + (f" · {payment.reference}" if payment.reference
                 else "")
             yield (payment.payment_date, 1, "payment", settlement.invoice_number or "Settlement", text, ZERO,
@@ -160,7 +163,8 @@ def receive(store, partner, *, date, amount, allocations, method=InvoicePayment.
             continue
         try:
             payments.append(record_payment(item.obj, part, date, method=SETTLEMENT_METHOD.get(method, "other"),
-                reference=settlement_reference, notes=note, recorded_by=actor, bank_account=bank_account))
+                reference=settlement_reference, notes=note, recorded_by=actor, bank_account=bank_account,
+                receipt=receipt))
         except SettlementError as error:
             raise PartnerPaymentError(f"{item.number}: {error}") from error
     return receipt, payments

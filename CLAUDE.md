@@ -333,8 +333,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   - One payment (`receive`): one transfer, with allocations that must add up to it exactly and never exceed a balance
     (no credit is left with a mitra). The invoice part is one ordinary `CustomerReceipt` (payer = the mitra's name,
     `keep_rest=False`), so voiding it reopens those invoices. Each settlement part is a `SettlementPayment` with the same
-    reference. **Voiding the receipt does not undo the settlement payments**, and a
-    `SettlementPayment` has no void yet (not built).
+    reference and `SettlementPayment.receipt` set, and `tax/receipts.void_receipt` voids those parts too (same
+    transaction; any refusal stops the whole void).
+  - Voiding a settlement payment (`settlements/services.void_payment`, button "Batalkan" in Riwayat pembayaran on the
+    settlement page; migration `settlements/0005`; audit `settlement.payment_voided`): the row stays with `voided_at`,
+    `voided_by`, `void_reason`; its `("settlement_payment", id)` entry is reversed (strict); `amount_paid` is summed
+    again from the live payments and the status follows (Lunas → Dibayar sebagian → Sudah ditagih). Refused on a
+    Closed settlement or when the entry is matched in bank reconciliation. A part linked to a receipt is voided only
+    through that receipt. The backlog poster skips voided payments (else it would book them again), and the
+    statement leaves them out.
 - **Customer segments filter by where they buy and where they live** (`channel`, `location` in the
   segment, so broadcasts can use them too). A place is the order's city/province, else the marketplace
   buyer's (Tokopedia hides addresses but gives city and province), else the address text; every typed

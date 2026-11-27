@@ -6,12 +6,15 @@ from django.urls import reverse
 from django.utils import timezone
 from test_sales_docs import Base, balance
 
-from apps.accounting.ledger import RECEIVABLE
+from apps.accounting.ledger import RECEIVABLE, live_entry, post_everything
 from apps.settlements import partner_account
-from apps.settlements.models import ConsignmentPartner, Settlement
+from apps.settlements.models import ConsignmentPartner, Settlement, SettlementPayment
+from apps.settlements.services import SettlementError, record_payment, void_payment
 from apps.tax.models import CustomerReceipt, Invoice
 from apps.tax.receipts import void_receipt
 from apps.tax.sales import create_sales_invoice
+
+ZERO = Decimal(0)
 
 
 class PartnerAccountTests(Base):
@@ -60,8 +63,64 @@ class PartnerAccountTests(Base):
         self.assertEqual(payments[0].reference, "TRF-9")
         self.assertEqual(partner_account.summary(self.store, self.partner)["open"], Decimal(30_000))
 
+        self.assertEqual(payments[0].receipt, receipt)
+
         void_receipt(receipt)
         self.assertEqual(Invoice.objects.get(pk=a.pk).amount_due, Decimal(111_000))
+        # The settlement part of the same transfer goes with it.
+        settlement.refresh_from_db()
+        self.assertEqual((settlement.amount_paid, settlement.status), (ZERO, Settlement.STATUS_INVOICED))
+        self.assertTrue(SettlementPayment.objects.get(pk=payments[0].pk).voided)
+        self.assertIsNone(live_entry(self.store, "settlement_payment", payments[0].pk))
+        self.assertEqual(partner_account.summary(self.store, self.partner)["open"], Decimal(383_000))
+
+    def test_a_settlement_payment_is_voided_never_deleted_and_never_booked_again(self):
+        settlement = self.settlement()
+        first = record_payment(settlement, Decimal(30_000), self.today, bank_account=self.main)
+        second = record_payment(settlement, Decimal(20_000), self.today, bank_account=self.main)
+        settlement.refresh_from_db()
+        self.assertEqual(settlement.status, Settlement.STATUS_PAID)
+        bank_before = balance(self.store, self.main.account.code)
+
+        void_payment(second, reason="salah catat")
+        settlement.refresh_from_db()
+        self.assertEqual((settlement.amount_paid, settlement.status), (Decimal(30_000), Settlement.STATUS_PARTIAL))
+        self.assertEqual(balance(self.store, self.main.account.code), bank_before - Decimal(20_000))
+        void_payment(second)  # twice: nothing more happens
+        self.assertEqual(balance(self.store, self.main.account.code), bank_before - Decimal(20_000))
+
+        post_everything()  # the nightly backlog must not book the voided payment again
+        self.assertIsNone(live_entry(self.store, "settlement_payment", second.pk))
+        self.assertIsNotNone(live_entry(self.store, "settlement_payment", first.pk))
+        self.assertEqual(partner_account.summary(self.store, self.partner)["open"], Decimal(20_000))
+        s = partner_account.statement(self.store, self.partner, self.today, self.today)
+        self.assertEqual(s.closing, Decimal(20_000))
+
+        settlement.status = Settlement.STATUS_CLOSED
+        settlement.save(update_fields=["status"])
+        with self.assertRaisesRegex(SettlementError, "ditutup"):
+            void_payment(first)
+
+    def test_void_on_the_settlement_page(self):
+        settlement = self.settlement()
+        own = record_payment(settlement, Decimal(10_000), self.today, bank_account=self.main)
+        invoice = self.sale("Sari")
+        _receipt, (linked,) = partner_account.receive(self.store, self.partner, date=self.today,
+            amount=Decimal(131_000), allocations={f"i{invoice.pk}": Decimal(111_000),
+            f"s{settlement.pk}": Decimal(20_000)})
+        self.client.force_login(self.owner)
+        url = reverse("settlement-detail", args=[settlement.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "batalkan lewat")
+        self.assertContains(page, 'value="void_payment"')
+
+        self.client.post(url, {"action": "void_payment", "payment_id": linked.pk})
+        self.assertFalse(SettlementPayment.objects.get(pk=linked.pk).voided)  # only through its receipt
+        self.client.post(url, {"action": "void_payment", "payment_id": own.pk})
+        self.assertTrue(SettlementPayment.objects.get(pk=own.pk).voided)
+        self.assertContains(self.client.get(url), "Dibatalkan")
+        self.assertContains(self.client.get(reverse("merchant-receipt-detail", args=[_receipt.pk])),
+            settlement.invoice_number)
 
     def test_amount_must_equal_the_allocation_and_never_exceed_a_balance(self):
         invoice = self.sale("Sari")

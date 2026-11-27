@@ -171,6 +171,7 @@ def post_unposted_settlements():
         Settlement.STATUS_CONFIRMED])
     for settlement in unposted(invoiced, "settlement"):
         posted += bool(record_settlement_sales(settlement))
-    for payment in unposted(SettlementPayment.objects.all(), "settlement_payment"):
+    # A voided payment has no live entry on purpose (it was reversed): never book it again.
+    for payment in unposted(SettlementPayment.objects.filter(voided_at__isnull=True), "settlement_payment"):
         posted += bool(post_settlement_payment(payment))
     return posted

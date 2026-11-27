@@ -192,7 +192,7 @@ def _next_invoice_number(store) -> str:
 @transaction.atomic
 def record_payment(settlement: Settlement, amount: Decimal, payment_date: date_type,
                    method: str = "bank_transfer", reference: str = "",
-                   notes: str = "", recorded_by=None, bank_account=None) -> SettlementPayment:
+                   notes: str = "", recorded_by=None, bank_account=None, receipt=None) -> SettlementPayment:
     """Record a payment from the partner. Updates settlement.amount_paid and status."""
     if settlement.status not in (Settlement.STATUS_INVOICED, Settlement.STATUS_PARTIAL,
                                   Settlement.STATUS_PAID):
@@ -211,7 +211,7 @@ def record_payment(settlement: Settlement, amount: Decimal, payment_date: date_t
     payment = SettlementPayment.objects.create(
         settlement=settlement, amount=amount, payment_date=payment_date,
         method=method, reference=reference, notes=notes, recorded_by=recorded_by,
-        bank_account=bank_account,
+        bank_account=bank_account, receipt=receipt,
     )
 
     settlement.amount_paid = new_total_paid
@@ -222,4 +222,38 @@ def record_payment(settlement: Settlement, amount: Decimal, payment_date: date_t
     from .consignment import post_settlement_payment
     post_settlement_payment(payment, actor=recorded_by)
 
+    return payment
+
+
+@transaction.atomic
+def void_payment(payment: SettlementPayment, *, actor=None, reason: str = "") -> SettlementPayment:
+    """Undo a payment recorded by mistake: its entry is reversed (Kas/bank back to Piutang usaha), the
+    settlement's ``amount_paid`` drops and its status follows (Lunas → Dibayar sebagian → Sudah ditagih).
+    The payment row stays, marked void. Refused on a closed settlement, in a closed period, and when the
+    payment is matched to a bank statement line (undo the match first)."""
+    from apps.accounting.ledger import LedgerError, reverse_source
+    from apps.accounting.models import BankStatementLine
+
+    payment = SettlementPayment.objects.select_for_update().get(pk=payment.pk)
+    if payment.voided:
+        return payment
+    settlement = Settlement.objects.select_for_update().get(pk=payment.settlement_id)
+    if settlement.status == Settlement.STATUS_CLOSED:
+        raise SettlementError("Settlement ini sudah ditutup; pembayarannya tidak bisa dibatalkan.")
+    if BankStatementLine.objects.filter(matched_line__entry__source_type="settlement_payment",
+            matched_line__entry__source_id=str(payment.pk), matched_line__entry__superseded=False).exists():
+        raise SettlementError("Pembayaran ini sudah dicocokkan dengan mutasi bank. Batalkan pencocokannya dulu "
+            "di Rekonsiliasi bank.")
+    try:
+        reverse_source(settlement.store, "settlement_payment", payment.pk, strict=True, actor=actor,
+            memo=f"Pembatalan pembayaran mitra {settlement.partner.name} · {settlement.invoice_number}")
+    except LedgerError as error:
+        raise SettlementError(str(error)) from error
+    payment.voided_at, payment.voided_by, payment.void_reason = timezone.now(), actor, reason[:200]
+    payment.save(update_fields=["voided_at", "voided_by", "void_reason"])
+    paid = sum((p.amount for p in settlement.payments.filter(voided_at__isnull=True)), Decimal(0))
+    settlement.amount_paid = paid
+    settlement.status = (Settlement.STATUS_PAID if paid >= settlement.total_due else
+        Settlement.STATUS_PARTIAL if paid > 0 else Settlement.STATUS_INVOICED)
+    settlement.save(update_fields=["amount_paid", "status", "updated_at"])
     return payment
