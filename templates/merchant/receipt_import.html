@@ -14,10 +14,10 @@
 
 {% if plans %}
 <form method="post" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="bank" value="{{ post.bank }}">
-  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Periksa</h2><p>{{ summary.count }} penerimaan, {{ summary.ready }} siap{% if summary.bad %}, <b>{{ summary.bad }} perlu diperbaiki</b>{% endif %}. Total {{ summary.total|rp }}.</p></div></div></header>
+  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Periksa</h2><p>{{ summary.count }} penerimaan, {{ summary.ready }} siap{% if summary.bad %}, <b>{{ summary.bad }} perlu diperbaiki</b>{% endif %}. Total {{ summary.total|rp }}{% if summary.discount %}, diskon pelunasan {{ summary.discount|rp }}{% endif %}.</p></div></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Tanggal</th><th>Invoice dibayar</th><th class="num">Jumlah</th><th>Status</th></tr></thead><tbody>
   {% for p in plans %}<tr><td>{{ p.customer.name|default:"—" }}</td><td>{{ p.on|date:"d M Y" }}</td>
-    <td>{% for inv, amount in p.allocations %}<div>{{ inv.number }} · {{ amount|rp }}</div>{% endfor %}</td><td class="num">{{ p.total|rp }}</td>
+    <td>{% for inv, amount in p.allocations %}<div>{{ inv.number }} · {{ amount|rp }}</div>{% endfor %}{% for inv, d in p.discounts %}<div style="color:var(--ds-muted);font-size:12px">Diskon pelunasan {{ inv.number }} · {{ d|rp }} (nota kredit)</div>{% endfor %}</td><td class="num">{{ p.total|rp }}</td>
     <td>{% if p.ok %}<span class="pill pill-paid">Siap</span>{% else %}<span class="pill pill-overdue">Perbaiki</span>{% for e in p.errors %}<div style="color:var(--ds-bad);font-size:12px">{{ e }}</div>{% endfor %}{% endif %}{% for w in p.warnings %}<div style="color:var(--ds-warn);font-size:12px">{{ w }}</div>{% endfor %}</td></tr>{% endfor %}
   </tbody></table></div>
   <details class="dp-card-body"><summary>Baris yang dibaca (bisa diubah)</summary>

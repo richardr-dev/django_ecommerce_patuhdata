@@ -269,6 +269,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   load `branding` and use `{% brand store obj as b %}`, never `merchant_store.logo` directly. PDFs
   embed the logo (`b.data_uri`); web pages use `b.logo_url`. Logos are PNG/JPG/WebP, verified with
   Pillow, max 2 MB and 4000 px (no SVG).
+- **Impor supplier and Impor tagihan pembelian** (2026-11-27; `accounting/supplier_import.py`, `bill_import.py`,
+  `views_imports.py`, pages `/books/accounting/suppliers/impor/` and `/books/accounting/bills/impor/`, permission
+  `books.edit`, idem scope `bill_import`; migration `accounting/0034` adds `Supplier.code` and `payment_terms_days`;
+  tests `tests/test_purchase_imports.py`). Suppliers match by code (Accurate "V.00001") else name and are updated, never
+  doubled. Bills: paste/upload rows `no. tagihan; supplier; tanggal; jatuh tempo; SKU atau keterangan; jumlah; harga;
+  diskon; PPN; catatan`, one bill per supplier + number, made by `create_bill` (goods → 1400, else the account chosen on
+  the page) and, ticked by default, `receive_bill` so the goods reach the shelf with the bill; PPN per bill or 11% when
+  asked; due date from the supplier's terms; a duplicate number per supplier is refused; unknown supplier names are
+  added. Accurate's purchase invoice layout (VENDOR NO continuing rows, EXPENSE columns as cost lines) is read by name;
+  not yet checked against a real Accurate file. Both are cards on Impor data.
 - **Accurate receipts and "biaya lain"** (2026-11-27): a settlement discount (Accurate TOTAL DISCOUNT, one per receipt, or
   our 9th paste column "Diskon" per row) is a credit note reason `discount` "Diskon pelunasan" per invoice
   (`receipt_import._discount_note`, PPN backed out of the amount), spread over the receipt's invoices in order up to

@@ -198,6 +198,10 @@ class Supplier(models.Model):
     address = models.TextField(blank=True)
     npwp = models.CharField(max_length=20, blank=True)
     notes = models.TextField(blank=True)
+    # The supplier's number in the old system (Accurate "V.00001"): imported bills name their supplier by it.
+    code = models.CharField("Kode supplier", max_length=40, blank=True, db_index=True)
+    payment_terms_days = models.PositiveSmallIntegerField("Termin (hari)", null=True, blank=True,
+        help_text="Jatuh tempo tagihan bila tidak diisi.")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -35,6 +35,12 @@ CARDS = [
     ("customers", "Pelanggan", "Nama, kode pelanggan, kontak, alamat, NPWP, termin.", ("Template Patuhdata · pelanggan "
      "Accurate (isi ID Pelanggan sama dengan Customer No. di faktur)"), "merchant-customer-import",
      "merchant-customer-import-template", "customers.edit", "Pelanggan"),
+    ("suppliers", "Supplier", "Nama, kode supplier, kontak, alamat, NPWP, termin pembayaran.",
+     "Template Patuhdata · daftar pemasok Accurate", "merchant-supplier-import", "merchant-supplier-import-template",
+     "books.edit", "Pembelian"),
+    ("bills", "Tagihan pembelian", ("Tagihan supplier: barang langsung masuk stok dengan harga pokok rata-rata, biaya ke "
+     "akun yang dipilih, PPN masukan."), "Template Patuhdata · faktur pembelian Accurate", "merchant-bill-import",
+     "merchant-bill-import-template", "books.edit", "Pembelian"),
     ("opening_ar", "Saldo awal piutang", ("Invoice lama yang belum dibayar saat mulai memakai Patuhdata: hanya "
      "piutangnya, tanpa penjualan, stok, atau PPN."), "Tempel dari Excel", "merchant-opening-invoices", "",
      "books.edit", "Saldo awal"),
@@ -43,7 +49,7 @@ CARDS = [
 ]
 LAST_ACTION = {"sales": ("invoice.created", {"details__mode": "batch"}), "income": ("channel.income_imported", {}),
     "receipts": ("receipts.imported", {}), "products": ("products.csv_imported", {}),
-    "customers": ("customers.imported", {})}
+    "customers": ("customers.imported", {}), "suppliers": ("suppliers.imported", {}), "bills": ("bills.imported", {})}
 
 
 def _last(store, key):
@@ -73,8 +79,10 @@ def _last(store, key):
         text = "invoice dibuat dari Excel"
     elif key == "income":
         text = f"{details.get('orders', 0)} pesanan, {details.get('payouts', 0)} pencairan"
-    elif key in ("products",):
+    elif key in ("products", "suppliers"):
         text = f"{details.get('created', 0)} baru, {details.get('updated', 0)} diperbarui"
+    elif key == "bills":
+        text = f"{details.get('count', 0)} tagihan"
     elif key == "customers":
         text = f"{details.get('created', details.get('rows', 0))} pelanggan"
     else:

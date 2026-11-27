@@ -1,0 +1,9 @@
+{% extends "merchant/base.html" %}{% load icons %}{% block title %}Impor supplier{% endblock %}{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-suppliers' %}">Supplier</a> › <span>Impor supplier</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Impor supplier</h1><p>Pindahkan daftar supplier dari Accurate atau Excel. Supplier yang sudah ada (kode atau nama sama) diperbarui, tidak dobel; sel kosong tidak mengubah apa pun.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}
+  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unggah file Excel atau CSV</h2><p>Kolom: <b>{{ columns|join:", " }}</b>. Nama kolom daftar pemasok Accurate (ID Pemasok, Nama, Handphone, Alamat, Syarat Pembayaran…) juga dikenali.</p></div></div>
+    <a class="btn" href="{% url 'merchant-supplier-import-template' %}" data-no-soft>{% icon "download" %} Template</a></header>
+  <div class="dp-card-body"><label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".csv,.xlsx" required><small><b>kode_supplier</b> adalah nomor supplier di sistem lama (mis. V.00001). Isi kolom ini agar impor tagihan pembelian bisa menemukan suppliernya. <b>termin_hari</b> mengisi jatuh tempo tagihan secara otomatis.</small></label></div>
+  <footer><button class="btn-primary">{% icon "upload" %} Impor supplier</button></footer></form>
+{% endblock %}

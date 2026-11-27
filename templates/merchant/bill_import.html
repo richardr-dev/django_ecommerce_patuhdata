@@ -1,0 +1,37 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Impor tagihan pembelian{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-bills' %}">Tagihan supplier</a> › <span>Impor tagihan pembelian</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Impor tagihan pembelian</h1><p>Catat banyak tagihan supplier dari Excel. Tiap tagihan dibukukan seperti form tagihan; barang bisa langsung masuk stok. Semua dibuat, atau tidak sama sekali.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-bill-new' %}">{% icon "file" %} Satu tagihan</a></div></div>
+
+<form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
+  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unggah file Excel atau CSV</h2><p>Satu baris per barang atau biaya. Baris dengan No. tagihan dan supplier yang sama menjadi satu tagihan. Supplier boleh kode (V.00001) atau nama; nama baru ditambahkan. Berkas faktur pembelian Accurate juga bisa dipakai.</p></div></div>
+    <a class="btn" href="{% url 'merchant-bill-import-template' %}" data-no-soft>{% icon "download" %} Template</a></header>
+  <div class="dp-card-body"><label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".csv,.xlsx" required><small><b>SKU</b> produk atau varian = barang (masuk stok, harga pokok rata-rata ikut berubah). Teks lain = biaya, harganya wajib. <b>Harga kosong</b> pada barang memakai harga pokok produk. <b>PPN</b> diisi sekali per tagihan.</small></label></div>
+  <footer><button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></footer></form>
+
+{% if plans %}
+<form method="post" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Periksa</h2><p>{{ summary.count }} tagihan, {{ summary.ready }} siap{% if summary.bad %}, <b>{{ summary.bad }} perlu diperbaiki</b>{% endif %}. Total {{ summary.total|rp }}.{% if summary.new_suppliers %} Supplier baru: {{ summary.new_suppliers|join:", " }}.{% endif %}</p></div></div></header>
+  <div class="dp-card-body bi-opts">
+    <label class="ds-check"><input type="checkbox" name="receive" value="1"{% if post.receive == "1" %} checked{% endif %}> Terima barang ke stok sekarang ({{ summary.goods }} tagihan berisi barang)</label>
+    {% if warehouses|length > 1 %}<label class="field"><span>Gudang penerima</span><select name="warehouse">{% for w in warehouses %}<option value="{{ w.pk }}"{% if post.warehouse == w.pk|stringformat:"s" %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="ds-check"><input type="checkbox" name="add_vat" value="1"{% if post.add_vat == "1" %} checked{% endif %}> Tambah PPN masukan 11% pada tagihan yang kolom PPN-nya kosong</label>
+    <label class="field"><span>Akun untuk tagihan tanpa barang (biaya)</span><select name="cost_category">{% for code, label in categories %}<option value="{{ code }}"{% if post.cost_category == code or not post.cost_category and code == "6900" %} selected{% endif %}>{{ code }} · {{ label }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>No. tagihan</th><th>Supplier</th><th>Tanggal</th><th>Isi</th><th class="num">PPN</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>
+  {% for p in plans %}<tr><td>{{ p.number|default:"—" }}</td><td>{{ p.supplier_name|default:"—" }}{% if p.new_supplier %} <span class="pill pill-info">baru</span>{% endif %}</td>
+    <td>{{ p.bill_date|date:"d M Y" }}{% if p.due_date %}<div style="font-size:12px;color:var(--ds-muted)">jatuh tempo {{ p.due_date|date:"d M Y" }}</div>{% endif %}</td>
+    <td>{% for line in p.lines %}<div>{{ line.qty|floatformat:"-2" }} × {{ line.description }}{% if line.sku %} <span style="color:var(--ds-muted);font-size:12px">({{ line.sku }})</span>{% endif %} · {{ line.unit_price|rp }}</div>{% endfor %}</td>
+    <td class="num">{{ p.tax|rp }}</td><td class="num"><b>{{ p.total|rp }}</b></td>
+    <td>{% if p.ok %}<span class="pill pill-paid">Siap</span>{% else %}<span class="pill pill-overdue">Perbaiki</span>{% for e in p.errors %}<div style="color:var(--ds-bad);font-size:12px">{{ e }}</div>{% endfor %}{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <details class="dp-card-body"><summary>Baris yang dibaca (bisa diubah)</summary>
+    <label class="field"><span>{{ columns|join:" · " }}</span><textarea name="rows" rows="8" spellcheck="false" class="ib-paste">{{ post.rows }}</textarea></label></details>
+  <footer><button class="btn" name="action" value="preview">{% icon "search" %} Periksa lagi</button>
+    {% if not summary.bad %}<button class="btn-primary" name="action" value="create" data-confirm="Buat {{ summary.count }} tagihan dengan total {{ summary.total|rp }}?" data-confirm-ok="Impor" data-confirm-tone="neutral">{% icon "check" %} Impor {{ summary.count }} tagihan</button>{% endif %}</footer>
+</form>
+<style>.bi-opts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:end}</style>
+{% endif %}
+{% endblock %}
