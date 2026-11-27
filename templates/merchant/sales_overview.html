@@ -61,6 +61,42 @@
   </div>
 </section>
 
+{% with cats=report.categories %}
+<section class="panel" id="per-kategori">
+  <header><div><h2>Per kategori</h2><p>Penjualan per kategori utama dan sub-kategorinya, dari harga baris sebelum diskon pesanan. Margin di sini sebelum biaya marketplace, karena biaya dipotong per pesanan, bukan per barang.</p></div>
+    {% if cats.rows %}<a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}&format=csv&view=kategori" data-no-soft>{% icon "download" %} CSV per kategori</a>{% endif %}</header>
+  {% if cats.missing_cost %}<p class="notice" style="margin:0 18px 12px">Harga pokok belum diisi untuk <b>{{ cats.missing_cost }} produk</b> yang terjual. HPP-nya dihitung 0, jadi margin kategorinya terlihat terlalu besar. Isi harga pokok di <a href="{% url 'merchant-entity-list' 'products' %}">Produk</a>.</p>{% endif %}
+  <div class="scroll-x">
+  <table class="tbl">
+    <thead><tr><th>Kategori</th><th class="num">Produk</th><th class="num">Unit</th><th class="num">Penjualan</th><th style="min-width:140px">Porsi</th><th class="num">HPP</th><th class="num">Margin sebelum biaya</th></tr></thead>
+    <tbody>
+    {% for g in cats.rows %}
+      <tr><td><b class="text-slate-900">{{ g.name }}</b>{% if g.missing_cost %} <span class="pill pill-overdue" title="Produk tanpa harga pokok">{{ g.missing_cost }} tanpa HPP</span>{% endif %}</td>
+        <td class="num">{{ g.products }}</td><td class="num">{{ g.units }}</td><td class="num"><b class="text-slate-900">{{ g.revenue|rp }}</b></td>
+        <td data-tip="{{ g.name }} · {{ g.share }}% dari penjualan kotor"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;height:8px;border-radius:4px;background:#eaf7fe;overflow:hidden"><span style="display:block;height:100%;width:{{ g.share|stringformat:'s' }}%;background:#0b6fb8"></span></span><small class="!inline" style="min-width:42px;text-align:right">{{ g.share }}%</small></div></td>
+        <td class="num">{{ g.cogs|rp }}</td>
+        <td class="num"><b class="{% if g.margin < 0 %}neg{% else %}text-slate-900{% endif %}">{{ g.margin|rp }}</b> <small class="!inline">{{ g.margin_pct }}%</small></td></tr>
+      {% for c in g.children %}
+      <tr><td style="padding-left:34px;white-space:nowrap"><span class="muted">↳</span> {{ c.name }}{% if c.missing_cost %} <span class="pill pill-overdue">{{ c.missing_cost }} tanpa HPP</span>{% endif %}</td>
+        <td class="num muted">{{ c.products }}</td><td class="num muted">{{ c.units }}</td><td class="num">{{ c.revenue|rp }}</td>
+        <td data-tip="{{ g.name }} › {{ c.name }} · {{ c.share }}%"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;height:6px;border-radius:3px;background:#eaf7fe;overflow:hidden"><span style="display:block;height:100%;width:{{ c.share|stringformat:'s' }}%;background:#5fa8dc"></span></span><small class="!inline" style="min-width:42px;text-align:right">{{ c.share }}%</small></div></td>
+        <td class="num muted">{{ c.cogs|rp }}</td>
+        <td class="num">{{ c.margin|rp }} <small class="!inline">{{ c.margin_pct }}%</small></td></tr>
+      {% endfor %}
+    {% empty %}
+      <tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada penjualan pada periode ini.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if cats.rows %}<tfoot>
+      <tr><td><b>Jumlah semua kategori</b></td><td></td><td></td><td class="num"><b>{{ cats.revenue|rp }}</b></td><td></td><td class="num"><b>{{ cats.cogs|rp }}</b></td><td></td></tr>
+      {% if report.totals.discount %}<tr><td class="muted">Diskon pesanan (tidak dibagi per kategori)</td><td></td><td></td><td class="num muted">−{{ report.totals.discount|rp }}</td><td colspan="3"></td></tr>
+      <tr><td class="muted">Penjualan bersih, sama dengan tabel channel</td><td></td><td></td><td class="num muted">{{ report.totals.net_sales|rp }}</td><td colspan="3"></td></tr>{% endif %}
+    </tfoot>{% endif %}
+  </table>
+  </div>
+</section>
+{% endwith %}
+
 <div class="grid gap-5 lg:grid-cols-2">
   <section class="panel !mb-0">
     <header><h2>Produk terlaris</h2></header>

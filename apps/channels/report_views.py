@@ -40,6 +40,17 @@ def merchant_sales_overview(request):
     if channel not in {code for code, _ in Order.CHANNELS}:
         channel = None
     report = sales_report(store, start, end, channel=channel)
+    if request.GET.get("format") == "csv" and request.GET.get("view") == "kategori":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="penjualan-per-kategori-{start}-{end}.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Kategori", "Sub-kategori", "Produk", "Unit", "Penjualan", "Porsi %", "HPP",
+            "Margin sebelum biaya", "Margin %", "Produk tanpa harga pokok"])
+        for group in report["categories"]["rows"]:
+            for row, sub in [(group, "")] + [(child, child["name"]) for child in group["children"]]:
+                writer.writerow([group["name"], sub, row["products"], row["units"], row["revenue"], row["share"],
+                    row["cogs"], row["margin"], row["margin_pct"], row["missing_cost"]])
+        return response
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="penjualan-{start}-{end}.csv"'

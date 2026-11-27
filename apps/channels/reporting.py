@@ -108,7 +108,72 @@ def sales_report(store, start, end, *, channel=None):
     totals["margin_pct"] = (totals["margin"] * 100 / totals["net_sales"]).quantize(
         Decimal("0.1")) if totals["net_sales"] else ZERO
     return {"channels": table, "totals": totals, "products": _products(selling),
-        "customers": _customers(selling)}
+        "customers": _customers(selling), "categories": _categories(store, selling, totals["gross"])}
+
+
+def _measure():
+    return {"units": 0, "revenue": ZERO, "cogs": ZERO, "products": 0, "missing_cost": 0}
+
+
+def _add(into, row):
+    for key in ("units", "products", "missing_cost"):
+        into[key] += row[key] or 0
+    into["revenue"] += _money(row["revenue"])
+    into["cogs"] += _money(row["cogs"])
+
+
+def _finish(row, gross):
+    row["margin"] = row["revenue"] - row["cogs"]
+    row["margin_pct"] = (row["margin"] * 100 / row["revenue"]).quantize(Decimal("0.1")) if row["revenue"] else ZERO
+    row["share"] = (row["revenue"] * 100 / gross).quantize(Decimal("0.1")) if gross else ZERO
+    return row
+
+
+def _categories(store, selling, gross):
+    """Sales per main category, each with its sub-categories (the product's own category, as a path).
+
+    Revenue is the line value (the mitra price for a mitra's sale), before the order-level discount, so the
+    categories add up to the report's ``gross``; HPP adds up to its ``cogs``. Marketplace fees are charged per
+    order, not per item, so they are not split here and the margin is before fees. ``missing_cost`` counts the
+    products sold without a cost price (their HPP is 0 and the margin looks too high)."""
+    from django.db.models import Q
+
+    from apps.catalog.models import Category
+
+    items = OrderItem.objects.filter(order__in=selling).annotate(sold=_revenue(), unit_cost_now=_cost())
+    rows = items.values("product__category_id").annotate(units=Sum("quantity"), revenue=Sum("sold"),
+        cogs=Sum(ExpressionWrapper(F("unit_cost_now") * F("quantity"), output_field=MONEY)),
+        products=Count("product_id", distinct=True),
+        missing_cost=Count("product_id", distinct=True, filter=Q(unit_cost_now=0)))
+    categories = {c.pk: c for c in Category.objects.filter(store=store).select_related("parent__parent")}
+    groups = {}
+    for row in rows:
+        category = categories.get(row["product__category_id"])
+        root = category.root if category else None
+        key = root.pk if root else None
+        group = groups.setdefault(key, dict(_measure(), id=key, name=root.name if root else "Tanpa kategori",
+            children={}))
+        _add(group, row)
+        if category and category != root:
+            label = Category.SEPARATOR.join(node.name for node in category.lineage[1:])
+            child = group["children"].setdefault(category.pk, dict(_measure(), id=category.pk, name=label))
+            _add(child, row)
+        elif category:
+            group["direct"] = True
+            child = group["children"].setdefault(f"direct-{root.pk}", dict(_measure(), id=root.pk,
+                name=f"Langsung di {root.name}"))
+            _add(child, row)
+    table = []
+    for group in groups.values():
+        children = [_finish(c, gross) for c in group.pop("children").values()]
+        # A main category sold only directly (no sub-categories used) needs no breakdown row.
+        group["children"] = sorted(children, key=lambda c: -c["revenue"]) if len(children) > 1 or not group.get(
+            "direct") else []
+        table.append(_finish(group, gross))
+    table.sort(key=lambda g: (g["id"] is None, -g["revenue"]))
+    return {"rows": table, "revenue": sum((g["revenue"] for g in table), ZERO),
+        "cogs": sum((g["cogs"] for g in table), ZERO),
+        "missing_cost": sum(g["missing_cost"] for g in table)}
 
 
 def _products(selling, limit=15):

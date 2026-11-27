@@ -351,7 +351,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   locale prints a decimal comma and the bar loses its width; use `|stringformat:"s"`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
-  margin without those warnings. Exports (`merchant-customers-export`, `merchant-sales-analytics-xlsx`)
+  margin without those warnings.
+  **Per kategori** (`sales_report(...)["categories"]`, `_categories`; panel and "CSV per kategori" (`?format=csv&view=kategori`)
+  on Laporan semua channel `/books/sales/laporan/`; tests `CategoryTests` in `tests/test_sales_overview.py`; built
+  2026-11-27): one row per main category with its sub-categories as paths below ("Langsung di X" for products in the main
+  category itself, shown only when sub-categories are used too), and "Tanpa kategori" last. Revenue is the line value
+  (mitra price for a mitra's sale) before the order-level discount, so the categories add up to `totals.gross` and HPP to
+  `totals.cogs` (pinned); the footer subtracts the order discount to reach the channel table's net sales. Marketplace fees
+  are per order, so the category margin is **before fees** and says so; products sold without a cost price are counted
+  per category (`missing_cost`) and warned about. Exports (`merchant-customers-export`, `merchant-sales-analytics-xlsx`)
   take the same query string as the screen they come from; their buttons read the live form.
 - **Internal control** (see `accounting/approvals.py`, `accounting/attachments.py`, `shops/audit.py`):
   `accountant` is a read-only role (`_require_roles` lets it through on GET for pages that allow

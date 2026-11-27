@@ -116,3 +116,65 @@ class OverviewTests(TestCase):
         csv = self.client.get(url + "&format=csv")
         self.assertEqual(csv["Content-Type"], "text/csv; charset=utf-8")
         self.assertIn("Shopee,1,100000", csv.content.decode())
+
+
+class CategoryTests(OverviewTests):
+    """Sales per main category and sub-category add up to the report's gross sales and HPP."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.catalog.models import Category
+        sepatu = Category.objects.create(store=self.store, name="Sepatu", slug="sepatu")
+        self.sneakers = Category.objects.create(store=self.store, name="Sneakers", slug="sneakers", parent=sepatu)
+        self.formal = Category.objects.create(store=self.store, name="Formal", slug="formal", parent=sepatu)
+        self.sepatu = sepatu
+        self.tas = Category.objects.create(store=self.store, name="Tas", slug="tas")
+
+    def sell(self, name, category, price, quantity=1, cost=Decimal(0), discount=0):
+        self.n += 1
+        product = Product.objects.create(store=self.store, name=name, slug=f"p{self.n}", sku=f"P{self.n}",
+            price=price, cost_price=cost, category=category)
+        total = Decimal(price) * quantity
+        order = Order.objects.create(store=self.store, channel="shopee", status="completed", customer_name="B",
+            phone="-", shipping_address="-", subtotal=total, discount=Decimal(discount),
+            total=total - Decimal(discount), idempotency_key=f"c-{self.n}")
+        OrderItem.objects.create(order=order, product=product, name=name, sku=product.sku,
+            unit_price=Decimal(price), quantity=quantity, line_total=total, unit_cost=cost or None)
+        return product
+
+    def test_main_categories_roll_up_their_sub_categories_and_tie_to_the_report(self):
+        self.sell("Runner", self.sneakers, 300_000, quantity=2, cost=Decimal(120_000))
+        self.sell("Oxford", self.formal, 500_000, cost=Decimal(200_000), discount=50_000)
+        self.sell("Sandal", self.sepatu, 100_000, cost=Decimal(40_000))         # straight in the main category
+        self.sell("Ransel", self.tas, 250_000, cost=Decimal(100_000))
+        self.sell("Bonus", None, 50_000)                                       # no category, no cost price
+
+        report = self.report()
+        cats = report["categories"]
+        names = [g["name"] for g in cats["rows"]]
+        self.assertEqual(names, ["Sepatu", "Tas", "Tanpa kategori"])
+        sepatu = cats["rows"][0]
+        self.assertEqual((sepatu["units"], sepatu["revenue"], sepatu["cogs"], sepatu["products"]),
+            (4, Decimal(1_200_000), Decimal(480_000), 3))
+        self.assertEqual([(c["name"], c["revenue"]) for c in sepatu["children"]],
+            [("Sneakers", Decimal(600_000)), ("Formal", Decimal(500_000)), ("Langsung di Sepatu", Decimal(100_000))])
+        self.assertEqual(sepatu["share"], Decimal("80.0"))   # of 1.500.000 gross
+        self.assertEqual(cats["rows"][1]["children"], [])    # Tas has no sub-categories: no breakdown row
+        self.assertEqual(cats["rows"][2]["missing_cost"], 1)
+        self.assertEqual(cats["missing_cost"], 1)
+        # The categories add up to the report's own figures: gross before the order discount, and HPP.
+        self.assertEqual(cats["revenue"], report["totals"]["gross"])
+        self.assertEqual(cats["cogs"], report["totals"]["cogs"])
+        self.assertEqual(report["totals"]["net_sales"], cats["revenue"] - Decimal(50_000))
+
+    def test_page_and_csv(self):
+        self.sell("Runner", self.sneakers, 300_000, cost=Decimal(120_000))
+        self.sell("Sandal", self.sepatu, 100_000, cost=Decimal(40_000))
+        self.client.force_login(self.owner)
+        url = f"/books/sales/laporan/?start={self.today}&end={self.today}"
+        page = self.client.get(url)
+        self.assertContains(page, "Per kategori")
+        self.assertContains(page, "Langsung di Sepatu")
+        csv = self.client.get(url + "&format=csv&view=kategori").content.decode()
+        self.assertIn("Sepatu,,2,2,400000", csv)
+        self.assertIn("Sepatu,Sneakers,1,1,300000", csv)
