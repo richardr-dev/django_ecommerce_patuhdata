@@ -269,22 +269,27 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   load `branding` and use `{% brand store obj as b %}`, never `merchant_store.logo` directly. PDFs
   embed the logo (`b.data_uri`); web pages use `b.logo_url`. Logos are PNG/JPG/WebP, verified with
   Pillow, max 2 MB and 4000 px (no SVG).
-- **Impor supplier and Impor tagihan pembelian** (2026-11-27; `accounting/supplier_import.py`, `bill_import.py`,
-  `views_imports.py`, pages `/books/accounting/suppliers/impor/` and `/books/accounting/bills/impor/`, permission
-  `books.edit`, idem scope `bill_import`; migration `accounting/0034` adds `Supplier.code` and `payment_terms_days`;
-  tests `tests/test_purchase_imports.py`). Suppliers match by code (Accurate "V.00001") else name and are updated, never
-  doubled. Bills: paste/upload rows `no. tagihan; supplier; tanggal; jatuh tempo; SKU atau keterangan; jumlah; harga;
-  diskon; PPN; catatan`, one bill per supplier + number, made by `create_bill` (goods → 1400, else the account chosen on
-  the page) and, ticked by default, `receive_bill` so the goods reach the shelf with the bill; PPN per bill or 11% when
-  asked; due date from the supplier's terms; a duplicate number per supplier is refused; unknown supplier names are
-  added. Accurate's purchase invoice layout (VENDOR NO continuing rows, EXPENSE columns as cost lines) is read by name;
-  not yet checked against a real Accurate file. Both are cards on Impor data.
-- **Accurate receipts and "biaya lain"** (2026-11-27): a settlement discount (Accurate TOTAL DISCOUNT, one per receipt, or
-  our 9th paste column "Diskon" per row) is a credit note reason `discount` "Diskon pelunasan" per invoice
-  (`receipt_import._discount_note`, PPN backed out of the amount), spread over the receipt's invoices in order up to
-  each balance; more than the balance is refused. In Accurate's invoice file an expense may share a row with an item:
-  `invoice_rows` reads it on every row; a name matching `SHIPPING_WORDS` is the invoice's ongkir (4200), any other is
-  an invoice line under that name, so the total equals Accurate's.
+- **Impor supplier and Impor tagihan pembelian** (built 2026-11-27; both are cards on Impor data).
+  - Where: `accounting/supplier_import.py`, `bill_import.py`, `views_imports.py`; pages `/books/accounting/suppliers/impor/`
+    and `/books/accounting/bills/impor/`; permission `books.edit`; idem scope `bill_import`; migration `accounting/0034`
+    (`Supplier.code`, `Supplier.payment_terms_days`); tests `tests/test_purchase_imports.py`.
+  - Suppliers: columns `kode_supplier, nama, kontak, telepon, email, alamat, npwp, termin_hari, catatan` (Accurate's
+    vendor list names are mapped by `ALIASES`). Matched by code (Accurate "V.00001"), else by name, and updated, never
+    doubled; an empty cell keeps what is saved. One bad row stops the whole file.
+  - Bills: rows `no. tagihan; supplier; tanggal; jatuh tempo; SKU atau keterangan; jumlah; harga; diskon; PPN; catatan`;
+    one bill per supplier + number, made by `create_bill`. A SKU line is goods (1400); any other text is a cost line on
+    the account chosen on the page. "Terima barang" (ticked by default) runs `receive_bill`, so the goods reach the shelf
+    with the bill. PPN is per bill, or 11% when asked; an empty due date comes from the supplier's terms.
+  - Refused: a bill number the supplier already has. Unknown supplier names are added.
+  - Accurate's purchase invoice layout (VENDOR NO continuing rows, EXPENSE columns as cost lines) is read by column name.
+    **Not yet checked against a real Accurate file.**
+- **Accurate receipts and "biaya lain"** (built 2026-11-27).
+  - Settlement discount: Accurate's TOTAL DISCOUNT (one per receipt) or our 9th paste column "Diskon" (per row) becomes a
+    credit note per invoice, reason `discount` "Diskon pelunasan" (`receipt_import._discount_note`, PPN backed out of the
+    amount). It is spread over the receipt's invoices in order, up to each balance; more than the balance is refused.
+  - Expenses on item rows: in Accurate's invoice file an expense may share a row with an item, so `invoice_rows` reads
+    it on every row. A name matching `SHIPPING_WORDS` is the invoice's ongkir (4200); any other becomes an invoice line
+    under that name. The imported total therefore equals Accurate's.
 - **Impor data and Bulan marketplace** (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
   `channels/hub_views.py`, pages `/books/impor/` and `/books/marketplace/bulan/`; tests `tests/test_marketplace_month.py`).
   Impor data lists every import as a card (what it does, files accepted incl. Accurate, template, last run from
@@ -315,17 +320,21 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   order with `consignment_partner`, type `reseller_sell_in`, billed on this invoice (so a settlement
   never bills it again). A settlement only takes that mitra's unbilled orders. Courier and resi are
   stored on the order and print on every invoice document.
-  **Rekening mitra and one payment for many documents** (`settlements/partner_account.py`, pages
-  `/books/mitra/<id>/rekening/` (`partner-statement`, reuses `tax/customer_statement.html` with `doc_title`) and
-  `/books/mitra/<id>/terima/` (`partner-receive`, `partner_receive.html`), tiles and "Tagihan terbuka" on the mitra page;
-  tests `tests/test_partner_account.py`; built 2026-11-27). A mitra owes through invoices whose order carries
-  `consignment_partner` (any end buyer; opening invoices excluded) and settlements from "Sudah ditagih" on. `open_items`
-  lists both oldest due first (`OpenItem.key` `i<id>` / `s<id>`); the statement reads `customer_statement.invoice_events`
-  plus the settlements and their payments, and its closing equals the open total. `receive` takes one transfer and
-  allocations that must add up to it exactly (no credit is left with a mitra, never above a balance): the invoice part is
-  one ordinary `CustomerReceipt` (payer = the mitra's name, `keep_rest=False`), so voiding it reopens the invoices; each
-  settlement part is a `SettlementPayment` with the same reference (voiding the receipt does not undo those). Permission
-  `settlement.manage`, idem scope `partner_payment`, audit `partner.payment_received`.
+  **Rekening mitra and one payment for many documents** (built 2026-11-27).
+  - Where: `settlements/partner_account.py`; pages `/books/mitra/<id>/rekening/` (`partner-statement`, reuses
+    `tax/customer_statement.html` with `doc_title`) and `/books/mitra/<id>/terima/` (`partner-receive`,
+    `partner_receive.html`); tiles and a "Tagihan terbuka" table on the mitra page; permission `settlement.manage`; idem
+    scope `partner_payment`; audit `partner.payment_received`; tests `tests/test_partner_account.py`.
+  - What a mitra owes: invoices whose order carries `consignment_partner` (any end buyer; opening invoices excluded),
+    plus settlements from "Sudah ditagih" on. `open_items` lists both, oldest due first (`OpenItem.key` is `i<id>` or
+    `s<id>`).
+  - Statement: `customer_statement.invoice_events` (pass `events=` to `build`) plus the settlements and their payments.
+    Its closing balance equals the open total (pinned by the tests).
+  - One payment (`receive`): one transfer, with allocations that must add up to it exactly and never exceed a balance
+    (no credit is left with a mitra). The invoice part is one ordinary `CustomerReceipt` (payer = the mitra's name,
+    `keep_rest=False`), so voiding it reopens those invoices. Each settlement part is a `SettlementPayment` with the same
+    reference. **Voiding the receipt does not undo the settlement payments**, and a
+    `SettlementPayment` has no void yet (not built).
 - **Customer segments filter by where they buy and where they live** (`channel`, `location` in the
   segment, so broadcasts can use them too). A place is the order's city/province, else the marketplace
   buyer's (Tokopedia hides addresses but gives city and province), else the address text; every typed
