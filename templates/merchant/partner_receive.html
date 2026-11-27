@@ -1,0 +1,87 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Terima pembayaran {{ partner.name }}{% endblock %}
+{% block content %}
+<div class="dp-crumb"><a href="{% url 'settlement-partners' %}">Mitra konsinyasi</a> / <a href="{% url 'settlement-partner-detail' partner.pk %}">{{ partner.name }}</a> / Terima pembayaran</div>
+<div class="pg-head"><div><span class="pg-kicker">Mitra konsinyasi</span><h1>Terima pembayaran {{ partner.name }}</h1>
+  <p>Satu transfer dari mitra untuk banyak invoice dan settlement sekaligus. Isi jumlah yang diterima, lalu bagi ke tagihan (otomatis dari yang paling lama jatuh tempo, atau ketik per baris).</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'partner-statement' partner.pk %}" data-no-soft target="_blank">{% icon "file" %} Rekening mitra</a></div></div>
+
+{% if not info.items %}
+<section class="panel"><div class="dp-card-body"><p>Tidak ada tagihan terbuka untuk {{ partner.name }}. Semua invoice dan settlement mitra ini sudah lunas.</p>
+  <p><a class="btn" href="{% url 'settlement-partner-detail' partner.pk %}">← Kembali ke mitra</a></p></div></section>
+{% else %}
+<form method="post" data-unsaved class="dp-grid" id="pr-form">
+  {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <div class="space-y-5">
+    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><h2>Uang yang diterima</h2></div></header>
+      <div class="dp-card-body">
+        <div class="field-row">
+          <label class="field"><span>Jumlah diterima</span><input type="text" name="amount" id="pr-amount" data-rupiah inputmode="numeric" value="{{ post.amount }}" required placeholder="0"></label>
+          <label class="field"><span>Tanggal terima</span><input type="date" name="date" value="{{ post.date|default:today }}" max="{{ today }}" required></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Masuk ke rekening</span><select name="bank_account">{% for b in banks %}<option value="{{ b.pk }}"{% if post.bank_account == b.pk|stringformat:"s" %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+          <label class="field"><span>Cara bayar</span><select name="method">{% for k, v in methods %}<option value="{{ k }}"{% if post.method == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+          <label class="field"><span>Referensi <em>(opsional)</em></span><input type="text" name="reference" maxlength="120" value="{{ post.reference }}" placeholder="No. transfer / berita"></label>
+        </div>
+        <label class="field"><span>Catatan <em>(opsional)</em></span><input type="text" name="note" maxlength="200" value="{{ post.note }}"></label>
+      </div></section>
+
+    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Dibayar untuk</h2><p>{{ info.invoices }} invoice dan {{ info.settlements }} settlement terbuka, paling lama jatuh tempo di atas.</p></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="pr-auto" data-no-loading>{% icon "list" %} Bagi otomatis</button><button type="button" class="btn" id="pr-clear" data-no-loading>Kosongkan</button></div></header>
+      <div class="scroll-x"><table class="tbl" id="pr-items"><thead><tr><th>Dokumen</th><th>Jatuh tempo</th><th class="num">Sisa tagihan</th><th class="num" style="width:180px">Dibayar</th></tr></thead><tbody>
+        {% for item in info.items %}<tr data-due="{{ item.due|stringformat:'s' }}">
+          <td data-no-row><b>{{ item.number }}</b> <small class="muted">{% if item.kind == "invoice" %}{{ item.obj.buyer_name }}{% else %}Settlement {{ item.obj.period_start|date:"d/m" }}–{{ item.obj.period_end|date:"d/m/Y" }}{% endif %}</small></td>
+          <td>{% if item.due_date %}{{ item.due_date|date:"d M Y" }}{% if item.overdue %} <span class="pill pill-overdue">Lewat</span>{% endif %}{% else %}–{% endif %}</td>
+          <td class="num">{{ item.due|rp }}</td>
+          <td class="num" data-no-row><label class="sr-only" for="pay-{{ item.key }}">Dibayar untuk {{ item.number }}</label><input type="text" id="pay-{{ item.key }}" name="pay_{{ item.key }}" data-rupiah inputmode="numeric" class="num pr-pay" value="{{ item.typed }}" placeholder="0" style="width:150px"></td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+
+  <aside class="dp-rail">
+    <div class="bb-summary">
+      <small>Jumlah diterima</small><strong id="pr-total" style="display:block;font-size:32px;letter-spacing:-.02em">{{ 0|rp }}</strong>
+      <dl style="margin:14px 0;display:grid;gap:8px;font-size:13px">
+        <div style="display:flex;justify-content:space-between"><dt>Dialokasikan</dt><dd id="pr-allocated" style="margin:0">{{ 0|rp }}</dd></div>
+        <div style="display:flex;justify-content:space-between"><dt>Selisih</dt><dd id="pr-diff" style="margin:0">{{ 0|rp }}</dd></div>
+        <div style="display:flex;justify-content:space-between"><dt>Total piutang mitra</dt><dd style="margin:0">{{ info.open|rp }}</dd></div>
+      </dl>
+      <button class="btn-primary btn-block">{% icon "check" %} Simpan pembayaran</button>
+      <p class="dp-help" style="margin-top:10px">Bagian invoice menjadi satu bukti penerimaan (RC) atas nama {{ partner.name }}; bagian settlement dicatat di settlement-nya. Jumlah diterima harus sama dengan total yang dialokasikan.</p>
+    </div>
+  </aside>
+</form>
+<script>
+(function () {
+  var form = document.getElementById("pr-form");
+  if (!form) return;
+  var amount = document.getElementById("pr-amount"), pays = form.querySelectorAll(".pr-pay");
+  function num(input) { return parseInt(String(input.value || "").replace(/\D/g, ""), 10) || 0; }
+  function money(n) { return window.pdMoney ? pdMoney(n) : String(n); }
+  function set(input, n) { input.value = n ? Number(n).toLocaleString("id-ID") : ""; }
+  function refresh() {
+    var total = num(amount), allocated = 0;
+    pays.forEach(function (p) { allocated += num(p); });
+    document.getElementById("pr-total").textContent = money(total);
+    document.getElementById("pr-allocated").textContent = money(allocated);
+    var diff = document.getElementById("pr-diff");
+    diff.textContent = money(total - allocated);
+    diff.style.color = total === allocated ? "" : "#c92a2a";
+  }
+  document.getElementById("pr-auto").addEventListener("click", function () {
+    var left = num(amount);
+    pays.forEach(function (p) {
+      var due = Math.round(parseFloat(p.closest("tr").dataset.due) || 0), part = Math.min(left, due);
+      set(p, part > 0 ? part : 0); left -= Math.max(part, 0);
+    });
+    refresh();
+  });
+  document.getElementById("pr-clear").addEventListener("click", function () { pays.forEach(function (p) { set(p, 0); }); refresh(); });
+  form.addEventListener("input", refresh);
+  // merchant-ui.js (pdMoney) is deferred: on a full page load it arrives after this script.
+  if (window.pdMoney) refresh(); else window.addEventListener("load", refresh, { once: true });
+})();
+</script>
+{% endif %}
+{% endblock %}

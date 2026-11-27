@@ -315,6 +315,17 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   order with `consignment_partner`, type `reseller_sell_in`, billed on this invoice (so a settlement
   never bills it again). A settlement only takes that mitra's unbilled orders. Courier and resi are
   stored on the order and print on every invoice document.
+  **Rekening mitra and one payment for many documents** (`settlements/partner_account.py`, pages
+  `/books/mitra/<id>/rekening/` (`partner-statement`, reuses `tax/customer_statement.html` with `doc_title`) and
+  `/books/mitra/<id>/terima/` (`partner-receive`, `partner_receive.html`), tiles and "Tagihan terbuka" on the mitra page;
+  tests `tests/test_partner_account.py`; built 2026-11-27). A mitra owes through invoices whose order carries
+  `consignment_partner` (any end buyer; opening invoices excluded) and settlements from "Sudah ditagih" on. `open_items`
+  lists both oldest due first (`OpenItem.key` `i<id>` / `s<id>`); the statement reads `customer_statement.invoice_events`
+  plus the settlements and their payments, and its closing equals the open total. `receive` takes one transfer and
+  allocations that must add up to it exactly (no credit is left with a mitra, never above a balance): the invoice part is
+  one ordinary `CustomerReceipt` (payer = the mitra's name, `keep_rest=False`), so voiding it reopens the invoices; each
+  settlement part is a `SettlementPayment` with the same reference (voiding the receipt does not undo those). Permission
+  `settlement.manage`, idem scope `partner_payment`, audit `partner.payment_received`.
 - **Customer segments filter by where they buy and where they live** (`channel`, `location` in the
   segment, so broadcasts can use them too). A place is the order's city/province, else the marketplace
   buyer's (Tokopedia hides addresses but gives city and province), else the address text; every typed

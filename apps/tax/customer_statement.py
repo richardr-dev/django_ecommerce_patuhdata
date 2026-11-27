@@ -35,10 +35,14 @@ class Statement:
 
 
 def _events(customer):
-    """``(date, order, kind, number, description, debit, credit, link id)`` for the customer's
-    documents, oldest first. ``order`` keeps an invoice before a payment on the same day."""
-    invoices = Invoice.objects.filter(order__customer=customer).exclude(
-        status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT])
+    return invoice_events(Invoice.objects.filter(order__customer=customer))
+
+
+def invoice_events(invoices):
+    """``(date, order, kind, number, description, debit, credit, link id)`` for these invoices, their
+    payments, write-offs and credit notes. ``order`` keeps an invoice before a payment on the same day.
+    The mitra statement (``settlements/partner_account.py``) reads the same events."""
+    invoices = invoices.exclude(status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT])
     for invoice in invoices.select_related("order").prefetch_related("payments", "credit_notes"):
         yield (invoice.issued_on, 0, "invoice", invoice.number,
             f"Invoice{' · jatuh tempo ' + invoice.due_date.strftime('%d/%m/%Y') if invoice.due_date else ''}",
@@ -64,9 +68,10 @@ def _events(customer):
                 f"Nota kredit untuk {note.invoice.number}", ZERO, note.applied, note.invoice_id)
 
 
-def build(store, customer, start, end):
+def build(store, customer, start, end, events=None):
     statement = Statement(customer=customer, start=start, end=end)
-    events = sorted((event for event in _events(customer) if event[0] <= end),
+    own = events is None
+    events = sorted((event for event in (_events(customer) if own else events) if event[0] <= end),
         key=lambda event: (event[0], event[1], str(event[3])))
     balance = ZERO
     for when, _order, kind, number, text, debit, credit, link in events:
@@ -78,6 +83,8 @@ def build(store, customer, start, end):
         statement.received += credit
         statement.lines.append({"date": when, "kind": kind, "number": number, "text": text,
             "debit": debit, "credit": credit, "balance": balance, "invoice_id": link})
+    if not own:
+        return statement
     # Uang muka and credit not yet used, as it stood at the end of the period (same rows as Kredit pelanggan).
     statement.credit_available = CustomerCredit.objects.filter(store=store, customer=customer, voided=False,
         date__lte=end).aggregate(total=Sum("amount", default=0))["total"]

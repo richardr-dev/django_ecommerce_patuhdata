@@ -1,0 +1,115 @@
+"""Rekening mitra: a mitra's open invoices and settlements, its statement, and one payment spread over many."""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.urls import reverse
+from django.utils import timezone
+from test_sales_docs import Base, balance
+
+from apps.accounting.ledger import RECEIVABLE
+from apps.settlements import partner_account
+from apps.settlements.models import ConsignmentPartner, Settlement
+from apps.tax.models import CustomerReceipt, Invoice
+from apps.tax.receipts import void_receipt
+from apps.tax.sales import create_sales_invoice
+
+
+class PartnerAccountTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.partner = ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+
+    def sale(self, buyer, qty=1, days_ago=0):
+        issued = self.today - timedelta(days=days_ago)
+        return create_sales_invoice(self.store, lines=[{"product": self.kabel, "qty": qty,
+            "unit_price": Decimal(100_000)}], buyer_name=buyer, issued_on=issued, on_credit=True,
+            due_date=issued + timedelta(days=14), partner=self.partner)
+
+    def settlement(self, total=Decimal(50_000)):
+        return Settlement.objects.create(store=self.store, partner=self.partner, period_start=self.today,
+            period_end=self.today, status=Settlement.STATUS_INVOICED, invoice_number="ST-001", total_due=total,
+            subtotal=total, invoiced_at=timezone.now())
+
+    def test_open_items_are_the_mitras_only_oldest_due_first(self):
+        late = self.sale("Sari", days_ago=20)          # 111.000, overdue
+        recent = self.sale("Dodi", qty=2)              # 222.000
+        self.invoice()                                 # Budi's own invoice: not the mitra's
+        settlement = self.settlement()
+
+        items = partner_account.open_items(self.store, self.partner)
+        self.assertEqual([i.obj for i in items], [late, settlement, recent])
+        info = partner_account.summary(self.store, self.partner)
+        self.assertEqual((info["open"], info["overdue"]), (Decimal(383_000), Decimal(111_000)))
+        self.assertEqual(partner_account.auto_allocate(items, Decimal(150_000)),
+            {f"i{late.pk}": Decimal(111_000), f"s{settlement.pk}": Decimal(39_000)})
+
+    def test_one_payment_settles_invoices_of_different_buyers_and_a_settlement(self):
+        a, b = self.sale("Sari"), self.sale("Dodi", qty=2)
+        settlement = self.settlement()
+        allocations = {f"i{a.pk}": Decimal(111_000), f"i{b.pk}": Decimal(222_000), f"s{settlement.pk}": Decimal(20_000)}
+
+        receipt, payments = partner_account.receive(self.store, self.partner, date=self.today,
+            amount=Decimal(353_000), allocations=allocations, bank_account=self.main, reference="TRF-9")
+
+        self.assertEqual(receipt.amount, Decimal(333_000))
+        self.assertEqual(receipt.buyer_name, "ABShop")
+        for invoice in (a, b):
+            self.assertEqual(Invoice.objects.get(pk=invoice.pk).status, Invoice.STATUS_PAID)
+        settlement.refresh_from_db()
+        self.assertEqual((settlement.amount_paid, settlement.status), (Decimal(20_000), Settlement.STATUS_PARTIAL))
+        self.assertEqual(payments[0].reference, "TRF-9")
+        self.assertEqual(partner_account.summary(self.store, self.partner)["open"], Decimal(30_000))
+
+        void_receipt(receipt)
+        self.assertEqual(Invoice.objects.get(pk=a.pk).amount_due, Decimal(111_000))
+
+    def test_amount_must_equal_the_allocation_and_never_exceed_a_balance(self):
+        invoice = self.sale("Sari")
+        key = f"i{invoice.pk}"
+        with self.assertRaisesRegex(partner_account.PartnerPaymentError, "harus sama"):
+            partner_account.receive(self.store, self.partner, date=self.today, amount=Decimal(200_000),
+                allocations={key: Decimal(111_000)})
+        with self.assertRaisesRegex(partner_account.PartnerPaymentError, "melebihi"):
+            partner_account.receive(self.store, self.partner, date=self.today, amount=Decimal(200_000),
+                allocations={key: Decimal(200_000)})
+        self.assertFalse(CustomerReceipt.objects.exists())
+
+    def test_statement_closing_balance_equals_what_is_open(self):
+        old = self.sale("Sari", days_ago=40)
+        partner_account.receive(self.store, self.partner, date=self.today - timedelta(days=35),
+            amount=Decimal(11_000), allocations={f"i{old.pk}": Decimal(11_000)})
+        self.sale("Dodi")
+        self.settlement()
+
+        start = self.today.replace(day=1) if self.today.day > 1 else self.today
+        s = partner_account.statement(self.store, self.partner, min(start, self.today - timedelta(days=10)),
+            self.today)
+        self.assertEqual(s.opening, Decimal(100_000))
+        self.assertEqual(s.closing, partner_account.summary(self.store, self.partner)["open"])
+        self.assertEqual(s.closing, Decimal(261_000))
+        self.assertIn("settlement", [line["kind"] for line in s.lines])
+        self.assertEqual(balance(self.store, RECEIVABLE), Decimal(211_000))  # the settlement was made by hand here
+
+    def test_pages(self):
+        invoice = self.sale("Sari")
+        self.client.force_login(self.owner)
+        detail = self.client.get(reverse("settlement-partner-detail", args=[self.partner.pk]))
+        self.assertContains(detail, invoice.number)
+        self.assertContains(detail, "Terima pembayaran")
+        statement = self.client.get(reverse("partner-statement", args=[self.partner.pk]))
+        self.assertContains(statement, "LAPORAN REKENING MITRA")
+        self.assertContains(statement, invoice.number)
+
+        url = reverse("partner-receive", args=[self.partner.pk])
+        self.assertContains(self.client.get(url), f'name="pay_i{invoice.pk}"')
+        data = {"idem": "k1", "amount": "111000", "date": self.today.isoformat(), "bank_account": self.main.pk,
+            "method": "transfer", f"pay_i{invoice.pk}": "111000"}
+        response = self.client.post(url, data)
+        receipt = CustomerReceipt.objects.get()
+        self.assertRedirects(response, reverse("merchant-receipt-detail", args=[receipt.pk]),
+            fetch_redirect_response=False)
+        self.client.post(url, data)  # sent twice: recorded once
+        self.assertEqual(CustomerReceipt.objects.count(), 1)
+
+        wrong = self.client.post(url, dict(data, idem="k2", amount="5000"))
+        self.assertEqual(wrong.status_code, 200)  # nothing open any more: the page says so

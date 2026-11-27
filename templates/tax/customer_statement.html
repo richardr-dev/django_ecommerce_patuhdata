@@ -1,6 +1,6 @@
 {% load branding books %}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Laporan rekening {{ customer.name }}</title>{% include "platform/favicon.html" %}
+<title>{% if doc_title %}Rekening mitra{% else %}Laporan rekening{% endif %} {{ customer.name }}</title>{% include "platform/favicon.html" %}
 {% brand store as b %}<style>
   body { margin:0; background:#f3fafe; color:#012441; font:14px/1.5 Inter,system-ui,sans-serif; font-variant-numeric:tabular-nums; }
   .bar { max-width:860px; margin:16px auto 0; padding:0 16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:10px; }
@@ -32,7 +32,7 @@
   <button type="button" onclick="window.print()">Cetak / simpan PDF</button>
 </div>
 <main class="sheet">
-  <header><div><h1>LAPORAN REKENING PELANGGAN</h1><p>Periode {{ s.start|date:"d M Y" }} – {{ s.end|date:"d M Y" }} · dicetak {{ today|date:"d F Y" }}</p></div>
+  <header><div><h1>{{ doc_title|default:"LAPORAN REKENING PELANGGAN" }}</h1><p>Periode {{ s.start|date:"d M Y" }} – {{ s.end|date:"d M Y" }} · dicetak {{ today|date:"d F Y" }}</p></div>
     <div style="text-align:right">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:52px;max-width:150px;object-fit:contain;margin-bottom:4px">{% endif %}{% if b.show_name or not b.logo_url %}<p><b>{{ b.name }}</b></p>{% endif %}<p>{{ b.address }}</p></div></header>
   <section class="grid">
     <div><h2>Kepada</h2><p><b>{% if customer.company_name and customer.company_name != customer.name %}{{ customer.company_name }} ({{ customer.name }}){% else %}{{ customer.name }}{% endif %}</b>{% if customer.address %}

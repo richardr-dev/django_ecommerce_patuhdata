@@ -274,7 +274,7 @@ def settlement_partner_detail(request, pk):
 
     settlements = Settlement.objects.filter(store=store, partner=partner).order_by("-period_end")
     orders = Order.objects.filter(
-        store=store,
+        store=store, consignment_partner=partner,
         order_type__in=["reseller_sell_in", "reseller_sell_through"],
     ).order_by("-created_at")
 
@@ -286,10 +286,12 @@ def settlement_partner_detail(request, pk):
     total_paid = settlements.aggregate(s=models.Sum("amount_paid"))["s"] or Decimal(0)
 
     page, page_range, page_query = paginate(request, settlements, PAGE_SIZE)
+    from . import partner_account
 
     return render(request, "merchant/settlement_partner_detail.html", _merchant_context(
         request, store,
-        partner=partner,
+        partner=partner, account=partner_account.summary(store, partner),
+        may_receive=merchant_role_from_request(request, store) in SETTLEMENT_ROLES,
         settlements=page.object_list,
         page_obj=page, page_range=page_range, page_query=page_query,
         recent_orders=orders[:20],
@@ -529,3 +531,105 @@ def partner_stock(request):
 def _can_edit(request, store):
     return store.owner_id == request.user.id or store.staff_members.filter(
         user=request.user, role__in=SETTLEMENT_ROLES).exists()
+
+
+# ── Rekening mitra and one payment for many documents ────────────────────────
+
+@login_required(login_url="/login/")
+def partner_statement(request, pk):
+    """Laporan rekening mitra for a period: invoices and settlements with their payments, a branded page to print."""
+    from django.utils import timezone
+
+    from apps.accounting.models import BankAccount
+
+    from . import partner_account
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    partner = get_object_or_404(ConsignmentPartner, pk=pk, store=store)
+    today = timezone.localdate()
+    end = parse_date(request.GET.get("sampai", "")) or today
+    start = parse_date(request.GET.get("dari", "")) or end.replace(day=1)
+    if start > end:
+        start, end = end, start
+    banks = BankAccount.objects.filter(store=store, is_active=True).exclude(account_number="").order_by("created_at")
+    party = {"name": partner.name, "phone": partner.contact_phone,
+        "address": partner.contact_name and f"u.p. {partner.contact_name}" or ""}
+    return render(request, "tax/customer_statement.html", {"store": store, "customer": party,
+        "s": partner_account.statement(store, partner, start, end), "banks": banks, "today": today,
+        "doc_title": "LAPORAN REKENING MITRA"})
+
+
+@login_required(login_url="/login/")
+def partner_receive(request, pk):
+    """Terima pembayaran mitra: one transfer spread over the mitra's open invoices and settlements."""
+    from django.utils import timezone
+
+    from apps.accounting import idempotency
+    from apps.accounting.bank import parse_amount
+    from apps.shops.audit import log as audit_log
+    from apps.tax.models import InvoicePayment
+
+    from . import partner_account
+    store = _staff_store(request)
+    _require_roles(request, store, SETTLEMENT_ROLES)
+    partner = get_object_or_404(ConsignmentPartner, pk=pk, store=store)
+    info = partner_account.summary(store, partner)
+    banks = bank_accounts_for(store)
+    labels = dict(InvoicePayment.METHOD_CHOICES)
+    methods = [(k, labels[k]) for k in (InvoicePayment.METHOD_TRANSFER, InvoicePayment.METHOD_CASH,
+        InvoicePayment.METHOD_OTHER)]
+
+    def page(post=None):
+        post = post or {}
+        for item in info["items"]:
+            item.typed = post.get(f"pay_{item.key}", "")
+        return render(request, "merchant/partner_receive.html", _merchant_context(request, store, partner=partner,
+            info=info, banks=banks, methods=methods, post=post,
+            today=timezone.localdate().isoformat(), idem_key=post.get("idem") or idempotency.new_key()))
+
+    if request.method != "POST":
+        return page()
+    post = request.POST
+
+    def amount(text):
+        text = (text or "").strip()
+        if not text:
+            return Decimal(0)
+        value = parse_amount(text)
+        if value is None:
+            raise InvalidOperation(text)
+        return value
+
+    try:
+        total = amount(post.get("amount"))
+        allocations = {item.key: amount(post.get(f"pay_{item.key}")) for item in info["items"]}
+    except InvalidOperation:
+        messages.error(request, "Ada jumlah yang tidak bisa dibaca.")
+        return page(post)
+    paid_on = parse_date(post.get("date", "")) or timezone.localdate()
+    bank = next((b for b in banks if str(b.pk) == post.get("bank_account")), None)
+    method = post.get("method") if post.get("method") in dict(methods) else InvoicePayment.METHOD_TRANSFER
+    key = post.get("idem", "")
+    if idempotency.claim(store, "partner_payment", key) is not None:
+        messages.info(request, "Pembayaran ini sudah dicatat.")
+        return redirect("settlement-partner-detail", pk=partner.pk)
+    try:
+        receipt, payments = partner_account.receive(store, partner, date=paid_on, amount=total,
+            allocations=allocations, method=method, bank_account=bank, reference=post.get("reference", "").strip(),
+            note=post.get("note", "").strip(), actor=request.user)
+    except partner_account.PartnerPaymentError as error:
+        idempotency.release(store, "partner_payment", key)
+        messages.error(request, str(error))
+        return page(post)
+    except Exception:
+        idempotency.release(store, "partner_payment", key)
+        raise
+    idempotency.finish(store, "partner_payment", key, receipt.pk if receipt else payments[0].pk)
+    audit_log(store, request.user, "partner.payment_received", partner, amount=str(total),
+        receipt=receipt.number if receipt else "", settlements=len(payments))
+    count = len([v for v in allocations.values() if v])
+    messages.success(request, f"Pembayaran {partner.name} Rp{total:,.0f} dicatat untuk {count} dokumen."
+        .replace(",", ".") + (f" Bukti penerimaan {receipt.number}." if receipt else ""))
+    if receipt:
+        return redirect("merchant-receipt-detail", receipt.pk)
+    return redirect("settlement-partner-detail", pk=partner.pk)
