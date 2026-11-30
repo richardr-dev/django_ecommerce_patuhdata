@@ -266,6 +266,9 @@ class ImportPreference(models.Model):
     user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="import_preferences")
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="import_preferences")
     states = models.JSONField(default=list)          # marketplace statuses ticked on the import page
+    # What each status text in an imported file becomes, per import kind ("shopee", "tokopedia", "sheet"...):
+    # {kind: {status text, lower-cased: category}}. Filled from the status table on the import pages.
+    status_map = models.JSONField(default=dict, blank=True)
     category = models.CharField(max_length=20, default="regular")
     soft = models.BooleanField(default=False)
     show_in_orders = models.BooleanField(default=True)

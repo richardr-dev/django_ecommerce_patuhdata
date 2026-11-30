@@ -2,8 +2,8 @@
 from .models import ImportBatch, ImportPreference
 
 # Statuses a person can import; the built-in choice is finished and cancelled orders.
-STATES = ("completed", "shipped", "active", "cancelled")
-DEFAULT_STATES = ("completed", "cancelled")
+STATES = ("completed", "shipped", "active", "cancelled", "returned")
+DEFAULT_STATES = ("completed", "cancelled", "returned")
 
 
 def get(user, store):
@@ -13,12 +13,16 @@ def get(user, store):
 
 
 def states_of(pref):
-    return {s for s in (pref.states or DEFAULT_STATES) if s in STATES}
+    chosen = {s for s in (pref.states or DEFAULT_STATES) if s in STATES}
+    if "cancelled" in chosen and not (pref.status_map or {}).get("_v"):
+        chosen.add("returned")   # saved when one box covered both Dibatalkan and Retur
+    return chosen
 
 
 def save_import_defaults(user, store, *, states, category, soft, show_in_orders):
     pref = get(user, store)
     pref.states = [s for s in STATES if s in states]
+    pref.status_map = {**(pref.status_map or {}), "_v": 2}
     pref.category = category if category in {c for c, _ in ImportBatch.CAT_CHOICES} else "regular"
     pref.soft, pref.show_in_orders = bool(soft), bool(show_in_orders)
     pref.save()

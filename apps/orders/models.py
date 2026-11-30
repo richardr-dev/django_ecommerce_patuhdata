@@ -473,8 +473,15 @@ class StockDeficit(models.Model):
     sale (provisional). The next goods receipt covers it first and corrects the cost of goods sold."""
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="stock_deficits")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="stock_deficits")
+    # A size or colour sold short: the minus belongs to that variant (``inventory_level`` is then empty and
+    # ``warehouse`` says where it was sold from).
+    variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="stock_deficits")
+    warehouse = models.ForeignKey("catalog.Warehouse", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+")
     order_item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name="stock_deficits")
-    inventory_level = models.ForeignKey("catalog.InventoryLevel", on_delete=models.PROTECT, related_name="+")
+    inventory_level = models.ForeignKey("catalog.InventoryLevel", on_delete=models.PROTECT, null=True,
+        blank=True, related_name="+")
     quantity = models.PositiveIntegerField()
     covered = models.PositiveIntegerField(default=0)
     provisional_cost = models.DecimalField(max_digits=14, decimal_places=2)

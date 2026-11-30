@@ -24,10 +24,10 @@ SCOPE = "invoice_batch"
 MODES = (("tempel", "Tempel dari Excel"), ("pelanggan", "Ke banyak pelanggan"))
 
 
-def _plan(store, post, mode):
+def _plan(store, post, mode, status_map=None):
     inclusive = post.get("prices_include_tax") == "1"
     if mode == "tempel":
-        return batch.parse_paste(store, post.get("rows", ""), inclusive=inclusive)
+        return batch.parse_paste(store, post.get("rows", ""), inclusive=inclusive, status_map=status_map)
     ids = [value for value in post.getlist("customer[]") if value]
     customers = list(Customer.objects.filter(store=store, pk__in=ids).order_by("name")) if ids else []
     if not customers:
@@ -67,8 +67,9 @@ TEMPLATE_HELP = [
     ("No. HP", "Nomor WhatsApp pembeli (opsional)."),
     ("Saluran Penjualan", ("Tempat terjual. Bila memuat nama mitra (mis. Shopee ABShop), penjualan dicatat atas mitra itu; "
      "daftarkan mitranya dulu di Mitra. Shopee, Tokopedia, TikTok, Lazada dikenali sebagai saluran.")),
-    ("Status", ("Sales: dibuat invoice. Retur: dibuat invoice lalu nota kredit (barang kembali ke stok). Status lain "
-     "(mis. Batal) dilewati.")),
+    ("Status", ("Tulis status apa saja (Sales, Retur, Batal...). Setelah diunggah, setiap status bisa dipilih: "
+     "Penjualan (dibuat invoice), Retur (invoice lalu nota kredit, barang kembali ke stok), atau Dibatalkan / lewati. "
+     "Bawaannya: Sales/kosong = penjualan, Retur = retur, lainnya dilewati.")),
     ("Penjualan", "Total harga jual baris itu (harga satuan = Penjualan ÷ Jumlah)."),
     ("Penjualan Bersih", ("Yang diterima perusahaan setelah potongan mitra/marketplace. Selisihnya menjadi diskon baris, "
      "jadi invoice bernilai Penjualan Bersih. Kosong: tanpa diskon.")),
@@ -146,9 +147,15 @@ def merchant_invoice_batch(request):
             messages.error(request, str(exc))
             post = None
     may_override = can(request.user, store, "sales.credit")
+    from apps.channels import status_choice
+    status_map = status_choice.saved(request.user, store, status_choice.SHEET_KIND)
+    if post is not None:
+        posted = status_choice.from_post(post, status_choice.SHEET_KIND)
+        status_choice.remember(request.user, store, status_choice.SHEET_KIND, posted)
+        status_map.update(posted)
     if post is not None:
         try:
-            plans = _plan(store, post, mode)
+            plans = _plan(store, post, mode, status_map)
             warehouse = _warehouse(store, post.get("warehouse"))
         except InvoiceError as exc:
             error = str(exc)
@@ -187,6 +194,9 @@ def merchant_invoice_batch(request):
         strict=False)] if post is not None and mode == "pelanggan" else []
     return render(request, "merchant/invoice_batch.html", _merchant_context(request, store,
         modes=MODES, mode=mode, plans=plans, summary=batch.summary(plans) if plans else None,
+        status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),
+            status_map) if post is not None and mode == "tempel" else [],
+        status_choices=status_choice.SHEET,
         columns=batch.COLUMNS, customers=customers, chosen=chosen, products=products,
         lines=lines or [{"item": "", "qty": "1", "price": "", "discount": ""}] * 2,
         post=post or {}, idem_key=idempotency.new_key(), warehouses=_warehouses(store),

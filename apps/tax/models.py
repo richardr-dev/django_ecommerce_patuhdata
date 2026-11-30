@@ -235,6 +235,16 @@ class InvoiceItem(models.Model):
     class Meta:
         ordering = ["id"]
 
+    @property
+    def photo_url(self):
+        """The line's picture: the varian's photo for a size, else the product's first photo."""
+        if self.variant_id and self.variant and self.variant.group_id and self.variant.group.image:
+            return self.variant.group.image.url
+        if self.product_id and self.product:
+            first = self.product.images.first()
+            return first.image_url if first else ""
+        return ""
+
     def __str__(self):
         return f"{self.description} ×{self.quantity}"
 

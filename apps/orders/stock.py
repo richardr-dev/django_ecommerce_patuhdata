@@ -158,10 +158,9 @@ def receive_goods(*, store, product, variant=None, quantity, unit_cost, warehous
         kind="receipt", reason=reason, source=source, warehouse=warehouse, unit_cost=unit_cost,
         actor=actor)
     # Open stok minus is served first, at this receipt's real cost; only the rest joins the average.
-    used = 0
-    if not variant:
-        from .deficits import cover
-        used = cover(store=store, product=product, quantity=quantity, unit_cost=unit_cost, actor=actor)
+    from .deficits import cover
+    used = cover(store=store, product=product, quantity=quantity, unit_cost=unit_cost, actor=actor,
+        variant=variant, warehouse=warehouse)
     if quantity - used > 0:
         holder.cost_price = moving_average(max(held, 0), holder.cost_price, quantity - used, unit_cost)
     elif held <= 0:

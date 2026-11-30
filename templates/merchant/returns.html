@@ -1,12 +1,16 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}Retur & Penukaran{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Retur</span><h1>Retur &amp; penukaran</h1><p>Permintaan retur dan tukar ukuran dari pembeli website maupun marketplace: periksa foto, terima barang, lalu selesaikan.</p></div>
-  {% if may_return %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="ret-start">{% icon "plus" %} Catat retur</button></div>{% endif %}</div>
+  {% if may_return %}<div class="dp-actions"><button type="button" class="btn" data-open="ret-start" data-jenis="tukar">{% icon "swap" %} Tukar barang</button><button type="button" class="btn-primary" data-open="ret-start" data-jenis="retur">{% icon "plus" %} Catat retur</button></div>{% endif %}</div>
 
 {% if may_return %}
 <dialog id="ret-start" class="pd-dialog" aria-labelledby="ret-start-title" style="width:min(460px,calc(100vw - 32px))">
   <form method="get" action="{% url 'merchant-return-start' %}">
-    <header><h2 id="ret-start-title">Catat retur</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <header><h2 id="ret-start-title">Retur atau tukar barang</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div>
+      <fieldset class="ret-kind"><legend class="sr-only">Jenis</legend>
+        <label><input type="radio" name="jenis" value="retur" checked> <span><b>Retur barang</b><small>Barang kembali, uang dikembalikan atau jadi kredit</small></span></label>
+        <label><input type="radio" name="jenis" value="tukar"> <span><b>Tukar barang</b><small>Ganti ukuran, warna, atau barang lain</small></span></label>
+      </fieldset>
       <label class="field"><span>Nomor invoice atau nomor pesanan</span><input name="q" required autofocus autocomplete="off" placeholder="INV/2026/000123 atau 2611…"></label>
       <p class="dp-help">Retur selalu dicatat dari penjualannya, supaya barang, harga, dan stok yang dikembalikan sesuai. Bisa juga dari halaman invoice: tombol <b>Retur barang</b>.</p>
     </div>
@@ -14,6 +18,14 @@
   </form>
 </dialog>
 {% include "merchant/_dialog_js.html" %}
+<script>
+(function () {   /* the two header buttons open the same dialog on Retur or Tukar; ?jenis=tukar does the same */
+  var dialog = document.getElementById("ret-start");
+  function choose(kind) { var r = dialog && dialog.querySelector('input[name="jenis"][value="' + kind + '"]'); if (r) r.checked = true; }
+  document.querySelectorAll("[data-jenis]").forEach(function (b) { b.addEventListener("click", function () { choose(b.dataset.jenis); }); });
+  var wanted = new URLSearchParams(window.location.search).get("jenis"); if (wanted) choose(wanted);
+})();
+</script>
 {% endif %}
 
 <nav class="tabs" aria-label="Status retur">

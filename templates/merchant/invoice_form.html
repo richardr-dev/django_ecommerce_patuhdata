@@ -7,7 +7,8 @@
   #lines:not([data-cols~="unit"]) [data-col="unit"],
   #lines:not([data-cols~="pct"]) [data-col="pct"],
   #lines:not([data-cols~="disc"]) [data-col="disc"],
-  #lines:not([data-cols~="note"]) [data-col="note"] { display: none; }
+  #lines:not([data-cols~="note"]) [data-col="note"],
+  #lines:not([data-cols~="foto"]) [data-col="foto"] { display: none; }
   #inv-form label { min-width: 0; }
   #inv-form label > input, #inv-form label > select, #inv-form label > textarea { width: 100%; min-width: 0; box-sizing: border-box; }
   #lines input { border: 0; background: transparent; width: 100%; }
@@ -79,6 +80,7 @@
           <summary class="inline-flex cursor-pointer list-none items-center gap-2 rounded-full bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 hover:ring-blue-300">Kolom <span class="text-slate-400">▾</span></summary>
           <div class="absolute right-0 z-20 mt-2 w-64 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-900/5">
             <p class="mb-2 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Tampilkan kolom</p>
+            <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" data-colbox="foto" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"><span class="flex-1"><b class="font-semibold">Foto produk</b><small class="block text-xs text-slate-400">Gambar barang di setiap baris</small></span></label>
             <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" data-colbox="code" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"><span class="flex-1"><b class="font-semibold">Kode / SKU</b><small class="block text-xs text-slate-400">Kode barang di invoice</small></span></label>
             <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" data-colbox="unit" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"><span class="flex-1"><b class="font-semibold">Satuan</b><small class="block text-xs text-slate-400">pcs, box, kg, jam…</small></span></label>
             <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" data-colbox="pct" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"><span class="flex-1"><b class="font-semibold">Diskon %</b><small class="block text-xs text-slate-400">Hitung diskon dari persen</small></span></label>
@@ -91,6 +93,7 @@
       <div class="overflow-x-auto px-2 pb-2">
         <table class="w-full min-w-[720px] text-sm" id="lines" data-cols="disc">
           <thead><tr class="text-[11px] uppercase tracking-wider text-slate-400">
+            <th data-col="foto" class="w-14 py-3 pl-3 text-left font-semibold">Foto</th>
             <th class="px-3 py-3 text-left font-semibold">Barang / jasa</th>
             <th data-col="code" class="w-28 px-1 py-3 text-left font-semibold">Kode</th>
             <th class="w-24 px-1 py-3 text-right font-semibold">Qty</th>
@@ -102,7 +105,7 @@
             <th class="w-9"></th>
           </tr></thead>
           {% if locks %}
-          <tbody>{% for r in initial.lines %}<tr class="border-t border-slate-100"><td class="px-3 py-3"><b class="font-semibold text-slate-800">{{ r.text }}</b>{% if r.note %}<span class="block text-xs text-slate-400">{{ r.note }}</span>{% endif %}</td><td data-col="code" class="px-1 py-3 text-slate-500">{{ r.code }}</td><td class="px-1 py-3 text-right">{{ r.qty }}</td><td data-col="unit" class="px-1 py-3 text-slate-500">{{ r.unit }}</td><td class="px-1 py-3 text-right">{{ r.price|floatformat:"0g" }}</td><td data-col="pct"></td><td data-col="disc" class="px-1 py-3 text-right">{% if r.discount %}{{ r.discount|floatformat:"0g" }}{% else %}–{% endif %}</td><td class="px-3 py-3 text-right font-bold text-slate-900">{{ r.net|floatformat:"0g" }}</td><td></td></tr>{% endfor %}</tbody>
+          <tbody>{% for r in initial.lines %}<tr class="border-t border-slate-100"><td data-col="foto" class="py-3 pl-3"></td><td class="px-3 py-3"><b class="font-semibold text-slate-800">{{ r.text }}</b>{% if r.note %}<span class="block text-xs text-slate-400">{{ r.note }}</span>{% endif %}</td><td data-col="code" class="px-1 py-3 text-slate-500">{{ r.code }}</td><td class="px-1 py-3 text-right">{{ r.qty }}</td><td data-col="unit" class="px-1 py-3 text-slate-500">{{ r.unit }}</td><td class="px-1 py-3 text-right">{{ r.price|floatformat:"0g" }}</td><td data-col="pct"></td><td data-col="disc" class="px-1 py-3 text-right">{% if r.discount %}{{ r.discount|floatformat:"0g" }}{% else %}–{% endif %}</td><td class="px-3 py-3 text-right font-bold text-slate-900">{{ r.net|floatformat:"0g" }}</td><td></td></tr>{% endfor %}</tbody>
           {% else %}<tbody id="rows"></tbody>{% endif %}
         </table>
       </div>
@@ -208,6 +211,7 @@
   var initialLines = JSON.parse(document.getElementById("initial-lines").textContent);
   var vatRate = parseFloat("{{ vat_rate|default:0|stringformat:'s' }}") || 0;
   var locked = {% if locks %}true{% else %}false{% endif %};
+  var allowMinus = {% if allow_minus %}true{% else %}false{% endif %};
   var byLabel = {}, byId = {};
   var list = document.getElementById("catalog");
   catalog.forEach(function (p) {
@@ -226,11 +230,11 @@
   function fmt(n){return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID");}  // book currency
 
   /* ── optional columns, remembered per device ───────────────────────────── */
-  var table = document.getElementById("lines"), KEY = "pd-invoice-columns";
-  var ALL = ["code", "unit", "pct", "disc", "note"];
+  var table = document.getElementById("lines"), KEY = "pd-invoice-columns-v2";
+  var ALL = ["foto", "code", "unit", "pct", "disc", "note"];
   function loadCols() {
     try { var saved = JSON.parse(window.localStorage.getItem(KEY)); if (Array.isArray(saved)) return saved; } catch (e) { /* private mode */ }
-    return ["disc"];
+    return ["foto", "disc"];
   }
   function applyCols(cols) {
     // a column that already holds data stays visible, so nothing typed is ever hidden
@@ -261,7 +265,8 @@
     var tr = document.createElement("tr");
     tr.className = "border-t border-slate-100 align-top";
     tr.innerHTML =
-      '<td class="px-3 py-2.5"><div class="cell flex items-center"><input class="item" list="catalog" autocomplete="off" placeholder="Ketik produk (nama / SKU) atau jasa…" aria-label="Barang atau jasa"></div>' +
+      '<td data-col="foto" class="py-2.5 pl-3"><span class="pp-pic line-pic" data-line-pic aria-hidden="true"></span></td>' +
+      '<td class="px-3 py-2.5"><div class="cell flex items-center"><input class="item" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pp-menu" placeholder="Ketik produk (nama / SKU) atau jasa…" aria-label="Barang atau jasa"></div>' +
       '<input type="hidden" name="product[]"><input type="hidden" name="description[]">' +
       '<div data-col="note" class="cell mt-1.5 flex items-center"><input name="note[]" maxlength="300" placeholder="Keterangan baris (opsional)" aria-label="Keterangan baris"></div>' +
       '<small class="hint mt-1 block pl-3 text-[11px] text-slate-400"></small></td>' +
@@ -292,6 +297,13 @@
     var kind = p && String(p.id).charAt(0) === "v" ? "Varian" : "Produk";
     var sizes = p && p.units && p.units.length ? " · satuan " + [p.base || "pcs"].concat(p.units.map(function (u) {
       return u.name + " (" + u.factor + ")"; })).join(", ") : "";
+    var pic = tr.querySelector("[data-line-pic]");
+    if (pic) {   // the product's (or the varian's) photo in the Foto column
+      pic.innerHTML = "";
+      if (p && p.img) { var im = document.createElement("img"); im.alt = ""; im.src = p.img;
+        im.onerror = function () { pic.textContent = (p.name || "?").charAt(0).toUpperCase(); }; pic.appendChild(im); }
+      else if (p) { pic.textContent = (p.base_name || p.name || "?").charAt(0).toUpperCase(); }
+    }
     h.textContent = p ? (p.stock === null ? kind + " · stok tidak dilacak" : kind + " · stok tersedia " + p.stock + " " + (p.base || "pcs")) + sizes :
       (tr.querySelector(".item").value.trim() ? "Jasa / biaya lain (tanpa stok)" : "");
   }
@@ -363,8 +375,78 @@
     var vi = document.getElementById("s-vat-incl"); if (vi) vi.hidden = !inclusive;
     document.getElementById("s-total").textContent = fmt(inclusive ? base + ship : base + vat + ship);
     var note = document.getElementById("stock-note");
-    note.textContent = short.length ? "⚠ Stok tidak cukup: " + short.join("; ") + ". Invoice akan ditolak." : "";
+    // With stok minus allowed the invoice goes through (the shortfall is recorded and covered by the next receipt),
+    // so there is nothing to warn about; without it the invoice would be refused, and the note says so.
+    note.textContent = short.length && !allowMinus ? "⚠ Stok tidak cukup: " + short.join("; ")
+      + ". Invoice akan ditolak; izinkan stok minus di Stok & Produk › Stok minus bila boleh terjual dulu." : "";
     note.style.color = short.length ? "#e11d48" : "";
+  }
+  /* ── product picker with photos: name, SKU, stock and price per entry; ↑ ↓ Enter, Esc closes ───────── */
+  var menu = document.createElement("div");
+  menu.id = "pp-menu"; menu.className = "pp-menu"; menu.setAttribute("role", "listbox"); menu.hidden = true;
+  document.body.appendChild(menu);
+  var menuFor = null, menuIndex = -1, picks = catalog.filter(function (p) { return p.pick !== false; });
+  function closeMenu() { menu.hidden = true; menuIndex = -1; if (menuFor) menuFor.setAttribute("aria-expanded", "false"); menuFor = null; }
+  function choose(p) {
+    if (!menuFor) return;
+    var input = menuFor; input.value = p.label || (p.sku + " — " + p.name);
+    closeMenu(); pick(input.closest("tr")); input.focus();
+  }
+  function highlight(i) {
+    var items = menu.querySelectorAll(".pp-item");
+    if (!items.length) return;
+    menuIndex = (i + items.length) % items.length;
+    items.forEach(function (el, n) { el.classList.toggle("on", n === menuIndex); el.setAttribute("aria-selected", String(n === menuIndex)); });
+    items[menuIndex].scrollIntoView({block: "nearest"});
+  }
+  function openMenu(input) {
+    var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var found = picks.filter(function (p) {
+      var hay = ((p.label || "") + " " + (p.sku || "") + " " + (p.name || "")).toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) > -1; });
+    }).slice(0, 40);
+    menu.innerHTML = "";
+    if (!found.length) { closeMenu(); return; }
+    found.forEach(function (p) {
+      var a = document.createElement("div"); a.className = "pp-item"; a.setAttribute("role", "option");
+      var pic = document.createElement("span"); pic.className = "pp-pic";
+      var initial = (p.name || "?").charAt(0).toUpperCase();
+      if (p.img) {
+        var im = document.createElement("img"); im.alt = ""; im.loading = "lazy";
+        im.onerror = function () { pic.textContent = initial; };   // a photo that fails shows the initial
+        im.src = p.img; pic.appendChild(im);
+      } else { pic.textContent = initial; }
+      var body = document.createElement("span"); body.className = "pp-body";
+      var nm = document.createElement("b"); nm.textContent = p.base_name || p.name;
+      if (p["var"]) { var tag = document.createElement("span"); tag.className = "pp-var"; tag.textContent = p["var"]; nm.appendChild(tag); }
+      var meta = document.createElement("small");
+      meta.textContent = (p.sku || "tanpa SKU") + (p.stock === null || p.stock === undefined ? "" : " · stok " + p.stock);
+      if (p.stock !== null && p.stock !== undefined && p.stock <= 0) meta.className = "pp-out";
+      body.appendChild(nm); body.appendChild(meta);
+      var price = document.createElement("span"); price.className = "pp-price"; price.textContent = fmt(num(p.price));
+      a.appendChild(pic); a.appendChild(body); a.appendChild(price);
+      a.addEventListener("mousedown", function (ev) { ev.preventDefault(); choose(p); });
+      menu.appendChild(a);
+    });
+    var box = input.getBoundingClientRect();
+    menu.style.left = (box.left + window.scrollX) + "px";
+    menu.style.top = (box.bottom + window.scrollY + 4) + "px";
+    menu.style.width = Math.max(box.width, 360) + "px";
+    menu.hidden = false; menuFor = input; input.setAttribute("aria-expanded", "true");
+    menu._items = found; highlight(0);
+  }
+  if (!locked) {
+    rows.addEventListener("focusin", function (e) { if (e.target.classList.contains("item")) openMenu(e.target); });
+    rows.addEventListener("input", function (e) { if (e.target.classList.contains("item")) openMenu(e.target); });
+    rows.addEventListener("keydown", function (e) {
+      if (!e.target.classList.contains("item") || menu.hidden) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); highlight(menuIndex + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); highlight(menuIndex - 1); }
+      else if (e.key === "Enter" && menuIndex > -1) { e.preventDefault(); choose(menu._items[menuIndex]); }
+      else if (e.key === "Escape") { closeMenu(); }
+    });
+    rows.addEventListener("focusout", function (e) { if (e.target.classList.contains("item")) setTimeout(closeMenu, 120); });
+    window.addEventListener("resize", closeMenu);
   }
   if (!locked) {
     rows.addEventListener("input", function (e) {

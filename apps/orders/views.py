@@ -1578,9 +1578,8 @@ def merchant_return_detail(request, return_id):
 
     available_variants = []
     if ret.request_type == "exchange" and ret.order_item:
-        available_variants = list(
-            ret.order_item.product.variants.filter(is_active=True).order_by("name")
-        )
+        available_variants = list(ret.order_item.product.variants.filter(is_active=True).select_related("group")
+            .order_by("group__position", "group_id", "name"))
     ret = ReturnRequest.objects.select_related("credit_note", "order", "order_item",
         "replacement_variant", "original_variant").get(pk=ret.pk)
     labels = dict(ReturnRequest.STATUS)
@@ -1616,10 +1615,14 @@ def merchant_return_start(request):
     if not found:
         found = list(invoices.filter(models.Q(order__external_order_id__iexact=query)
             | models.Q(order__invoice_number__iexact=query)).order_by("-issued_on")[:2])
+    swap = request.GET.get("jenis") == "tukar"   # "Tukar barang": the invoice's exchange dialog instead
     if len(found) == 1:
-        return redirect(reverse("merchant-invoice-detail", args=[found[0].pk]) + "?retur=1")
+        return redirect(reverse("merchant-invoice-detail", args=[found[0].pk]) + ("?tukar=1" if swap else "?retur=1"))
     orders = list(Order.objects.filter(store=store).filter(models.Q(external_order_id__iexact=query)
         | models.Q(invoice_number__iexact=query)).exclude(status="cancelled")[:2])
+    if swap and not found and orders:
+        messages.error(request, f"Pesanan {query} belum punya invoice. Penukaran barang dicatat dari invoicenya.")
+        return redirect("merchant-returns")
     if not found and len(orders) == 1:
         return redirect(reverse("merchant-order-detail", args=[orders[0].id]) + "?retur=1")
     if found or orders:
@@ -1885,6 +1888,8 @@ def merchant_stock(request):
     back = request.get_full_path()
     if request.method == "POST" and request.POST.get("action") == "move":
         return _move_stock(request, store, back)
+    if request.method == "POST" and request.POST.get("action") == "varian_stock":
+        return _save_varian_stock(request, store, back)
     if request.method == "POST":
         target_type = request.POST.get("target_type")
         try:
@@ -1955,7 +1960,9 @@ def merchant_stock(request):
         return redirect(back)
     levels = InventoryLevel.objects.filter(warehouse__store=store).select_related(
         "product", "warehouse").order_by("product__name", "warehouse__priority", "id")
-    variants = ProductVariant.objects.filter(product__store=store, is_active=True).select_related(
+    # Sizes that belong to a varian are edited in "Stok per varian" (one row of boxes per varian); the flat list
+    # keeps only variants without one.
+    variants = ProductVariant.objects.filter(product__store=store, is_active=True, group__isnull=True).select_related(
         "product").order_by("product__name", "name", "id")
     query = request.GET.get("q", "").strip()
     if query:
@@ -1979,12 +1986,92 @@ def merchant_stock(request):
         # One row per location that holds units (the first warehouse when none does yet).
         held = [(names[w], units) for w, units in locations(variant) if w in names and units]
         variant.location_rows = held or ([(warehouses[0], 0)] if warehouses else [])
+    place = names.get(int(request.GET["gudang"])) if request.GET.get("gudang", "").isdigit() else None
+    place = place or (warehouses[0] if warehouses else None)
     return render(request, "merchant/stock.html", _merchant_context(request, store,
+        varian_products=_varian_stock_blocks(store, query, place), stock_place=place,
         levels=levels, level_range=level_range, level_query=level_query, variants=variants,
         unstocked=unstocked,
         variant_range=variant_range, variant_query=variant_query, query=query,
         books_started=_books_started(store), stock_reasons=_stock_reasons(),
         warehouses=warehouses if len(warehouses) > 1 else []))
+
+
+def _varian_stock_blocks(store, query, place):
+    """Products with varian for Kelola stok: per product its varian (photo, name, SKU) and per varian its sizes with
+    the units held at ``place``."""
+    from apps.catalog.models import VariantGroup
+
+    from .variant_stock import at
+    groups = VariantGroup.objects.filter(product__store=store, product__is_active=True).select_related(
+        "product").prefetch_related("sizes").order_by("product__name", "position", "id")
+    if query:
+        groups = groups.filter(models.Q(product__name__icontains=query) | models.Q(product__sku__icontains=query)
+            | models.Q(name__icontains=query) | models.Q(sku__icontains=query)
+            | models.Q(sizes__sku__icontains=query)).distinct()
+    blocks = {}
+    for group in groups[:200]:
+        sizes = [size for size in group.sizes.all() if size.is_active]
+        for size in sizes:
+            size.here = at(size, place) if place is not None else size.stock
+        block = blocks.setdefault(group.product_id, {"product": group.product, "groups": []})
+        block["groups"].append({"group": group, "sizes": sizes})
+    return list(blocks.values())
+
+
+def _save_varian_stock(request, store, back):
+    """"Stok per varian": the boxes of one varian at one warehouse. Every size whose count changed goes through
+    Penyesuaian stok (``set_quantity``), all in one transaction."""
+    from apps.accounting import stock_adjustments
+    from apps.accounting.models import ApprovalRequest
+    from apps.catalog.models import VariantGroup
+
+    from .variant_stock import at
+    group = get_object_or_404(VariantGroup, pk=request.POST.get("group") or 0, product__store=store)
+    place = Warehouse.objects.filter(store=store, is_active=True, pk=request.POST.get("warehouse") or 0).first()
+    reason_code = request.POST.get("reason_code") or "correction"
+    if reason_code not in stock_adjustments.REASONS:
+        reason_code = "correction"
+    notes = request.POST.get("reason", "").strip()[:200] or f"Stok varian {group.name}"
+    changed, waiting, documents = 0, 0, []
+    try:
+        with transaction.atomic():
+            for size in group.sizes.select_for_update().filter(is_active=True):
+                raw = request.POST.get(f"qty_{size.pk}", "").strip()
+                if raw == "":
+                    continue
+                try:
+                    wanted = int(raw)
+                except ValueError:
+                    raise stock_adjustments.AdjustmentError(f"Stok {size.name} harus berupa angka.") from None
+                if wanted < 0:
+                    raise stock_adjustments.AdjustmentError(f"Stok {size.name} tidak boleh negatif; stok minus "
+                        "terjadi sendiri saat terjual melebihi stok.")
+                if wanted == (at(size, place) if place is not None else size.stock):
+                    continue
+                result = stock_adjustments.set_quantity(store, variant=size, new_quantity=wanted, warehouse=place,
+                    reason=reason_code, notes=notes, actor=request.user)
+                changed += 1
+                if isinstance(result, ApprovalRequest):
+                    waiting += 1
+                elif result is not None:
+                    documents.append(result.number)
+            if changed:
+                AuditLog.objects.create(store=store, actor=request.user, action="inventory.adjusted",
+                    object_type="VariantGroup", object_id=str(group.pk),
+                    details={"label": f"{group.product.name} · {group.name}", "sizes": changed})
+    except stock_adjustments.AdjustmentError as error:
+        messages.error(request, str(error))
+        return redirect(back)
+    if not changed:
+        messages.info(request, f"Stok varian {group.name} tidak berubah.")
+    elif waiting:
+        messages.info(request, f"{waiting} perubahan stok varian {group.name} di atas batas persetujuan: diajukan dan "
+            "dibukukan setelah disetujui orang lain.")
+    else:
+        messages.success(request, f"Stok {changed} ukuran varian {group.name} diperbarui"
+            + (f" lewat penyesuaian {', '.join(documents)}." if documents else "."))
+    return redirect(back)
 
 
 def _move_stock(request, store, back):
@@ -2332,6 +2419,43 @@ def _list_cell(value, column):
     return value
 
 
+def _typed_varian_keys(post):
+    """The attribute columns added on a new product's varian rows (``vg_attr_keys``, a JSON list)."""
+    import json
+    try:
+        keys = json.loads(post.get("vg_attr_keys") or "[]")
+    except ValueError:
+        return []
+    return [str(k).strip()[:40] for k in keys if str(k).strip()][:12] if isinstance(keys, list) else []
+
+
+def _typed_varian_rows(post):
+    """The varian rows typed on a new product's page (``vg_name_<i>``, ``vg_sku_<i>``, ``vg_sizes_<i>``, and
+    ``vg_attr_<i>_<column>`` per attribute column)."""
+    keys, rows = _typed_varian_keys(post), []
+    for key in sorted((k for k in post if k.startswith("vg_name_") and k[8:].isdigit()), key=lambda k: int(k[8:])):
+        index = key[8:]
+        values = [post.get(f"vg_attr_{index}_{k}", "").strip()[:80] for k in range(len(keys))]
+        row = {"index": index, "name": post.get(key, "").strip(), "sku": post.get(f"vg_sku_{index}", "").strip(),
+            "sizes": post.get(f"vg_sizes_{index}", "").strip(), "values": values,
+            "fields": {k: v for k, v in zip(keys, values, strict=True) if v}}
+        if row["name"] or row["sizes"]:
+            rows.append(row)
+    return rows
+
+
+def _create_typed_varian(request, product):
+    """Make the varian typed together with a new product, inside its save: a wrong row stops the whole save."""
+    from apps.catalog import variant_groups
+    for row in _typed_varian_rows(request.POST):
+        try:
+            variant_groups.require_sku(row["sku"])
+            variant_groups.create_group(product, name=row["name"], sku=row["sku"], fields=row["fields"],
+                sizes=variant_groups.parse_sizes(row["sizes"]), photo=request.FILES.get(f"vg_photo_{row['index']}"))
+        except variant_groups.VariantGroupError as error:
+            raise ValidationError(f"Varian {row['name'] or '(tanpa nama)'}: {error}") from error
+
+
 @login_required(login_url="/login/")
 def merchant_entity_edit(request, section, object_id=None):
     store = _staff_store(request)
@@ -2364,7 +2488,7 @@ def merchant_entity_edit(request, section, object_id=None):
     if form_ok:
         try:
             with transaction.atomic():
-                _, kept = _save_entity(request, store, section, entity, form, instance, variants)
+                saved_obj, kept = _save_entity(request, store, section, entity, form, instance, variants)
         except ValidationError as error:
             if not instance:
                 form.instance.pk = None
@@ -2374,8 +2498,18 @@ def merchant_entity_edit(request, section, object_id=None):
                 messages.info(request, f"{kept} varian sudah punya riwayat pesanan, jadi dinonaktifkan "
                     "dan tidak dihapus.")
             messages.success(request, f"{title} berhasil disimpan.")
+            if entity is Product and request.POST.get("then") == "varian":
+                # "Simpan & tambah varian": back on the product with the varian dialog open.
+                return redirect(reverse("merchant-entity-edit", args=["products", saved_obj.pk])
+                    + "?buka=vg-add#variants")
             return redirect("merchant-entity-list", section=section)
     extra = {}
+    if section == "products" and instance is not None:
+        extra["ungrouped_sizes"] = list(instance.variants.filter(group__isnull=True).order_by("name"))
+    if section == "products" and instance is None:
+        import json
+        extra["new_varian_rows"] = _typed_varian_rows(request.POST) if request.method == "POST" else []
+        extra["new_varian_keys_json"] = json.dumps(_typed_varian_keys(request.POST) if request.method == "POST" else [])
     if section == "products":
         # Channel platform list for the sidebar marketplace connections widget.
         from apps.channels.models import SalesChannel
@@ -2457,6 +2591,8 @@ def _save_entity(request, store, section, entity, form, instance, variants):
     if hasattr(form, "save_wholesale"):
         form.save_wholesale(saved)
     kept = variants.save_all(saved, request.user) if variants is not None and variants.is_bound else 0
+    if entity is Product and not instance:
+        _create_typed_varian(request, saved)
     has_variants = entity is Product and saved.variants.filter(is_active=True).exists()
     if hasattr(form, "save_stock") and not has_variants:
         form.save_stock(saved, request.user)

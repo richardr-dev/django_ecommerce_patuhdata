@@ -98,8 +98,8 @@ def invoice_rows(store, upload):
       the line total at the retail price, so the price is Sales / Qty; ``Net Sales`` (what the company keeps
       after the mitra or marketplace cut) makes the rest a line discount, so the invoice shows both. ``Ongkir``
       is the courier cost the company paid (an expense, not billed). A Sales Channel naming a mitra puts the
-      sale under that mitra. A Retur row is invoiced and credited back
-      (``status`` column); rows with any other Status than Sales are left out and counted."""
+      sale under that mitra. The Status text is kept in the paste's status column; what each status becomes
+      (sale, return = invoiced and credited back, or left out) is decided by ``invoice_batch.parse_paste``."""
     headers, rows = read_rows(upload)
     notes, out = [], []
     if "item:item no" in headers:
@@ -159,14 +159,11 @@ def invoice_rows(store, upload):
         if not need.issubset(headers) or not ({"customer name", "pelanggan"} & set(headers)):
             raise ValueError("Kolom wajib: Tanggal, SKU, Jumlah, Nama Pelanggan (atau Date, SKU, Qty, Customer Name). "
                              "Gunakan template yang bisa diunduh di halaman ini.")
-        left, cut, returned = 0, 0, 0
+        cut = 0
         for row in rows:
-            status = row.get("status", "").lower()
-            is_return = any(word in status for word in ("retur", "return", "dikembalikan", "refund"))
-            if status and not is_return and status not in {"sales", "penjualan", "selesai", "lunas"}:
-                left += 1
-                continue
-            returned += is_return
+            # The row's own status text travels to the paste: the page lists every status with what it becomes
+            # (Penjualan, Retur, Dibatalkan / lewati) and the person may choose otherwise (status_choice.SHEET).
+            status = " ".join(row.get("status", "").split())
             qty = row.get("qty", "") or "1"
             price = _first(row, "unit price", "harga satuan", "harga")
             if not price and row.get("sales"):
@@ -188,12 +185,15 @@ def invoice_rows(store, upload):
                         _first(row, "sku", "barang"), qty, price, discount,
                         _first(row, "phone number", "telepon", "phone"), place,
                         _first(row, "sales channel", "saluran"), _first(row, "ongkir ditagih"),
-                        _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), "retur" if is_return else ""])
-        if left:
-            notes.append(f"{left} baris dengan Status selain Sales atau Retur (mis. Batal) dilewati.")
-        if returned:
-            notes.append(f"{returned} baris Retur: penjualannya dibuat lalu langsung dibuatkan nota kredit (barang "
-                         "kembali ke stok, ongkirnya tetap dicatat sebagai biaya).")
+                        _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status])
+        from apps.channels.status_choice import RETURN, SKIP, sheet_guess
+        guessed = [sheet_guess(row.get("status", "")) for row in rows]
+        if guessed.count(SKIP):
+            notes.append(f"{guessed.count(SKIP)} baris dengan Status selain Sales atau Retur (mis. Batal) akan dilewati. "
+                         "Ubah di “Status di file” bila perlu, lalu periksa lagi.")
+        if guessed.count(RETURN):
+            notes.append(f"{guessed.count(RETURN)} baris Retur: penjualannya dibuat lalu langsung dibuatkan nota kredit "
+                         "(barang kembali ke stok, ongkirnya tetap dicatat sebagai biaya).")
         if cut:
             notes.append(f"{cut} baris: selisih Penjualan dan Penjualan Bersih dicatat sebagai diskon baris, "
                          "jadi invoice bernilai Penjualan Bersih dan harga jualnya tetap terlihat.")

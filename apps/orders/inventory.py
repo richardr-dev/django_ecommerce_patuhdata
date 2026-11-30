@@ -91,8 +91,12 @@ def release_order_inventory(order, *, actor=None, reason="order_cancelled"):
             kind="release", quantity=allocation.quantity, reason=reason, actor=actor,
             previous_on_hand=level.on_hand, new_on_hand=level.on_hand,
             previous_reserved=previous_reserved, new_reserved=level.reserved)
-    # Pre-order items were never reserved: they use a daily quota, not stock.
+    # Pre-order items were never reserved: they use a daily quota, not stock. A line sold short (stok minus)
+    # committed what the shelf had at once and holds no reservation.
+    short = _short_lines(order)
     for item in order.items.select_for_update().exclude(variant_id=None).exclude(is_preorder=True):
+        if item.pk in short:
+            continue
         variant = ProductVariant.objects.select_for_update().get(id=item.variant_id)
         if InventoryMovement.objects.filter(order_item=item, variant=variant,
                 kind__in={"release", "commit"}).exists():
@@ -125,7 +129,10 @@ def commit_order_inventory(order, *, actor=None):
             previous_on_hand=previous_on_hand, new_on_hand=level.on_hand,
             previous_reserved=previous_reserved, new_reserved=level.reserved)
     # Pre-order items were never reserved: they use a daily quota, not stock.
+    short = _short_lines(order)
     for item in order.items.select_for_update().exclude(variant_id=None).exclude(is_preorder=True):
+        if item.pk in short:
+            continue
         variant = ProductVariant.objects.select_for_update().get(id=item.variant_id)
         if InventoryMovement.objects.filter(order_item=item, variant=variant, kind="commit").exists():
             continue
@@ -139,6 +146,13 @@ def commit_order_inventory(order, *, actor=None):
             quantity=item.quantity, reason="order_packed", actor=actor,
             previous_on_hand=previous_on_hand, new_on_hand=variant.stock,
             previous_reserved=previous_reserved, new_reserved=variant.reserved)
+
+
+def _short_lines(order):
+    """Variant lines of ``order`` sold short: the shelf part was committed at once, the rest is a deficit."""
+    from .models import StockDeficit
+    return set(StockDeficit.objects.filter(order_item__order=order, variant__isnull=False)
+        .values_list("order_item_id", flat=True))
 
 
 def _commit_variant(store, item, variant, quantity, *, warehouse, actor=None):
@@ -212,7 +226,11 @@ def deduct_invoice_stock(order, *, allow_negative=False, actor=None, warehouse=N
                     from .variant_stock import at
                     available = min(available, at(variant, warehouse))
                 if available < qty:
-                    shortages.append((item.sku, qty, available))
+                    if not allow_negative or (variant.cost_price is None and item.product.cost_price is None):
+                        shortages.append((item.sku, qty, available))
+                        continue
+                    from .deficits import take_variant_short
+                    take_variant_short(item, variant, qty, warehouse=warehouse, actor=actor)
                     continue
                 reserve_variant(item, variant, qty)
                 if warehouse is not None:

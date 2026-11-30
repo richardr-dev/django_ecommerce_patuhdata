@@ -41,6 +41,13 @@
         {% for code, label, help in import_states %}<div class="ds-check-wrap" style="margin-bottom:8px"><label class="ds-check"><input type="checkbox" name="states" value="{{ code }}"{% if code in default_states %} checked{% endif %}> {{ label }}</label> <small>{{ help }}</small></div>{% endfor %}
         <small style="color:var(--ds-muted)">Pesanan dengan status lain dilewati dan masuk saat file berikutnya diimpor. Pesanan yang sudah pernah diimpor selalu diperbarui statusnya; bila kemudian dibatalkan atau diretur, penjualannya ditarik kembali.</small></fieldset>{% endif %}
 
+      {% if platform != "manual" %}<fieldset class="field" style="margin-top:18px;border:0;padding:0"><legend style="font-weight:600;margin-bottom:6px">Status di file</legend>
+        <small style="color:var(--ds-muted);display:block;margin-bottom:8px">Setiap status di file (mis. “Dibatalkan”, “Pengembalian Dana”, “Selesai”) dicatat menurut pilihan di sini. Pilih file, lalu periksa.</small>
+        <div><button type="button" class="btn" hx-post="{% url 'merchant-import-statuses' %}" hx-encoding="multipart/form-data"
+          hx-include="closest form" hx-target="#status-map" hx-swap="outerHTML" hx-trigger="click, change from:#id_file">{% icon "search" %} Periksa status file</button></div>
+        <div id="status-map" class="sm-wrap"></div>
+      </fieldset>{% endif %}
+
       <label class="field" style="margin-top:18px"><span>Tampil di Pesanan</span>
         <select name="show_in_orders"><option value="1"{% if chosen_show %} selected{% endif %}>Ya, tampilkan juga di Pesanan</option><option value="0"{% if not chosen_show %} selected{% endif %}>Tidak, cukup di Invoice penjualan</option></select>
         <small style="color:var(--ds-muted)">Pesanan hasil impor selalu tercatat di Invoice penjualan, rekap channel dan pembukuan. Pilih “Tidak” bila halaman Pesanan hanya untuk pesanan yang Anda kemas sendiri; Anda tetap bisa melihatnya lewat “Tampilkan juga” di Pesanan.</small></label>
@@ -103,7 +110,8 @@
   {% endif %}{% if summary.no_stock %}<div class="tile"><small>Stok belum dikurangi</small><strong style="color:var(--ds-warn)">{{ summary.no_stock }}</strong><span>penjualan dicatat, tapi stok produknya kurang</span></div>
   {% endif %}{% if summary.updated %}<div class="tile"><small>Status diperbarui</small><strong>{{ summary.updated }}</strong><span>pesanan lama</span></div>{% endif %}
   {% if summary.cancelled %}<div class="tile"><small>Batal / retur</small><strong>{{ summary.cancelled }}</strong><span>penjualannya ditarik kembali</span></div>{% endif %}
-  {% if summary.cancelled_skipped %}<div class="tile"><small>Batal dilewati</small><strong>{{ summary.cancelled_skipped }}</strong><span>tidak diimpor sesuai pilihan Anda</span></div>{% endif %}
+  {% if summary.cancelled_skipped %}<div class="tile"><small>Batal / retur dilewati</small><strong>{{ summary.cancelled_skipped }}</strong><span>tidak diimpor sesuai pilihan Anda</span></div>{% endif %}
+  {% if summary.status_skipped %}<div class="tile"><small>Status dilewati</small><strong>{{ summary.status_skipped }}</strong><span>status yang Anda pilih “Lewati”</span></div>{% endif %}
   {% if summary.skipped %}<div class="tile"><small>Belum dibayar</small><strong>{{ summary.skipped }}</strong><span>dilewati</span></div>{% endif %}
   {% if summary.errors %}<div class="tile"><small>Gagal</small><strong style="color:var(--ds-bad)">{{ summary.errors|length }}</strong><span>lihat rincian di bawah</span></div>{% endif %}
 </div>

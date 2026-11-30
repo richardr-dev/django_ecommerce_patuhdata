@@ -72,7 +72,7 @@
         <input type="hidden" name="action" value="settle_exchange">
         <div class="form-grid" style="padding:0;grid-template-columns:repeat(2,minmax(0,1fr))">
           <label class="field"><span>Varian pengganti</span>
-            <select name="replacement_variant_id" required>{% for v in available_variants %}{% if v.pk != ret.original_variant_id and v.pk != ret.order_item.variant_id %}<option value="{{ v.id }}"{% if ret.replacement_variant_id == v.id %} selected{% endif %}>{{ v.name }} · stok {{ v.stock }}</option>{% endif %}{% endfor %}</select></label>
+            <select name="replacement_variant_id" required>{% for v in available_variants %}{% if v.pk != ret.original_variant_id and v.pk != ret.order_item.variant_id %}<option value="{{ v.id }}"{% if ret.replacement_variant_id == v.id %} selected{% endif %}>{{ v.name }} · stok {{ v.stock_shown }}</option>{% endif %}{% endfor %}</select></label>
           <label class="field"><span>Jumlah</span><input type="number" name="quantity" min="1" max="{{ ret.order_item.quantity }}" value="{{ ret.order_item.quantity }}"></label>
           <label class="field"><span>Kurir pengganti</span><input name="replacement_courier" placeholder="jne, jnt…"></label>
           <label class="field"><span>No. resi pengganti</span><input name="replacement_tracking_number"></label>

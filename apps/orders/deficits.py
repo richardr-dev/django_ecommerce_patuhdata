@@ -10,8 +10,12 @@ with a ``deficit_cover`` movement, and the difference between the receipt's real
 provisional one is posted to HPP against Persediaan. Only what is left of the receipt joins the
 moving average. Cancelling or editing the sale releases its deficit.
 
-Refused, never guessed: a product without a cost price, products with variants, and anyone who is not
-allowed (``stock.oversell``: admin and manager; automatic jobs never sell short)."""
+A size or colour (a variant) is sold short the same way (``sell_variant_short``): what its shelf holds leaves at
+once, the rest is a deficit on that variant and warehouse at the variant's cost (else the product's), and the
+next receipt of that variant covers it.
+
+Refused, never guessed: an item without a cost price, and anyone who is not allowed (``stock.oversell``: admin
+and manager; automatic jobs never sell short)."""
 from decimal import Decimal
 
 from django.db import transaction
@@ -30,9 +34,16 @@ def may_sell_short(store, actor):
         and permissions.can(actor, store, "stock.oversell"))
 
 
-def open_deficits(store, product=None):
+def open_deficits(store, product=None, variant=None):
+    """Open deficits; with ``product`` only that product's own (not its variants'), with ``variant`` that size's."""
     rows = StockDeficit.objects.filter(store=store, released_at__isnull=True, quantity__gt=F("covered"))
-    return rows.filter(product=product) if product is not None else rows
+    if variant is not None:
+        return rows.filter(variant=variant)
+    return rows.filter(product=product, variant__isnull=True) if product is not None else rows
+
+
+def variant_cost(variant):
+    return variant.cost_price if variant.cost_price is not None else variant.product.cost_price
 
 
 def summary(store):
@@ -66,20 +77,53 @@ def sell_short(order_item, level, quantity, *, actor=None):
     return deficit
 
 
+def sell_variant_short(order_item, variant, quantity, *, warehouse=None, actor=None):
+    """Record ``quantity`` units of a variant line the shelf could not give (the units it had already left).
+    ``variant`` is locked by the caller; its stock is not changed."""
+    cost = variant_cost(variant)
+    if cost is None:
+        raise ValueError(f"{variant} belum punya harga pokok, jadi tidak bisa dijual melebihi stok.")
+    deficit = StockDeficit.objects.create(store=order_item.order.store, product=variant.product, variant=variant,
+        warehouse=warehouse, order_item=order_item, quantity=quantity, provisional_cost=cost, created_by=actor)
+    record_movement(store=deficit.store, order_item=order_item, variant=variant, kind="deficit",
+        quantity=quantity, reason="Dijual melebihi stok (stok minus)", actor=actor,
+        previous_on_hand=variant.stock, new_on_hand=variant.stock, previous_reserved=variant.reserved,
+        new_reserved=variant.reserved, source_type="deficit", source_id=deficit.pk, unit_cost=cost,
+        warehouse=warehouse)
+    return deficit
+
+
+def take_variant_short(order_item, variant, quantity, *, warehouse=None, actor=None):
+    """A variant line bigger than its shelf: what is there leaves now (reserved and committed for this line),
+    the rest becomes stok minus. ``variant`` must be locked; returns the deficit."""
+    from .inventory import _commit_variant, reserve_variant
+    available = variant.available_stock
+    if warehouse is not None:
+        from .variant_stock import at
+        available = min(available, at(variant, warehouse))
+    available = max(available, 0)
+    if available:
+        reserve_variant(order_item, variant, available)
+        _commit_variant(order_item.order.store, order_item, variant, available, warehouse=warehouse, actor=actor)
+        variant.refresh_from_db()
+    return sell_variant_short(order_item, variant, quantity - available, warehouse=warehouse, actor=actor)
+
+
 @transaction.atomic
-def cover(*, store, product, quantity, unit_cost, actor=None):
-    """Use up to ``quantity`` just-received units to cover the product's open deficits. Returns how
-    many units were used; the caller averages only the rest into the cost price."""
+def cover(*, store, product, quantity, unit_cost, actor=None, variant=None, warehouse=None):
+    """Use up to ``quantity`` just-received units to cover the product's (or the variant's) open deficits.
+    Returns how many units were used; the caller averages only the rest into the cost price."""
     from .stock import stock_out
 
     used = 0
-    for deficit in open_deficits(store, product).select_for_update():
+    for deficit in open_deficits(store, product, variant).select_for_update():
         matched = min(deficit.open, quantity - used)
         if matched <= 0:
             break
-        stock_out(store=store, product=product, quantity=matched, kind="deficit_cover",
+        stock_out(store=store, product=product, variant=variant, quantity=matched, kind="deficit_cover",
             reason=f"Menutup stok minus pesanan {deficit.order_item.order_id}"[:200],
-            source=("deficit", deficit.pk), unit_cost=unit_cost, actor=actor)
+            source=("deficit", deficit.pk), unit_cost=unit_cost, actor=actor,
+            warehouse=warehouse if variant is not None else None)
         deficit.covered += matched
         deficit.save(update_fields=["covered"])
         covered = StockDeficitCover.objects.create(deficit=deficit, quantity=matched, unit_cost=unit_cost,
@@ -94,7 +138,7 @@ def post_cover(covered, *, actor=None):
     from apps.accounting.ledger import COGS, INVENTORY, post_entry
     deficit = covered.deficit
     return post_entry(deficit.store, date=covered.covered_on, actor=actor, source=("stock_revalue", covered.pk),
-        memo=f"Koreksi HPP stok minus {deficit.product.sku or deficit.product.name}"[:300],
+        memo=f"Koreksi HPP stok minus {(deficit.variant.sku if deficit.variant_id else deficit.product.sku) or deficit.product.name}"[:300],
         amounts={COGS: covered.adjustment, INVENTORY: -covered.adjustment})
 
 
@@ -108,8 +152,9 @@ def release(order, *, actor=None, reason="pesanan_dibatalkan"):
     for deficit in StockDeficit.objects.select_for_update().filter(order_item__order=order,
             released_at__isnull=True):
         if deficit.covered:
-            stock_in(store=deficit.store, product=deficit.product, quantity=deficit.covered, kind="return",
-                reason=reason[:200], source=("deficit", deficit.pk), warehouse=deficit.inventory_level.warehouse,
+            stock_in(store=deficit.store, product=deficit.product, variant=deficit.variant,
+                quantity=deficit.covered, kind="return", reason=reason[:200], source=("deficit", deficit.pk),
+                warehouse=(deficit.warehouse if deficit.variant_id else deficit.inventory_level.warehouse),
                 actor=actor)
             for covered in deficit.covers.all():
                 reverse_source(deficit.store, "stock_revalue", covered.pk, actor=actor)

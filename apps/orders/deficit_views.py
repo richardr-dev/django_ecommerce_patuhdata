@@ -28,10 +28,10 @@ def merchant_stock_minus(request):
         audit_log(store, request.user, "stock.negative_allowed" if allow else "stock.negative_refused", store)
         messages.success(request, "Stok minus diizinkan." if allow else "Stok minus tidak diizinkan lagi.")
         return redirect("merchant-stock-minus")
-    rows = list(deficits.open_deficits(store).select_related("product", "order_item__order", "created_by"))
+    rows = list(deficits.open_deficits(store).select_related("product", "variant", "warehouse", "order_item__order", "created_by"))
     for row in rows:
         row.value = row.open * row.provisional_cost
-    recent = (store.stock_deficits.filter(covered__gt=0).select_related("product").prefetch_related("covers")
+    recent = (store.stock_deficits.filter(covered__gt=0).select_related("product", "variant").prefetch_related("covers")
         .order_by("-id")[:20])
     return render(request, "merchant/stock_minus.html", _merchant_context(request, store, rows=rows,
         summary=deficits.summary(store), recent=recent, can_switch=can_switch,

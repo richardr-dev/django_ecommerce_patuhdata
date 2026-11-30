@@ -40,7 +40,6 @@ MAX_INVOICES = 300
 HEADER_WORDS = {"no", "no.", "ref", "referensi", "no ref", "no. ref", "nomor", "kelompok"}
 COLUMNS = ["No. ref", "Pelanggan", "Tanggal", "Jatuh tempo", "Barang (SKU) atau jasa", "Jumlah", "Harga",
     "Diskon", "Telepon", "Alamat", "Saluran", "Ongkir ditagih", "Ongkir dibayar", "Status"]
-RETURN_WORDS = ("retur", "return", "dikembalikan", "refund")
 SHIPPING_COST_CATEGORY = "6700"   # Transportasi & ongkos kirim
 # Order.channel for the words a sales sheet uses ("Shopee Toko Mitra", "Tokopedia", "TikTok"...).
 CHANNEL_WORDS = (("shopee", "shopee"), ("tokopedia", "tokopedia"), ("tiktok", "tiktok_shop"), ("lazada", "lazada"),
@@ -182,8 +181,24 @@ def _price(store, planned, *, inclusive):
         planned.returned_total = back + (vat_for(store, back)[1] if planned.tax else ZERO)
 
 
-def parse_paste(store, text, *, inclusive=False):
-    """Pasted rows → ``[Planned]`` in the order their references first appear."""
+def statuses_in(text):
+    """The status column of every pasted row (the 14th cell), for the page's status table."""
+    found = []
+    for raw in (text or "").splitlines():
+        if not raw.strip():
+            continue
+        cells = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(";"))]
+        if cells and cells[0].lower() in HEADER_WORDS:
+            continue
+        found.append(cells[13] if len(cells) > 13 else "")
+    return found
+
+
+def parse_paste(store, text, *, inclusive=False, status_map=None):
+    """Pasted rows → ``[Planned]`` in the order their references first appear. Each row's status becomes a
+    sale, a return (invoiced, then credited back) or is left out: ``status_map`` (the person's choice per status
+    text, ``status_choice.SHEET``) else the guess from the words."""
+    from apps.channels.status_choice import RETURN, SHEET_KIND, SKIP, resolve
     products, plans, order, partners = _products(store), {}, [], _partners(store)
     for number, raw in enumerate((text or "").splitlines(), start=1):
         if not raw.strip():
@@ -193,6 +208,9 @@ def parse_paste(store, text, *, inclusive=False):
             continue
         cells += [""] * (14 - len(cells))
         ref, name, issued, due, item, qty, price, discount, phone, address, channel, ongkir, paid, status = cells[:14]
+        kind = resolve(SHEET_KIND, status, status_map or {})
+        if kind == SKIP:
+            continue
         key = ref or f"baris-{number}"   # a row without a reference is an invoice of its own
         planned = plans.get(key)
         if planned is None:
@@ -228,7 +246,7 @@ def parse_paste(store, text, *, inclusive=False):
         if error:
             planned.errors.append(f"baris {number}: {error}")
         else:
-            if any(word in status.lower() for word in RETURN_WORDS):
+            if kind == RETURN:
                 planned.returned.append(len(planned.lines))
             planned.lines.append(line)
     found = [plans[key] for key in order]

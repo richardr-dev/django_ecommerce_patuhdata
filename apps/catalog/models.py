@@ -398,8 +398,35 @@ class ProductImage(models.Model):
         return self.file.url if self.file else self.url
 
 
+class VariantGroup(models.Model):
+    """A varian the buyer picks by look (a colour, a motif, a model): one photo and its own fields ("Warna: Hitam",
+    "Bahan: Kulit"), holding many sizes. Each size is a ``ProductVariant`` (its own SKU, price and stock); the group
+    only describes and shows them together (``catalog/variant_groups.py``)."""
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variant_groups")
+    name = models.CharField(max_length=80)
+    # The varian's own SKU (e.g. M3601-BLACK); each size's SKU starts with it (M3601-BLACK-41).
+    sku = models.CharField(max_length=60, blank=True)
+    image = models.FileField(upload_to=StoreUploadPath("products"), blank=True)
+    attributes = models.JSONField(default=dict, blank=True)
+    notes = models.TextField(blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["product", "name"], name="unique_variant_group_name")]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def image_url(self):
+        return self.image.url if self.image else ""
+
+
 class ProductVariant(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variants")
+    # The varian (colour, motif) this size belongs to, with its photo and fields; empty for a plain variant.
+    group = models.ForeignKey(VariantGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name="sizes")
     name = models.CharField(max_length=160)
     sku = models.CharField(max_length=80)
     attributes = models.JSONField(default=dict, help_text='Example: {"size": "M", "color": "Black"}')
@@ -455,6 +482,26 @@ class ProductVariant(models.Model):
     @property
     def available_stock(self):
         return max(0, self.stock - self.reserved)
+
+    @property
+    def size(self):
+        return (self.attributes or {}).get("Ukuran", "")
+
+    @property
+    def stock_shown(self):
+        """The shelf less what was sold short and not yet received (stok minus): -2 means two units owed."""
+        from django.db.models import F, Sum
+        owed = self.stock_deficits.filter(released_at__isnull=True).aggregate(
+            n=Sum(F("quantity") - F("covered")))["n"] or 0
+        return self.stock - owed
+
+    @property
+    def image_url(self):
+        """The varian's photo, else the product's first photo."""
+        if self.group_id and self.group.image:
+            return self.group.image.url
+        first = self.product.images.first()
+        return first.image_url if first else ""
 
     def __str__(self):
         return f"{self.product.name} / {self.name}"

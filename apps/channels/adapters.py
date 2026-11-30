@@ -87,10 +87,12 @@ class MarketplaceOrder:
     tracking_number: str = ""
     status_text: str = ""  # the marketplace's own label, kept for display
     raw: dict = field(default_factory=dict)
+    # The category the person chose for this status on the import page (channels/status_choice.py).
+    state_override: str = ""
 
     @property
     def state(self):
-        return normalize_state(self.status_text)
+        return self.state_override or normalize_state(self.status_text)
 
     @property
     def subtotal(self):

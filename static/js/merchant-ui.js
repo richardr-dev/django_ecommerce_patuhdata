@@ -369,6 +369,38 @@
     }
   });
 
+  /* Photo tile: <label data-photo-tile> holding a file input, an <img> and a × button. Empty it shows a dotted "+";
+     a chosen photo shows inside it (click to change, × to remove). A tile with data-remove-input names the hidden
+     input that tells the server to drop a saved photo. */
+  function tileOf(el) { return el && el.closest && el.closest("[data-photo-tile]"); }
+  function showTile(tile, src) {
+    var img = tile.querySelector("img"), clear = tile.querySelector("[data-photo-clear]");
+    if (img) { img.hidden = !src; if (src) img.src = src; else img.removeAttribute("src"); }
+    tile.classList.toggle("has-photo", !!src);
+    if (clear) clear.hidden = !src;
+  }
+  document.addEventListener("change", function (event) {
+    var tile = tileOf(event.target);
+    if (!tile || event.target.type !== "file") return;
+    var file = event.target.files && event.target.files[0];
+    if (file) {
+      showTile(tile, URL.createObjectURL(file));
+      var flag = tile.dataset.removeInput && document.getElementsByName(tile.dataset.removeInput)[0];
+      if (flag) flag.value = "";
+    }
+  });
+  document.addEventListener("click", function (event) {
+    var clear = event.target.closest && event.target.closest("[data-photo-clear]");
+    var tile = tileOf(clear);
+    if (!clear || !tile) return;
+    event.preventDefault(); event.stopPropagation();
+    var input = tile.querySelector('input[type="file"]');
+    if (input) input.value = "";
+    var flag = tile.dataset.removeInput && tile.querySelector('input[name="' + tile.dataset.removeInput + '"]');
+    if (flag) flag.value = "1";
+    showTile(tile, "");
+  });
+
   function ready() { wireRupiah(document); wireToasts(); ensureDialog(); rememberVisit(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
 })();

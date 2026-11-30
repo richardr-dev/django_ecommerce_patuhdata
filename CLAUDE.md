@@ -92,8 +92,8 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `product` is the parent); `InvoiceItem.variant` and `OrderItem.variant` keep it, so stock, the warehouse rows, HPP
   (the variant's cost), edit, void and credit-note restock all act on that size. The form's picker lists each active
   variant as its own entry (`product[]` = `v<id>`, `_catalog` / `_item` in `invoice_form_views.py`) and hides a parent
-  that has variants; the batch takes a variant SKU or barcode and refuses a parent SKU. A variant is never sold short
-  (`sales._variant_shortages`), whatever the stok minus switch says.
+  that has variants; the batch takes a variant SKU or barcode and refuses a parent SKU. A variant sells short only when stok
+  minus is on and the person may (`sales._check_stock` treats `_variant_shortages` like product shortages).
 - **Buat banyak invoice** (`tax/invoice_batch.py`, page `/books/sales/invoices/banyak/`, `tax/batch_views.py`,
   `templates/merchant/invoice_batch.html`; tests `tests/test_invoice_batch.py`; built 2026-11-22). Not a second invoice
   form: it has no pricing or posting of its own. Two ways in: paste from Excel (`No. ref; pelanggan; tanggal; jatuh tempo;
@@ -125,7 +125,10 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `tax/sales.py`): stock leaves and HPP is booked in the same transaction, so the shelf and
   Persediaan cannot disagree. Products with no inventory level are untracked and not blocked.
   The one exception is stok minus, below.
-- **Stok minus (negative stock) is a per-store switch, off by default** (`Store.allow_negative_stock`,
+- **Stok minus (negative stock) is a per-store switch** (`Store.allow_negative_stock`; the model default stays off so
+  tests are unchanged, but `provisioning.install` switches it **on** for every newly installed company, and the page is
+  open to Starter too: user decision 2026-11-30, "stock can be minus, it is replenished later"; size chips show
+  `ProductVariant.stock_shown`, e.g. -2;
   page "Stok minus", service `orders/deficits.py`). Decided rules: the switch is per store only (not per
   product or warehouse); only admin and manager may sell short (`stock.oversell`), automatic jobs never
   do; open minus is a warning at month-end (control `negative_stock`, a Tutup buku step), not a block.
@@ -140,8 +143,14 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   - Worked example (pinned by `tests/test_negative_stock.py`): 100 units at Rp60.000, sell 120 → shelf 0,
     minus 20, HPP Rp7.200.000. Receive 50 at Rp65.000 → 20 cover the minus, HPP +Rp100.000 (final
     Rp7.300.000), shelf 30 at Rp65.000 = Rp1.950.000.
-  - Refused, never guessed: a product with no cost price, and products with variants. The online
-    storefront never sells short. A marketplace import does (the sale already happened) when the switch
+  - Refused, never guessed: an item with no cost price (a variant uses its own cost, else the product's).
+    The online storefront never sells short.
+  - **Variants sell short too** (2026-11-30, user decision "inventory can be minus"; `deficits.take_variant_short`,
+    `StockDeficit.variant` / `.warehouse` with `inventory_level` empty, migration `orders/0053`; worked example
+    `test_stok_minus_on_a_size_worked_example` in `tests/test_invoice_variants.py`): what the size's shelf (or the
+    chosen warehouse) holds is reserved and committed at once, the rest is a deficit at the variant's cost; the
+    reserve/commit/release loops skip such lines (`inventory._short_lines`). `receive_goods(variant=)` covers the
+    variant's open minus first (`deficits.cover(variant=, warehouse=)`), and void/edit releases it. A marketplace import does (the sale already happened) when the switch
     is on. Voiding or editing the sale releases its deficit; units a receipt already gave it return to
     the shelf and the correction is reversed. A manual stock edit on Kelola stok does not cover a deficit.
 - **A sale can be made from one chosen location** (`create_sales_invoice(warehouse=)`, `stock_out(warehouse=)`,
@@ -325,6 +334,14 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   penukaran (`merchant-return-start`, `/books/returns/catat/?q=`: finds the invoice by number, or by marketplace order
   number, and opens its dialog with `?retur=1`), and Buat baru › Retur barang. All post to `merchant-return-create`
   (`next=` brings a refusal back to the page it came from). Permission `returns.manage` (admin, manager, ops).
+- **Where an exchange starts** (2026-11-30, `tests/test_exchange_flow.py`): Retur & penukaran has "Tukar barang" next to
+  "Catat retur" (one dialog with a Retur / Tukar choice; `merchant-return-start?jenis=tukar` opens the invoice with
+  `?tukar=1`, which auto-opens its swap dialog), and Buat baru › Tukar barang. The swap dialog offers, per line, the
+  other sizes of the same product grouped by varian with their stock (`exchanges._same_product_choices`), or any SKU
+  typed. A replacement size may go into stok minus under the sale rule: the invoice swap through
+  `create_sales_invoice(actor=)`, the return-request exchange through `returns._send_replacement` (what the shelf has
+  leaves, the rest is `sell_variant_short` on the order line); without the switch it is refused with where to turn
+  it on.
 - **A return needs a photo before it is approved** (buyer uploads it with the request; a seller can add
   it on the return page). An exchange can only ask for a size that is in stock now. Photos are
   verified with Pillow (PNG/JPG/WebP, max 5 MB). Seller-recorded returns start as `requested`.
@@ -460,6 +477,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   (`scope.marketplace_orders` excluded): a marketplace moves its own parcels, so a marketplace card has no pack or
   ship buttons, only courier, resi (with copy), the marketplace status and the review flag (`ChannelOrder.attention`).
   "Unggah label resi" (`orders/resi_labels.py`, `label_views.py`) reads PDF labels with pypdf, no OCR engine.
+- **Status di file** (`channels/status_choice.py`, `ImportPreference.status_map` per import kind, migration
+  `channels/0012`; tests `tests/test_import_status_choice.py`; 2026-11-30, user decision: both imports). Every status text
+  in an imported file is listed with its count and the system's guess, and the person picks what it becomes; the choice
+  is remembered per person and company. Impor pesanan: "Periksa status file" (`merchant-import-statuses`, htmx, writes
+  nothing) → Selesai / Dikirim / Diproses / Dibatalkan / Retur / Lewati, applied by `import_orders(status_map=)`
+  (`MarketplaceOrder.state_override`; "Lewati" leaves even an already imported order untouched). Dibatalkan and Retur
+  are separate ticks now (`import_prefs.STATES` has `returned`; an old saved "cancelled" also means returned until the
+  person saves again). Sales sheet: the row's own Status text stays in paste column 14 and `parse_paste(status_map=)`
+  decides Penjualan / Retur (invoice + nota kredit) / Dibatalkan-lewati; default Sales or empty = sale, retur words =
+  return, anything else skipped.
 - **Each person's import and Pesanan defaults** (`channels.ImportPreference` per user and company, `channels/import_prefs.py`;
   tests `tests/test_import_preferences.py`, 2026-11-26): Impor pesanan starts on the person's saved statuses, category,
   historical mode and "Tampil di Pesanan", saved only when "Simpan pilihan ini sebagai bawaan saya" is ticked. An import
@@ -476,6 +503,42 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   own address redirects to `/login/` (or the dashboard when signed in), and the storefront gate lets
   it through. A store's own subdomain or custom domain, and `?store=slug` links ("Lihat toko"), keep the
   storefront; `/start/` and `/stores/` stay reachable. Tests run with it off (`tests/conftest.py`).
+- **Varian & ukuran** (`catalog/variant_groups.py`, model `VariantGroup`, `ProductVariant.group`, migration
+  `catalog/0032`; view `catalog/variant_group_views.py` at `/books/stock/produk/<id>/varian/` (POST add / edit /
+  delete, permission `catalog.edit`); cards in `merchant/product_variants.html`, dialogs in
+  `_variant_group_dialogs.html` after the product form; tests `tests/test_variant_groups.py`; 2026-11-30). One varian
+  (a colour, motif, model) has one photo (PNG/JPG/WebP ≤ 5 MB, Pillow-checked), free fields ("Warna: Hitam") and many
+  sizes. Each varian has its own SKU (`VariantGroup.sku`, typed or suggested `<product SKU>-<NAME>`, unique per product)
+  and notes. It is step 3 of the product page ("Varian", right after Foto): a saved product lists one
+  compact row per varian (photo, name, SKU, size chips with stock) and edits in the dialog (per-size SKU and price, add
+  sizes, "39-50" = 12 sizes); a new product takes varian rows inside its own form (`vg_name_<i>`, `vg_sku_<i>`,
+  `vg_sizes_<i>`, `vg_photo_<i>`, made by `views._create_typed_varian` in the same transaction; a wrong row saves
+  nothing and keeps what was typed), and "Stok awal" hides while rows exist. The SKU table, Lainnya, attribute
+  columns, the option builder and Harga grosir are no longer on the product page (saved wholesale tiers are kept:
+  `_clean_wholesale` skips a post without them). **Each size is an ordinary
+  `ProductVariant`** (own SKU, price, stock), so stock per warehouse, invoices, SKU mapping and the books are unchanged:
+  named "<varian> / <size>", SKU `<varian SKU>-<SIZE>` (e.g. Zenko X M3601 → Black M3601-BLK → M3601-BLK-41; changed
+  only when typed in the varian dialog's per-size SKU fields, `update_group(size_skus=)`), attributes `{"Varian", fields…, "Ukuran"}`, **stock 0** (stock comes through Kelola stok / receipts /
+  Penyesuaian). Refused: digital products, products with larger units, a product holding stock without variants (use
+  Gabung jadi varian), a duplicate varian name, deleting a varian while a size holds stock (sizes with history are
+  switched off, not deleted). The SKU table's "Varian (warna/model)" field puts existing sizes in a varian.
+  `ProductVariant.image_url` = the varian's photo, else the product's first photo.
+  **The SKU table** (`ProductVariantRowForm`, `product_variant_row.html`, `static/js/product-variants.js`): one row per SKU
+  with Varian / warna, Ukuran, SKU, Harga, Stok, Aktif, plus attribute columns the person adds ("+ Kolom atribut", kept
+  in each row's hidden `attributes` JSON; Varian and Ukuran are their own fields). A row's varian name finds or creates
+  the `VariantGroup` (`BaseProductVariantFormSet._group`, case-insensitive), so typed rows become cards; the name
+  defaults to "<varian> / <size>"; the SKU fills itself (`<product SKU>-<VARIAN>-<SIZE>`) until typed; a repeated
+  varian + size is refused. The product-level Warna / Ukuran fields are no longer on the product page
+  (`ProductForm` excludes `color`, `size`; Impor produk still fills them).
+- **Foto column on invoices** (2026-11-30): the invoice form's "Kolom" menu has "Foto produk" (on by default; choice per
+  device in `localStorage` `pd-invoice-columns-v2`), the line shows the picked product's or varian's photo; the invoice
+  page has the same optional column (`InvoiceItem.photo_url`: varian photo, else the product's first). The form's
+  "Stok tidak cukup … akan ditolak" note is shown only when the person may not sell short (`allow_minus` =
+  `deficits.may_sell_short`). The product page no longer shows SEO: `seo_description` is excluded from `ProductForm`
+  (saved text kept) and the slug is made from the name for a new product (`clean_slug`, unique per company).
+- **Invoice product picker with photos** (`invoice_form.html`, `#pp-menu`): our own dropdown instead of a datalist (a
+  datalist cannot show pictures): photo, name, SKU, stock and price per entry, ↑ ↓ Enter, Esc; `_catalog` sends `img`
+  (a size: its varian's photo, else the product's first photo).
 - **Gabung jadi varian** (`catalog/variant_merge.py`, page Stok & Produk › Gabung jadi varian at `/books/stock/gabung-varian/`,
   `catalog/variant_merge_views.py`, `Product.merged_into` (migration `catalog/0031`); permission `catalog.edit`; tests
   `tests/test_variant_merge.py`, built 2026-11-30). Folds size SKUs (M2601-41-Black, M2601-42-Black) into one product with
@@ -852,6 +915,10 @@ tetap and akumulasi, 2100 PPN keluaran, 2200 belum teridentifikasi, 2300 utang u
 - Global search (`orders/search.py`, topbar) covers invoices, credit notes, quotes, orders,
   customers, products, bills, suppliers and journals; add a record type there.
 - Beranda's "Perlu tindakan" gets finance rows from `accounting/todo.py`; add one there.
+
+**Light grey canvas (user decision 2026-11-30, overrides "canvas #fff" below):** the page behind the cards is
+`#f2f4f7`, so white cards, tables and forms stand out; sidebar, top bar and cards stay white, the page title row is
+transparent. It is the last block of `merchant-shell.css`.
 
 ### Clean white layer (decided 2026-11-26, overrides the bubble look below where they differ)
 

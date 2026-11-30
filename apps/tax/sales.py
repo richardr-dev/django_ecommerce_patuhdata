@@ -129,22 +129,21 @@ def _check_stock(store, lines, actor=None, warehouse=None):
     from apps.orders.inventory import stock_shortages
     where = f" di {warehouse.name}" if warehouse is not None else ""
     sizes = _variant_shortages(lines, warehouse)
-    if sizes:  # a variant is never sold short (stok minus is for products without variants)
-        raise StockShortage("Stok tidak cukup: " + "; ".join(f"{variant} ({variant.sku}) butuh {wanted}, "
-            f"tersedia {available}{where}" for variant, wanted, available in sizes)
-            + ". Tambah stok varian ini lebih dulu.")
     short = stock_shortages(store, _wants(lines), warehouse)
-    if not short:
+    if not short and not sizes:
         return False
-    detail = "; ".join(f"{product.name} ({product.sku}) butuh {wanted}, tersedia {available}{where}"
-        for product, wanted, available in short)
+    detail = "; ".join([f"{product.name} ({product.sku}) butuh {wanted}, tersedia {available}{where}"
+        for product, wanted, available in short] + [f"{variant} ({variant.sku}) butuh {wanted}, tersedia "
+        f"{available}{where}" for variant, wanted, available in sizes])
     if not store.allow_negative_stock:
         raise StockShortage("Stok tidak cukup: " + detail
-            + ". Tambah stok lebih dulu (terima barang dari tagihan supplier atau stok opname).")
+            + ". Tambah stok lebih dulu (terima barang dari tagihan supplier atau stok opname), atau izinkan "
+            "stok minus di Stok & Produk › Stok minus agar boleh terjual dulu dan ditutup saat barang diterima.")
     if not may_sell_short(store, actor):
         raise StockShortage("Stok tidak cukup: " + detail
             + ". Menjual melebihi stok (stok minus) hanya boleh dilakukan admin atau manajer.")
-    no_cost = [product.name for product, _w, _a in short if product.cost_price is None]
+    no_cost = [product.name for product, _w, _a in short if product.cost_price is None] + [
+        str(variant) for variant, _w, _a in sizes if variant.cost_price is None and variant.product.cost_price is None]
     if no_cost:
         raise StockShortage("Stok tidak cukup dan harga pokok belum diisi: " + ", ".join(no_cost)
             + ". Isi harga pokoknya dulu; sistem tidak menebak harga pokok.")

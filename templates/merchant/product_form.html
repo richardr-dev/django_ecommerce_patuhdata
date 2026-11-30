@@ -22,7 +22,7 @@
 <form id="product-form" method="post" enctype="multipart/form-data" data-unsaved>
 {% csrf_token %}
 {% if form.errors or variants.total_error_count %}<div class="notice" role="alert"><span><b>Produk belum disimpan.</b> Perbaiki isian berikut lalu simpan lagi:
-  <ul class="pf-errors">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}{% if variants.total_error_count %}<li>Varian: periksa baris varian yang bertanda merah.</li>{% endif %}</ul></span></div>{% endif %}
+  <ul class="pf-errors">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}{% if variants.total_error_count %}{% for row in variants.forms %}{% for field in row %}{% for error in field.errors %}<li>Varian {{ row.sku.value|default:forloop.parentloop.parentloop.counter }}: {{ error }}</li>{% endfor %}{% endfor %}{% endfor %}{% for error in variants.non_form_errors %}<li>Varian: {{ error }}</li>{% endfor %}{% endif %}</ul></span></div>{% endif %}
 {% for field in form.hidden_fields %}{{ field }}{% endfor %}
 
 <div class="pf-layout">
@@ -46,7 +46,8 @@
       </div>
     </section>
 
-    <section class="panel pf-sec" aria-labelledby="pf-s3"><header><div><h2 id="pf-s3"><span class="pf-num">3</span>Dimensi &amp; atribut</h2>
+    {% if variants is not None %}<section class="panel pf-sec pf-legacy pf-variants" aria-labelledby="pf-s3">{% include "merchant/product_variants.html" %}</section>{% endif %}
+    <section class="panel pf-sec" aria-labelledby="pf-s3b"><header><div><h2 id="pf-s3b"><span class="pf-num">{% if variants is not None %}4{% else %}3{% endif %}</span>Dimensi &amp; atribut</h2>
       <p>Untuk ongkir, label, katalog dan pencarian. Tidak mengubah harga, stok atau pembukuan.</p></div></header>
       <div class="pf-body">
         {% include "merchant/_pf_field.html" with f=form.weight_grams %}
@@ -61,14 +62,12 @@
         </div>
         {% include "merchant/_pf_field.html" with f=form.brand %}
         {% include "merchant/_pf_field.html" with f=form.barcode %}
-        {% include "merchant/_pf_field.html" with f=form.color %}
-        {% include "merchant/_pf_field.html" with f=form.size %}
         {% include "merchant/_pf_field.html" with f=form.material %}
         {% include "merchant/_pf_field.html" with f=form.attributes_text wide=1 %}
       </div>
     </section>
 
-    <section class="panel pf-sec" aria-labelledby="pf-s4"><header><div><h2 id="pf-s4"><span class="pf-num">4</span>Detail marketplace</h2>
+    <section class="panel pf-sec" aria-labelledby="pf-s4"><header><div><h2 id="pf-s4"><span class="pf-num">{% if variants is not None %}5{% else %}4{% endif %}</span>Detail marketplace</h2>
       <p>Isian yang diminta Shopee dan Tokopedia / TikTok Shop saat upload produk. Atribut khusus kategori lain tulis di Atribut lain.</p></div></header>
       <div class="pf-body">
         {% for f in form %}{% if f.name in form.MP_FIELDS %}
@@ -79,15 +78,7 @@
       </div>
     </section>
 
-    {% if form.wholesale_rows %}<section class="panel pf-sec pf-legacy">{% include "merchant/product_wholesale.html" %}</section>{% endif %}
-    {% if variants is not None %}<section class="panel pf-sec pf-legacy">{% include "merchant/product_variants.html" %}</section>{% endif %}
 
-    <details class="panel pf-sec pf-seo"><summary>Toko online &amp; SEO</summary>
-      <div class="pf-body">
-        {% include "merchant/_pf_field.html" with f=form.seo_description wide=1 %}
-        {% include "merchant/_pf_field.html" with f=form.slug wide=1 %}
-      </div>
-    </details>
   </div>
 
   <aside class="pf-rail" aria-label="Ringkasan produk">
@@ -130,6 +121,7 @@
   </aside>
 </div>
 </form>
+{% include "merchant/_variant_group_dialogs.html" %}
 </div>
 
 {% if editing %}<div data-pf-pane="mitra" hidden>

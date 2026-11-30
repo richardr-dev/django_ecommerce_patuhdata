@@ -1,0 +1,18 @@
+{# The status table of an import: every status found in the file, how many rows/orders carry it, and what it becomes. Its fields (status_key / status_cat pairs) are posted with the import form. #}
+<div id="status-map" class="sm-wrap">
+{% for p in problems %}<div class="notice">{% load icons %}{% icon "alert" %}<span>{{ p }}</span></div>{% endfor %}
+{% if rows %}
+  <div class="scroll-x"><table class="tbl sm-table" data-no-row-link>
+    <thead><tr><th>Status di file</th><th class="num">{% if kind == "sheet" %}Baris{% else %}Pesanan{% endif %}</th><th style="width:290px">Dicatat sebagai</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><b>{{ r.text }}</b>{% if r.changed %}<small class="sm-note">pilihan Anda (tebakan sistem: {% for code, label in choices %}{% if code == r.guessed %}{{ label }}{% endif %}{% endfor %})</small>{% endif %}</td>
+      <td class="num">{{ r.count }}</td>
+      <td data-no-row><input type="hidden" name="status_key" value="{{ r.key }}"><label class="sr-only" for="sm-{{ forloop.counter }}">Status {{ r.text }} dicatat sebagai</label>
+        <select id="sm-{{ forloop.counter }}" name="status_cat" class="sm-select sm-{{ r.chosen }}">{% for code, label in choices %}<option value="{{ code }}"{% if code == r.chosen %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="dp-help" style="margin:8px 0 0">Pilihan ini diingat untuk file berikutnya.{% if kind == "sheet" %} Tekan <b>Periksa</b> setelah mengubahnya.{% else %} Kategori yang tidak dicentang di “Status pesanan yang diimpor” tetap dilewati.{% endif %}</p>
+{% elif picked %}
+  <p class="dp-help" style="margin:0">Tidak ada status yang terbaca di file ini.</p>
+{% endif %}
+</div>

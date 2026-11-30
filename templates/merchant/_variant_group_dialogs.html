@@ -1,0 +1,81 @@
+{% load icons %}{# Add / change a varian (colour, model): photo on the left, name, SKU, sizes (SKU and price each), attributes as name/value rows, notes. Outside the product form, posted on its own. #}
+{% with product=form.instance %}{% if product.pk %}
+<template id="vg-attr-row"><div class="vg-attr-row"><input name="attr_key" maxlength="40" placeholder="mis. Bahan" aria-label="Nama atribut"><input name="attr_val" maxlength="80" placeholder="mis. Mesh" aria-label="Isi atribut"><button type="button" class="vn-remove" data-attr-remove aria-label="Hapus atribut">&times;</button></div></template>
+<dialog id="vg-add" class="pd-dialog" aria-labelledby="vg-add-title" style="width:min(640px,calc(100vw - 32px))">
+  <form method="post" action="{% url 'merchant-variant-group' product.pk %}" enctype="multipart/form-data">{% csrf_token %}
+    <input type="hidden" name="action" value="add">
+    <header><h2 id="vg-add-title">Tambah varian</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div class="vg-form">
+      <div class="vg-top">
+        {% include "merchant/_photo_tile.html" with name="photo" label="Foto varian" url="" remove="" %}
+        <div class="vg-top-fields">
+          <div class="vg-row2">
+            <label class="field"><span>Nama varian</span><input name="name" id="vg-add-name" required maxlength="80" placeholder="mis. Black, White"></label>
+            <label class="field"><span>SKU varian</span><input name="sku" id="vg-add-sku" required maxlength="60" placeholder="mis. {{ product.sku|default:'M3601' }}-BLK" autocomplete="off"></label>
+          </div>
+          <div class="vg-row2">
+            <label class="field"><span>Ukuran</span><input name="sizes" required placeholder="39-50 atau S, M, L"></label>
+            <label class="field"><span>Harga <em>(kosong = harga produk)</em></span><input name="price" data-rupiah inputmode="numeric" placeholder="{{ product.price|floatformat:0 }}"></label>
+          </div>
+        </div>
+      </div>
+      <div class="field"><span>Atribut <em>(opsional)</em></span>
+        <div class="vg-attrs-edit" data-attr-rows></div>
+        <button type="button" class="btn vg-attr-add" data-attr-add>+ Tambah atribut</button></div>
+      <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="2" maxlength="1000" placeholder="mis. Ukuran kecil, sarankan naik satu nomor"></textarea></label>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Tambah varian</button></footer>
+  </form>
+</dialog>
+{% for g in product.variant_groups.all %}
+<dialog id="vg-edit-{{ g.pk }}" class="pd-dialog" aria-labelledby="vg-edit-title-{{ g.pk }}" style="width:min(640px,calc(100vw - 32px))">
+  <form method="post" action="{% url 'merchant-variant-group' product.pk %}" enctype="multipart/form-data">{% csrf_token %}
+    <input type="hidden" name="action" value="edit"><input type="hidden" name="group" value="{{ g.pk }}">
+    <header><h2 id="vg-edit-title-{{ g.pk }}">Ubah varian {{ g.name }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div class="vg-form">
+      <div class="vg-top">
+        {% include "merchant/_photo_tile.html" with name="photo" label="Foto varian" url=g.image_url remove="remove_photo" %}
+        <div class="vg-top-fields"><div class="vg-row2">
+          <label class="field"><span>Nama varian</span><input name="name" required maxlength="80" value="{{ g.name }}"></label>
+          <label class="field"><span>SKU varian</span><input name="sku" required maxlength="60" value="{{ g.sku }}"></label>
+        </div></div>
+      </div>
+      <div class="field"><span>Ukuran</span>
+        {% if g.sizes.all %}<div class="vg-size-table" role="table" aria-label="Ukuran varian {{ g.name }}">
+          <div class="vg-st-head" role="row"><span>Ukuran</span><span>SKU</span><span>Harga</span><span>Stok</span></div>
+          {% for v in g.sizes.all %}<div class="vg-st-row" role="row"><b>{{ v.size|default:v.name }}</b>
+            <input name="size_sku_{{ v.pk }}" value="{{ v.sku }}" maxlength="80" aria-label="SKU ukuran {{ v.size|default:v.name }}">
+            <input name="size_price_{{ v.pk }}" value="{% if v.price is not None %}{{ v.price|floatformat:0 }}{% endif %}" data-rupiah inputmode="numeric" placeholder="{{ product.price|floatformat:0 }}" aria-label="Harga ukuran {{ v.size|default:v.name }}">
+            <span class="vg-st-stock{% if v.stock_shown <= 0 %} empty{% endif %}">{{ v.stock_shown }}</span></div>{% endfor %}
+        </div>{% else %}<small class="muted">Belum ada ukuran.</small>{% endif %}
+        <small>Stok diubah lewat Kelola stok atau penerimaan barang.</small></div>
+      <label class="field"><span>Tambah ukuran <em>(opsional)</em></span><input name="sizes" placeholder="mis. 51-52 atau XXL"></label>
+      <div class="field"><span>Atribut</span>
+        <div class="vg-attrs-edit" data-attr-rows>{% for k, v in g.attributes.items %}<div class="vg-attr-row"><input name="attr_key" value="{{ k }}" maxlength="40" aria-label="Nama atribut"><input name="attr_val" value="{{ v }}" maxlength="80" aria-label="Isi atribut {{ k }}"><button type="button" class="vn-remove" data-attr-remove aria-label="Hapus atribut {{ k }}">&times;</button></div>{% endfor %}</div>
+        <button type="button" class="btn vg-attr-add" data-attr-add>+ Tambah atribut</button></div>
+      <label class="field"><span>Catatan</span><textarea name="notes" rows="2" maxlength="1000">{{ g.notes }}</textarea></label>
+    </div>
+    <footer style="justify-content:space-between"><button type="submit" form="vg-del-{{ g.pk }}" class="btn btn-danger">Hapus varian</button>
+      <span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></span></footer>
+  </form>
+  <form id="vg-del-{{ g.pk }}" method="post" action="{% url 'merchant-variant-group' product.pk %}" data-confirm="Hapus varian {{ g.name }} dan ukurannya? Ukuran yang sudah pernah dijual dinonaktifkan, tidak dihapus." data-confirm-ok="Hapus">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="group" value="{{ g.pk }}"></form>
+</dialog>
+{% endfor %}
+<script>
+(function () {
+  /* attribute rows in the varian dialogs: + Tambah atribut adds a name/value row, × removes it */
+  var tpl = document.getElementById("vg-attr-row");
+  document.querySelectorAll("[data-attr-add]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var rows = button.parentElement.querySelector("[data-attr-rows]"), holder = document.createElement("div");
+      holder.innerHTML = tpl.innerHTML; rows.appendChild(holder.firstElementChild);
+      rows.lastElementChild.querySelector("input").focus();
+    });
+  });
+  document.querySelectorAll("[data-attr-rows]").forEach(function (rows) {
+    rows.addEventListener("click", function (e) { if (e.target.matches("[data-attr-remove]")) e.target.closest(".vg-attr-row").remove(); });
+  });
+})();
+</script>
+{% include "merchant/_dialog_js.html" %}
+{% endif %}{% endwith %}

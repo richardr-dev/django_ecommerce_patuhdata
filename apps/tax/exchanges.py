@@ -150,6 +150,18 @@ def credit_notes_without_exchange(invoice):
         and not hasattr(note, "exchange")]
 
 
+def _same_product_choices(item):
+    """The other sizes of the line's product, grouped by varian: ``[(varian name, [(sku, size, stock)])]``. The
+    stock shown can be below zero (stok minus); the exchange itself follows the company's stok minus rule."""
+    from apps.catalog.models import ProductVariant
+    groups = {}
+    for variant in ProductVariant.objects.filter(product_id=item.product_id, is_active=True).exclude(
+            pk=item.variant_id).exclude(sku="").select_related("group").order_by("group__position", "group_id", "id"):
+        label = variant.group.name if variant.group_id else "Varian"
+        groups.setdefault(label, []).append((variant.sku, variant.size or variant.name, variant.stock_shown))
+    return list(groups.items())
+
+
 def exchange_context(store, invoice, items):
     """What the invoice page needs: the lines that can still be swapped, the SKUs on offer (with stock), the
     swaps made from this invoice (per line) and the one it replaces."""
@@ -164,7 +176,7 @@ def exchange_context(store, invoice, items):
         if item.product_id and item.unit_factor == 1:
             left = exchangeable_quantity(item)
             if left > 0:
-                lines.append({"item": item, "left": int(left)})
+                lines.append({"item": item, "left": int(left), "alts": _same_product_choices(item)})
     offer = []
     if lines:
         for product in Product.objects.filter(store=store, is_active=True).exclude(sku="").prefetch_related(

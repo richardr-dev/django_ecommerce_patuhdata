@@ -18,7 +18,7 @@ STARTER_GROUPS = frozenset({"Penjualan", "Stok & Produk", "Marketplace", "Pelang
 # Links inside those groups that are still for the full package.
 STARTER_LOCKED_LINKS = frozenset({"merchant-quotes", "merchant-sales-orders", "merchant-deliveries",
     "merchant-pos", "merchant-price-lists", "merchant-production-recap", "merchant-units", "merchant-lots",
-    "merchant-stock-counts", "merchant-stock-requests", "merchant-stock-minus"})
+    "merchant-stock-counts", "merchant-stock-requests"})   # Stok minus is open to Starter too (2026-11-30)
 # Links in locked groups that serve the marketplace seller and stay open.
 STARTER_OPEN_LINKS = frozenset({"merchant-channel-recap", "merchant-sales-overview", "merchant-sales-export"})
 # Whole areas outside the sidebar that belong to locked modules.

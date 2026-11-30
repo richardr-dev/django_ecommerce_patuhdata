@@ -53,7 +53,7 @@ class ImportPreferenceTests(TestCase):
     def test_the_import_page_starts_on_the_saved_defaults(self):
         url = reverse("merchant-import") + "?platform=shopee"
         page = self.client.get(url)
-        self.assertEqual(page.context["default_states"], {"completed", "cancelled"})   # built-in
+        self.assertEqual(page.context["default_states"], {"completed", "cancelled", "returned"})   # built-in
         self.assertTrue(page.context["chosen_show"])
         import_prefs.save_import_defaults(self.owner, self.store, states={"completed", "shipped"},
             category="flash_sale", soft=True, show_in_orders=False)
@@ -64,7 +64,7 @@ class ImportPreferenceTests(TestCase):
         self.assertContains(page, "bawaan Anda")
         other = User.objects.create_user("pref-staff")
         StoreStaff.objects.create(store=self.store, user=other, role="manager")
-        self.assertEqual(import_prefs.states_of(import_prefs.get(other, self.store)), {"completed", "cancelled"})
+        self.assertEqual(import_prefs.states_of(import_prefs.get(other, self.store)), {"completed", "cancelled", "returned"})
 
     def test_ticking_save_stores_the_choice_even_without_a_file(self):
         self.client.post(reverse("merchant-import") + "?platform=shopee", {"platform": "shopee",

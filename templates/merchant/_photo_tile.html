@@ -1,0 +1,7 @@
+{# A dotted "+" square that becomes the photo once chosen; click to change, × to remove. Needs name; optional url (a saved photo), remove (hidden input name for dropping a saved photo), label. Behaviour in merchant-ui.js. #}<label class="ph-tile{% if url %} has-photo{% endif %}" data-photo-tile{% if remove %} data-remove-input="{{ remove }}"{% endif %} title="{{ label|default:'Foto' }}">
+  <input type="file" name="{{ name }}" accept="image/png,image/jpeg,image/webp" class="sr-only" aria-label="{{ label|default:'Foto' }}">
+  {% if remove %}<input type="hidden" name="{{ remove }}" value="">{% endif %}
+  <img alt="" {% if url %}src="{{ url }}"{% else %}hidden{% endif %} onerror="this.hidden=true;this.parentNode.classList.remove('has-photo')">
+  <span class="ph-plus" aria-hidden="true">+</span>
+  <button type="button" class="ph-x" data-photo-clear aria-label="Hapus foto" {% if not url %}hidden{% endif %}>&times;</button>
+</label>

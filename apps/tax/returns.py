@@ -22,7 +22,7 @@ from apps.accounting.ledger import COGS, INVENTORY, LedgerError, money, post_ent
 from apps.orders.stock import StockError, stock_in, stock_out
 
 from .credit_notes import CreditNoteError, create_credit_note, credited_quantity
-from .models import CreditNote, Invoice
+from .models import CreditNote, Invoice  # noqa: F401  (CreditNote is read as returns.CreditNote by views)
 
 logger = logging.getLogger(__name__)
 
@@ -136,9 +136,7 @@ def settle_exchange(ret, *, replacement_variant, quantity=None, actor=None):
     cost = line.unit_cost if line.unit_cost is not None else (line.product.cost_price or Decimal(0))
     source = ("return", ret.pk)
     try:
-        stock_out(store=ret.order.store, product=line.product, variant=replacement_variant,
-            quantity=quantity, kind="return", actor=actor, source=source, unit_cost=cost,
-            reason=f"Barang pengganti retur #{ret.pk}")
+        _send_replacement(ret, line, replacement_variant, quantity, cost, source, actor)
         if ret.condition == "good":
             stock_in(store=ret.order.store, product=line.product, variant=original,
                 quantity=quantity, kind="return", actor=actor, source=source, unit_cost=cost,
@@ -155,6 +153,29 @@ def settle_exchange(ret, *, replacement_variant, quantity=None, actor=None):
     ret.save(update_fields=["replacement_variant", "original_variant", "status", "settled_at",
         "updated_at"])
     return ret
+
+
+def _send_replacement(ret, line, variant, quantity, cost, source, actor):
+    """Take the replacement size off the shelf. A size with too few units goes into stok minus for the rest, under
+    the same rule as a sale (the company allows it, the person may, a cost is known); otherwise it is refused."""
+    from apps.catalog.models import ProductVariant
+    from apps.orders.deficits import may_sell_short, sell_variant_short, variant_cost
+    store = ret.order.store
+    variant = ProductVariant.objects.select_for_update().get(pk=variant.pk)
+    short = quantity - variant.available_stock
+    if short > 0:
+        if not may_sell_short(store, actor):
+            raise ReturnError(f"Stok {variant} tinggal {variant.available_stock}. Tambah stok dulu, atau izinkan stok "
+                "minus di Stok & Produk › Stok minus.")
+        if variant_cost(variant) is None:
+            raise ReturnError(f"{variant} belum punya harga pokok, jadi tidak bisa dikirim melebihi stok.")
+    taken = quantity - max(short, 0)
+    if taken:
+        stock_out(store=store, product=line.product, variant=variant, quantity=taken, kind="return", actor=actor,
+            source=source, unit_cost=cost, reason=f"Barang pengganti retur #{ret.pk}")
+        variant.refresh_from_db()
+    if short > 0:
+        sell_variant_short(line, variant, short, actor=actor)
 
 
 def movements(ret):

@@ -41,7 +41,7 @@ class InvoiceSheetTests(Base):
              50000, 30000, 5000],
             ["04/08/2026", "LMP", 1, "Joko", "", "", "", "", "Manual", "Batal", 50000, "", ""],
             ["05/08/2026", "LMP", 1, "Sari", "", "", "", "", "Manual", "Sales", 50000, "", ""]]))
-        self.assertEqual(len(text.splitlines()), 3)                 # the Retur row is invoiced and credited
+        self.assertEqual(len(text.splitlines()), 4)     # every row travels; the Batal row is left out when planned
         self.assertTrue(any("Retur" in n for n in notes) and any("selain Sales" in n for n in notes))
         plans = batch.parse_paste(self.store, text)
         self.assertEqual([(p.buyer_name, p.channel, p.phone, p.ok, bool(p.returned)) for p in plans],

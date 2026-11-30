@@ -377,7 +377,13 @@ def _reserve(item, product, variant, quantity):
     if variant:
         variant = ProductVariant.objects.select_for_update().get(id=variant.id)
         if variant.available_stock < quantity:
-            raise StockShortage(_shortage(item.sku, quantity, variant.available_stock))
+            # As for a product: the marketplace already sold it, so a store allowing stok minus records it.
+            cost_known = variant.cost_price is not None or product.cost_price is not None
+            if not (product.store.allow_negative_stock and cost_known):
+                raise StockShortage(_shortage(item.sku, quantity, variant.available_stock))
+            from apps.orders.deficits import take_variant_short
+            take_variant_short(item, variant, quantity)
+            return
         reserve_variant(item, variant, quantity)
         return
     levels = list(InventoryLevel.objects.select_for_update().filter(product=product,
@@ -457,7 +463,7 @@ IMPORT_FINISHED = {STATE_COMPLETED} | REVERSING
 def import_orders(channel, orders, soft: bool = False,
                   file_name: str = "", imported_by=None, skipped: int = 0,
                   category: str = "regular", finished_only: bool = False, include_cancelled: bool = True,
-                  states=None, show_in_orders: bool = True):
+                  states=None, show_in_orders: bool = True, status_map=None):
     """Import each order, create an ImportBatch record, return summary.
 
     ``finished_only``: a marketplace file lists orders at every stage. An order the marketplace calls
@@ -472,13 +478,22 @@ def import_orders(channel, orders, soft: bool = False,
     ``states``: the person's own choice of which marketplace statuses to import (a set of ``STATE_*``
     values, e.g. completed, shipped, active, cancelled, returned). It replaces ``finished_only`` and
     ``include_cancelled``. An order of any other status that was never imported is left for a later file;
-    one already imported is still brought up to date."""
+    one already imported is still brought up to date. Dibatalkan (cancelled) and Retur (returned) are chosen
+    separately.
+
+    ``status_map``: ``{status text (lower-cased): category}`` the person chose on the import page
+    (``status_choice.MARKETPLACE``). It overrides the guess from the words; "skip" leaves the order out entirely,
+    even one imported before (counted in ``status_skipped``)."""
+    from dataclasses import replace
     from decimal import Decimal
+
+    from .status_choice import SKIP
+    from .status_choice import key as status_key
     if states is not None:
         states = set(states)
         finished_only = True
         include_cancelled = bool(states & REVERSING)
-        wanted = states | REVERSING if include_cancelled else states
+        wanted = states
     else:
         wanted = IMPORT_FINISHED
     batch = ImportBatch.objects.create(
@@ -490,7 +505,7 @@ def import_orders(channel, orders, soft: bool = False,
 
     summary = {"created": 0, "duplicates": 0, "updated": 0, "cancelled": 0, "errors": [],
                "soft": soft, "not_finished": 0, "no_stock": 0, "new_products": 0, "cancelled_skipped": 0,
-               "batch_id": str(batch.id)}
+               "status_skipped": 0, "batch_id": str(batch.id)}
     total_amount = Decimal(0)
     known = set()
     if finished_only or not include_cancelled:
@@ -500,7 +515,14 @@ def import_orders(channel, orders, soft: bool = False,
                 external_order_id__in=ids[start:start + 500]).values_list("external_order_id", flat=True))
 
     for data in orders:
-        if not include_cancelled and data.state in REVERSING and data.external_id not in known:
+        chosen = (status_map or {}).get(status_key(data.status_text))
+        if chosen == SKIP:
+            summary["status_skipped"] += 1
+            continue
+        if chosen:
+            data = replace(data, state_override=chosen)
+        if (data.state in REVERSING and data.external_id not in known
+                and (not include_cancelled or data.state not in wanted)):
             summary["cancelled_skipped"] += 1
             continue
         if finished_only and data.state not in wanted and data.external_id not in known:
@@ -547,7 +569,8 @@ def import_orders(channel, orders, soft: bool = False,
     batch.duplicate_count = summary["duplicates"]
     batch.updated_count = summary["updated"]
     batch.cancelled_count = summary["cancelled"]
-    batch.skipped_count = skipped + summary["not_finished"] + summary["cancelled_skipped"]
+    batch.skipped_count = (skipped + summary["not_finished"] + summary["cancelled_skipped"]
+        + summary["status_skipped"])
     batch.error_count = len(summary["errors"])
     batch.total_amount = total_amount
     batch.save(update_fields=["order_count", "duplicate_count", "updated_count", "cancelled_count",

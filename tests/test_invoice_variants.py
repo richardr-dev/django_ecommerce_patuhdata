@@ -1,7 +1,7 @@
 """Sizes and colours on a sales invoice. Kaos has M (10 in Gudang, 5 in Toko, cost 40.000) and L (4 in Gudang,
 cost 45.000), sold at 80.000 (L at 90.000). A variant line takes that variant's units (from the location
 chosen, when one is), books its own cost as HPP, comes back on an edit or void, and a credit note restocks the
-size returned. A variant is never sold short."""
+size returned. With stok minus on, a size sells short like a product and its next receipt covers it."""
 from decimal import Decimal
 
 from django.urls import reverse
@@ -58,9 +58,7 @@ class InvoiceVariantTests(Base):
         self.assertEqual(hpp, D(165_000))                          # 3 × 40.000 + 45.000
         self.assertEqual(self.checks(), ("ok", "ok"))
 
-    def test_a_variant_is_never_sold_short_and_a_location_counts_alone(self):
-        self.store.allow_negative_stock = True
-        self.store.save()
+    def test_without_stok_minus_a_variant_is_not_sold_short_and_a_location_counts_alone(self):
         with self.assertRaisesMessage(StockShortage, "KAOS-L"):
             self.sell((self.l, 5))
         with self.assertRaisesMessage(StockShortage, "Toko Depan"):   # Toko holds 5 M, Gudang's 10 do not count
@@ -69,6 +67,51 @@ class InvoiceVariantTests(Base):
         self.m.refresh_from_db()                                  # at() reads the stock held on the object
         self.assertEqual((at(self.m, self.toko), at(self.m, self.gudang)), (0, 10))
         self.assertEqual(Invoice.objects.count(), 1)
+
+    def test_stok_minus_on_a_size_worked_example(self):
+        """L holds 4 at 45.000. Sell 6 → shelf 0, minus 2, HPP 6 × 45.000 = 270.000. Receive 3 at 50.000 →
+        2 cover the minus (HPP +2 × 5.000 = 10.000), 1 on the shelf at 50.000."""
+        from apps.accounting.ledger import COGS, account_balances
+        from apps.orders.models import StockDeficit
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        cogs = lambda: {a.code: a.balance for a in account_balances(self.store)}.get(COGS, 0)
+        before = cogs()
+        invoice = self.sell((self.l, 6), actor=self.owner)
+        self.assertEqual(self.stock(self.l), 0)
+        deficit = StockDeficit.objects.get(variant=self.l)
+        self.assertEqual((deficit.quantity, deficit.provisional_cost), (2, D(45_000)))
+        self.assertEqual(cogs() - before, D(270_000))
+        self.assertEqual(self.checks(), ("ok", "ok"))
+        receive_goods(store=self.store, product=self.kaos, variant=self.l, quantity=3, unit_cost=D(50_000),
+            warehouse=self.gudang)
+        deficit.refresh_from_db()
+        self.assertEqual((deficit.covered, self.stock(self.l)), (2, 1))
+        self.assertEqual(cogs() - before, D(280_000))
+        self.l.refresh_from_db()
+        self.assertEqual(self.l.cost_price, D(50_000))
+        self.assertEqual(self.checks()[1], "ok")
+        void_invoice(invoice, actor=self.owner)                  # the sale goes: 4 + 2 covered units come back
+        self.assertEqual(self.stock(self.l), 7)
+        deficit.refresh_from_db()
+        self.assertIsNotNone(deficit.released_at)
+
+    def test_stok_minus_at_one_location_and_a_size_with_nothing_on_the_shelf(self):
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        self.sell((self.m, 7), warehouse=self.toko, actor=self.owner)   # Toko has 5: 2 minus at Toko
+        self.m.refresh_from_db()
+        self.assertEqual((at(self.m, self.toko), at(self.m, self.gudang)), (0, 10))
+        self.kaos.cost_price = D(42_000)
+        self.kaos.save(update_fields=["cost_price"])
+        xl = ProductVariant.objects.create(product=self.kaos, name="XL", sku="KAOS-XL", stock=0)
+        invoice = self.sell((xl, 2), actor=self.owner)            # no stock at all, the product's cost is used
+        from apps.orders.models import StockDeficit
+        self.assertEqual((StockDeficit.objects.get(variant=xl).quantity,
+            StockDeficit.objects.get(variant=xl).provisional_cost), (2, D(42_000)))
+        self.assertEqual(self.stock(xl), 0)
+        void_invoice(invoice, actor=self.owner)
+        self.assertEqual(self.stock(xl), 0)
 
     def test_an_edit_swaps_sizes_and_a_void_puts_them_back(self):
         invoice = self.sell((self.m, 2))

@@ -9,6 +9,7 @@ urlpatterns = [
     path("books/sales/", views.merchant_sales, name="merchant-sales"),
     path("books/sales/stats/", views.merchant_sales_stats, name="merchant-sales-stats"),
     path("books/marketplace/import/", views.merchant_import, name="merchant-import"),
+    path("books/marketplace/import/status/", views.merchant_import_statuses, name="merchant-import-statuses"),
     path("books/marketplace/bulan/", hub_views.merchant_marketplace_month, name="merchant-marketplace-month"),
     path("books/impor/", hub_views.merchant_import_hub, name="merchant-import-hub"),
     path("books/marketplace/invoices/", views.merchant_sales_invoices, name="merchant-sales-invoices"),

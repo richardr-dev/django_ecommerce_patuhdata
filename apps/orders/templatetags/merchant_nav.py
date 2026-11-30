@@ -247,6 +247,7 @@ CREATE = [
         ("Terima pembayaran", "merchant-receive-payment", "cash", (), "", "sales.edit"),
         ("Nota kredit", "merchant-credit-notes", "undo", (), "", "sales.edit"),  # picks the invoice first
         ("Retur barang", "merchant-returns", "undo", (), "buka=ret-start", "returns.manage"),
+        ("Tukar barang", "merchant-returns", "swap", (), "jenis=tukar&buka=ret-start", "sales.edit"),
         ("Pelanggan", "merchant-customers", "users", (), "buka=customer-dialog", "customers.edit"),
         ("Daftar harga", "merchant-price-lists", "tag", (), "buka=price-list-dialog", "sales.edit"),
     ]),

@@ -131,7 +131,10 @@ class ProductForm(StyledModelForm):
     class Meta:
         model = Product
         # merged_into is set only by "Gabung jadi varian" (catalog/variant_merge.py), never typed.
-        exclude = ("store", "created_at", "merged_into")
+        # Colour and size belong to each varian now (Varian & ukuran); the product-level fields stay in the data
+        # (Impor produk still fills them) but are not on the page, so saving the page never wipes them.
+        # SEO is not on the product page any more (2026-11-30); the saved text stays, the slug is made from the name.
+        exclude = ("store", "created_at", "merged_into", "color", "size", "seo_description")
         widgets = {"description": forms.Textarea(attrs={"rows": 4}), "seo_description": forms.Textarea(attrs={"rows": 3})}
 
     # Product fields the product page has no input for. A ModelForm treats a field missing from the
@@ -170,11 +173,11 @@ class ProductForm(StyledModelForm):
                 self.fields[name].widget.attrs["data-rupiah"] = ""
         if "is_featured" in self.fields:
             self.fields["is_featured"].help_text = "Tampil di bagian produk unggulan toko online."
-        placeholders = {"brand": "mis. Nike", "barcode": "EAN / UPC", "color": "mis. Hitam", "size": "mis. 41",
-            "material": "mis. Kulit sintetis"}
+        placeholders = {"brand": "mis. Nike", "barcode": "EAN / UPC", "material": "mis. Kulit sintetis"}
         for name, text in placeholders.items():
             self.fields[name].widget.attrs.setdefault("placeholder", text)
         self.fields["min_order"].required = False
+        self.fields["slug"].required = False
         self.fields["condition"].required = False
         self.fields["warranty_type"].required = False
         self.fields["dangerous_goods"].required = False
@@ -214,6 +217,8 @@ class ProductForm(StyledModelForm):
             for index in range(1, MAX_TIERS + 1)]
 
     def _clean_wholesale(self, cleaned):
+        if self.is_bound and not any(str(key).startswith("wholesale_min_") for key in self.data):
+            return   # the page no longer shows Harga grosir: leave saved tiers as they are
         tiers = []
         for index in range(1, MAX_TIERS + 1):
             quantity = cleaned.get(f"wholesale_min_{index}")
@@ -304,6 +309,18 @@ class ProductForm(StyledModelForm):
     def clean_preorder_days(self):
         days = self.cleaned_data.get("preorder_days")
         return 1 if days is None else days
+
+    def clean_slug(self):
+        """Not on the page: a saved product keeps its own; a new one gets one from its name, unique in the company."""
+        from django.utils.text import slugify
+        slug = (self.cleaned_data.get("slug") or "").strip() or (self.instance.slug if self.instance.pk else "")
+        if slug:
+            return slug
+        base = slugify(self.data.get("name") or "")[:45] or "produk"
+        slug, n = base, 2
+        while Product.objects.filter(store=self.store, slug=slug).exclude(pk=self.instance.pk).exists():
+            slug, n = f"{base}-{n}", n + 1
+        return slug
 
     def clean(self):
         cleaned = super().clean()
@@ -512,13 +529,28 @@ class ProductVariantRowForm(StyledModelForm):
         model = ProductVariant
         fields = ("name", "sku", "attributes", "price", "cost_price", "stock", "barcode",
             "weight_grams", "is_active")
-        labels = {"name": "Varian", "sku": "SKU", "price": "Harga", "cost_price": "Harga pokok",
+        labels = {"name": "Nama", "sku": "SKU", "price": "Harga", "cost_price": "Harga pokok",
             "stock": "Stok", "barcode": "Barcode", "weight_grams": "Berat (gram)",
             "is_active": "Aktif"}
         widgets = {"attributes": forms.HiddenInput}
 
-    def __init__(self, *args, **kwargs):
+    # The row's varian (colour/model) and size; the other attributes are the columns the person adds.
+    variant_name = forms.CharField(required=False, max_length=80, label="Varian / warna")
+    size = forms.CharField(required=False, max_length=20, label="Ukuran")
+    RESERVED = ("Varian", "Ukuran")
+
+    def __init__(self, *args, groups=None, **kwargs):
         super().__init__(*args, **kwargs)
+        attrs = (self.instance.attributes or {}) if self.instance.pk else {}
+        if self.instance.pk:
+            self.fields["variant_name"].initial = (self.instance.group.name if self.instance.group_id
+                else attrs.get("Varian", ""))
+            self.fields["size"].initial = attrs.get("Ukuran", "")
+            # Varian and Ukuran have their own columns; the hidden JSON carries only the person's own attributes.
+            self.initial["attributes"] = {k: v for k, v in attrs.items() if k not in self.RESERVED}
+        self.fields["variant_name"].widget.attrs.update(placeholder="mis. Black", list="vg-names")
+        self.fields["size"].widget.attrs["placeholder"] = "mis. 41"
+        self.fields["name"].required = False
         self.fields["attributes"].required = False
         self.fields["price"].widget.attrs["placeholder"] = "Harga produk"
         self.fields["cost_price"].widget.attrs["placeholder"] = "Harga pokok produk"
@@ -541,6 +573,23 @@ class ProductVariantRowForm(StyledModelForm):
     def clean_sku(self):
         return (self.cleaned_data.get("sku") or "").strip()
 
+    def clean(self):
+        cleaned = super().clean()
+        posted = cleaned.get("attributes") or {}
+        # A post without the columns (an older page or a script) may still carry them inside the attributes.
+        varian = " ".join((cleaned.get("variant_name") or posted.get("Varian") or "").split())
+        size = " ".join((cleaned.get("size") or posted.get("Ukuran") or "").split()).upper()
+        cleaned["variant_name"], cleaned["size"] = varian, size
+        custom = {k: v for k, v in (cleaned.get("attributes") or {}).items()
+            if k not in self.RESERVED and str(v).strip()}
+        cleaned["attributes"] = {**({"Varian": varian} if varian else {}), **custom,
+            **({"Ukuran": size} if size else {})}
+        if not cleaned.get("name"):
+            cleaned["name"] = " / ".join(part for part in (varian, size) if part)
+        if not cleaned.get("name") and not self.cleaned_data.get("DELETE"):
+            self.add_error("variant_name", "Isi varian atau ukuran.")
+        return cleaned
+
     def clean_stock(self):
         stock = self.cleaned_data.get("stock")
         if stock is not None and self.instance.pk and stock < self.instance.reserved:
@@ -557,10 +606,13 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         self.store = store
         self.product_sku = None
         super().__init__(*args, **kwargs)
-        self.queryset = self.queryset.order_by("id")
+        self.queryset = self.queryset.select_related("group").order_by("group__position", "group_id", "id")
+        from apps.catalog.models import VariantGroup
+        self.groups = (VariantGroup.objects.filter(product=self.instance) if self.instance and self.instance.pk
+            else VariantGroup.objects.none())
 
     def get_form_kwargs(self, index):
-        return {**super().get_form_kwargs(index), "store": self.store}
+        return {**super().get_form_kwargs(index), "store": self.store, "groups": self.groups}
 
     def validate_unique(self):
         """Duplicate SKUs get a clearer message, per row, in clean()."""
@@ -575,7 +627,12 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
             return
         seen = {}
         product = self.instance
+        combos = set()
         for form in self.live_forms():
+            combo = (form.cleaned_data.get("variant_name", "").lower(), form.cleaned_data.get("size", ""))
+            if any(combo) and combo in combos:
+                form.add_error("size", "Varian dan ukuran ini sudah ada di baris lain.")
+            combos.add(combo)
             sku = form.cleaned_data.get("sku")
             if not sku:
                 continue
@@ -594,6 +651,20 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
             .exclude(pk__in=own_variants.values("pk")).values_list("sku", flat=True))
         for sku in taken:
             seen[sku].add_error("sku", f"SKU {sku} sudah dipakai produk atau varian lain di perusahaan ini.")
+
+    @staticmethod
+    def _group(product, name):
+        """The varian a row names ("Black"): the product's existing one, else a new one with the suggested SKU."""
+        if not name:
+            return None
+        from apps.catalog.models import VariantGroup
+        from apps.catalog.variant_groups import suggested_sku
+        found = product.variant_groups.filter(name__iexact=name).first()
+        if found:
+            return found
+        position = (product.variant_groups.order_by("-position").values_list("position", flat=True).first() or 0) + 1
+        return VariantGroup.objects.create(product=product, name=name[:80], sku=suggested_sku(product, name),
+            position=position)
 
     def save_all(self, product, actor):
         """Save every row. Returns how many variants were deactivated instead of deleted."""
@@ -626,11 +697,14 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
                             "weight_grams", "is_active"):
                         setattr(locked, name, data.get(name))
                     new_stock = max(data["stock"], locked.reserved)
+                    locked.group = self._group(product, data.get("variant_name"))
                     locked.save()  # the stock itself changes below, as a movement
                     reason = "correction"
                 else:
                     locked = form.save(commit=False)
                     locked.product = product
+                    locked.name, locked.attributes = data["name"], data["attributes"]
+                    locked.group = self._group(product, data.get("variant_name"))
                     previous, new_stock = 0, locked.stock
                     locked.stock = 0
                     locked.save()

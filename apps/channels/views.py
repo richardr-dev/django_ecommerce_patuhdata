@@ -203,8 +203,12 @@ def merchant_import(request):
             else:
                 chosen = set(request.POST.getlist("states"))
                 states = {st for st in IMPORT_STATES if st in chosen}
-                if "cancelled" in states:
-                    states.add("returned")
+            from . import status_choice
+            status_map = {}
+            if platform != "manual":
+                posted = status_choice.from_post(request.POST, platform)
+                status_choice.remember(request.user, store, platform, posted)
+                status_map = {**status_choice.saved(request.user, store, platform), **posted}
             from apps.shops.models import AuditLog
 
             from .parsers import parse_order_file
@@ -220,7 +224,8 @@ def merchant_import(request):
                     one = import_orders(channel, orders, soft=soft,
                         file_name=upload.name, imported_by=request.user, skipped=skipped,
                         category=category, finished_only=platform != "manual",
-                        include_cancelled=True, states=states, show_in_orders=show_in_orders)
+                        include_cancelled=True, states=states, show_in_orders=show_in_orders,
+                        status_map=status_map)
                 except (ChannelImportError, UnicodeDecodeError, _csv.Error) as error:
                     if len(uploads) == 1:
                         form.add_error("file", f"File tidak dapat dibaca: {error}")
@@ -238,6 +243,7 @@ def merchant_import(request):
                              "updated": one["updated"], "cancelled": one["cancelled"],
                              "skipped": skipped, "not_finished": one["not_finished"],
                              "cancelled_skipped": one["cancelled_skipped"],
+                             "status_skipped": one["status_skipped"], "status_map": status_map,
                              "states": sorted(states) if states is not None else "all",
                              "show_in_orders": show_in_orders,
                              "soft": soft, "errors": len(one["errors"])})
@@ -256,7 +262,7 @@ def merchant_import(request):
             if summary is not None:
                 summary.setdefault("platform_label", selected["label"])
                 for key in ("created", "updated", "cancelled", "duplicates", "not_finished",
-                            "cancelled_skipped", "no_stock", "new_products", "skipped"):
+                            "cancelled_skipped", "status_skipped", "no_stock", "new_products", "skipped"):
                     summary.setdefault(key, 0)
                 summary["files"] = len(uploads)
                 if summary["created"] or summary["updated"]:
@@ -271,7 +277,9 @@ def merchant_import(request):
         import_states=[("completed", "Selesai", "Jadi penjualan penuh (invoice, stok, pembayaran)."),
                        ("shipped", "Sedang dikirim", "Invoice dibuat, status pesanan: dikirim."),
                        ("active", "Diproses / dikemas", "Invoice dibuat, pesanan menunggu dikirim."),
-                       ("cancelled", "Dibatalkan / diretur", "Hanya dicatat dengan statusnya, bukan penjualan.")],
+                       ("cancelled", "Dibatalkan", "Hanya dicatat dengan statusnya, bukan penjualan."),
+                       ("returned", "Retur / dikembalikan", ("Hanya dicatat dengan statusnya, bukan penjualan; "
+                        "bila sudah pernah diimpor sebagai penjualan, penjualannya ditarik kembali."))],
         default_states=set(request.POST.getlist("states")) if request.method == "POST" else import_prefs.states_of(pref),
         pref=pref, saved_default=bool(pref.pk),
         categories=ImportBatch.CAT_CHOICES,
@@ -281,6 +289,38 @@ def merchant_import(request):
         platform=platform, selected=selected,
         form=form, summary=summary,
     ))
+
+
+@login_required(login_url="/login/")
+def merchant_import_statuses(request):
+    """"Periksa status file": read the chosen files and list every status in them with what it will become.
+    Writes nothing; the table's choices travel with the import form."""
+    if request.method != "POST":
+        raise Http404
+    store = _staff_store(request)
+    _require_roles(request, store, CHANNEL_ROLES)
+    import csv as _csv
+
+    from . import status_choice
+    from .parsers import parse_order_file
+    platform = request.POST.get("platform", "")
+    if platform == "tiktok_shop":
+        platform = "tokopedia"
+    texts, problems = [], []
+    for upload in request.FILES.getlist("file")[:20]:
+        try:
+            problem = OrdersImportForm.check_upload(upload)
+            if problem:
+                raise ChannelImportError(problem)
+            orders, _skipped = parse_order_file(platform, upload)
+        except (ChannelImportError, UnicodeDecodeError, _csv.Error) as error:
+            problems.append(f"{upload.name}: {error}")
+            continue
+        texts += [order.status_text for order in orders]
+    mapping = {**status_choice.saved(request.user, store, platform), **status_choice.from_post(request.POST, platform)}
+    return render(request, "merchant/_import_status_map.html", {
+        "rows": status_choice.table(platform, texts, mapping), "choices": status_choice.MARKETPLACE,
+        "problems": problems, "picked": bool(request.FILES.getlist("file")), "kind": "marketplace"})
 
 
 @login_required(login_url="/login/")
@@ -647,7 +687,7 @@ def merchant_invoice_detail(request, invoice_id):
                 messages.success(request, "Invoice dibatalkan.")
             return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
-    items = invoice.items.select_related("product").all()
+    items = invoice.items.select_related("product", "variant__group").all()
     payments = invoice.payments.all()
     amount_paid = sum(p.amount for p in payments)
     credited = invoice.credited
@@ -703,7 +743,7 @@ def merchant_invoice_detail(request, invoice_id):
         may_exchange=_can_exchange(request, store),
         may_return=_can_return(request, store), order_lines=list(order.items.all()),
         may_style=_can_style(request, store),
-        open_retur=request.GET.get("retur") == "1",
+        open_retur=request.GET.get("retur") == "1", open_swap=request.GET.get("tukar") == "1",
         order_returns=list(order.return_requests.order_by("-created_at")),
     ))
 
