@@ -2363,7 +2363,15 @@ def merchant_entity_edit(request, section, object_id=None):
             prices = {pp.partner_id: pp for pp in
                       PartnerProductPrice.objects.filter(product=instance, partner__store=store)}
             extra["mitra_partner_rows"] = [(p, prices.get(p.pk)) for p in mitra_partners]
-    return render(request, "merchant/entity_form.html", _merchant_context(request, store,
+            # A size SKU (M2601-41-Black) with siblings can be folded into one product with sizes.
+            from apps.catalog.variant_merge import split_sku, suggest_groups
+            key, _ = split_sku(instance.sku)
+            if key and instance.is_active and not instance.merged_into_id and not instance.variants.exists():
+                model = re.split(r"[-_/ ]", instance.sku)[0]
+                if any(g.key == key.upper() for g in suggest_groups(store, model)):
+                    extra["merge_hint"] = model
+    template = "merchant/product_form.html" if section == "products" else "merchant/entity_form.html"
+    return render(request, template, _merchant_context(request, store,
         section=section, title=title, form=form, editing=bool(instance), variants=variants,
         **extra))
 

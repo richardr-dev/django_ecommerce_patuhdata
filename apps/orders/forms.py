@@ -130,7 +130,8 @@ class ProductForm(StyledModelForm):
 
     class Meta:
         model = Product
-        exclude = ("store", "created_at")
+        # merged_into is set only by "Gabung jadi varian" (catalog/variant_merge.py), never typed.
+        exclude = ("store", "created_at", "merged_into")
         widgets = {"description": forms.Textarea(attrs={"rows": 4}), "seo_description": forms.Textarea(attrs={"rows": 3})}
 
     # Product fields the product page has no input for. A ModelForm treats a field missing from the
@@ -163,6 +164,12 @@ class ProductForm(StyledModelForm):
                 ("seo_description", "Deskripsi SEO")):
             if name in self.fields:
                 self.fields[name].label = label
+        # Money typed as 1.250.000 (merchant-ui.js posts the plain digits), never 1250000,00.
+        for name in ("price", "compare_at_price", "cost_price"):
+            if name in self.fields:
+                self.fields[name].widget.attrs["data-rupiah"] = ""
+        if "is_featured" in self.fields:
+            self.fields["is_featured"].help_text = "Tampil di bagian produk unggulan toko online."
         placeholders = {"brand": "mis. Nike", "barcode": "EAN / UPC", "color": "mis. Hitam", "size": "mis. 41",
             "material": "mis. Kulit sintetis"}
         for name, text in placeholders.items():

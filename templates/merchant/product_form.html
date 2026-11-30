@@ -1,0 +1,200 @@
+{% extends "merchant/base.html" %}{% load static books %}
+{% block title %}{% if editing %}{{ form.instance.name }}{% else %}Produk baru{% endif %}{% endblock %}
+{% block content %}
+{% with product=form.instance %}
+<div class="pg-head">
+  <div><span class="pg-kicker">Persediaan › <a href="{% url 'merchant-entity-list' 'products' %}">Semua produk</a></span>
+    <h1>{% if editing %}{{ product.name }}{% else %}Produk baru{% endif %}</h1>
+    <p>{% if editing %}SKU {{ product.sku }}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Isi nama, SKU dan harga jual. Harga pokok dipakai untuk menghitung HPP dan laba.{% endif %}</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
+    <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
+</div>
+
+{% if product.merged_into_id %}<div class="notice info"><span>SKU ini sudah digabung jadi varian <b>{{ product.merged_into.sku }} · {{ product.merged_into.name }}</b> dari <a href="{% url 'merchant-entity-edit' 'products' product.merged_into.product_id %}">{{ product.merged_into.product.name }}</a>. Produk ini disimpan untuk riwayatnya; jual lewat variannya.</span></div>{% endif %}
+{% if merge_hint %}<div class="notice info"><span>Punya SKU lain untuk ukuran yang berbeda? <a href="{% url 'merchant-variant-merge' %}?q={{ merge_hint|urlencode }}">Gabungkan jadi satu produk dengan ukuran</a>.</span></div>{% endif %}
+
+{% if editing %}<nav class="tabs" aria-label="Bagian produk" data-pf-tabs>
+  <a href="#detail" class="on" data-pf-tab="detail" aria-current="page">Detail produk</a>
+  <a href="#harga-mitra" data-pf-tab="mitra">Harga mitra</a>
+</nav>{% endif %}
+
+<div data-pf-pane="detail">
+<form id="product-form" method="post" enctype="multipart/form-data" data-unsaved>
+{% csrf_token %}
+{% if form.errors or variants.total_error_count %}<div class="notice" role="alert"><span><b>Produk belum disimpan.</b> Perbaiki isian berikut lalu simpan lagi:
+  <ul class="pf-errors">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}{% if variants.total_error_count %}<li>Varian: periksa baris varian yang bertanda merah.</li>{% endif %}</ul></span></div>{% endif %}
+{% for field in form.hidden_fields %}{{ field }}{% endfor %}
+
+<div class="pf-layout">
+  <div class="pf-main">
+    <section class="panel pf-sec" aria-labelledby="pf-s1"><header><h2 id="pf-s1"><span class="pf-num">1</span>Informasi produk</h2></header>
+      <div class="pf-body">
+        {% include "merchant/_pf_field.html" with f=form.name wide=1 %}
+        {% include "merchant/_pf_field.html" with f=form.description wide=1 %}
+      </div>
+    </section>
+
+    <section class="panel pf-sec" aria-labelledby="pf-s2"><header><h2 id="pf-s2"><span class="pf-num">2</span>Foto</h2></header>
+      <div class="pf-body pf-one">
+        {% if editing and product.pk and product.primary_image_url or editing and product.images.exists %}
+        <div class="pf-photos">
+          {% if product.primary_image_url %}<figure class="pf-photo main"><img src="{{ product.primary_image_url }}" alt="Foto utama {{ product.name }}"><figcaption>Utama</figcaption></figure>{% endif %}
+          {% for image in product.images.all %}<figure class="pf-photo"><img src="{{ image.image_url }}" alt="Foto {{ product.name }}"><a href="{% url 'merchant-entity-edit' 'images' image.id %}">Ubah</a></figure>{% endfor %}
+        </div>
+        {% else %}<p class="pf-empty">Belum ada foto produk.</p>{% endif %}
+        {% include "merchant/_pf_field.html" with f=form.photos wide=1 %}
+      </div>
+    </section>
+
+    <section class="panel pf-sec" aria-labelledby="pf-s3"><header><div><h2 id="pf-s3"><span class="pf-num">3</span>Dimensi &amp; atribut</h2>
+      <p>Untuk ongkir, label, katalog dan pencarian. Tidak mengubah harga, stok atau pembukuan.</p></div></header>
+      <div class="pf-body">
+        {% include "merchant/_pf_field.html" with f=form.weight_grams %}
+        <div class="pf-field"><span class="pf-label" id="pf-plt-label">Dimensi P × L × T (cm)</span>
+          <div class="pf-plt" role="group" aria-labelledby="pf-plt-label">
+            <label class="sr-only" for="{{ form.length_cm.id_for_label }}">Panjang (cm)</label>{{ form.length_cm }}<span aria-hidden="true">×</span>
+            <label class="sr-only" for="{{ form.width_cm.id_for_label }}">Lebar (cm)</label>{{ form.width_cm }}<span aria-hidden="true">×</span>
+            <label class="sr-only" for="{{ form.height_cm.id_for_label }}">Tinggi (cm)</label>{{ form.height_cm }}
+          </div>
+          {% for f in form %}{% if f.name == "length_cm" or f.name == "width_cm" or f.name == "height_cm" %}{% if f.errors %}<p class="pf-err">{{ f.label }}: {{ f.errors.0 }}</p>{% endif %}{% endif %}{% endfor %}
+          <p class="pf-help" id="pf-volume" aria-live="polite"></p>
+        </div>
+        {% include "merchant/_pf_field.html" with f=form.brand %}
+        {% include "merchant/_pf_field.html" with f=form.barcode %}
+        {% include "merchant/_pf_field.html" with f=form.color %}
+        {% include "merchant/_pf_field.html" with f=form.size %}
+        {% include "merchant/_pf_field.html" with f=form.material %}
+        {% include "merchant/_pf_field.html" with f=form.attributes_text wide=1 %}
+      </div>
+    </section>
+
+    <section class="panel pf-sec" aria-labelledby="pf-s4"><header><div><h2 id="pf-s4"><span class="pf-num">4</span>Detail marketplace</h2>
+      <p>Isian yang diminta Shopee dan Tokopedia / TikTok Shop saat upload produk. Atribut khusus kategori lain tulis di Atribut lain.</p></div></header>
+      <div class="pf-body">
+        {% for f in form %}{% if f.name in form.MP_FIELDS %}
+          {% if f.name == "insurance_required" %}{% include "merchant/_pf_field.html" with f=f check=1 %}
+          {% elif f.name == "shopee_category" or f.name == "tokopedia_category" or f.name == "video_url" or f.name == "size_chart_url" %}{% include "merchant/_pf_field.html" with f=f wide=1 %}
+          {% else %}{% include "merchant/_pf_field.html" with f=f %}{% endif %}
+        {% endif %}{% endfor %}
+      </div>
+    </section>
+
+    {% if form.wholesale_rows %}<section class="panel pf-sec pf-legacy">{% include "merchant/product_wholesale.html" %}</section>{% endif %}
+    {% if variants is not None %}<section class="panel pf-sec pf-legacy">{% include "merchant/product_variants.html" %}</section>{% endif %}
+
+    <details class="panel pf-sec pf-seo"><summary>Toko online &amp; SEO</summary>
+      <div class="pf-body">
+        {% include "merchant/_pf_field.html" with f=form.seo_description wide=1 %}
+        {% include "merchant/_pf_field.html" with f=form.slug wide=1 %}
+      </div>
+    </details>
+  </div>
+
+  <aside class="pf-rail" aria-label="Ringkasan produk">
+    <section class="panel pf-sec"><header><h2>Harga</h2></header>
+      <div class="pf-body pf-one">
+        {% include "merchant/_pf_field.html" with f=form.price %}
+        {% include "merchant/_pf_field.html" with f=form.compare_at_price %}
+        {% include "merchant/_pf_field.html" with f=form.cost_price %}
+        <dl class="pf-margin" id="pf-margin" hidden><div><dt>Laba per unit</dt><dd data-pf-profit></dd></div><div><dt>Margin</dt><dd data-pf-pct></dd></div></dl>
+      </div>
+    </section>
+
+    <section class="panel pf-sec"><header><h2>Identitas &amp; stok</h2></header>
+      <div class="pf-body pf-one">
+        {% include "merchant/_pf_field.html" with f=form.sku %}
+        {% include "merchant/_pf_field.html" with f=form.category %}
+        {% include "merchant/_pf_field.html" with f=form.preorder_days %}
+        {% include "merchant/_pf_field.html" with f=form.warehouse %}
+        {% include "merchant/_pf_field.html" with f=form.initial_stock %}
+        {% include "merchant/_pf_field.html" with f=form.stock %}
+      </div>
+    </section>
+
+    <section class="panel pf-sec"><header><h2>Status</h2></header>
+      <div class="pf-body pf-one">
+        {% include "merchant/_pf_field.html" with f=form.is_active check=1 %}
+        {% include "merchant/_pf_field.html" with f=form.is_featured check=1 %}
+        {% include "merchant/_pf_field.html" with f=form.is_digital check=1 %}
+        {% include "merchant/_pf_field.html" with f=form.digital_file %}
+        {% include "merchant/_pf_field.html" with f=form.digital_url %}
+      </div>
+    </section>
+
+    <section class="panel pf-sec"><header><h2>Saluran penjualan</h2></header>
+      <ul class="pf-channels">{% for pd in channel_platform_list %}<li><span>{{ pd.label }}</span>{% if pd.linked %}<span class="pill pill-ok">Terhubung</span>{% elif pd.active %}<span class="pill pill-info">Toko ada</span>{% else %}<span class="pill">Belum</span>{% endif %}</li>{% endfor %}</ul>
+      <footer><a href="{% url 'merchant-channels' %}">Kelola marketplace</a></footer>
+    </section>
+
+    <button form="product-form" class="btn-primary pf-save">Simpan produk</button>
+  </aside>
+</div>
+</form>
+</div>
+
+{% if editing %}<div data-pf-pane="mitra" hidden>
+  <section class="panel pf-sec"><header><div><h2>Harga mitra</h2><p>Harga khusus per mitra (reseller). Kosongkan untuk memakai harga mitra umum atau harga jual.</p></div></header>
+    <div class="pf-body pf-one">{% include "merchant/product_partner_prices_partial.html" with product=product partner_rows=mitra_partner_rows saved=None %}</div>
+  </section>
+</div>{% endif %}
+
+<script>
+(function () {
+  var form = document.getElementById("product-form");
+  if (!form) return;
+  function el(name) { return form.querySelector('[name="' + name + '"]'); }
+  /* live volume weight: P × L × T / 6000 kg */
+  var dims = ["length_cm", "width_cm", "height_cm", "weight_grams"].map(el), out = document.getElementById("pf-volume");
+  if (out && dims.every(Boolean)) {
+    var showVolume = function () {
+      var p = +dims[0].value || 0, l = +dims[1].value || 0, t = +dims[2].value || 0, real = +dims[3].value || 0;
+      if (!(p && l && t)) { out.textContent = ""; return; }
+      var volume = Math.round(p * l * t / 6);
+      out.textContent = "Berat volume " + volume.toLocaleString("id-ID") + " g · kurir menagih yang lebih berat: " +
+        Math.max(volume, real).toLocaleString("id-ID") + " g";
+    };
+    dims.forEach(function (d) { d.addEventListener("input", showVolume); });
+    showVolume();
+  }
+  /* live margin from price and cost */
+  var price = el("price"), cost = el("cost_price"), box = document.getElementById("pf-margin");
+  if (price && cost && box) {
+    var num = function (input) {   /* a number field posts 250000.00; a data-rupiah field shows 250.000 */
+      var v = String(input.value || "");
+      if (input.hasAttribute("data-rupiah")) v = v.replace(/\./g, "").replace(",", ".");
+      return parseFloat(v) || 0;
+    };
+    var money = function (n) { return window.pdMoney ? window.pdMoney(n) : n.toLocaleString("id-ID"); };
+    var showMargin = function () {
+      var p = num(price), c = num(cost);
+      box.hidden = !(p && c);
+      if (box.hidden) return;
+      box.querySelector("[data-pf-profit]").textContent = money(p - c);
+      box.querySelector("[data-pf-pct]").textContent = ((p - c) / p * 100).toLocaleString("id-ID", {maximumFractionDigits: 1}) + "%";
+    };
+    price.addEventListener("input", showMargin); cost.addEventListener("input", showMargin);
+    showMargin();
+  }
+  /* Detail / Harga mitra tabs */
+  var tabs = document.querySelector("[data-pf-tabs]");
+  if (tabs) {
+    var show = function (name) {
+      tabs.querySelectorAll("[data-pf-tab]").forEach(function (a) {
+        var on = a.getAttribute("data-pf-tab") === name;
+        a.classList.toggle("on", on);
+        if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+      document.querySelectorAll("[data-pf-pane]").forEach(function (pane) { pane.hidden = pane.getAttribute("data-pf-pane") !== name; });
+      var save = document.getElementById("product-save-btn");
+      if (save) save.hidden = name !== "detail";
+    };
+    tabs.querySelectorAll("[data-pf-tab]").forEach(function (a) {
+      a.setAttribute("data-no-soft", "");
+      a.addEventListener("click", function (event) { event.preventDefault(); show(a.getAttribute("data-pf-tab")); });
+    });
+    if (location.hash === "#harga-mitra") show("mitra");
+  }
+})();
+</script>
+{% endwith %}
+{% endblock %}

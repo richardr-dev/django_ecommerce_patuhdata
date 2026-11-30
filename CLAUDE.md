@@ -460,6 +460,19 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   own address redirects to `/login/` (or the dashboard when signed in), and the storefront gate lets
   it through. A store's own subdomain or custom domain, and `?store=slug` links ("Lihat toko"), keep the
   storefront; `/start/` and `/stores/` stay reachable. Tests run with it off (`tests/conftest.py`).
+- **Gabung jadi varian** (`catalog/variant_merge.py`, page Stok & Produk › Gabung jadi varian at `/books/stock/gabung-varian/`,
+  `catalog/variant_merge_views.py`, `Product.merged_into` (migration `catalog/0031`); permission `catalog.edit`; tests
+  `tests/test_variant_merge.py`, built 2026-11-30). Folds size SKUs (M2601-41-Black, M2601-42-Black) into one product with
+  sizes: `suggest_groups` reads the size from the SKU (`split_sku`: last part after the first that is a number or S…5XL),
+  `plan` checks without writing, `merge` (all or nothing) makes each source a variant of a new or existing parent. The
+  variant takes the source's SKU, barcode, cost, price/mitra price/weight when they differ from the parent's; the units
+  move per warehouse as `transfer_out` / `transfer_in` (source `variant_merge`, same cost, **no journal**). ChannelSku,
+  ChannelListing, PriceListItem, ReorderRule and BundleItem are repointed to the variant; a mitra's own price moves to the
+  parent only when every size had the same one (else refused). The source stays for its history: inactive, SKU
+  `<sku>~<id>`, `merged_into` = its variant. Refused: variants already, digital, lots, larger units, reserved units, mitra
+  stock, open stok minus, open PO / sales order / uninvoiced surat jalan / stock request / stock count / active recurring
+  invoice. Units that come back to an old SKU later (void or credit note of an old invoice) are listed by `leftovers`,
+  warned by `controls.merged_products` and moved on with `sweep` ("Pindahkan ke varian" on the page).
 - **Sub-categories** (2026-11-27, `Category.parent`, migration `catalog/0030`, `catalog/categories.py`; tests
   `tests/test_categories.py`): up to 3 levels (`Category.MAX_DEPTH`), shown as a path "Sepatu › Sneakers" (`__str__` is
   the path, so every picker shows it); `clean` refuses a loop or a 4th level. Impor produk reads "Sepatu > Sneakers"
@@ -995,10 +1008,13 @@ foreign currency; no fiscal loss carry-forward ledger (it is a manual negative c
 threshold (only the one-off manual journal is).
 
 Legacy pages still on the old markup (scan of `templates/merchant` for `bo-card`, `kpi-grid`, `data-table`,
-`bo-heading`, `bo-button`, `entity-form`, Tailwind `bg-gray-*`): abshop, billing_demo_pay, entity_form, import, product_partner_prices_partial. (Customers, customer detail, Pesanan list, order detail and order new were rebuilt 2026-11-19; the mitra sales list and entry form, Ringkasan penjualan (`sales`, service `channels/sales_summary.py`, bars `bb-bar-row`/`bb-cols`) and the payment-link page 2026-11-20.)
+`bo-heading`, `bo-button`, `entity-form`, Tailwind `bg-gray-*`): abshop, billing_demo_pay, entity_form (generic sections only), import. (Customers, customer detail, Pesanan list, order detail and order new were rebuilt 2026-11-19; the mitra sales list and entry form, Ringkasan penjualan (`sales`, service `channels/sales_summary.py`, bars `bb-bar-row`/`bb-cols`) and the payment-link page 2026-11-20.)
 The whole Pengaturan menu (settings, payments, delivery, WhatsApp, integrations, tracking, staff, access, activity, billing)
-is rebuilt. The rest work and take the blue palette; large ones need care: `entity_form` (product form), `sales` (htmx
-replaces the whole page).
+is rebuilt. The rest work and take the blue palette; large ones need care: `sales` (htmx replaces the whole page).
+The product page is its own template since 2026-11-30: `merchant/product_form.html` (numbered sections, sticky rail with
+price, live margin, identity & stock, status, channels; fields through `merchant/_pf_field.html`; CSS block "Product form"
+`pf-*` in `merchant-shell.css`); `entity_form.html` now serves only the generic sections. Price, harga coret and harga
+pokok use `data-rupiah`; `Product.merged_into` is excluded from `ProductForm` (only the merge tool sets it).
 
 ## Backlog
 

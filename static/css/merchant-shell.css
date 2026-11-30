@@ -1560,3 +1560,56 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #ffffff; }
 .swap-cond legend { padding: 0; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--ds-muted); }
 .swap-cond label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ds-ink); cursor: pointer; }
 .swap-cond input[type=radio] { width: 18px; height: 18px; flex: none; margin: 0; box-shadow: none; accent-color: var(--ds-primary); }
+
+/* Product form (templates/merchant/product_form.html): numbered sections on the left, a sticky rail with price,
+   margin, identity, status and the save button on the right. Fields are .pf-field (label, widget, help, error). */
+.pf-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.pf-main, .pf-rail { display: grid; gap: 0; min-width: 0; }
+.pf-rail { position: sticky; top: 16px; }
+.pf-sec > header h2 { display: flex; align-items: center; gap: 10px; }
+.pf-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ds-primary, #0b6fb8);
+  color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.pf-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; padding: 16px 18px 18px; }
+.pf-body.pf-one { grid-template-columns: 1fr; }
+.pf-wide { grid-column: 1 / -1; }
+.pf-field { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.pf-field > label, .pf-label { font-size: 12.5px; font-weight: 600; color: var(--ds-ink, #012441); }
+.pf-req { color: var(--ds-bad, #c92a2a); font-weight: 600; }
+.pf-field input:not([type=checkbox]):not([type=radio]):not([type=file]), .pf-field select, .pf-field textarea, .pf-plt input {
+  width: 100%; min-height: 40px; margin: 0; padding: 8px 12px; border: 1px solid #9fbfd6; border-radius: 8px; background: #fff;
+  color: var(--ds-ink, #012441); font: inherit; font-size: 14px; }
+.pf-field textarea { min-height: 96px; }
+.pf-field input:focus, .pf-field select:focus, .pf-field textarea:focus, .pf-plt input:focus { outline: none; border-color: var(--ds-primary, #0b6fb8);
+  box-shadow: 0 0 0 3px rgba(11, 111, 184, .15); }
+.pf-help { margin: 0; font-size: 12px; color: var(--ds-muted, #5b7186); }
+.pf-err { margin: 0; font-size: 12px; font-weight: 600; color: var(--ds-bad, #c92a2a); }
+.pf-errors { margin: 6px 0 0 18px; list-style: disc; }
+.pf-check { display: flex !important; align-items: center; gap: 10px; font-size: 14px !important; font-weight: 500 !important; cursor: pointer; }
+.pf-check input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--ds-primary, #0b6fb8); }
+.pf-plt { display: flex; align-items: center; gap: 8px; }
+.pf-plt input { min-width: 0; text-align: center; }
+.pf-plt > span { color: var(--ds-muted, #5b7186); font-weight: 600; }
+.pf-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.pf-photo { position: relative; margin: 0; }
+.pf-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--ds-line, #d6e6f0); }
+.pf-photo.main img { border: 2px solid var(--ds-primary, #0b6fb8); }
+.pf-photo figcaption, .pf-photo a { position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: 6px; background: var(--ds-primary, #0b6fb8);
+  color: #fff; font-size: 11px; font-weight: 600; }
+.pf-photo a { top: auto; bottom: 6px; background: rgba(1, 36, 65, .75); }
+.pf-empty { margin: 0; padding: 22px; border: 1px dashed #9fbfd6; border-radius: 10px; text-align: center; color: var(--ds-muted, #5b7186); font-size: 13px; }
+.pf-margin { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 12px; border-radius: 10px; background: #f4f8fb; }
+.pf-margin dt { font-size: 12px; color: var(--ds-muted, #5b7186); }
+.pf-margin dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; color: var(--ds-primary, #0b6fb8); font-variant-numeric: tabular-nums; }
+.pf-channels { list-style: none; margin: 0; padding: 6px 18px; }
+.pf-channels li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; font-size: 13.5px; border-bottom: 1px solid var(--ds-line, #d6e6f0); }
+.pf-channels li:last-child { border-bottom: 0; }
+.pf-save { width: 100%; justify-content: center; }
+.pf-seo > summary { padding: 14px 18px; font-size: 14.5px; font-weight: 650; cursor: pointer; color: var(--ds-ink, #012441); }
+.pf-legacy > .variant-card { margin: 0; padding: 16px 18px 18px; border-top: 0; }
+.pf-legacy .card-heading h2 { margin: 0 0 4px; font-size: 14.5px; font-weight: 650; }
+.pf-legacy .card-heading p { color: var(--ds-muted, #5b7186); }
+.pf-mitra table input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid #9fbfd6; border-radius: 8px; font: inherit; }
+.pf-mitra table input[inputmode=numeric] { text-align: right; }
+@media (max-width: 1023px) { .pf-layout { grid-template-columns: 1fr; } .pf-rail { position: static; } }
+@media (max-width: 640px) { .pf-body { grid-template-columns: 1fr; padding: 14px; } }
+.notice a { font-weight: 600; text-decoration: underline; color: inherit; }
