@@ -91,7 +91,7 @@
         </details>
       </header>
       <div class="overflow-x-auto px-2 pb-2">
-        <table class="w-full min-w-[720px] text-sm" id="lines" data-cols="disc">
+        <table class="w-full min-w-[860px] text-sm" id="lines" data-cols="disc">
           <thead><tr class="text-[11px] uppercase tracking-wider text-slate-400">
             <th data-col="foto" class="w-14 py-3 pl-3 text-left font-semibold">Foto</th>
             <th class="px-3 py-3 text-left font-semibold">Barang / jasa</th>
@@ -304,7 +304,9 @@
         im.onerror = function () { pic.textContent = (p.name || "?").charAt(0).toUpperCase(); }; pic.appendChild(im); }
       else if (p) { pic.textContent = (p.base_name || p.name || "?").charAt(0).toUpperCase(); }
     }
-    h.textContent = p ? (p.stock === null ? kind + " · stok tidak dilacak" : kind + " · stok tersedia " + p.stock + " " + (p.base || "pcs")) + sizes :
+    // What was picked, readable even when the box cuts the label: "Zenko Max · BLACK · 41 · stok 0".
+    var what = p ? [p.base_name || p.name, p["var"] || ""].filter(Boolean).join(" · ").replace(/ \/ /g, " · ") : "";
+    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes :
       (tr.querySelector(".item").value.trim() ? "Jasa / biaya lain (tanpa stok)" : "");
   }
   function unitFactor(p, tr) {   // base units in the unit typed on the row (a dus of 12: 12); catalog/units.py

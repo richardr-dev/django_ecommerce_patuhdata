@@ -156,7 +156,9 @@
       if (input.hasAttribute("data-rupiah")) v = v.replace(/\./g, "").replace(",", ".");
       return parseFloat(v) || 0;
     };
-    var money = function (n) { return window.pdMoney ? window.pdMoney(n) : n.toLocaleString("id-ID"); };
+    // pdMoney (merchant-ui.js) loads after this script on a full page load: fall back to the book currency's symbol.
+    var money = function (n) { return window.pdMoney ? window.pdMoney(n)
+      : (n < 0 ? "-" : "") + (document.body.dataset.currencySymbol || "") + Math.abs(n).toLocaleString("id-ID"); };
     var showMargin = function () {
       var p = num(price), c = num(cost);
       box.hidden = !(p && c);
