@@ -155,7 +155,7 @@ class ReturnsListTests(BuyerReturnTests):
         self.assertContains(page, "Shopee")
         self.assertEqual(len(page.context["returns"]), 2)
         only = seller.get(url, {"channel": "shopee"})
-        self.assertEqual([r.order.channel for r in only.context["returns"]], ["shopee"])
+        self.assertEqual([e["obj"].order.channel for e in only.context["returns"]], ["shopee"])   # returns and exchanges share the list
         self.assertEqual(len(seller.get(url, {"q": "SHP-77"}).context["returns"]), 1)
         self.assertEqual(len(seller.get(url, {"q": "KMJ-M"}).context["returns"]), 2)
         part = seller.get(url, {"channel": "shopee"}, HTTP_HX_REQUEST="true")

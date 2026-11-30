@@ -64,3 +64,22 @@ class ExchangeFlowTests(Base):
         self.assertEqual(StockDeficit.objects.get(variant=b42).quantity, 1)
         b42.refresh_from_db()
         self.assertEqual(b42.stock_shown, -1)
+
+
+class OnePageTests(ExchangeFlowTests):
+    def test_returns_and_exchanges_share_one_list(self):
+        item = self.invoice.items.get()
+        swap = exchange_line(self.invoice, item=item, quantity=1, replacement_code="ZX-WHT-41", actor=self.owner)
+        line = self.invoice.order.items.get()
+        ReturnRequest.objects.create(order=self.invoice.order, order_item=line, request_type="return_refund",
+            status="requested")
+        url = reverse("merchant-returns")
+        page = self.client.get(url)
+        self.assertContains(page, swap.credit_note.number)
+        self.assertContains(page, "ZX-WHT-41")
+        self.assertEqual(page.context["page_obj"].paginator.count, 2)
+        only_swaps = self.client.get(url, {"type": "invoice_exchange"})
+        self.assertEqual(only_swaps.context["page_obj"].paginator.count, 1)
+        only_returns = self.client.get(url, {"status": "requested"})
+        self.assertEqual(only_returns.context["page_obj"].paginator.count, 1)
+        self.assertEqual(page.context["counts"]["completed"], 1)

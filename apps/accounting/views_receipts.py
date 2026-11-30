@@ -59,8 +59,10 @@ def merchant_goods_receipt_new(request):
             return redirect("merchant-goods-receipt", receipt_id=earlier) if earlier else redirect("merchant-goods-receipts")
         try:
             supplier = suppliers.filter(pk=request.POST.get("supplier_id") or 0).first()
-            if not supplier and request.POST.get("supplier_name", "").strip():
-                supplier, _ = Supplier.objects.get_or_create(store=store, name=request.POST["supplier_name"].strip()[:160])
+            typed = " ".join(request.POST.get("supplier_name", "").split())[:160]
+            if not supplier and typed:   # an existing name (any case) is reused; a new one is added on the go
+                supplier = (Supplier.objects.filter(store=store, name__iexact=typed).first()
+                    or Supplier.objects.create(store=store, name=typed))
             if not supplier:
                 raise receipts.ReceiptError("Pilih atau isi nama supplier.")
             lines = []
@@ -87,7 +89,31 @@ def merchant_goods_receipt_new(request):
             return redirect("merchant-goods-receipt", receipt_id=receipt.pk)
     return render(request, "merchant/goods_receipt_new.html", _merchant_context(request, store, suppliers=suppliers,
         warehouses=Warehouse.objects.filter(store=store), today=timezone.localdate().isoformat(),
-        idem_key=idempotency.new_key()))
+        idem_key=idempotency.new_key(), receipt_catalog=_receipt_catalog(store),
+        supplier_list=[{"id": str(s.pk), "name": s.name, "phone": getattr(s, "phone", "") or "",
+            "code": getattr(s, "code", "") or ""} for s in suppliers.order_by("name")[:3000]]))
+
+
+def _receipt_catalog(store):
+    """What the SKU boxes offer: every product without sizes and every size, with its photo, the stock shown (minus
+    when sold short) and the cost price to start the line's price from."""
+    from apps.catalog.models import Product, ProductVariant, annotate_stock_shown
+    found = []
+    for product in annotate_stock_shown(Product.objects.filter(store=store, is_active=True, is_digital=False)
+            .exclude(sku="").exclude(variants__is_active=True)).prefetch_related("images").order_by("name")[:3000]:
+        photos = list(product.images.all())
+        found.append({"sku": product.sku, "name": product.name, "var": "", "stock": product.stock_shown,
+            "cost": f"{product.cost_price:.0f}" if product.cost_price is not None else "",
+            "img": photos[0].image_url if photos else ""})
+    for variant in ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True).exclude(
+            sku="").select_related("product", "group").order_by("product__name", "group__position", "id")[:5000]:
+        cost = variant.cost_price if variant.cost_price is not None else variant.product.cost_price
+        found.append({"sku": variant.sku, "name": variant.product.name,
+            "var": " · ".join(x for x in ((variant.group.name if variant.group_id else variant.name),
+                variant.size if variant.group_id else "") if x),
+            "stock": variant.stock_shown, "cost": f"{cost:.0f}" if cost is not None else "",
+            "img": variant.group.image.url if variant.group_id and variant.group.image else ""})
+    return found
 
 
 @login_required(login_url=LOGIN)

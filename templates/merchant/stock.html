@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Kelola stok{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Inventori</span><h1>Kelola stok</h1>
-  <p>Perbarui jumlah fisik per gudang dan varian tanpa mengubah reservasi pesanan. Setiap perubahan tercatat sebagai pergerakan stok dan tidak bisa dihapus.{% if books_started %} Karena pembukuan sudah berjalan, setiap perubahan jumlah menjadi Penyesuaian stok bernomor dengan alasan dan dibukukan ke Persediaan pada harga pokok.{% endif %}</p></div>
-  <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock-adjustments' %}">{% icon "layers" %} Penyesuaian stok</a><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">{% icon "box" %} Lihat produk</a></div></div>
+  <p>Lihat stok setiap produk dan ukuran per gudang. Mengubah stok selalu lewat langkah tersendiri: <b>Ubah stok</b> (hitung ulang, dengan alasan), <b>Terima barang</b> (barang masuk), atau <b>Pindah</b> (dari gudang lain). Setiap perubahan tercatat sebagai pergerakan stok dan tidak bisa dihapus.{% if books_started %} Karena pembukuan sudah berjalan, setiap perubahan jumlah menjadi Penyesuaian stok bernomor dengan alasan dan dibukukan ke Persediaan pada harga pokok.{% endif %}</p></div>
+  <div class="dp-actions">{% if can_receive %}<a class="btn" href="{% url 'merchant-goods-receipt-new' %}">{% icon "box" %} Terima barang</a>{% endif %}<a class="btn" href="{% url 'merchant-stock-adjustments' %}">{% icon "layers" %} Penyesuaian stok</a><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">{% icon "box" %} Lihat produk</a></div></div>
 {% if not books_started %}<div class="notice">{% icon "info" %}<span>Pembukuan belum dimulai: stok yang diisi di sini adalah stok awal dan belum dijurnal. Catat <a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> agar nilainya masuk ke Persediaan.</span></div>{% endif %}
 
 <form class="toolbar" method="get"><input type="search" name="q" value="{{ query }}" placeholder="Cari nama produk, varian, atau SKU…" aria-label="Cari stok" style="flex:1;min-width:220px"><button class="btn-primary">Cari</button></form>
@@ -19,35 +19,47 @@
     {% include "merchant/_stock_reason.html" with chosen="opening" note="Stok awal" %}
     <button class="btn-primary">Simpan</button></form>{% endfor %}</div></section>{% endif %}
 
-<section class="panel"><header><div><h2>Stok per gudang</h2><p>Stok tersedia = stok fisik − reservasi − stok pengaman.</p></div></header><div class="stk">
-  {% for level in levels %}<form method="post" class="stk-row">{% csrf_token %}<input type="hidden" name="target_type" value="level"><input type="hidden" name="target_id" value="{{ level.id }}">
+<section class="panel"><header><div><h2>Stok per gudang</h2><p>Tersedia = fisik − reservasi − stok pengaman. Minus (merah) berarti sudah terjual sebelum barangnya masuk. Untuk mengubah, pilih <b>Ubah stok</b>, <b>Terima barang</b>, atau <b>Pindah</b>.</p></div></header><div class="stk">
+  {% for level in levels %}<form method="post" class="stk-row sv-view" data-stock-row>{% csrf_token %}<input type="hidden" name="target_type" value="level"><input type="hidden" name="target_id" value="{{ level.id }}">
     <div class="stk-name"><b>{{ level.product.name }}</b><small>{{ level.warehouse.name }} · {{ level.product.sku }}</small></div>
-    <label class="field"><span>Fisik</span><input type="number" name="stock" min="{{ level.reserved }}" value="{{ level.on_hand }}" required></label>
-    <label class="field"><span>Reservasi</span><input value="{{ level.reserved }}" disabled></label>
-    <label class="field"><span>Pengaman</span><input type="number" name="safety_stock" min="0" value="{{ level.safety_stock }}" required></label>
-    <div class="stk-avail"><small>Tersedia</small><b>{{ level.available }}</b></div>
-    {% include "merchant/_stock_reason.html" with chosen="correction" note="Penyesuaian stok dashboard" %}
-    <div class="stk-actions"><button class="btn-primary">Simpan</button>{% if warehouses %}<button type="button" class="btn" data-move data-type="product" data-id="{{ level.product_id }}" data-name="{{ level.product.name }}" data-from="{{ level.warehouse_id }}" data-max="{{ level.available }}">Pindah</button>{% endif %}</div></form>
+    <div class="stk-fig"><small>Fisik</small><b>{{ level.on_hand }}</b></div>
+    <div class="stk-fig"><small>Reservasi</small><b>{{ level.reserved }}</b></div>
+    <div class="stk-fig"><small>Pengaman</small><b>{{ level.safety_stock }}</b></div>
+    <div class="stk-avail"><small>Tersedia</small>{% with n=level.available_shown %}<b{% if n < 0 %} class="stock-minus"{% endif %}>{{ n }}</b>{% endwith %}</div>
+    <div class="stk-actions"><button type="button" class="btn" data-edit>Ubah stok</button>{% if can_receive %}<a class="btn" href="{% url 'merchant-goods-receipt-new' %}">Terima barang</a>{% endif %}{% if warehouses %}<button type="button" class="btn" data-move data-type="product" data-id="{{ level.product_id }}" data-name="{{ level.product.name }}" data-from="{{ level.warehouse_id }}" data-max="{{ level.available }}">Pindah</button>{% endif %}</div>
+    <div class="stk-edit" hidden>
+      <label class="field"><span>Fisik di {{ level.warehouse.name }}</span><input type="number" name="stock" min="{{ level.reserved }}" value="{{ level.on_hand }}" required></label>
+      <label class="field"><span>Stok pengaman</span><input type="number" name="safety_stock" min="0" value="{{ level.safety_stock }}" required></label>
+      {% include "merchant/_stock_reason.html" with chosen="correction" note="Penyesuaian stok dashboard" %}
+      <div class="stk-edit-actions"><button type="button" class="btn" data-cancel>Batal</button><button class="btn-primary">Simpan</button></div>
+    </div></form>
   {% empty %}<div style="padding:32px;text-align:center;color:var(--ds-faint)">Belum ada lokasi persediaan. Tambahkan gudang dan persediaan terlebih dahulu.</div>{% endfor %}</div>
   {% include "storefront/pagination.html" with page_obj=levels page_range=level_range page_query=level_query label="Halaman stok gudang" %}</section>
 
-{% if varian_products %}<section class="panel" id="stok-varian"><header><div><h2>Stok per varian</h2><p>Isi jumlah fisik tiap ukuran{% if stock_place %} di <b>{{ stock_place.name }}</b>{% endif %}, lalu simpan per varian. Minus (mis. −2) berarti sudah terjual sebelum barangnya masuk.</p></div>
+{% if varian_products %}<section class="panel" id="stok-varian"><header><div><h2>Stok per varian</h2><p>Stok tiap ukuran{% if stock_place %} di <b>{{ stock_place.name }}</b>{% endif %}. Minus (merah) berarti sudah terjual sebelum barangnya masuk; penerimaan barang berikutnya menutupnya.</p></div>
   {% if warehouses %}<nav class="sv-places" aria-label="Gudang">{% for w in warehouses %}<a href="?gudang={{ w.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}#stok-varian" class="{% if stock_place and w.pk == stock_place.pk %}on{% endif %}">{{ w.name }}</a>{% endfor %}</nav>{% endif %}</header>
   <div class="sv-body">{% for block in varian_products %}<div class="sv-product"><h3><a href="{% url 'merchant-entity-edit' 'products' block.product.pk %}#variants">{{ block.product.name }}</a> <small>{{ block.product.sku }}</small></h3>
-    {% for row in block.groups %}<form method="post" class="sv-row">{% csrf_token %}<input type="hidden" name="action" value="varian_stock"><input type="hidden" name="group" value="{{ row.group.pk }}">{% if stock_place %}<input type="hidden" name="warehouse" value="{{ stock_place.pk }}">{% endif %}
+    {% for row in block.groups %}<form method="post" class="sv-row sv-view" data-stock-row>{% csrf_token %}<input type="hidden" name="action" value="varian_stock"><input type="hidden" name="group" value="{{ row.group.pk }}">{% if stock_place %}<input type="hidden" name="warehouse" value="{{ stock_place.pk }}">{% endif %}
       <div class="sv-head"><span class="sv-photo"><span>{{ row.group.name|slice:":1"|upper }}</span>{% if row.group.image_url %}<img src="{{ row.group.image_url }}" alt="" onerror="this.remove()">{% endif %}</span><div><b>{{ row.group.name }}</b><small>{{ row.group.sku }}</small></div></div>
-      <div class="sv-sizes">{% for size in row.sizes %}<label class="sv-size{% if size.stock_shown < 0 %} minus{% endif %}"><span>{{ size.size|default:size.name }}</span><input type="number" name="qty_{{ size.pk }}" value="{{ size.here }}" min="0" inputmode="numeric" aria-label="Stok {{ row.group.name }} ukuran {{ size.size|default:size.name }}">{% if size.stock_shown < 0 %}<small>minus {{ size.stock_shown|cut:"-" }}</small>{% endif %}</label>{% empty %}<small class="muted">Belum ada ukuran.</small>{% endfor %}</div>
-      <div class="sv-actions">{% include "merchant/_stock_reason.html" with chosen="correction" note="Stok varian" %}<button class="btn-primary">Simpan</button></div>
+      <div class="sv-sizes">{% for size in row.sizes %}<div class="sv-size"><span>{{ size.size|default:size.name }}</span><b class="sv-count{% if size.shown_here < 0 %} stock-minus{% endif %}" title="{{ size.sku }}">{{ size.shown_here }}</b><input type="number" name="qty_{{ size.pk }}" value="{{ size.here }}" min="0" inputmode="numeric" aria-label="Stok fisik {{ row.group.name }} ukuran {{ size.size|default:size.name }}" disabled></div>{% empty %}<small class="muted">Belum ada ukuran.</small>{% endfor %}</div>
+      <div class="sv-actions"><button type="button" class="btn" data-edit>Ubah stok</button>{% if can_receive %}<a class="btn" href="{% url 'merchant-goods-receipt-new' %}">Terima barang</a>{% endif %}</div>
+      <div class="stk-edit sv-edit" hidden><p class="dp-help" style="margin:0">Isi jumlah fisik yang ada sekarang di setiap ukuran. Ukuran yang minus tetap tercatat minus sampai barangnya diterima.</p>
+        {% include "merchant/_stock_reason.html" with chosen="correction" note="Stok varian" %}
+        <div class="stk-edit-actions"><button type="button" class="btn" data-cancel>Batal</button><button class="btn-primary">Simpan</button></div></div>
     </form>{% endfor %}</div>{% endfor %}</div></section>{% endif %}
 
 {% if variants.paginator.count %}<section class="panel"><header><div><h2>Stok varian lain</h2><p>Varian lama yang belum masuk ke varian (warna/model). Satu baris per gudang yang menyimpan varian itu; reservasi pesanan berlaku untuk seluruh gudang.</p></div></header><div class="stk">
-  {% for variant in variants %}{% for location, units in variant.location_rows %}<form method="post" class="stk-row var">{% csrf_token %}<input type="hidden" name="target_type" value="variant"><input type="hidden" name="target_id" value="{{ variant.id }}"><input type="hidden" name="warehouse" value="{{ location.pk }}"><input type="hidden" name="safety_stock" value="0">
+  {% for variant in variants %}{% for location, units in variant.location_rows %}<form method="post" class="stk-row var sv-view" data-stock-row>{% csrf_token %}<input type="hidden" name="target_type" value="variant"><input type="hidden" name="target_id" value="{{ variant.id }}"><input type="hidden" name="warehouse" value="{{ location.pk }}"><input type="hidden" name="safety_stock" value="0">
     <div class="stk-name"><b><a href="{% url 'merchant-entity-edit' 'products' variant.product_id %}#variants">{{ variant.product.name }} · {{ variant.name }}</a></b><small>{{ location.name }} · {{ variant.sku }}{% if variant.location_rows|length > 1 %} · total {{ variant.stock }}{% endif %}</small></div>
-    <label class="field"><span>Fisik</span><input type="number" name="stock" min="0" value="{{ units }}" required></label>
-    <label class="field"><span>Reservasi</span><input value="{{ variant.reserved }}" disabled title="Untuk seluruh gudang"></label>
-    <div class="stk-avail"><small>Tersedia</small><b>{{ variant.available_stock }}</b></div>
-    {% include "merchant/_stock_reason.html" with chosen="correction" note="Penyesuaian stok varian" %}
-    <div class="stk-actions"><button class="btn-primary">Simpan</button>{% if warehouses %}<button type="button" class="btn" data-move data-type="variant" data-id="{{ variant.id }}" data-name="{{ variant.product.name }} · {{ variant.name }}" data-from="{{ location.pk }}" data-max="{{ units }}">Pindah</button>{% endif %}</div></form>{% endfor %}{% endfor %}</div>
+    <div class="stk-fig"><small>Fisik</small><b>{{ units }}</b></div>
+    <div class="stk-fig"><small>Reservasi</small><b>{{ variant.reserved }}</b></div>
+    <div class="stk-avail"><small>Tersedia</small>{% with n=variant.available_shown %}<b{% if n < 0 %} class="stock-minus"{% endif %}>{{ n }}</b>{% endwith %}</div>
+    <div class="stk-actions"><button type="button" class="btn" data-edit>Ubah stok</button>{% if can_receive %}<a class="btn" href="{% url 'merchant-goods-receipt-new' %}">Terima barang</a>{% endif %}{% if warehouses %}<button type="button" class="btn" data-move data-type="variant" data-id="{{ variant.id }}" data-name="{{ variant.product.name }} · {{ variant.name }}" data-from="{{ location.pk }}" data-max="{{ units }}">Pindah</button>{% endif %}</div>
+    <div class="stk-edit" hidden>
+      <label class="field"><span>Fisik di {{ location.name }}</span><input type="number" name="stock" min="0" value="{{ units }}" required></label>
+      {% include "merchant/_stock_reason.html" with chosen="correction" note="Penyesuaian stok varian" %}
+      <div class="stk-edit-actions"><button type="button" class="btn" data-cancel>Batal</button><button class="btn-primary">Simpan</button></div>
+    </div></form>{% endfor %}{% endfor %}</div>
   {% include "storefront/pagination.html" with page_obj=variants page_range=variant_range page_query=variant_query param="vpage" label="Halaman stok varian" %}</section>{% endif %}
 
 {% if warehouses %}<dialog class="pd-dialog" id="move-dialog"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="move"><input type="hidden" name="target_type" id="mv-type"><input type="hidden" name="target_id" id="mv-id">
@@ -79,4 +91,19 @@
   });
 })();
 </script>{% endif %}
+<script>
+(function () {   /* Kelola stok: rows are a view; "Ubah stok" opens the count fields, "Batal" closes them */
+  document.querySelectorAll("[data-stock-row]").forEach(function (row) {
+    var edit = row.querySelector(".stk-edit"), open = row.querySelector("[data-edit]"), cancel = row.querySelector("[data-cancel]");
+    if (!edit || !open) return;
+    function set(on) {
+      edit.hidden = !on; row.classList.toggle("sv-editing", on); open.hidden = on;
+      row.querySelectorAll(".sv-size input").forEach(function (i) { i.disabled = !on; });
+      if (on) { var first = row.querySelector(".stk-edit input, .sv-size input"); if (first) first.focus(); }
+    }
+    open.addEventListener("click", function () { set(true); });
+    if (cancel) cancel.addEventListener("click", function () { row.reset(); set(false); });
+  });
+})();
+</script>
 {% endblock %}

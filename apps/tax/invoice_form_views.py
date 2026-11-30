@@ -19,7 +19,7 @@ from apps.catalog.models import (
     Product,
     ProductUnit,
     ProductVariant,
-    annotate_available_stock,
+    annotate_stock_shown,
 )
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
@@ -159,7 +159,7 @@ def _catalog(store):
     """Products for the picker. A product with variants is sold through its sizes or colours, each its own
     entry with its own stock; the parent stays in the list (``pick: False``) only so older lines still read."""
     from apps.settlements.models import PartnerProductPrice
-    products = annotate_available_stock(Product.objects.filter(store=store, is_active=True)
+    products = annotate_stock_shown(Product.objects.filter(store=store, is_active=True)
         ).prefetch_related("images").order_by("name")[:3000]
     units = {}   # larger units (dus = 12 pcs): the form prices a line by the unit chosen
     for product_id, name, factor in ProductUnit.objects.filter(product__store=store, is_active=True).values_list(
@@ -188,13 +188,13 @@ def _catalog(store):
             "base": p.base_unit or "pcs", "units": units.get(p.pk, []),
             "ab_price": f"{p.ab_shop_price:.0f}" if p.ab_shop_price is not None else "",
             "mitra": mitra.get(p.pk, {}), "lists": lists.get(p.pk, {}), "pick": not sizes,
-            "stock": getattr(p, "stock_available", None), "img": photo})
+            "stock": getattr(p, "stock_shown", None), "img": photo})
         for v in sizes:   # the parent's list and mitra prices apply unless the variant has its own row
             found.append({"id": f"v{v.pk}", "label": _label(p, v), "sku": v.sku, "name": f"{p.name} / {v.name}",
                 "price": f"{v.effective_price:.0f}", "ab_price": f"{v.effective_ab_shop_price:.0f}"
                 if v.ab_shop_price is not None or p.ab_shop_price is not None else "",
                 "mitra": mitra.get(p.pk, {}), "lists": {**lists.get(p.pk, {}), **variant_lists.get(v.pk, {})},
-                "pick": True, "stock": v.available_stock,
+                "pick": True, "stock": v.available_shown,
                 "img": (v.group.image.url if v.group_id and v.group.image else photo),
                 "var": " · ".join(x for x in ((v.group.name if v.group_id else v.name), v.size if v.group_id else "") if x),
                 "base_name": p.name})

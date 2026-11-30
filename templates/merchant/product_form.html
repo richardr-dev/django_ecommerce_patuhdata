@@ -99,6 +99,7 @@
         {% include "merchant/_pf_field.html" with f=form.warehouse %}
         {% include "merchant/_pf_field.html" with f=form.initial_stock %}
         {% include "merchant/_pf_field.html" with f=form.stock %}
+        {% if stock_owed %}<p class="pf-help"><span class="stock-minus">Stok minus: -{{ stock_owed }}</span> · sudah terjual sebelum barangnya diterima; penerimaan barang berikutnya menutupnya.</p>{% endif %}
       </div>
     </section>
 

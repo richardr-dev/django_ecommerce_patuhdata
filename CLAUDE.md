@@ -153,6 +153,18 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
     variant's open minus first (`deficits.cover(variant=, warehouse=)`), and void/edit releases it. A marketplace import does (the sale already happened) when the switch
     is on. Voiding or editing the sale releases its deficit; units a receipt already gave it return to
     the shelf and the correction is reversed. A manual stock edit on Kelola stok does not cover a deficit.
+- **Minus stock is shown, and counted, as a real figure** (2026-11-30, user decision; tests `tests/test_minus_ledger.py`).
+  Back-office screens show `stock_shown` (free stock less open deficits): `catalog.annotate_stock_shown` (product list
+  column "Stok", invoice picker), `ProductVariant.stock_shown` / `available_shown`, `InventoryLevel.available_shown`,
+  red via `.stock-minus` (e.g. -10); the storefront keeps `stock_available` (never below zero). The stock card and
+  Mutasi persediaan count with `inventory_reports.LEDGER_DELTA` / `ledger_moves`: `deficit` = −quantity on the invoice
+  date, `deficit_release` (new kind, migration `orders/0054`, written by `deficits.release` for the open part of a voided
+  or edited sale) = +quantity, `deficit_cover` = 0 (the receipt already added its units), everything else = shelf delta.
+  **Kelola stok is a view first**: figures only; changing stock is a separate step per row: "Ubah stok" (opens the count
+  boxes + reason → Penyesuaian stok), "Terima barang" (Penerimaan barang, shown when `full_books` and `stock.receive`),
+  "Pindah" (other warehouse). **Terima barang** (`goods_receipt_new.html`, `views_receipts._receipt_catalog`) has the
+  photo picker on every SKU box (name, varian · size, stock incl. minus, cost fills the price) and one supplier search
+  box: pick one, or a typed new name becomes a supplier on save (an existing name in any case is reused).
 - **A sale can be made from one chosen location** (`create_sales_invoice(warehouse=)`, `stock_out(warehouse=)`,
   `stock_shortages(store, wants, warehouse)`; tests `tests/test_sale_from_warehouse.py`): the units come from that
   warehouse's shelf only, what another branch holds does not count, a tracked product with no row there is short
@@ -342,6 +354,10 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `create_sales_invoice(actor=)`, the return-request exchange through `returns._send_replacement` (what the shelf has
   leaves, the rest is `sell_variant_short` on the order line); without the switch it is refused with where to turn
   it on.
+- **Retur & penukaran is one page** (2026-11-30): `merchant_returns` lists return requests and invoice exchanges
+  (`InvoiceExchange`, "Tukar barang") together, newest first; an exchange row links its invoice, counts as "Selesai", and the
+  type filter has "Tukar barang (invoice)" (`SWAP_TYPE`). The invoice band uses the company colour, so its text is white
+  (CSS `.dp-paper-head[style*="background"]`).
 - **A return needs a photo before it is approved** (buyer uploads it with the request; a seller can add
   it on the return page). An exchange can only ask for a size that is in stock now. Photos are
   verified with Pillow (PNG/JPG/WebP, max 5 MB). Seller-recorded returns start as `requested`.

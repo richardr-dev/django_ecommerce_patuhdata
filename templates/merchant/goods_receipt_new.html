@@ -2,14 +2,16 @@
 {% block title %}Terima barang{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-goods-receipts' %}">Penerimaan barang</a></span><h1>Terima barang</h1>
-  <p>Catat barang yang tiba. Stok bertambah sekarang dan harga pokok rata-rata ikut berubah.</p></div></div>
+  <p>Catat barang yang tiba. Stok bertambah sekarang (stok minus ditutup lebih dulu) dan harga pokok rata-rata ikut berubah.</p></div></div>
 <form method="post" data-unsaved class="dp-grid">
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
     <section class="panel"><header><h2>1. Dari siapa</h2></header><div class="dp-card-body">
       <div class="field-row">
-        <label class="field"><span>Supplier</span><select name="supplier_id" id="supplier-select"><option value="">— Pilih supplier —</option>{% for s in suppliers %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}</select></label>
-        <label class="field"><span>Atau supplier baru</span><input name="supplier_name" maxlength="160" placeholder="Nama supplier baru"></label>
+        <div class="field gr-supplier"><label for="gr-supplier">Supplier</label>
+          <input id="gr-supplier" name="supplier_name" maxlength="160" autocomplete="off" required placeholder="Ketik nama supplier (lama atau baru)" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false">
+          <input type="hidden" name="supplier_id" id="gr-supplier-id">
+          <small class="gr-supplier-note" id="gr-supplier-note">Pilih dari daftar, atau ketik nama baru: supplier baru dibuat saat disimpan.</small></div>
       </div>
       <div class="field-row">
         <label class="field"><span>No. surat jalan</span><input name="number" maxlength="40" placeholder="mis. SJ-2026-001"></label>
@@ -17,36 +19,152 @@
         {% if warehouses|length > 1 %}<label class="field"><span>Gudang</span><select name="warehouse">{% for w in warehouses %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
       </div>
     </div></section>
-    <section class="panel"><header><h2>2. Barang yang diterima</h2><p>Gunakan SKU produk di katalog. Jumlah dalam unit utuh. Lot dan kedaluwarsa hanya dipakai untuk barang yang dilacak lotnya (kosong: nomor lot dibuat otomatis).</p></header>
-      <div class="scroll-x"><table class="tbl editor"><thead><tr><th>SKU</th><th class="num">Jumlah</th><th class="num">Harga satuan</th><th>Lot</th><th>Kedaluwarsa</th><th class="num">Nilai</th></tr></thead><tbody id="rows">
-        {% for i in "12345" %}<tr><td><input name="sku[]" aria-label="SKU baris {{ forloop.counter }}" maxlength="60"></td>
+    <section class="panel"><header><h2>2. Barang yang diterima</h2><p>Ketik SKU atau nama produk lalu pilih dari daftar (foto, varian, stok). Jumlah dalam unit utuh. Lot dan kedaluwarsa hanya untuk barang yang dilacak lotnya (kosong: nomor lot dibuat otomatis).</p></header>
+      <div class="scroll-x"><table class="tbl editor"><thead><tr><th>Barang (SKU)</th><th class="num">Jumlah</th><th class="num">Harga satuan</th><th>Lot</th><th>Kedaluwarsa</th><th class="num">Nilai</th></tr></thead><tbody id="rows">
+        {% for i in "123" %}<tr><td class="gr-item"><input name="sku[]" class="gr-sku" autocomplete="off" placeholder="Ketik SKU atau nama produk" aria-label="Barang baris {{ forloop.counter }}" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false"><small class="gr-picked" data-picked></small></td>
           <td><input name="qty[]" inputmode="numeric" class="num" aria-label="Jumlah baris {{ forloop.counter }}"></td>
           <td><input name="unit_cost[]" data-rupiah class="num" aria-label="Harga baris {{ forloop.counter }}"></td>
           <td><input name="lot[]" maxlength="60" aria-label="Lot baris {{ forloop.counter }}" style="width:110px"></td>
           <td><input type="date" name="expiry[]" aria-label="Kedaluwarsa baris {{ forloop.counter }}"></td>
-          <td class="num"><span data-line>Rp0</span></td></tr>{% endfor %}
+          <td class="num"><span data-line>{{ 0|rp }}</span></td></tr>{% endfor %}
       </tbody></table></div>
+      <div class="gr-tools"><button type="button" class="btn" id="gr-add">+ Tambah baris</button><small class="dp-help">Barang bukan dari supplier (stok lama, ditemukan, pindahan gudang)? Pakai <b>Ubah stok</b> atau <b>Pindah</b> di Kelola stok.</small></div>
     </section>
     <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="2" maxlength="300"></textarea></label>
   </div>
-  <aside class="dp-rail"><div class="bb-summary"><small>Nilai penerimaan</small><strong id="total" style="display:block;font-size:30px">Rp0</strong>
+  <aside class="dp-rail"><div class="bb-summary"><small>Nilai penerimaan</small><strong id="total" style="display:block;font-size:30px">{{ 0|rp }}</strong>
     <p style="margin:8px 0 14px;opacity:.85">Persediaan bertambah dan GRNI (utang belum ditagih) bertambah sebesar ini.</p>
-    <button class="btn-primary btn-block" style="background:#fff;color:var(--ds-primary)">{% icon "check" %} Simpan penerimaan</button></div></aside>
+    <button class="btn-primary btn-block">{% icon "check" %} Simpan penerimaan</button></div></aside>
 </form>
+{{ receipt_catalog|json_script:"gr-catalog" }}{{ supplier_list|json_script:"gr-suppliers" }}
 <script>
 (function () {
-  var rows = document.querySelectorAll("#rows tr"), total = document.getElementById("total");
-  function num(v) { return Number((v || "0").replace(/\./g, "").replace(",", ".")) || 0; }
-  function fmt(n) { return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID"); }
+  var catalog = JSON.parse(document.getElementById("gr-catalog").textContent);
+  var suppliers = JSON.parse(document.getElementById("gr-suppliers").textContent);
+  var body = document.getElementById("rows"), total = document.getElementById("total");
+  var bySku = {}; catalog.forEach(function (p) { bySku[p.sku.toLowerCase()] = p; });
+  function num(v) { return Number(String(v || "0").replace(/\./g, "").replace(",", ".")) || 0; }
+  function fmt(n) { return window.pdMoney ? pdMoney(n) : Math.round(n).toLocaleString("id-ID"); }
   function recalc() {
     var sum = 0;
-    rows.forEach(function (tr) {
+    body.querySelectorAll("tr").forEach(function (tr) {
       var q = num(tr.querySelector('[name="qty[]"]').value), c = num(tr.querySelector('[name="unit_cost[]"]').value);
       tr.querySelector("[data-line]").textContent = fmt(q * c); sum += q * c;
     });
     total.textContent = fmt(sum);
   }
-  rows.forEach(function (tr) { tr.addEventListener("input", recalc); });
+  function matches(hay, text) {
+    hay = hay.toLowerCase();
+    return (text || "").toLowerCase().split(/\s+/).filter(Boolean).every(function (w) { return hay.indexOf(w) > -1; });
+  }
+
+  /* one dropdown for the supplier box and every SKU box; bound to this page's elements only */
+  var menu = document.getElementById("pp-menu");
+  if (!menu) { menu = document.createElement("div"); menu.id = "pp-menu"; menu.className = "pp-menu"; menu.setAttribute("role", "listbox"); document.body.appendChild(menu); }
+  menu.hidden = true;
+  var owner = null, items = [], index = -1, onPick = null;
+  function close() { menu.hidden = true; if (owner) owner.setAttribute("aria-expanded", "false"); owner = null; index = -1; }
+  function mark(i) {
+    var els = menu.querySelectorAll(".pp-item"); if (!els.length) return;
+    index = (i + els.length) % els.length;
+    els.forEach(function (el, n) { el.classList.toggle("on", n === index); });
+    els[index].scrollIntoView({block: "nearest"});
+  }
+  function open(input, list, render, pick) {
+    menu.innerHTML = ""; items = list; onPick = pick;
+    if (!list.length) { close(); return; }
+    list.forEach(function (entry) {
+      var row = render(entry); row.classList.add("pp-item"); row.setAttribute("role", "option");
+      row.addEventListener("mousedown", function (e) { e.preventDefault(); pick(entry); close(); });
+      menu.appendChild(row);
+    });
+    var box = input.getBoundingClientRect();
+    menu.style.left = (box.left + window.scrollX) + "px"; menu.style.top = (box.bottom + window.scrollY + 4) + "px";
+    menu.style.width = Math.max(box.width, 380) + "px";
+    menu.hidden = false; owner = input; input.setAttribute("aria-expanded", "true"); mark(0);
+  }
+  function keys(e) {
+    if (menu.hidden || owner !== e.target) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); mark(index + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); mark(index - 1); }
+    else if (e.key === "Enter" && index > -1) { e.preventDefault(); onPick(items[index]); close(); }
+    else if (e.key === "Escape") close();
+  }
+  function text(tag, value) { var el = document.createElement(tag); el.textContent = value; return el; }
+  function picture(name, img) {
+    var pic = document.createElement("span"); pic.className = "pp-pic";
+    if (img) { var im = document.createElement("img"); im.alt = ""; im.src = img; im.onerror = function () { pic.textContent = name.charAt(0).toUpperCase(); }; pic.appendChild(im); }
+    else pic.textContent = name.charAt(0).toUpperCase();
+    return pic;
+  }
+
+  /* products */
+  function productRow(p) {
+    var row = document.createElement("div"), mid = document.createElement("span"), name = text("b", p.name);
+    mid.className = "pp-body";
+    if (p["var"]) { var tag = text("span", p["var"]); tag.className = "pp-var"; name.appendChild(tag); }
+    var meta = text("small", p.sku + " · stok " + p.stock); if (p.stock < 0) meta.className = "stock-minus";
+    mid.appendChild(name); mid.appendChild(meta);
+    var price = text("span", p.cost ? fmt(num(p.cost)) : ""); price.className = "pp-price";
+    row.appendChild(picture(p.name, p.img)); row.appendChild(mid); row.appendChild(price);
+    return row;
+  }
+  function showPicked(tr) {
+    var input = tr.querySelector(".gr-sku"), out = tr.querySelector("[data-picked]"), typed = input.value.trim();
+    var p = bySku[typed.toLowerCase()];
+    out.className = "gr-picked" + (!p && typed ? " unknown" : "");
+    out.textContent = p ? [p.name, p["var"]].filter(Boolean).join(" · ") + " · stok " + p.stock : (typed ? "SKU tidak ada di katalog" : "");
+  }
+  function wireRow(tr) {
+    var input = tr.querySelector(".gr-sku");
+    function suggest() {
+      open(input, catalog.filter(function (p) { return matches(p.sku + " " + p.name + " " + p["var"], input.value.trim()); }).slice(0, 40),
+        productRow, function (p) {
+          input.value = p.sku;
+          var cost = tr.querySelector('[name="unit_cost[]"]'); if (!cost.value && p.cost) cost.value = Number(p.cost).toLocaleString("id-ID");
+          var qty = tr.querySelector('[name="qty[]"]'); if (!qty.value) qty.value = 1;
+          showPicked(tr); recalc(); qty.focus(); qty.select();
+        });
+    }
+    input.addEventListener("focus", suggest);
+    input.addEventListener("input", function () { suggest(); showPicked(tr); });
+    input.addEventListener("keydown", keys);
+    input.addEventListener("blur", function () { setTimeout(close, 120); showPicked(tr); });
+    tr.addEventListener("input", recalc);
+  }
+  body.querySelectorAll("tr").forEach(wireRow);
+  document.getElementById("gr-add").addEventListener("click", function () {
+    var tr = body.querySelector("tr").cloneNode(true);
+    tr.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    tr.querySelector("[data-picked]").textContent = "";
+    body.appendChild(tr); wireRow(tr); recalc(); tr.querySelector(".gr-sku").focus();
+  });
+
+  /* supplier: pick one, or keep a typed new name (added when the receipt is saved) */
+  var sup = document.getElementById("gr-supplier"), supId = document.getElementById("gr-supplier-id"), note = document.getElementById("gr-supplier-note");
+  function supNote() {
+    var name = sup.value.trim();
+    if (supId.value) { note.textContent = "Supplier terdaftar."; note.className = "gr-supplier-note ok"; }
+    else if (name) { note.textContent = "Supplier baru “" + name + "” akan ditambahkan saat disimpan."; note.className = "gr-supplier-note new"; }
+    else { note.textContent = "Pilih dari daftar, atau ketik nama baru: supplier baru dibuat saat disimpan."; note.className = "gr-supplier-note"; }
+  }
+  function supRow(s) {
+    var row = document.createElement("div"), mid = document.createElement("span"); mid.className = "pp-body";
+    mid.appendChild(text("b", s.name)); mid.appendChild(text("small", [s.code, s.phone].filter(Boolean).join(" · ") || "Supplier"));
+    row.appendChild(picture(s.name, "")); row.appendChild(mid);
+    return row;
+  }
+  function supSuggest() {
+    open(sup, suppliers.filter(function (s) { return matches(s.name + " " + s.code + " " + s.phone, sup.value.trim()); }).slice(0, 30),
+      supRow, function (s) { sup.value = s.name; supId.value = s.id; supNote(); });
+  }
+  sup.addEventListener("focus", supSuggest);
+  sup.addEventListener("input", function () {
+    var exact = suppliers.filter(function (s) { return s.name.toLowerCase() === sup.value.trim().toLowerCase(); })[0];
+    supId.value = exact ? exact.id : ""; supNote(); supSuggest();
+  });
+  sup.addEventListener("keydown", keys);
+  sup.addEventListener("blur", function () { setTimeout(close, 120); });
 })();
 </script>
 {% endblock %}

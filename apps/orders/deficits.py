@@ -133,6 +133,24 @@ def cover(*, store, product, quantity, unit_cost, actor=None, variant=None, ware
     return used
 
 
+def _record_release(deficit, units, reason, actor):
+    """The sale behind an open deficit is gone: a ``deficit_release`` movement brings those units back into the stock
+    card (the shelf itself never went below zero, so it does not change)."""
+    from apps.catalog.models import InventoryLevel, ProductVariant
+    if deficit.variant_id:
+        variant = ProductVariant.objects.select_for_update().get(pk=deficit.variant_id)
+        record_movement(store=deficit.store, order_item=deficit.order_item, variant=variant, kind="deficit_release",
+            quantity=units, reason=f"Stok minus dibatalkan ({reason})"[:200], actor=actor,
+            previous_on_hand=variant.stock, new_on_hand=variant.stock, previous_reserved=variant.reserved,
+            new_reserved=variant.reserved, source_type="deficit", source_id=deficit.pk, warehouse=deficit.warehouse)
+        return
+    level = InventoryLevel.objects.select_for_update().get(pk=deficit.inventory_level_id)
+    record_movement(store=deficit.store, order_item=deficit.order_item, inventory_level=level, kind="deficit_release",
+        quantity=units, reason=f"Stok minus dibatalkan ({reason})"[:200], actor=actor,
+        previous_on_hand=level.on_hand, new_on_hand=level.on_hand, previous_reserved=level.reserved,
+        new_reserved=level.reserved, source_type="deficit", source_id=deficit.pk)
+
+
 def post_cover(covered, *, actor=None):
     """HPP was booked at the provisional cost; the receipt shows the real one. Post the difference."""
     from apps.accounting.ledger import COGS, INVENTORY, post_entry
@@ -158,5 +176,7 @@ def release(order, *, actor=None, reason="pesanan_dibatalkan"):
                 actor=actor)
             for covered in deficit.covers.all():
                 reverse_source(deficit.store, "stock_revalue", covered.pk, actor=actor)
+        if deficit.open:
+            _record_release(deficit, deficit.open, reason, actor)
         deficit.released_at = timezone.now()
         deficit.save(update_fields=["released_at"])

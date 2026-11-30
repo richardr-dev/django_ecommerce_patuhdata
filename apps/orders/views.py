@@ -22,6 +22,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
 from apps.accounting.ledger import (
@@ -44,6 +45,7 @@ from apps.catalog.models import (
     ProductVariant,
     Warehouse,
     annotate_available_stock,
+    annotate_stock_shown,
 )
 from apps.catalog.reviews import REVIEWABLE_STATUSES, order_review_items, save_order_review
 from apps.catalog.views import paginate
@@ -1423,6 +1425,7 @@ def merchant_abshop(request):
 
 
 RETURN_ROLES = roles("returns.manage")
+SWAP_TYPE = "invoice_exchange"   # the type filter's value for exchanges made with "Tukar barang" on an invoice
 
 
 @login_required(login_url="/login/")
@@ -1467,7 +1470,38 @@ def merchant_returns(request):
     for status_key, _ in ReturnRequest.STATUS:
         counts[status_key] = ReturnRequest.objects.filter(order__store=store, status=status_key).count()
 
-    page, page_range, page_query = paginate(request, returns, MERCHANT_PAGE_SIZE)
+    # Exchanges made with "Tukar barang" on an invoice live on this page too: one list, newest first. An invoice
+    # exchange is done at once (credit note + replacement invoice), so it counts as "Selesai".
+    from apps.tax.models import InvoiceExchange
+    swaps_all = InvoiceExchange.objects.filter(store=store)
+    counts["completed"] = counts.get("completed", 0) + swaps_all.count()
+    swaps = swaps_all.select_related("original_invoice__order", "original_item", "credit_note", "replacement_invoice")
+    if type_filter and type_filter != SWAP_TYPE or status_filter and status_filter != "completed":
+        swaps = swaps.none()
+    if type_filter == SWAP_TYPE:
+        returns = returns.none()
+    if channels:
+        swaps = swaps.filter(original_invoice__order__channel__in=channels)
+    if start:
+        swaps = swaps.filter(created_at__date__gte=start)
+    if end:
+        swaps = swaps.filter(created_at__date__lte=end)
+    if query:
+        swaps = swaps.filter(models.Q(original_invoice__buyer_name__icontains=query)
+            | models.Q(original_invoice__number__icontains=query) | models.Q(original_item__sku__icontains=query)
+            | models.Q(original_item__description__icontains=query) | models.Q(replacement_sku__icontains=query)
+            | models.Q(original_invoice__order__external_order_id__icontains=query))
+    for row in swaps_all.values("original_invoice__order__channel").annotate(n=Count("id")):
+        code = row["original_invoice__order__channel"]
+        found = next((c for c in channel_counts if c["code"] == code), None)
+        if found:
+            found["count"] += row["n"]
+        else:
+            channel_counts.append({"code": code, "label": names.get(code, code), "count": row["n"]})
+    entries = sorted([*({"kind": "return", "obj": r, "at": r.created_at} for r in returns),
+        *({"kind": "swap", "obj": x, "at": x.created_at} for x in swaps)], key=lambda e: e["at"], reverse=True)
+
+    page, page_range, page_query = paginate(request, entries, MERCHANT_PAGE_SIZE)
     return render_partial(request, "merchant/returns.html", "merchant/_returns_list.html", _merchant_context(request, store,
         channel_counts=channel_counts, channel_selected=channels, presets=PRESETS,
         range_preset=request.GET.get("range", ""),
@@ -1476,7 +1510,7 @@ def merchant_returns(request):
         returns=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,
         query=query, status_filter=status_filter, type_filter=type_filter,
         statuses=[(key, label, counts[key]) for key, label in ReturnRequest.STATUS],
-        types=ReturnRequest.TYPES, counts=counts,
+        types=[*ReturnRequest.TYPES, (SWAP_TYPE, "Tukar barang (invoice)")], counts=counts,
         may_return=store.owner_id == request.user.id or store.staff_members.filter(
             user=request.user, role__in=RETURN_ROLES).exists()))
 
@@ -1988,7 +2022,10 @@ def merchant_stock(request):
         variant.location_rows = held or ([(warehouses[0], 0)] if warehouses else [])
     place = names.get(int(request.GET["gudang"])) if request.GET.get("gudang", "").isdigit() else None
     place = place or (warehouses[0] if warehouses else None)
+    from apps.billing.modules import full_books
+    from apps.shops import permissions as perms
     return render(request, "merchant/stock.html", _merchant_context(request, store,
+        can_receive=full_books(store) and perms.can(request.user, store, "stock.receive"),
         varian_products=_varian_stock_blocks(store, query, place), stock_place=place,
         levels=levels, level_range=level_range, level_query=level_query, variants=variants,
         unstocked=unstocked,
@@ -2009,11 +2046,19 @@ def _varian_stock_blocks(store, query, place):
         groups = groups.filter(models.Q(product__name__icontains=query) | models.Q(product__sku__icontains=query)
             | models.Q(name__icontains=query) | models.Q(sku__icontains=query)
             | models.Q(sizes__sku__icontains=query)).distinct()
+    from .models import StockDeficit
+    first = Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id").first()
+    owed = {}   # (variant id, warehouse id) → units sold short and not yet received there
+    for variant_id, warehouse_id, quantity, covered in StockDeficit.objects.filter(store=store, variant__isnull=False,
+            released_at__isnull=True).values_list("variant_id", "warehouse_id", "quantity", "covered"):
+        key = (variant_id, warehouse_id or (first.pk if first else None))
+        owed[key] = owed.get(key, 0) + quantity - covered
     blocks = {}
     for group in groups[:200]:
         sizes = [size for size in group.sizes.all() if size.is_active]
         for size in sizes:
             size.here = at(size, place) if place is not None else size.stock
+            size.shown_here = size.here - owed.get((size.pk, place.pk if place else None), 0)
         block = blocks.setdefault(group.product_id, {"product": group.product, "groups": []})
         block["groups"].append({"group": group, "sizes": sizes})
     return list(blocks.values())
@@ -2314,7 +2359,7 @@ BACKOFFICE = {
     "campaigns": (MarketingCampaign, MarketingCampaignForm, "Flash sale & popup", ("name", "headline", "starts_at", "ends_at", "is_active")),
     "slides": (StorefrontSlide, StorefrontSlideForm, "Banner carousel", ("headline", "button_label", "position", "is_active")),
     "products": (Product, ProductForm, "Produk", ("name", "sku", "price", "variant_count",
-        "stock_available", "is_active")),
+        "stock_shown", "is_active")),
     "images": (ProductImage, ProductImageForm, "Foto produk", ("product", "alt_text", "position")),
     "categories": (Category, CategoryForm, "Kategori", ("path", "product_count")),
     "warehouses": (Warehouse, WarehouseForm, "Gudang & outlet", ("name", "code", "is_outlet",
@@ -2357,7 +2402,7 @@ def merchant_entity_list(request, section):
     entity, _, title, columns = BACKOFFICE[section]
     rows = _entity_queryset(entity, store).order_by("-id")
     if entity is Product:
-        rows = annotate_available_stock(rows).annotate(variant_count=models.Subquery(
+        rows = annotate_stock_shown(rows).annotate(variant_count=models.Subquery(
             ProductVariant.objects.filter(product=models.OuterRef("pk"), is_active=True)
             .values("product").annotate(total=Count("id")).values("total"),
             output_field=models.IntegerField()))
@@ -2382,7 +2427,7 @@ def merchant_entity_list(request, section):
 
 
 # Column headers of the back-office lists, in Indonesian.
-COLUMN_LABELS = {"path": "Kategori", "product_count": "Produk", "name": "Nama", "sku": "SKU", "price": "Harga", "stock_available": "Stok tersedia",
+COLUMN_LABELS = {"path": "Kategori", "product_count": "Produk", "name": "Nama", "sku": "SKU", "price": "Harga", "stock_available": "Stok tersedia", "stock_shown": "Stok tersedia",
     "is_active": "Status", "code": "Kode", "is_outlet": "Outlet", "priority": "Prioritas",
     "headline": "Judul", "starts_at": "Mulai", "ends_at": "Berakhir", "button_label": "Tombol",
     "position": "Urutan", "product": "Produk", "alt_text": "Keterangan", "stock": "Stok",
@@ -2413,6 +2458,8 @@ def _list_cell(value, column):
         return value
     if column in MONEY_COLUMNS:
         return "Rp" + f"{value:,.0f}".replace(",", ".")
+    if column == "stock_shown" and isinstance(value, int) and value < 0:   # sold beyond the shelf: red, e.g. -10
+        return mark_safe(f'<span class="stock-minus">-{abs(value)}</span>')
     if hasattr(value, "strftime"):
         return timezone.localtime(value).strftime("%d %b %Y %H:%M") if hasattr(value, "hour") else (
             value.strftime("%d %b %Y"))
@@ -2506,6 +2553,8 @@ def merchant_entity_edit(request, section, object_id=None):
     extra = {}
     if section == "products" and instance is not None:
         extra["ungrouped_sizes"] = list(instance.variants.filter(group__isnull=True).order_by("name"))
+        from .deficits import open_deficits
+        extra["stock_owed"] = sum(d.open for d in open_deficits(store, instance))
     if section == "products" and instance is None:
         import json
         extra["new_varian_rows"] = _typed_varian_rows(request.POST) if request.method == "POST" else []

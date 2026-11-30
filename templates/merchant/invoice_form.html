@@ -423,7 +423,8 @@
       if (p["var"]) { var tag = document.createElement("span"); tag.className = "pp-var"; tag.textContent = p["var"]; nm.appendChild(tag); }
       var meta = document.createElement("small");
       meta.textContent = (p.sku || "tanpa SKU") + (p.stock === null || p.stock === undefined ? "" : " · stok " + p.stock);
-      if (p.stock !== null && p.stock !== undefined && p.stock <= 0) meta.className = "pp-out";
+      if (p.stock !== null && p.stock !== undefined && p.stock < 0) meta.className = "stock-minus";
+      else if (p.stock !== null && p.stock !== undefined && p.stock <= 0) meta.className = "pp-out";
       body.appendChild(nm); body.appendChild(meta);
       var price = document.createElement("span"); price.className = "pp-price"; price.textContent = fmt(num(p.price));
       a.appendChild(pic); a.appendChild(body); a.appendChild(price);

@@ -271,6 +271,19 @@ def annotate_available_stock(queryset):
         output_field=models.IntegerField()))
 
 
+def annotate_stock_shown(queryset):
+    """``stock_available`` plus ``stock_shown`` for back-office screens: what is free on the shelf less the units
+    already sold beyond it and not yet received (stok minus), so a product owed 10 shows -10. The storefront keeps
+    ``stock_available``, which never goes below zero."""
+    from django.apps import apps
+    deficit = apps.get_model("orders", "StockDeficit")
+    owed = (deficit.objects.filter(product=OuterRef("pk"), released_at__isnull=True).values("product")
+        .annotate(total=Sum(F("quantity") - F("covered"))).values("total"))
+    return annotate_available_stock(queryset).annotate(
+        stock_owed=Coalesce(Subquery(owed, output_field=models.IntegerField()), Value(0)),
+        stock_shown=F("stock_available") - F("stock_owed"))
+
+
 class WholesalePrice(models.Model):
     """Harga grosir: from ``min_quantity`` units of this product in one order (all variants
     counted together), each unit costs ``price``. Variants with their own price drop by the
@@ -367,6 +380,16 @@ class InventoryLevel(models.Model):
         self.full_clean()
         return super().save(*args, **kwargs)
 
+
+    @property
+    def available_shown(self):
+        """``available`` less the units sold beyond this shelf and not yet received (stok minus)."""
+        owed = self.stock_deficits_here().aggregate(n=Sum(F("quantity") - F("covered")))["n"] or 0
+        return self.available - owed
+
+    def stock_deficits_here(self):
+        from django.apps import apps
+        return apps.get_model("orders", "StockDeficit").objects.filter(inventory_level=self, released_at__isnull=True)
 
 class VariantStock(models.Model):
     """Where a variant's units are: one row per warehouse. ``ProductVariant.stock`` stays the store-wide total
@@ -486,6 +509,11 @@ class ProductVariant(models.Model):
     @property
     def size(self):
         return (self.attributes or {}).get("Ukuran", "")
+
+    @property
+    def available_shown(self):
+        """Free units less what was sold short and not yet received: negative while the size is owed."""
+        return self.available_stock - (self.stock - self.stock_shown)
 
     @property
     def stock_shown(self):

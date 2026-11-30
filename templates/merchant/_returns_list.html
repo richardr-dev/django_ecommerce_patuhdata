@@ -3,7 +3,17 @@
   <div class="scroll-x"><table class="tbl" data-rows-link>
     <thead><tr><th>Retur</th><th>Channel</th><th>Pesanan</th><th>Pembeli</th><th>Barang</th><th>Tipe &amp; alasan</th><th>Foto</th><th>Status</th><th>Tanggal</th></tr></thead>
     <tbody>
-    {% for ret in returns %}<tr>
+    {% for entry in returns %}{% if entry.kind == "swap" %}{% with x=entry.obj %}<tr>
+      <td><a class="rowlink" href="{% url 'merchant-invoice-detail' x.original_invoice_id %}">Tukar</a><small>{{ x.credit_note.number }}</small></td>
+      <td><span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{{ x.original_invoice.order.get_channel_display }}</span></td>
+      <td>{{ x.original_invoice.number }}{% if x.original_invoice.order_number %}<small>{{ x.original_invoice.order_number }}</small>{% endif %}</td>
+      <td><b>{{ x.original_invoice.buyer_name }}</b>{% if x.original_invoice.order.phone and x.original_invoice.order.phone != "-" %}<small>{{ x.original_invoice.order.phone }}</small>{% endif %}</td>
+      <td>{{ x.original_item.description }}<small>{{ x.original_item.sku }} → <b>{{ x.replacement_sku }}</b> · {{ x.quantity|floatformat:"-2" }} unit · pengganti {{ x.replacement_invoice.number }}</small></td>
+      <td>Tukar barang<small>{{ x.reason|default:"di invoice" }}{% if x.condition == "damaged" %} · barang rusak{% endif %}</small></td>
+      <td>—</td>
+      <td><span class="pill pill-completed">Selesai</span></td>
+      <td>{{ x.created_at|date:"d M Y" }}</td></tr>{% endwith %}
+    {% else %}{% with ret=entry.obj %}<tr>
       <td><a class="rowlink" href="{% url 'merchant-return-detail' ret.pk %}">#{{ ret.pk }}</a></td>
       <td><span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"><span class="h-1.5 w-1.5 rounded-full {% if ret.order.channel == 'shopee' %}bg-orange-500{% elif ret.order.channel == 'tokopedia' %}bg-emerald-500{% elif ret.order.channel == 'tiktok_shop' %}bg-slate-800{% elif ret.order.channel == 'lazada' %}bg-indigo-500{% elif ret.order.channel == 'web' %}bg-blue-500{% else %}bg-slate-400{% endif %}"></span>{{ ret.order.get_channel_display }}</span></td>
       <td>{{ ret.order.invoice_number|default:ret.order.id|stringformat:"s"|slice:":12" }}{% if ret.order.external_order_id %}<small>{{ ret.order.external_order_id }}</small>{% endif %}</td>
@@ -12,8 +22,8 @@
       <td>{{ ret.get_request_type_display }}<small>{{ ret.get_reason_display }}</small></td>
       <td>{% if ret.photo %}<span class="text-emerald-600 [&>svg]:h-4 [&>svg]:w-4" title="Ada foto">{% icon "check-circle" %}</span>{% else %}<span class="text-amber-500 [&>svg]:h-4 [&>svg]:w-4" title="Belum ada foto">{% icon "alert" %}</span>{% endif %}</td>
       <td><span class="pill pill-{{ ret.status }}">{{ ret.get_status_display }}</span></td>
-      <td>{{ ret.created_at|date:"d M Y" }}</td></tr>
-    {% empty %}<tr><td colspan="9" class="!py-12 text-center text-slate-400">{% if query or status_filter or type_filter %}Tidak ada retur yang cocok.{% else %}Belum ada retur. Tekan <b>Catat retur</b> di atas, atau buka invoicenya lalu tekan <b>Retur barang</b>.{% endif %}</td></tr>{% endfor %}
+      <td>{{ ret.created_at|date:"d M Y" }}</td></tr>{% endwith %}{% endif %}
+    {% empty %}<tr><td colspan="9" class="!py-12 text-center text-slate-400">{% if query or status_filter or type_filter %}Tidak ada retur yang cocok.{% else %}Belum ada retur atau penukaran. Tekan <b>Catat retur</b> atau <b>Tukar barang</b> di atas, atau buka invoicenya.{% endif %}</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>

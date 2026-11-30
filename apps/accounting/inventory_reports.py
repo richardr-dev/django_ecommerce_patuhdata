@@ -4,7 +4,7 @@ books of a month are locked)."""
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import F, Max, Q
+from django.db.models import Case, F, IntegerField, Max, Q, Value, When
 
 from apps.catalog.models import InventoryLevel
 from apps.orders.models import InventoryMovement
@@ -12,16 +12,35 @@ from apps.orders.models import InventoryMovement
 ZERO = Decimal(0)
 OUT_KINDS = ("commit", "deficit", "purchase_return", "consign_out")
 
+# What a movement does to the count the stock card and Mutasi persediaan show. The shelf never goes below zero, but
+# a sale beyond it is still a sale: "deficit" takes its units off the count on the invoice date (so the count can go
+# negative), "deficit_release" puts them back when that sale is voided or edited, and "deficit_cover" (a receipt's
+# units settling the minus) changes nothing, because the receipt itself already added them. Every other movement
+# counts what it did to the shelf.
+LEDGER_DELTA = Case(
+    When(kind="deficit", then=-F("quantity")),
+    When(kind="deficit_release", then=F("quantity")),
+    When(kind="deficit_cover", then=Value(0)),
+    default=F("new_on_hand") - F("previous_on_hand"), output_field=IntegerField())
+
+
+def ledger_moves(queryset):
+    """The movements that change the counted stock (see ``LEDGER_DELTA``), annotated with ``ledger_delta``."""
+    return (queryset.filter(~Q(new_on_hand=F("previous_on_hand")) | Q(kind__in=("deficit", "deficit_release")))
+        .exclude(kind="deficit_cover").annotate(ledger_delta=LEDGER_DELTA))
+
 
 def stock_card(store, product, *, start=None, end=None):
-    """Every movement that changed the on-hand of ``product`` (reservations do not), oldest first, with
-    the signed quantity and the running total across all warehouses. ``opening`` is the stock before ``start``."""
-    moves = (InventoryMovement.objects.filter(store=store).filter(Q(inventory_level__product=product) | Q(variant__product=product))
-        .exclude(new_on_hand=F("previous_on_hand")).select_related("inventory_level__warehouse", "warehouse", "actor", "order_item__order__invoice")
+    """Every movement that changed the count of ``product`` (reservations do not), oldest first, with the signed
+    quantity and the running total across all warehouses (``LEDGER_DELTA``: a sale beyond the shelf counts on its
+    invoice date, so the balance can go below zero). ``opening`` is the stock before ``start``."""
+    moves = (ledger_moves(InventoryMovement.objects.filter(store=store).filter(
+        Q(inventory_level__product=product) | Q(variant__product=product)))
+        .select_related("inventory_level__warehouse", "warehouse", "actor", "order_item__order__invoice")
         .order_by("created_at", "id"))
     rows, running, opening = [], 0, 0
     for move in moves:
-        delta = move.new_on_hand - move.previous_on_hand
+        delta = move.ledger_delta
         day = move.created_at.date()
         if start and day < start:
             running += delta
@@ -113,8 +132,8 @@ def close_picture(store, today):
 # Mutasi persediaan: which kinds of movement fall in which column, for the units part.
 MUTATION_COLUMNS = [
     ("purchases", "Pembelian", ("receipt",)),
-    ("returns", "Retur & batal jual", ("return",)),
-    ("sales", "Penjualan", ("commit", "issue", "deficit_cover")),
+    ("returns", "Retur & batal jual", ("return", "deficit_release")),
+    ("sales", "Penjualan", ("commit", "issue", "deficit")),
     ("supplier_returns", "Retur ke supplier", ("purchase_return",)),
     ("mitra", "Mitra (konsinyasi)", ("consign_out", "consign_in")),
     ("transfers", "Pindah gudang", ("transfer_in", "transfer_out")),
@@ -148,8 +167,8 @@ def mutation(store, start, end, *, warehouse=None):
     from .ledger import INVENTORY
     from .models import JournalLine
 
-    delta = F("new_on_hand") - F("previous_on_hand")
-    moves = InventoryMovement.objects.filter(store=store).exclude(new_on_hand=F("previous_on_hand"))
+    delta = F("ledger_delta")
+    moves = ledger_moves(InventoryMovement.objects.filter(store=store))
     if warehouse is not None:
         moves = moves.filter(Q(inventory_level__warehouse=warehouse) | Q(variant__isnull=False, warehouse=warehouse))
     names = ("inventory_level__product_id", "variant_id", "variant__product_id")

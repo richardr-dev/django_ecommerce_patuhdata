@@ -1821,3 +1821,41 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #f2f4f7; }
 /* Invoice form: the item box keeps room for "Zenko Max / BLACK / 41" next to the Foto column */
 #lines .item { min-width: 280px; }
 #lines .hint { color: var(--ds-ink, #012441) !important; font-weight: 600; }
+
+/* Stok minus anywhere a count is shown: the real figure, red (e.g. -10) */
+.stock-minus { color: #c92a2a !important; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Kelola stok as a view: figures first, "Ubah stok" opens the count fields below the row */
+.stk-row.sv-view { grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(70px, .8fr)) 90px auto; align-items: center; }
+.stk-row.var.sv-view { grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(70px, .8fr)) 90px auto; }
+.stk-fig { display: grid; gap: 2px; }
+.stk-fig small, .stk-avail small { font-size: 11.5px; color: var(--ds-muted, #5b7186); }
+.stk-fig b { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ds-ink, #012441); }
+.stk-avail b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.stk-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.stk-edit { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; margin-top: 4px; border: 1px dashed #9fbfd6; border-radius: 10px; background: #f7fafc; }
+.stk-edit[hidden] { display: none; }
+.stk-edit .field { margin: 0; min-width: 160px; }
+.stk-edit-actions { display: flex; gap: 8px; margin-left: auto; }
+.sv-edit { grid-column: 1 / -1; }
+.sv-size .sv-count { display: block; padding: 6px 4px; border: 1px solid var(--ds-line, #d6e6f0); border-radius: 8px; background: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sv-row:not(.sv-editing) .sv-size input { display: none; }
+.sv-row.sv-editing .sv-size .sv-count { font-size: 11px; padding: 2px; border: 0; background: none; }
+.sv-row .sv-actions { grid-column: 2; display: flex; gap: 6px; }
+@media (max-width: 900px) { .stk-row.sv-view, .stk-row.var.sv-view { grid-template-columns: 1fr 1fr; } .stk-actions { justify-content: flex-start; grid-column: 1 / -1; } }
+
+/* Terima barang: SKU picker and supplier search */
+.gr-item { min-width: 260px; }
+.gr-item .gr-sku { width: 100%; }
+.gr-picked { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--ds-ink, #012441); }
+.gr-picked.unknown { color: #c92a2a; }
+.gr-supplier { grid-column: 1 / -1; display: grid; gap: 4px; }
+.gr-supplier-note { font-size: 11.5px; color: var(--ds-muted, #5b7186); }
+.gr-supplier-note.new { color: var(--ds-primary, #0b6fb8); font-weight: 600; }
+.gr-supplier-note.ok { color: #0d7a3e; }
+.gr-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 18px; }
+
+/* Invoice paper: the band takes the company's invoice colour (Tampilan invoice), so everything on it is white */
+.dp-paper-head[style*="background"], .dp-paper-head[style*="background"] * { color: #fff !important; }
+.dp-paper-head[style*="background"] .mark { background: rgba(255, 255, 255, .22); }
+.dp-paper-head[style*="background"] p, .dp-paper-head[style*="background"] small { color: rgba(255, 255, 255, .88) !important; }
