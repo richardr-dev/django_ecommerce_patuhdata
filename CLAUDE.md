@@ -975,7 +975,10 @@ interface, Celery/Redis, microservices, the `core/ master_data/ ...` folder layo
 4. ~~Variant stock per warehouse~~ (built 2026-11-22; stok opname and stock requests for variants 2026-11-23).
 5. Database-level tenant isolation (RLS or composite keys); branches as an entity under a company.
 6. Consolidation: group reports with intercompany elimination; PPN on intercompany sales.
-7. Monitoring (Sentry needs a DSN), S3 media in production, a backup restore drill.
+7. Monitoring (Sentry needs a DSN; `ADMINS` error e-mails and the SNS alert topic have no recipient yet). S3 media is
+   in production. Backup restore drill: `docker/restore-drill.sh` (run in the backup container: restores the newest
+   dump into a scratch database `restore_drill`, compares rows created up to the dump's time, drops it; passed on
+   production 2026-11-30 with the 2026-11-29 dump, 181/181 tables, 0 differences).
 
 **Suggested order**: 1 and 2 (sales side) → 4 → 3 only when a client needs it → 5 before hosting unrelated
 clients in one database → 6.
