@@ -1422,6 +1422,9 @@ def merchant_abshop(request):
         order_types=Order.ORDER_TYPES))
 
 
+RETURN_ROLES = roles("returns.manage")
+
+
 @login_required(login_url="/login/")
 def merchant_returns(request):
     """Merchant-side return & exchange request list."""
@@ -1473,14 +1476,16 @@ def merchant_returns(request):
         returns=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,
         query=query, status_filter=status_filter, type_filter=type_filter,
         statuses=[(key, label, counts[key]) for key, label in ReturnRequest.STATUS],
-        types=ReturnRequest.TYPES, counts=counts))
+        types=ReturnRequest.TYPES, counts=counts,
+        may_return=store.owner_id == request.user.id or store.staff_members.filter(
+            user=request.user, role__in=RETURN_ROLES).exists()))
 
 
 @login_required(login_url="/login/")
 def merchant_return_detail(request, return_id):
     """Merchant-side return/exchange detail with status transition actions."""
     store = _staff_store(request)
-    _require_roles(request, store, {"admin", "manager", "ops"})
+    _require_roles(request, store, RETURN_ROLES)
     ret = get_object_or_404(ReturnRequest, pk=return_id, order__store=store)
 
     from apps.accounting.bank import bank_accounts
@@ -1596,14 +1601,51 @@ def merchant_return_detail(request, return_id):
 
 
 @login_required(login_url="/login/")
+def merchant_return_start(request):
+    """"Catat retur" on the returns list: find the invoice or order by its number and open its return form."""
+    store = _staff_store(request)
+    _require_roles(request, store, RETURN_ROLES)
+    from apps.tax.models import Invoice
+    query = request.GET.get("q", "").strip()
+    if not query:
+        messages.error(request, "Isi nomor invoice atau nomor pesanan.")
+        return redirect("merchant-returns")
+    invoices = Invoice.objects.filter(store=store).exclude(status=Invoice.STATUS_VOID).exclude(
+        order__order_type="opening")
+    found = list(invoices.filter(number__iexact=query)[:2])
+    if not found:
+        found = list(invoices.filter(models.Q(order__external_order_id__iexact=query)
+            | models.Q(order__invoice_number__iexact=query)).order_by("-issued_on")[:2])
+    if len(found) == 1:
+        return redirect(reverse("merchant-invoice-detail", args=[found[0].pk]) + "?retur=1")
+    orders = list(Order.objects.filter(store=store).filter(models.Q(external_order_id__iexact=query)
+        | models.Q(invoice_number__iexact=query)).exclude(status="cancelled")[:2])
+    if not found and len(orders) == 1:
+        return redirect(reverse("merchant-order-detail", args=[orders[0].id]) + "?retur=1")
+    if found or orders:
+        messages.error(request, f"Ada lebih dari satu dokumen bernomor {query}. Buka invoicenya lalu "
+            "tekan Retur barang.")
+    else:
+        messages.error(request, f"Invoice atau pesanan {query} tidak ditemukan.")
+    return redirect(reverse("merchant-returns") + f"?q={url_quote(query)}")
+
+
+@login_required(login_url="/login/")
 def merchant_return_create(request, order_id):
     """Record a return the seller received outside the storefront (WhatsApp, marketplace, counter)."""
     if request.method != "POST":
         raise Http404
     store = _staff_store(request)
-    _require_roles(request, store, {"admin", "manager", "ops"})
+    _require_roles(request, store, RETURN_ROLES)
     order = get_object_or_404(Order, id=order_id, store=store)
+    back = request.POST.get("next", "")
+    if not (back.startswith("/books/") and url_has_allowed_host_and_scheme(back,
+            allowed_hosts={request.get_host()})):
+        back = reverse("merchant-order-detail", args=[order.id])
     line = order.items.filter(pk=request.POST.get("order_item") or 0).first()
+    if line is None:
+        messages.error(request, "Pilih barang yang dikembalikan.")
+        return redirect(back)
     kind = request.POST.get("request_type", "return_refund")
     if kind not in dict(ReturnRequest.TYPES):
         kind = "return_refund"
@@ -1615,16 +1657,16 @@ def merchant_return_create(request, order_id):
             return_requests.validate_photo(photo)
         except return_requests.ReturnRequestError as error:
             messages.error(request, str(error))
-            return redirect("merchant-order-detail", order_id=order.id)
+            return redirect(back)
     try:
         quantity = max(int(request.POST.get("quantity") or 0), 0)
     except ValueError:
         quantity = 0
     ret = ReturnRequest.objects.create(order=order, order_item=line, request_type=kind,
-        quantity=min(quantity, line.quantity) if line else 0,
+        quantity=min(quantity, line.quantity),
         reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
         reason_detail=request.POST.get("reason_detail", "")[:1000], status="requested",
-        photo=photo, original_variant=line.variant if line else None)
+        photo=photo, original_variant=line.variant)
     AuditLog.objects.create(store=store, actor=request.user, action="return.created",
         object_type="ReturnRequest", object_id=str(ret.pk), details={"order": str(order.id)})
     messages.success(request, "Retur dicatat. Setujui setelah ada foto barang, lalu catat resi atau "

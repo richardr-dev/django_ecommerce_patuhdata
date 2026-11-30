@@ -37,6 +37,7 @@
     </details>
     {% endif %}
     {% if may_exchange and swap.lines and invoice.status != 'void' and invoice.status != 'draft' and invoice.order.order_type != 'opening' %}<button type="button" class="btn" data-open="swap-dialog">{% icon "swap" %} Tukar barang</button>{% endif %}
+    {% if may_return and order_lines and invoice.status != 'void' and invoice.status != 'draft' and invoice.order.order_type != 'opening' %}<button type="button" class="btn" data-open="return-dialog">{% icon "undo" %} Retur barang</button>{% endif %}
     <a class="btn" href="{% url 'merchant-invoice-pdf' invoice.id %}">{% icon "download" %} PDF</a>
     {% if invoice.status != 'void' and invoice.order.order_type != 'opening' %}<a class="btn" href="{% url 'merchant-invoice-edit' invoice.id %}">Edit</a>{% endif %}
     <details class="dp-more">
@@ -238,6 +239,17 @@
   </aside>
 </div>
 
+{% if may_return and order_lines and invoice.status != 'void' and invoice.status != 'draft' and invoice.order.order_type != 'opening' %}
+{# ── Customer return: starts the return document (approve → receive → inspect → settle) ── #}
+<dialog id="return-dialog" class="pd-dialog" aria-labelledby="return-title" style="width:min(520px,calc(100vw - 32px))"{% if open_retur %} data-autoopen{% endif %}>
+  <header><h2 id="return-title">Retur barang</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div>
+    {% if order_returns %}<div class="notice info" style="margin-bottom:12px">{% icon "alert" %}<span>Sudah ada retur untuk penjualan ini: {% for r in order_returns %}<a href="{% url 'merchant-return-detail' r.pk %}"><b>#{{ r.pk }}</b> {{ r.get_status_display }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
+    {% with order=invoice.order lines=order_lines back=request.path in_dialog=True %}{% include "merchant/_return_form.html" %}{% endwith %}
+  </div>
+</dialog>
+{% endif %}
+
 {% if may_exchange and swap.lines %}
 {# ── Swap goods (another size or item) ──────────────────────────────── #}
 <dialog id="swap-dialog" class="pd-dialog" aria-labelledby="swap-title" style="width:min(560px,calc(100vw - 32px))">
@@ -309,6 +321,7 @@ document.querySelectorAll("[data-open]").forEach(function (el) {
 document.querySelectorAll("dialog [data-close]").forEach(function (el) {
   el.addEventListener("click", function () { el.closest("dialog").close(); });
 });
+document.querySelectorAll("dialog[data-autoopen]").forEach(function (d) { d.showModal(); });
 </script>
 <script>
 (function () {

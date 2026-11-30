@@ -701,7 +701,15 @@ def merchant_invoice_detail(request, invoice_id):
         today=today, journal=journal, ledger_tie=ledger_tie,
         payment_methods=InvoicePayment.METHOD_CHOICES, swap=swap, idem_key=idempotency.new_key(),
         may_exchange=_can_exchange(request, store),
+        may_return=_can_return(request, store), order_lines=list(order.items.all()),
+        open_retur=request.GET.get("retur") == "1",
+        order_returns=list(order.return_requests.order_by("-created_at")),
     ))
+
+
+def _can_return(request, store):
+    from apps.shops.permissions import can
+    return can(request.user, store, "returns.manage")
 
 
 def _can_exchange(request, store):

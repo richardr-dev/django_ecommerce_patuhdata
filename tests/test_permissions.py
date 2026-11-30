@@ -22,6 +22,7 @@ EXPECTED = {
     "payroll.view": {"admin", "finance", "bookkeeper"}, "payroll.edit": {"admin", "finance"},
     "tax.view": {"admin", "manager", "finance", "viewer", "bookkeeper", "tax_staff"}, "tax.edit": {"admin", "finance", "bookkeeper", "tax_staff"},
     "sales.view": {"admin", "manager", "ops", "finance", "viewer", "bookkeeper", "ar_staff", "tax_staff"}, "sales.edit": {"admin", "manager", "ops", "finance", "bookkeeper", "ar_staff"},
+    "returns.manage": {"admin", "manager", "ops"},
     "orders.manage": {"admin", "manager", "ops", "customer_service"}, "giftcards.manage": {"admin", "manager", "customer_service"},
     "settlement.manage": {"admin", "manager", "finance"}, "settlement.view": {"admin", "manager", "finance", "viewer", "bookkeeper"},
     "catalog.edit": {"admin", "manager", "ops"}, "stock.fulfil": {"admin", "manager", "ops", "warehouse"}, "stock.receive": {"admin", "manager", "finance", "warehouse", "bookkeeper", "ap_staff"}, "purchase.cash": {"admin", "finance", "bookkeeper", "ap_staff"}, "purchase.landed_cost": {"admin", "manager", "finance", "bookkeeper", "ap_staff"}, "sales.credit": {"admin", "manager", "finance"},

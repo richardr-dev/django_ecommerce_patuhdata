@@ -1,0 +1,14 @@
+{% load icons %}{# The one "record a return" form, used on the invoice page and the order page. Needs order, lines, back. #}
+<form method="post" action="{% url 'merchant-return-create' order.id %}" enctype="multipart/form-data" class="rf-form" data-unsaved>{% csrf_token %}
+  <input type="hidden" name="next" value="{{ back }}">
+  <label class="field"><span>Barang yang dikembalikan</span><select name="order_item" required>{% for it in lines %}<option value="{{ it.id }}">{{ it.name }}{% if it.variant_name %} · {{ it.variant_name }}{% endif %}{% if it.sku %} ({{ it.sku }}){% endif %} · {{ it.quantity }}× dibeli</option>{% endfor %}</select></label>
+  <div class="rf-row">
+    <label class="field"><span>Jenis</span><select name="request_type"><option value="return_refund">Retur &amp; refund</option><option value="exchange">Tukar ukuran / varian</option></select></label>
+    <label class="field"><span>Jumlah <em>(0 = semua)</em></span><input type="number" name="quantity" min="0" value="0" inputmode="numeric"></label>
+  </div>
+  <label class="field"><span>Alasan</span><select name="reason"><option value="wrong_size">Ukuran tidak sesuai</option><option value="defective">Produk cacat / rusak</option><option value="wrong_item">Produk berbeda</option><option value="not_as_described">Tidak sesuai deskripsi</option><option value="other">Lainnya</option></select></label>
+  <label class="field"><span>Keterangan <em>(opsional)</em></span><input name="reason_detail" maxlength="1000"></label>
+  <label class="field"><span>Foto barang <em>(boleh menyusul, wajib sebelum disetujui)</em></span><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
+  <p class="dp-help" style="margin:0">Langkahnya: catat → setujui (perlu foto) → barang diterima → periksa kondisi → selesaikan. Stok dan nota kredit dibuat di langkah terakhir.</p>
+  <div class="rf-actions">{% if in_dialog %}<button type="button" class="btn" data-close>Batal</button>{% endif %}<button type="submit" class="btn-primary">{% icon "undo" %} Catat retur</button></div>
+</form>

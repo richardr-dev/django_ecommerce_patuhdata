@@ -1613,3 +1613,10 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #ffffff; }
 @media (max-width: 1023px) { .pf-layout { grid-template-columns: 1fr; } .pf-rail { position: static; } }
 @media (max-width: 640px) { .pf-body { grid-template-columns: 1fr; padding: 14px; } }
 .notice a { font-weight: 600; text-decoration: underline; color: inherit; }
+
+/* Return form (invoice dialog and order page "Catat retur") */
+.rf-form{display:grid;gap:12px}
+.rf-row{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:12px}
+.rf-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.menu-panel .rf-form{min-width:min(340px,calc(100vw - 48px))}
+@media (max-width:480px){.rf-row{grid-template-columns:1fr}}

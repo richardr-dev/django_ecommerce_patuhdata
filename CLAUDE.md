@@ -309,6 +309,11 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   "↳ Ditukar … dengan SKU · INV · nota kredit" under the line, a "Riwayat dokumen" block, status "Ditukar" / "Sebagian
   ditukar" and a grey DITUKAR stamp (screen, PDF, buyer link); the replacement shows "Pengganti dari …". Not for lines
   sold per dus (unit_factor > 1) or opening invoices. The old return-request exchange (variants only) is unchanged.
+- **Where a return starts** (2026-11-30, `tests/test_return_entry.py`): the invoice page's "Retur barang" button (dialog,
+  `templates/merchant/_return_form.html`, shared with the order page's "Catat retur"), the "Catat retur" button on Retur &
+  penukaran (`merchant-return-start`, `/books/returns/catat/?q=`: finds the invoice by number, or by marketplace order
+  number, and opens its dialog with `?retur=1`), and Buat baru › Retur barang. All post to `merchant-return-create`
+  (`next=` brings a refusal back to the page it came from). Permission `returns.manage` (admin, manager, ops).
 - **A return needs a photo before it is approved** (buyer uploads it with the request; a seller can add
   it on the return page). An exchange can only ask for a size that is in stock now. Photos are
   verified with Pillow (PNG/JPG/WebP, max 5 MB). Seller-recorded returns start as `requested`.

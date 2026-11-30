@@ -13,7 +13,7 @@
       <td>{% if ret.photo %}<span class="text-emerald-600 [&>svg]:h-4 [&>svg]:w-4" title="Ada foto">{% icon "check-circle" %}</span>{% else %}<span class="text-amber-500 [&>svg]:h-4 [&>svg]:w-4" title="Belum ada foto">{% icon "alert" %}</span>{% endif %}</td>
       <td><span class="pill pill-{{ ret.status }}">{{ ret.get_status_display }}</span></td>
       <td>{{ ret.created_at|date:"d M Y" }}</td></tr>
-    {% empty %}<tr><td colspan="9" class="!py-12 text-center text-slate-400">Tidak ada retur yang cocok.</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="9" class="!py-12 text-center text-slate-400">{% if query or status_filter or type_filter %}Tidak ada retur yang cocok.{% else %}Belum ada retur. Tekan <b>Catat retur</b> di atas, atau buka invoicenya lalu tekan <b>Retur barang</b>.{% endif %}</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>

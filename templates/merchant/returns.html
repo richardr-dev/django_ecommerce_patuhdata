@@ -1,5 +1,20 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}Retur & Penukaran{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Retur</span><h1>Retur &amp; penukaran</h1><p>Permintaan retur dan tukar ukuran dari pembeli website maupun marketplace: periksa foto, terima barang, lalu selesaikan.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Retur</span><h1>Retur &amp; penukaran</h1><p>Permintaan retur dan tukar ukuran dari pembeli website maupun marketplace: periksa foto, terima barang, lalu selesaikan.</p></div>
+  {% if may_return %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="ret-start">{% icon "plus" %} Catat retur</button></div>{% endif %}</div>
+
+{% if may_return %}
+<dialog id="ret-start" class="pd-dialog" aria-labelledby="ret-start-title" style="width:min(460px,calc(100vw - 32px))">
+  <form method="get" action="{% url 'merchant-return-start' %}">
+    <header><h2 id="ret-start-title">Catat retur</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <label class="field"><span>Nomor invoice atau nomor pesanan</span><input name="q" required autofocus autocomplete="off" placeholder="INV/2026/000123 atau 2611…"></label>
+      <p class="dp-help">Retur selalu dicatat dari penjualannya, supaya barang, harga, dan stok yang dikembalikan sesuai. Bisa juga dari halaman invoice: tombol <b>Retur barang</b>.</p>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Lanjut</button></footer>
+  </form>
+</dialog>
+{% include "merchant/_dialog_js.html" %}
+{% endif %}
 
 <nav class="tabs" aria-label="Status retur">
   <a class="{% if not status_filter %}on{% endif %}" href="?">Semua<span class="count">{{ page_obj.paginator.count }}</span></a>

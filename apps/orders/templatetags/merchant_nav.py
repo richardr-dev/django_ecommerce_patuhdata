@@ -243,6 +243,7 @@ CREATE = [
         ("Invoice berulang", "merchant-recurring-new", "calendar", (), "", "sales.edit"),
         ("Terima pembayaran", "merchant-receive-payment", "cash", (), "", "sales.edit"),
         ("Nota kredit", "merchant-credit-notes", "undo", (), "", "sales.edit"),  # picks the invoice first
+        ("Retur barang", "merchant-returns", "undo", (), "buka=ret-start", "returns.manage"),
         ("Pelanggan", "merchant-customers", "users", (), "buka=customer-dialog", "customers.edit"),
         ("Daftar harga", "merchant-price-lists", "tag", (), "buka=price-list-dialog", "sales.edit"),
     ]),
