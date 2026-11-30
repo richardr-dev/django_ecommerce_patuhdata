@@ -197,6 +197,12 @@ class Order(models.Model):
         return dict(self.CHANNELS).get(self.channel, self.channel)
 
     @property
+    def order_number_shown(self):
+        """The marketplace or reference number as the buyer knows it. Old clean-ups tagged superseded copies
+        "<number>~dibersihkan"; the tag is for the books, not for the buyer."""
+        return (self.external_order_id or "").split("~")[0].strip()
+
+    @property
     def is_abshop(self):
         """True when this order is a B2B sell-in to the mitra reseller."""
         return self.channel == "abshop"

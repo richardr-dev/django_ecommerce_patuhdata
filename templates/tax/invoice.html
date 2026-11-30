@@ -52,7 +52,7 @@
     </div>
   </header>
   <section class="parties">
-    <div><h2>Ditagihkan kepada</h2><strong>{{ invoice.buyer_name }}</strong>{% if invoice.buyer_address %}<p>{{ invoice.buyer_address }}</p>{% endif %}{% if invoice.buyer_npwp %}<p>NPWP/NIK {{ invoice.buyer_npwp }}</p>{% endif %}</div>
+    <div><h2>Ditagihkan kepada</h2><strong>{{ invoice.buyer_name }}</strong>{% if invoice.buyer_address_shown %}<p>{{ invoice.buyer_address_shown }}{% if invoice.buyer_address_masked %} <span class="muted" style="font-size:11px">(alamat lengkap disembunyikan marketplace)</span>{% endif %}</p>{% endif %}{% if invoice.buyer_npwp %}<p>NPWP/NIK {{ invoice.buyer_npwp }}</p>{% endif %}{% if invoice.order_number %}<p>No. pesanan <b>{{ invoice.order_number }}</b></p>{% endif %}</div>
     <div><h2>Status</h2><strong>LUNAS</strong><p class="muted">{{ invoice.order.get_status_display }}</p></div>
   </section>
   <table>

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.core.validators import FileExtensionValidator
 from django.db import models
+from django.utils.functional import cached_property
 
 from apps.orders.models import Order
 from apps.shops.models import Store, hex_color
@@ -126,6 +127,45 @@ class Invoice(models.Model):
 
     def __str__(self):
         return self.number
+
+    @property
+    def order_number(self):
+        """The buyer's own order number: the marketplace's (from an import) or the reference typed or pasted
+        with the sale. Empty when the sale has none."""
+        order = self.order
+        number = order.order_number_shown
+        if not number:
+            channel_order = getattr(order, "channel_order", None) if order.pk else None
+            number = channel_order.external_order_id if channel_order else ""
+        return number
+
+    @cached_property
+    def _buyer_address(self):
+        """(address to print, True when a marketplace hid part of it)."""
+        raw = (self.buyer_address or "").strip()
+        parts = [part.strip() for part in raw.split(",")]
+        kept = [part for part in parts if part and "*" not in part and part != "-"]
+        masked = "*" in raw
+        if kept and kept[-1].upper() == "ID" and len(kept) > 1:
+            kept = kept[:-1]   # the country code Shopee appends
+        if not kept and self.order_id:
+            order = self.order
+            kept = [p for p in (order.district, order.city, order.province) if p and "*" not in p]
+            channel_order = getattr(order, "channel_order", None)
+            buyer = channel_order.buyer if channel_order else None
+            if not kept and buyer:
+                kept = [p for p in (buyer.city, buyer.province) if p and "*" not in p]
+        return ", ".join(kept), masked
+
+    @property
+    def buyer_address_shown(self):
+        """The buyer's address without the parts a marketplace masked (``******``), else their city and
+        province from the import."""
+        return self._buyer_address[0]
+
+    @property
+    def buyer_address_masked(self):
+        return self._buyer_address[1]
 
     @property
     def seller_address_shown(self):

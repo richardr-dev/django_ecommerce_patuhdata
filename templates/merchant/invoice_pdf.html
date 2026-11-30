@@ -109,8 +109,8 @@
     <div class="addr-block">
       <div class="addr-label">Tagihan Kepada</div>
       <div class="addr-name">{{ invoice.buyer_name }}</div>
-      {% if invoice.buyer_address %}
-      <div class="addr-detail">{{ invoice.buyer_address }}</div>
+      {% if invoice.buyer_address_shown %}
+      <div class="addr-detail">{{ invoice.buyer_address_shown }}{% if invoice.buyer_address_masked %}<br><span style="font-size:8pt;color:#64748b">Alamat lengkap disembunyikan marketplace</span>{% endif %}</div>
       {% endif %}
       {% if invoice.buyer_npwp %}
       <div class="npwp-row">NPWP: {{ invoice.buyer_npwp }}</div>
@@ -124,8 +124,8 @@
       {% if invoice.order.invoice_number %}
       <div class="meta-row">No. Order: <strong>{{ invoice.order.invoice_number }}</strong></div>
       {% endif %}
-      {% if invoice.order.external_order_id %}
-      <div class="meta-row">Ref. Eksternal: <strong>{{ invoice.order.external_order_id }}</strong></div>
+      {% if invoice.order_number %}
+      <div class="meta-row">No. Pesanan: <strong>{{ invoice.order_number }}</strong></div>
       {% endif %}
       {% if invoice.order.channel %}
       <div class="meta-row">Channel: <strong>{{ invoice.order.get_channel_display }}{% if invoice.order.ab_shop_source %} · {{ invoice.order.get_ab_shop_source_display }}{% endif %}</strong></div>

@@ -91,7 +91,7 @@
     <dl class="dp-meta">
       <div><dt>Tanggal invoice</dt><dd>{{ invoice.issued_on|date:"d M Y" }}</dd></div>
       <div><dt>Jatuh tempo</dt><dd>{{ invoice.due_date|date:"d M Y"|default:"Saat diterima" }}</dd></div>
-      <div><dt>Referensi</dt><dd>{{ order.external_order_id|default:"—" }}</dd></div>
+      <div><dt>No. pesanan</dt><dd>{{ invoice.order_number|default:"—" }}</dd></div>
       <div><dt>Channel</dt><dd>{{ order.get_channel_display }}{% if order.ab_shop_source %} · {{ order.get_ab_shop_source_display }}{% endif %}</dd></div>
       {% if invoice.warehouse %}<div><dt>Dijual dari</dt><dd>{{ invoice.warehouse.name }}</dd></div>{% endif %}
       {% if order.courier_code or order.tracking_number %}<div><dt>Kurir</dt><dd>{{ order.courier_code|upper|default:"—" }}</dd></div><div><dt>No. resi</dt><dd>{{ order.tracking_number|default:"—" }}</dd></div>{% endif %}
@@ -101,11 +101,14 @@
       <div>
         <h4>Ditagihkan kepada</h4>
         <strong>{{ invoice.buyer_name }}</strong>
-        {% if invoice.buyer_address and invoice.buyer_address != '-' %}<p>{{ invoice.buyer_address }}</p>{% endif %}
-        {% if invoice.buyer_npwp %}<p>NPWP {{ invoice.buyer_npwp }}</p>{% endif %}
+        <dl class="dp-buyer">
+          <div><dt>Alamat</dt><dd>{% if invoice.buyer_address_shown %}{{ invoice.buyer_address_shown }}{% if invoice.buyer_address_masked %}<small>Alamat lengkap disembunyikan marketplace</small>{% endif %}{% else %}<span class="dp-missing">Belum diisi</span>{% if invoice.status != 'void' and order.order_type != 'opening' %} <a class="no-print" href="{% url 'merchant-invoice-edit' invoice.id %}">Isi alamat</a>{% endif %}{% endif %}</dd></div>
+          {% if order.phone and order.phone != '-' and '*' not in order.phone and order.phone|first in '+0123456789' %}<div><dt>No. HP</dt><dd>{{ order.phone }}</dd></div>{% endif %}
+          {% if invoice.buyer_npwp %}<div><dt>NPWP</dt><dd>{{ invoice.buyer_npwp }}</dd></div>{% endif %}
+        </dl>
         {% if order.customer %}<a href="{% url 'merchant-customer-detail' order.customer.id %}" class="no-print">Lihat profil pelanggan →</a>{% endif %}
       </div>
-      {% if order.shipping_address and order.shipping_address != '-' and order.shipping_address != invoice.buyer_address %}
+      {% if order.shipping_address and order.shipping_address != '-' and order.shipping_address != invoice.buyer_address and '*' not in order.shipping_address %}
       <div>
         <h4>Dikirim ke</h4>
         <p>{{ order.full_address|default:order.shipping_address }}</p>

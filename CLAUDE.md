@@ -268,6 +268,12 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `invoice.style`. An invoice snapshots it as `seller_address`; templates print `invoice.seller_address_shown` (the
   snapshot, else today's address, so an invoice issued before the address was filled still shows it). The invoice
   page warns "Alamat perusahaan belum diisi" with a link. Tests `tests/test_seller_address.py`.
+- **Buyer details on the invoice** (`tests/test_invoice_buyer_details.py`): templates print `invoice.buyer_address_shown`
+  (comma parts containing `*` dropped, Shopee's trailing "ID" dropped; nothing left → the order's district/city/province,
+  else the marketplace buyer's city/province; `buyer_address_masked` adds "Alamat lengkap disembunyikan marketplace")
+  and `invoice.order_number` (`Order.order_number_shown`: `external_order_id` without a "~dibersihkan" tag, else the
+  `ChannelOrder` number) as "No. pesanan" on the page, PDF, print, buyer link and list. The invoice page labels Alamat /
+  No. HP / NPWP (`dp-buyer`) and says "Belum diisi" with an edit link when there is no address.
 - **Every document a buyer sees takes its logo, accent colour and footer from `tax/branding.py`**
   (invoice logo from Tampilan invoice, else the shop logo, else the initial): invoice screen, print,
   PDF, buyer link, surat tagihan, surat jalan, quote, credit note. A new buyer-facing document must

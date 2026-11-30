@@ -57,7 +57,7 @@
           {% else %}<a href="{% url 'merchant-order-detail' order.id %}" class="font-medium text-slate-500 hover:text-blue-700">{{ order.invoice_number|default:"Pesanan" }}</a>{% endif %}
           <div class="mt-1 flex items-center gap-1.5">
             <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"><span class="h-1.5 w-1.5 rounded-full {% if order.channel == 'shopee' %}bg-orange-500{% elif order.channel == 'tokopedia' %}bg-emerald-500{% elif order.channel == 'tiktok_shop' %}bg-slate-800{% elif order.channel == 'lazada' %}bg-indigo-500{% elif order.channel == 'web' %}bg-blue-500{% else %}bg-slate-400{% endif %}"></span>{{ order.get_channel_display }}</span>
-            {% if order.external_order_id %}<span class="max-w-[9rem] truncate text-[11px] text-slate-400" title="{{ order.external_order_id }}">{{ order.external_order_id }}</span>{% endif %}
+            {% if order.order_number_shown %}<span class="max-w-[9rem] truncate text-[11px] text-slate-400" title="No. pesanan {{ order.order_number_shown }}">{{ order.order_number_shown }}</span>{% endif %}
           </div>
         </td>
         <td class="px-3 py-3.5">
