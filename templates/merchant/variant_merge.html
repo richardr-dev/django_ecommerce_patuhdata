@@ -1,0 +1,94 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Gabung jadi varian{% endblock %}
+{% block content %}
+<div class="pg-head">
+  <div><span class="pg-kicker">Persediaan</span><h1>Gabung jadi varian</h1>
+    <p>Satukan SKU per ukuran menjadi satu produk dengan ukuran. Stok, harga pokok dan riwayat tetap sama; tidak ada jurnal.</p></div>
+  {% if rows %}<div class="dp-actions"><a class="btn" href="{% url 'merchant-variant-merge' %}">Kembali ke daftar</a></div>{% endif %}
+</div>
+
+{% if leftovers %}<section class="panel" style="margin-bottom:16px"><header class="panel-head"><h2>Stok tertinggal di SKU lama</h2></header>
+  <p class="pf-help" style="padding:12px 18px 0">Stok ini kembali ke SKU yang sudah digabung (misalnya invoice lama dibatalkan). Penjualan sekarang memakai variannya, jadi pindahkan stoknya.</p>
+  <div class="scroll-x"><table class="tbl" data-no-row-link><thead><tr><th>SKU lama</th><th>Varian tujuan</th><th class="num">Unit</th><th></th></tr></thead><tbody>
+  {% for product, units in leftovers %}<tr><td><b>{{ product.sku }}</b><small style="display:block;color:var(--ds-muted)">{{ product.name }}</small></td>
+    <td>{{ product.merged_into.sku }} · {{ product.merged_into.name }}</td><td class="num">{{ units }}</td>
+    <td class="num" data-no-row><form method="post">{% csrf_token %}<input type="hidden" name="action" value="sweep"><input type="hidden" name="product" value="{{ product.pk }}"><button class="btn">Pindahkan ke varian</button></form></td></tr>{% endfor %}
+  </tbody></table></div></section>{% endif %}
+
+{% if rows %}
+<form method="post" id="vm-form">{% csrf_token %}<input type="hidden" name="ids" value="{{ ids }}"><input type="hidden" name="key" value="{{ key }}">
+<div class="grid gap-5 lg:grid-cols-[1fr_320px]">
+  <div class="grid gap-5">
+    <section class="panel"><header class="panel-head"><h2><span class="pf-num">1</span> Produk induk</h2></header>
+      <div class="pf-body pf-one"><div class="flex flex-wrap gap-5" role="radiogroup" aria-label="Produk induk">
+        <label class="flex items-center gap-2"><input type="radio" name="mode" value="new" {% if mode != 'existing' %}checked{% endif %}> Produk induk baru</label>
+        {% if parents %}<label class="flex items-center gap-2"><input type="radio" name="mode" value="existing" {% if mode == 'existing' %}checked{% endif %}> Tambah ke produk yang sudah punya ukuran</label>{% endif %}
+      </div>
+      <div class="field-row" data-mode="new">
+        <label class="field"><span>Nama produk induk</span><input name="parent_name" value="{{ parent_name }}" maxlength="160"></label>
+        <label class="field"><span>SKU induk (model)</span><input name="parent_sku" value="{{ parent_sku }}" maxlength="80"></label>
+      </div>
+      {% if parents %}<label class="field" data-mode="existing"><span>Produk induk</span><select name="parent"><option value="">— pilih produk —</option>{% for p in parents %}<option value="{{ p.pk }}" {% if p.pk == parent_choice %}selected{% endif %}>{{ p.sku }} · {{ p.name }}</option>{% endfor %}</select></label>{% endif %}
+      <p class="pf-help">Produk induk baru mengambil kategori, deskripsi, foto, dimensi dan detail marketplace dari ukuran pertama. Harga induk adalah harga yang paling banyak dipakai; ukuran dengan harga lain menyimpan harganya sendiri.</p>
+    </div></section>
+
+    <section class="panel"><header class="panel-head"><h2><span class="pf-num">2</span> Ukuran</h2></header>
+      <div class="scroll-x"><table class="tbl" data-no-row-link><thead><tr><th>Pakai</th><th>SKU</th><th>Nama ukuran / varian</th><th class="num">Stok</th><th class="num">Harga</th><th class="num">Harga pokok</th></tr></thead><tbody>
+      {% for r in rows %}<tr>
+        <td data-no-row><input type="checkbox" name="use_{{ r.product.pk }}" value="1" {% if r.used %}checked{% endif %} aria-label="Pakai {{ r.product.sku }}"></td>
+        <td><b>{{ r.product.sku }}</b><small style="display:block;color:var(--ds-muted)">{{ r.product.name }}</small>
+          {% if r.row.problems %}<small style="display:block;color:var(--ds-bad,#c92a2a)">Tidak bisa: {{ r.row.problems|join:"; " }}</small>{% endif %}</td>
+        <td data-no-row><label class="sr-only" for="vn-{{ r.product.pk }}">Nama ukuran {{ r.product.sku }}</label><input id="vn-{{ r.product.pk }}" name="name_{{ r.product.pk }}" value="{% if r.row %}{{ r.row.name }}{% else %}{{ r.name }}{% endif %}" maxlength="160" style="width:120px"></td>
+        <td class="num">{% if r.row %}{{ r.row.stock }}{% else %}—{% endif %}</td>
+        <td class="num">{{ r.product.price|rp }}</td>
+        <td class="num">{% if r.product.cost_price is not None %}{{ r.product.cost_price|rp }}{% else %}<span class="pill pill-warn">kosong</span>{% endif %}</td>
+      </tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+
+  <aside class="panel" style="align-self:start;position:sticky;top:16px">
+    <header class="panel-head"><h2>Periksa</h2></header><div class="pf-body pf-one">
+    {% for e in plan.errors %}<div class="notice">{% icon "alert" %}<span>{{ e }}</span></div>{% endfor %}
+    {% if plan.ok %}<div class="notice ok"><span>{{ plan.rows|length }} SKU siap digabung jadi varian {{ plan.parent_sku }}.</span></div>
+    {% elif not plan.errors %}<div class="notice"><span>Perbaiki baris yang bertanda "Tidak bisa" atau hilangkan centangnya.</span></div>{% endif %}
+    <ul class="pf-help" style="margin:0;padding-left:18px;list-style:disc;display:grid;gap:6px">{% for n in plan.notes %}<li>{{ n }}</li>{% endfor %}
+      <li>Peta SKU marketplace, listing, daftar harga, aturan stok minimum dan paket ikut pindah ke variannya.</li></ul>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn" name="action" value="check" data-no-loading>Periksa lagi</button>
+      {% if plan.ok %}<button class="btn-primary" name="action" value="merge" data-confirm="Gabungkan {{ plan.rows|length }} SKU jadi varian {{ plan.parent_sku }}? SKU lama dinonaktifkan; riwayatnya tetap ada." data-confirm-ok="Gabungkan" data-confirm-tone="neutral">Gabungkan</button>{% endif %}
+    </div>
+  </div></aside>
+</div>
+</form>
+<script>
+(function () {
+  var form = document.getElementById('vm-form');
+  if (!form) return;
+  function sync() {
+    var mode = (form.querySelector('input[name=mode]:checked') || {}).value || 'new';
+    form.querySelectorAll('[data-mode]').forEach(function (el) { el.hidden = el.getAttribute('data-mode') !== mode; });
+  }
+  form.querySelectorAll('input[name=mode]').forEach(function (el) { el.addEventListener('change', sync); });
+  sync();
+})();
+</script>
+{% else %}
+<div class="toolbar"><form method="get" class="flex flex-wrap items-center gap-2"><label class="sr-only" for="vm-q">Cari SKU atau nama</label><input id="vm-q" name="q" value="{{ query }}" placeholder="Cari SKU model, mis. M2601" class="bb-input" style="min-width:260px"><button class="btn">Cari</button>{% if query %}<a class="btn" href="?">Semua usulan</a>{% endif %}</form></div>
+
+<section class="panel" style="margin-bottom:16px"><header class="panel-head"><h2>Usulan dari SKU</h2></header>
+  <p class="pf-help" style="padding:12px 18px 0">SKU yang hanya berbeda di bagian ukurannya (angka seperti 41 atau huruf S, M, L, XL).</p>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Produk induk</th><th>Ukuran</th><th class="num">SKU</th></tr></thead><tbody>
+  {% for g in groups %}<tr><td><a href="?key={{ g.key|urlencode }}"><b>{{ g.parent_sku }}</b></a><small style="display:block;color:var(--ds-muted)">{{ g.parent_name }}</small></td>
+    <td>{% for p, size in g.members %}<span class="pill pill-info" style="margin:2px">{{ size }}</span>{% endfor %}</td><td class="num">{{ g.members|length }}</td></tr>
+  {% empty %}<tr><td colspan="3" class="!py-10 text-center text-slate-400">{% if query %}Tidak ada SKU per ukuran yang cocok dengan "{{ query }}".{% else %}Tidak ada SKU per ukuran yang bisa digabung. Cari nama atau SKU untuk memilih sendiri.{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div></section>
+
+{% if query %}<section class="panel"><header class="panel-head"><h2>Pilih sendiri</h2></header>
+  <form method="get"><div class="scroll-x"><table class="tbl" data-no-row-link><thead><tr><th>Pilih</th><th>SKU</th><th>Nama</th><th class="num">Harga</th></tr></thead><tbody>
+  {% for p in matches %}<tr><td data-no-row><input type="checkbox" name="ids" value="{{ p.pk }}" aria-label="Pilih {{ p.sku }}"></td><td>{{ p.sku }}</td><td>{{ p.name }}</td><td class="num">{{ p.price|rp }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="!py-8 text-center text-slate-400">Tidak ada produk tanpa varian yang cocok.</td></tr>{% endfor %}
+  </tbody></table></div>{% if matches %}<div style="margin-top:12px"><button class="btn-primary">Lanjut dengan yang dipilih</button></div>{% endif %}</form>
+</section>{% endif %}
+{% endif %}
+{% endblock %}

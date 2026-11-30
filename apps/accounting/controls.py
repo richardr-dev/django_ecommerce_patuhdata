@@ -810,13 +810,27 @@ def pos_variance_trend(store, today, ledger):
     return check
 
 
+def merged_products(store, today, ledger):
+    """Units back on a SKU that was folded into a product with sizes (an old invoice voided or credited): they are
+    still valued, but sales now take the variant, so they should be moved on (``catalog/variant_merge.sweep``)."""
+    from apps.catalog.variant_merge import leftovers
+    rows = leftovers(store)
+    if not rows:
+        return Check("merged_products", "Tidak ada stok tertinggal di SKU yang sudah digabung", OK,
+            "Setiap SKU yang digabung jadi varian sudah tanpa stok.")
+    return Check("merged_products", "Ada stok tertinggal di SKU yang sudah digabung", WARN,
+        f"{len(rows)} SKU lama mendapat stok kembali setelah digabung jadi varian. Pindahkan ke variannya.",
+        url=reverse("merchant-variant-merge"), action="Buka Gabung jadi varian",
+        items=[f"{product.sku} · {product.name}: {units} unit" for product, units in rows[:10]])
+
+
 CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable,
     inventory_value, negative_inventory, stock_movements, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
     marketplace_income, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
-    pos_variance_trend, payroll_tie, marketplace_pph22_tie]
+    pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products]
 
 
 def run_checks(store, today):

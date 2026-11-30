@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from apps.catalog import unit_views
+from apps.catalog import unit_views, variant_merge_views
 from apps.integrations import whatsapp_views
 from apps.shops import segment_views
 from apps.shops.auth import CustomerLoginView, MerchantLoginView, customer_logout, merchant_logout
@@ -94,6 +94,7 @@ urlpatterns = [
     path("books/stock/permintaan/<int:request_id>/", stock_request_views.merchant_stock_request, name="merchant-stock-request"),
     path("books/stock/minus/", deficit_views.merchant_stock_minus, name="merchant-stock-minus"),
     path("books/stock/satuan/", unit_views.merchant_units, name="merchant-units"),
+    path("books/stock/gabung-varian/", variant_merge_views.merchant_variant_merge, name="merchant-variant-merge"),
     path("books/stock/lot/", lot_views.merchant_lots, name="merchant-lots"),
     path("books/stock/lot/<int:lot_id>/", lot_views.merchant_lot, name="merchant-lot"),
     path("books/orders.csv", views.merchant_orders_csv, name="merchant-orders-csv"),

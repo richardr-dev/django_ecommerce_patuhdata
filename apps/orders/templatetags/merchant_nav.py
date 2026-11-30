@@ -94,6 +94,7 @@ NAV = [
             Link("Kategori", "merchant-entity-list", ("categories",)),
             Link("Paket (bundle)", "merchant-bundles"),
             Link("Satuan barang", "merchant-units"),
+            Link("Gabung jadi varian", "merchant-variant-merge"),
             Link("Lot & kedaluwarsa", "merchant-lots", match=("/books/stock/lot/",)),
             Link("Stok gudang", "merchant-stock"),
             Link("Stok opname", "merchant-stock-counts", match=("/books/accounting/stok-opname/",)),

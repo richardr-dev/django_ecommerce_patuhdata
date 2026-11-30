@@ -165,6 +165,10 @@ class Product(models.Model):
     seo_title = models.CharField(max_length=160, blank=True)
     seo_description = models.CharField(max_length=320, blank=True)
     is_active = models.BooleanField(default=True)
+    # Set when this SKU was folded into a product with sizes ("Gabung jadi varian", ``catalog/variant_merge.py``):
+    # the variant that now carries its SKU and stock. The product stays, inactive, so its history keeps reading.
+    merged_into = models.ForeignKey("ProductVariant", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="merged_products")
     is_featured = models.BooleanField(default=False,
         help_text="Show this product in the featured section on the homepage.")
     # Made to order: sold against a daily quota instead of warehouse stock, delivered on a date
