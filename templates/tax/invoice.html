@@ -47,7 +47,7 @@
     <div style="text-align:right">
       {% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:48px;max-width:150px;object-fit:contain;margin-bottom:6px">{% endif %}
       {% if b.show_name or not b.logo_url %}<strong style="display:block">{{ invoice.seller_name }}</strong>{% endif %}
-      {% if invoice.seller_address %}<p>{{ invoice.seller_address }}</p>{% endif %}
+      {% if invoice.seller_address_shown %}<p>{{ invoice.seller_address_shown }}</p>{% endif %}
       {% if invoice.seller_npwp %}<p>NPWP {{ invoice.seller_npwp }}</p>{% endif %}
     </div>
   </header>

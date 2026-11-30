@@ -263,6 +263,11 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   books; a switch shows them. New lists of "orders to fulfil" must use `website_orders(store)`.
   `manage.py clean_orders` reports empty import batches, duplicate imports and look-alike orders
   (`--apply` removes only the empty batches, never orders).
+- **The company address on buyer documents** is `TaxProfile.address` (the same field as "Alamat NPWP" on the tax
+  page), set on **Tampilan invoice**, which lives in Pengaturan so every package (Starter too) reaches it; permission
+  `invoice.style`. An invoice snapshots it as `seller_address`; templates print `invoice.seller_address_shown` (the
+  snapshot, else today's address, so an invoice issued before the address was filled still shows it). The invoice
+  page warns "Alamat perusahaan belum diisi" with a link. Tests `tests/test_seller_address.py`.
 - **Every document a buyer sees takes its logo, accent colour and footer from `tax/branding.py`**
   (invoice logo from Tampilan invoice, else the shop logo, else the initial): invoice screen, print,
   PDF, buyer link, surat tagihan, surat jalan, quote, credit note. A new buyer-facing document must

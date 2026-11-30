@@ -527,6 +527,10 @@ def merchant_delivery_note(request, invoice_id):
             invoice.buyer_address)})
 
 
+# Who sets the company's look and address on buyer documents (the sidebar link uses the same set).
+STYLE_ROLES = roles("invoice.style")
+
+
 @login_required(login_url=LOGIN)
 def merchant_invoice_style(request):
     """Tampilan invoice: the logo, colour and footer on every document sent to a buyer."""
@@ -537,14 +541,15 @@ def merchant_invoice_style(request):
     from .models import TaxProfile
 
     store = _staff_store(request)
-    _require_roles(request, store, {"admin", "manager", "finance"})
+    _require_roles(request, store, STYLE_ROLES)
     profile, _created = TaxProfile.objects.get_or_create(store=store)
 
     class StyleForm(forms.ModelForm):
         class Meta:
             model = TaxProfile
-            fields = ["invoice_logo", "invoice_show_name", "invoice_accent", "invoice_footer"]
-            widgets = {"invoice_footer": forms.Textarea(attrs={"rows": 4, "maxlength": 600})}
+            fields = ["address", "invoice_logo", "invoice_show_name", "invoice_accent", "invoice_footer"]
+            widgets = {"invoice_footer": forms.Textarea(attrs={"rows": 4, "maxlength": 600}),
+                "address": forms.Textarea(attrs={"rows": 3, "maxlength": 400})}
 
         def clean_invoice_logo(self):
             upload = self.cleaned_data.get("invoice_logo")

@@ -1,13 +1,20 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Tampilan invoice{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pajak &amp; invoice</span><h1>Tampilan invoice</h1><p>Logo, warna, dan catatan kaki yang dipakai di invoice, surat tagihan, surat jalan, penawaran, dan nota kredit untuk pelanggan Anda.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>Tampilan invoice</h1><p>Alamat perusahaan, logo, warna, dan catatan kaki yang dipakai di invoice, surat tagihan, surat jalan, penawaran, dan nota kredit untuk pelanggan Anda.</p></div></div>
 
 <form method="post" enctype="multipart/form-data" data-unsaved class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
   {% csrf_token %}
   <div class="grid gap-5">
     <section class="panel !mb-0">
-      <header><div class="flex items-center gap-3"><span class="bb-bubble step">1</span><div><h2>Logo</h2><p>PNG, JPG, atau WebP, maksimal 2 MB. Logo persegi atau memanjang sama-sama bagus.</p></div></div></header>
+      <header><div class="flex items-center gap-3"><span class="bb-bubble step">1</span><div><h2>Alamat perusahaan</h2><p>Dicetak di bawah nama perusahaan pada invoice, PDF, tautan pembeli, surat jalan, dan nota kredit. Sama dengan alamat NPWP di profil pajak.</p></div></div></header>
+      <div class="p-5"><label class="sr-only" for="address">Alamat perusahaan</label><textarea name="address" id="address" rows="3" maxlength="400" class="w-full" placeholder="mis. Jl. Sudirman No. 10, Kel. Karet, Kec. Setiabudi, Jakarta Selatan 12920 · 0812-3456-7890">{{ form.address.value|default:"" }}</textarea>
+        {% if form.address.errors %}<p class="pf-err">{{ form.address.errors.0 }}</p>{% endif %}
+        <p class="dp-help mt-1">Invoice yang sudah terbit tanpa alamat ikut menampilkan alamat ini.</p></div>
+    </section>
+
+    <section class="panel !mb-0">
+      <header><div class="flex items-center gap-3"><span class="bb-bubble step">2</span><div><h2>Logo</h2><p>PNG, JPG, atau WebP, maksimal 2 MB. Logo persegi atau memanjang sama-sama bagus.</p></div></div></header>
       <div class="grid gap-4 p-5">
         <div class="flex items-center gap-4">
           <span class="grid h-20 w-32 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-50 ring-1 ring-slate-200">
@@ -27,7 +34,7 @@
     </section>
 
     <section class="panel !mb-0">
-      <header><div class="flex items-center gap-3"><span class="bb-bubble step">2</span><div><h2>Warna</h2><p>Dipakai di judul dan tabel dokumen.</p></div></div></header>
+      <header><div class="flex items-center gap-3"><span class="bb-bubble step">3</span><div><h2>Warna</h2><p>Dipakai di judul dan tabel dokumen.</p></div></div></header>
       <div class="flex flex-wrap items-center gap-3 p-5">
         <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Pilihan warna">
           <button type="button" data-swatch="#1a66d9" class="h-9 w-9 rounded-full ring-2 ring-offset-2 ring-transparent" style="background:#1a66d9" aria-label="Biru"></button>
@@ -44,7 +51,7 @@
     </section>
 
     <section class="panel !mb-0">
-      <header><div class="flex items-center gap-3"><span class="bb-bubble step">3</span><div><h2>Catatan kaki</h2><p>Rekening, syarat pembayaran, atau ucapan terima kasih. Dicetak di bawah setiap invoice.</p></div></div></header>
+      <header><div class="flex items-center gap-3"><span class="bb-bubble step">4</span><div><h2>Catatan kaki</h2><p>Rekening, syarat pembayaran, atau ucapan terima kasih. Dicetak di bawah setiap invoice.</p></div></div></header>
       <div class="p-5"><textarea name="invoice_footer" id="footer" rows="4" maxlength="600" class="w-full" placeholder="mis. Transfer ke BCA 123-456-7890 a.n. PT Contoh. Pembayaran paling lambat 14 hari. Terima kasih!">{{ form.invoice_footer.value|default:"" }}</textarea>
         <p class="dp-help mt-1">Maksimal 600 karakter.</p></div>
     </section>
@@ -58,7 +65,7 @@
       <div id="pv-head" class="flex flex-wrap items-center justify-between gap-3 px-6 py-5 text-white" style="background:{{ brand.accent }}">
         <div class="flex items-center gap-3">
           <span class="grid h-12 min-w-12 place-items-center overflow-hidden rounded-xl bg-white/95 px-1.5"><img id="pv-logo" src="{{ brand.logo_url }}" alt="" class="max-h-10 max-w-24 object-contain" {% if not brand.logo_url %}hidden{% endif %}><b id="pv-initial" class="text-lg" style="color:{{ brand.accent }}" {% if brand.logo_url %}hidden{% endif %}>{{ brand.initial }}</b></span>
-          <div id="pv-name"{% if not brand.show_name %} hidden{% endif %}><b class="block">{{ brand.name }}</b><small class="text-white/80">Alamat usaha Anda</small></div>
+          <div id="pv-name"{% if not brand.show_name %} hidden{% endif %}><b class="block">{{ brand.name }}</b><small id="pv-address" class="block whitespace-pre-line text-white/80">{{ form.address.value|default:"Alamat perusahaan Anda" }}</small></div>
         </div>
         <div class="text-right"><b class="block text-lg tracking-widest">INVOICE</b><small class="text-white/80">INV/2026/000123</small></div>
       </div>
@@ -102,6 +109,7 @@
   });
   if (clear) clear.addEventListener("change", function () { if (clear.checked) { file.value = ""; show(""); } });
   document.getElementById("show-name").addEventListener("change", function (e) { document.getElementById("pv-name").hidden = !e.target.checked; });
+  document.getElementById("address").addEventListener("input", function (e) { document.getElementById("pv-address").textContent = e.target.value || "Alamat perusahaan Anda"; });
   document.getElementById("footer").addEventListener("input", function (e) { document.getElementById("pv-footer").textContent = e.target.value || "Catatan kaki Anda tampil di sini."; });
   paint(accent.value);
 })();

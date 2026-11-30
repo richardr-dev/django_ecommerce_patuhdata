@@ -702,9 +702,16 @@ def merchant_invoice_detail(request, invoice_id):
         payment_methods=InvoicePayment.METHOD_CHOICES, swap=swap, idem_key=idempotency.new_key(),
         may_exchange=_can_exchange(request, store),
         may_return=_can_return(request, store), order_lines=list(order.items.all()),
+        may_style=_can_style(request, store),
         open_retur=request.GET.get("retur") == "1",
         order_returns=list(order.return_requests.order_by("-created_at")),
     ))
+
+
+def _can_style(request, store):
+    from apps.tax.sales_views import STYLE_ROLES
+    return store.owner_id == request.user.id or store.staff_members.filter(
+        user=request.user, role__in=STYLE_ROLES).exists()
 
 
 def _can_return(request, store):

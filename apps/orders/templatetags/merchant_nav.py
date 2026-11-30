@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from django import template
 from django.urls import NoReverseMatch, reverse
 
+from apps.shops.permissions import roles as permission_roles
+
 register = template.Library()
 
 
@@ -150,7 +152,6 @@ NAV = [
             Link("Pajak marketplace", "merchant-marketplace-tax"),
             Link("SPT Tahunan badan", "merchant-spt-tahunan"),
             Link("PPh dipotong", "merchant-withholdings", match=("/books/tax/pph/",)),
-            Link("Tampilan invoice", "merchant-invoice-style", roles=frozenset({"admin", "manager", "finance"})),
         ]),
     ]),
     # Where the company sells. The online shop is one channel among these, not the product itself.
@@ -199,6 +200,8 @@ NAV = [
     ("", [
         Group("Pengaturan", "sliders", [
             Link("Pembayaran", "merchant-payment-settings"),
+            # The company's address, logo and footer on every buyer document: a setting, open to every package.
+            Link("Tampilan invoice", "merchant-invoice-style", roles=permission_roles("invoice.style")),
             Link("Mata uang", "merchant-currency-settings", roles=ADMIN),
             # Shipping methods serve manual orders and courier booking too, not only the online shop.
             Link("Pengiriman", "merchant-entity-list", ("shipping",), match=("/books/shipping-areas/",)),

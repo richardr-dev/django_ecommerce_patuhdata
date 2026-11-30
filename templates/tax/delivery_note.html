@@ -20,7 +20,7 @@
 <div class="bar"><button onclick="window.print()">Cetak surat jalan</button></div>
 <main class="sheet">
   <header><div><h1>SURAT JALAN</h1><p>No. {{ invoice.number }} · {{ today|date:"d F Y" }}</p></div>
-    <div style="text-align:right">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:52px;max-width:150px;object-fit:contain;margin-bottom:4px">{% endif %}{% if b.show_name or not b.logo_url %}<b style="display:block">{{ invoice.seller_name }}</b>{% endif %}<p>{{ invoice.seller_address }}</p></div></header>
+    <div style="text-align:right">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:52px;max-width:150px;object-fit:contain;margin-bottom:4px">{% endif %}{% if b.show_name or not b.logo_url %}<b style="display:block">{{ invoice.seller_name }}</b>{% endif %}<p>{{ invoice.seller_address_shown }}</p></div></header>
   <section class="grid">
     <div><h2>Dikirim kepada</h2><p><b>{{ invoice.buyer_name }}</b>
 {{ address }}{% if order.phone and order.phone != '-' %}

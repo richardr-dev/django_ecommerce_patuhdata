@@ -86,8 +86,8 @@
       {% with logo=b.data_uri %}{% if logo %}<img src="{{ logo }}" alt="" style="max-height:44pt;max-width:110pt;object-fit:contain">{% endif %}{% endwith %}
       <div>
       {% if b.show_name or not b.logo %}<div class="store-name" style="color:{{ b.accent }}">{{ b.name }}</div>{% endif %}
-      {% if invoice.seller_address %}
-      <div class="store-meta">{{ invoice.seller_address }}</div>
+      {% if invoice.seller_address_shown %}
+      <div class="store-meta">{{ invoice.seller_address_shown }}</div>
       {% endif %}
       {% if invoice.seller_npwp %}
       <div class="npwp-row">NPWP: {{ invoice.seller_npwp }}</div>

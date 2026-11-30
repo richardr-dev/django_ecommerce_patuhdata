@@ -128,6 +128,17 @@ class Invoice(models.Model):
         return self.number
 
     @property
+    def seller_address_shown(self):
+        """The company address printed on this invoice: the one it was issued with, else today's (an invoice
+        issued before the company filled in its address still shows where the seller is)."""
+        if self.seller_address.strip():
+            return self.seller_address
+        try:
+            return self.store.tax_profile.address
+        except TaxProfile.DoesNotExist:
+            return ""
+
+    @property
     def amount_paid(self):
         return sum(p.amount for p in self.payments.all())
 

@@ -38,6 +38,7 @@ MATRIX = {
     "sales.view": ("Penjualan", "Melihat invoice, penawaran, dan penerimaan", {"admin", "manager", "ops", "finance", "viewer", "bookkeeper", "ar_staff", "tax_staff"}),
     "sales.edit": ("Penjualan", "Membuat dan mengubah invoice dan penawaran", {"admin", "manager", "ops", "finance", "bookkeeper", "ar_staff"}),
     "sales.credit": ("Penjualan", "Mengatur batas kredit pelanggan dan menjual kredit melewatinya", {"admin", "manager", "finance"}),
+    "invoice.style": ("Penjualan", "Mengatur alamat perusahaan, logo, dan tampilan invoice", {"admin", "manager", "finance"}),
     "returns.manage": ("Penjualan", "Mencatat, memeriksa, dan menyelesaikan retur barang", {"admin", "manager", "ops"}),
     "orders.manage": ("Penjualan", "Membuat dan mengubah pesanan manual", {"admin", "manager", "ops", "customer_service"}),
     "giftcards.manage": ("Penjualan", "Mengelola kartu hadiah", {"admin", "manager", "customer_service"}),
