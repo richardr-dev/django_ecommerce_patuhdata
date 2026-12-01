@@ -182,7 +182,7 @@
         <div class="kv">
           <div><span>Total invoice</span><span>{{ invoice.total|rp }}</span></div>
           {% if credited %}<div><span>Nota kredit</span><span>−{{ credited|rp }}</span></div>{% endif %}
-          <div><span>Sudah dibayar</span><span>{{ amount_paid|rp }}</span></div>
+          <div><span>{% if paid_elsewhere %}Dibayar lewat {{ invoice.order.get_channel_display }}{% else %}Sudah dibayar{% endif %}</span><span>{{ amount_paid|rp }}</span></div>
           {% if invoice.due_date %}<div><span>Jatuh tempo</span><span>{{ invoice.due_date|date:"d M Y" }}</span></div>{% endif %}
         </div>
         {% if invoice.status != 'void' and amount_due > 0 %}
@@ -258,7 +258,7 @@
     </div>
 
     {% if can_retur %}<section class="rt-panel" data-rt-panel="retur" hidden>
-      {% if order_returns %}<div class="notice info">{% icon "alert" %}<span>Sudah ada retur untuk penjualan ini: {% for r in order_returns %}<a href="{% url 'merchant-return-detail' r.pk %}"><b>#{{ r.pk }}</b> {{ r.get_status_display }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
+      {% if order_returns %}<div class="notice info">{% icon "alert" %}<span>Sudah ada retur untuk penjualan ini: {% for r in order_returns %}<a href="{% url 'merchant-return-detail' r.pk %}"><b>#{{ r.pk }}</b> {% if r.status == "refunded" or r.status == "completed" %}selesai{% else %}{{ r.get_status_display|lower }}{% endif %}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
       {% with order=invoice.order lines=order_lines back=request.path in_dialog=True refund_only=True %}{% include "merchant/_return_form.html" %}{% endwith %}
     </section>{% endif %}
 

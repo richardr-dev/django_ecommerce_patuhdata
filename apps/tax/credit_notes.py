@@ -195,6 +195,8 @@ def void_credit_note(note, *, actor=None):
                 source=("credit_note", note.pk), unit_cost=line.restocked_cost)
         reverse_source(note.store, "credit_note", note.pk, actor=actor, strict=True,
             memo=f"Pembatalan nota kredit {note.number}")
+        reverse_source(note.store, "credit_note_promo", note.pk, actor=actor, strict=True,
+            memo=f"Pembatalan promosi nota kredit {note.number}")   # a return kept for promotion
     except (LedgerError, StockError) as error:
         raise CreditNoteError(str(error)) from error
     note.status = CreditNote.STATUS_VOID

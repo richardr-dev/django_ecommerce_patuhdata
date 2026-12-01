@@ -1,29 +1,40 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}Retur & Penukaran{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Retur</span><h1>Retur &amp; penukaran</h1><p>Permintaan retur dan tukar ukuran dari pembeli website maupun marketplace: periksa foto, terima barang, lalu selesaikan.</p></div>
-  {% if may_return %}<div class="dp-actions"><button type="button" class="btn" data-open="ret-start" data-jenis="tukar">{% icon "swap" %} Tukar barang</button><button type="button" class="btn-primary" data-open="ret-start" data-jenis="retur">{% icon "plus" %} Catat retur</button></div>{% endif %}</div>
+  {% if may_return %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="ret-start">{% icon "undo" %} Retur / tukar</button></div>{% endif %}</div>
 
 {% if may_return %}
-<dialog id="ret-start" class="pd-dialog" aria-labelledby="ret-start-title" style="width:min(460px,calc(100vw - 32px))">
-  <form method="get" action="{% url 'merchant-return-start' %}">
-    <header><h2 id="ret-start-title">Retur atau tukar barang</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
-    <div>
-      <fieldset class="ret-kind"><legend class="sr-only">Jenis</legend>
-        <label><input type="radio" name="jenis" value="retur" checked> <span><b>Retur barang</b><small>Barang kembali, uang dikembalikan atau jadi kredit</small></span></label>
-        <label><input type="radio" name="jenis" value="tukar"> <span><b>Tukar barang</b><small>Ganti ukuran, warna, atau barang lain</small></span></label>
-      </fieldset>
-      <label class="field"><span>Nomor invoice atau nomor pesanan</span><input name="q" required autofocus autocomplete="off" placeholder="INV/2026/000123 atau 2611…"></label>
-      <p class="dp-help">Retur selalu dicatat dari penjualannya, supaya barang, harga, dan stok yang dikembalikan sesuai. Bisa juga dari halaman invoice: tombol <b>Retur barang</b>.</p>
+<dialog id="ret-start" class="pd-dialog rt-dialog" aria-labelledby="ret-start-title">
+  <form method="get" action="{% url 'merchant-return-start' %}" class="rs-form" data-ret-start>
+    <header><div><h2 id="ret-start-title">Retur / tukar barang</h2><small class="dp-help">Cari penjualannya, lalu pilih barang di invoice itu.</small></div><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div class="rt-body">
+      <div class="rt-choice" role="radiogroup" aria-label="Jenis">
+        <label class="rt-card on"><input type="radio" name="jenis" value="retur" checked> <span class="rt-ico">{% icon "undo" %}</span><span><b>Retur barang</b><small>Barang kembali, uang dikembalikan atau jadi kredit</small></span></label>
+        <label class="rt-card"><input type="radio" name="jenis" value="tukar"> <span class="rt-ico">{% icon "swap" %}</span><span><b>Tukar barang</b><small>Ganti ukuran, warna, atau barang lain</small></span></label>
+      </div>
+      <label class="field"><span>Cari invoice</span><input name="q" id="ret-start-q" autofocus autocomplete="off" placeholder="No. invoice, nama pembeli, no. HP, atau no. pesanan"
+        hx-get="{% url 'merchant-return-lookup' %}" hx-trigger="input changed delay:250ms, focus once" hx-target="#ret-start-results" hx-include="[data-ret-start]" hx-sync="this:replace"></label>
+      <div id="ret-start-results" class="rl" aria-live="polite"></div>
     </div>
     <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Lanjut</button></footer>
   </form>
 </dialog>
 {% include "merchant/_dialog_js.html" %}
 <script>
-(function () {   /* the two header buttons open the same dialog on Retur or Tukar; ?jenis=tukar does the same */
-  var dialog = document.getElementById("ret-start");
-  function choose(kind) { var r = dialog && dialog.querySelector('input[name="jenis"][value="' + kind + '"]'); if (r) r.checked = true; }
-  document.querySelectorAll("[data-jenis]").forEach(function (b) { b.addEventListener("click", function () { choose(b.dataset.jenis); }); });
-  var wanted = new URLSearchParams(window.location.search).get("jenis"); if (wanted) choose(wanted);
+(function () {   /* Retur or Tukar decides where a result opens; ?jenis=tukar opens on Tukar */
+  var form = document.querySelector("[data-ret-start]"); if (!form) return;
+  var q = form.querySelector("#ret-start-q");
+  function sync() {
+    form.querySelectorAll(".rt-card").forEach(function (c) { c.classList.toggle("on", c.querySelector("input").checked); });
+  }
+  form.querySelector("#ret-start-results").addEventListener("click", function (e) {   // open on the kind chosen now
+    var a = e.target.closest("a"); if (!a) return;
+    var kind = form.querySelector('input[name="jenis"]:checked').value;
+    a.href = a.href.replace(/[?&](retur|tukar)=1/, function (m) { return m.charAt(0) + kind + "=1"; });
+  });
+  form.querySelectorAll('input[name="jenis"]').forEach(function (r) { r.addEventListener("change", sync); });
+  var wanted = new URLSearchParams(window.location.search).get("jenis");
+  if (wanted) { var r = form.querySelector('input[name="jenis"][value="' + wanted + '"]'); if (r) { r.checked = true; sync(); } }
+  form.addEventListener("submit", function (e) { if (!q.value.trim()) { e.preventDefault(); q.focus(); } });
 })();
 </script>
 {% endif %}

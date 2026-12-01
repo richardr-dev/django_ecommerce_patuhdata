@@ -1,12 +1,12 @@
 {% load icons %}{# The one "record a return" form, used on the invoice page and the order page. Needs order, lines, back, banks, today. #}
 <form method="post" action="{% url 'merchant-return-create' order.id %}" enctype="multipart/form-data" class="rf-form" data-unsaved data-return-form>{% csrf_token %}
   <input type="hidden" name="next" value="{{ back }}">
-  <label class="field"><span>Barang yang dikembalikan</span><select name="order_item" required>{% for it in lines %}<option value="{{ it.id }}">{{ it.name }}{% if it.variant_name %} · {{ it.variant_name }}{% endif %}{% if it.sku %} ({{ it.sku }}){% endif %} · {{ it.quantity }}× dibeli</option>{% endfor %}</select></label>
+  <label class="field"><span>Barang yang dikembalikan</span><select name="order_item" required data-rf-item>{% for it in lines %}<option value="{{ it.id }}" data-qty="{% firstof it.left it.quantity %}">{{ it.name }}{% if it.variant_name %} · {{ it.variant_name }}{% endif %}{% if it.sku %} ({{ it.sku }}){% endif %} · {% if it.left and it.left != it.quantity %}sisa {{ it.left }} dari {{ it.quantity }}{% else %}{{ it.quantity }}× dibeli{% endif %}</option>{% endfor %}</select></label>
   {% if refund_only %}<input type="hidden" name="request_type" value="return_refund" data-rf-kind>
-  <label class="field"><span>Jumlah <em>(0 = semua)</em></span><input type="number" name="quantity" min="0" value="0" inputmode="numeric"></label>
+  <label class="field"><span>Jumlah dikembalikan <em data-rf-of></em></span><input type="number" name="quantity" min="1" value="1" inputmode="numeric" required data-rf-qty></label>
   {% else %}<div class="rf-row">
     <label class="field"><span>Jenis</span><select name="request_type" data-rf-kind><option value="return_refund">Retur &amp; refund</option><option value="exchange">Tukar ukuran / varian</option></select></label>
-    <label class="field"><span>Jumlah <em>(0 = semua)</em></span><input type="number" name="quantity" min="0" value="0" inputmode="numeric"></label>
+    <label class="field"><span>Jumlah dikembalikan <em data-rf-of></em></span><input type="number" name="quantity" min="1" value="1" inputmode="numeric" required data-rf-qty></label>
   </div>{% endif %}
   <label class="field"><span>Alasan</span><select name="reason"><option value="wrong_size">Ukuran tidak sesuai</option><option value="defective">Produk cacat / rusak</option><option value="wrong_item">Produk berbeda</option><option value="not_as_described">Tidak sesuai deskripsi</option><option value="other">Lainnya</option></select></label>
   <label class="field"><span>Keterangan <em>(opsional)</em></span><input name="reason_detail" maxlength="1000"></label>
@@ -17,6 +17,7 @@
       <fieldset class="swap-cond"><legend>Kondisi barang</legend>
         <label><input type="radio" name="condition" value="good" checked> Layak jual <small>(masuk stok lagi)</small></label>
         <label><input type="radio" name="condition" value="damaged"> Rusak <small>(tidak masuk stok, harga pokok jadi kerugian)</small></label>
+        <label><input type="radio" name="condition" value="promo"> Untuk promosi <small>(tidak masuk stok, harga pokok jadi biaya promosi)</small></label>
       </fieldset>
       <div class="rf-row">
         <label class="field"><span>Uang pembeli</span><select name="refund_method" data-rf-method>{% if order.channel == "shopee" or order.channel == "tokopedia" or order.channel == "tiktok_shop" or order.channel == "lazada" %}<option value="platform">Dipotong dari pencairan {{ order.get_channel_display }}</option>{% endif %}<option value="credit">Kurangi tagihan / jadi kredit</option><option value="refund">Kembalikan uang (transfer)</option></select></label>
@@ -48,6 +49,13 @@
     hint.textContent = atOnce ? "(opsional)" : "(boleh menyusul, wajib sebelum disetujui)";
     label.textContent = atOnce ? "Selesaikan retur" : "Catat retur";
   }
+  var item = form.querySelector("[data-rf-item]"), qty = form.querySelector("[data-rf-qty]"), of = form.querySelector("[data-rf-of]");
+  function limit() {   // at most what was bought on the chosen line
+    var opt = item.options[item.selectedIndex], most = opt ? parseInt(opt.dataset.qty, 10) || 1 : 1;
+    qty.max = most; if (parseInt(qty.value, 10) > most) qty.value = most;
+    of.textContent = "(maks. " + most + ")";
+  }
+  item.addEventListener("change", limit); limit();
   [kind, received, method].filter(Boolean).forEach(function (el) { el.addEventListener("change", sync); });
   sync();
 })();

@@ -18,11 +18,20 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounting.ledger import COGS, INVENTORY, LedgerError, money, post_entry
+from apps.accounting.ledger import (
+    COGS,
+    INVENTORY,
+    SAMPLES,
+    LedgerError,
+    money,
+    post_entry,
+    register_backlog,
+    unposted,
+)
 from apps.orders.stock import StockError, stock_in, stock_out
 
 from .credit_notes import CreditNoteError, create_credit_note, credited_quantity
-from .models import CreditNote, Invoice  # noqa: F401  (CreditNote is read as returns.CreditNote by views)
+from .models import CreditNote, Invoice  # views read CreditNote as returns.CreditNote
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +82,15 @@ def returnable_lines(ret):
     return rows
 
 
+def units_left(invoice, order_lines):
+    """OrderItem id → units of that line not yet credited on ``invoice`` (what a new return can still take)."""
+    left = {}
+    for line in order_lines:
+        credited = sum(credited_quantity(item) for item in _invoice_items(invoice, line))
+        left[line.pk] = max(line.quantity - int(credited), 0)
+    return left
+
+
 @transaction.atomic
 def settle_refund(ret, *, quantities, issued_on, excess_action="credit", bank_account=None,
         actor=None):
@@ -118,7 +136,51 @@ def settle_refund(ret, *, quantities, issued_on, excess_action="credit", bank_ac
         raise ReturnError(str(error)) from error
     ret.credit_note, ret.status, ret.settled_at = note, "refunded", timezone.now()
     ret.save(update_fields=["credit_note", "status", "settled_at", "updated_at"])
+    if ret.condition == "promo":
+        try:
+            post_promo(note, strict=True, actor=actor)
+        except LedgerError as error:
+            raise ReturnError(str(error)) from error
     return note
+
+
+PROMO_SOURCE = "credit_note_promo"   # the 6250 entry of a return kept for promotion, keyed by its credit note
+
+
+def promo_cost(note):
+    """What the units of ``note`` cost when they were sold: the HPP that moves to promotion."""
+    from .credit_notes import _unit_cost
+    total = Decimal(0)
+    for item in note.items.select_related("invoice_item__product").exclude(invoice_item=None):
+        unit, _variant = _unit_cost(note.invoice, item.invoice_item)
+        total += unit * item.quantity * item.unit_factor
+    return money(total)
+
+
+def post_promo(note, *, strict=False, actor=None):
+    """Returned goods kept for promotion: they stay off the shelf, so their cost is still in the sale's HPP;
+    move it to 6250 Sampel & promosi barang (Dr 6250 / Cr 5100). Idempotent."""
+    cost = promo_cost(note)
+    if cost <= 0:
+        return None
+    return post_entry(note.store, date=note.issued_on, memo=f"Retur {note.number} dipakai untuk promosi",
+        amounts={SAMPLES: cost, COGS: -cost}, source=(PROMO_SOURCE, note.pk), strict=strict, actor=actor)
+
+
+@register_backlog
+def post_unposted_promo_returns(limit=200):
+    from apps.orders.models import ReturnRequest
+    notes = CreditNote.objects.exclude(status=CreditNote.STATUS_VOID).filter(
+        pk__in=ReturnRequest.objects.filter(condition="promo").exclude(credit_note=None).values("credit_note"))
+    posted = 0
+    for note in list(unposted(notes, PROMO_SOURCE))[:limit]:
+        try:
+            with transaction.atomic():
+                if post_promo(note):
+                    posted += 1
+        except LedgerError:
+            logger.exception("ledger posting failed for promo return %s", note.pk)
+    return posted
 
 
 @transaction.atomic
@@ -132,6 +194,8 @@ def settle_exchange(ret, *, replacement_variant, quantity=None, actor=None):
         raise ReturnError("Penukaran harus menunjuk satu barang di pesanan.")
     if not ret.condition:
         raise ReturnError("Catat kondisi barang saat pemeriksaan dulu.")
+    if ret.condition == "promo":
+        raise ReturnError("Penukaran tidak bisa dicatat sebagai promosi: pilih layak jual atau rusak.")
     original = ret.original_variant or line.variant
     if replacement_variant is None or replacement_variant.product_id != line.product_id \
             or not replacement_variant.is_active:
@@ -224,3 +288,28 @@ def record_received_return(order, *, order_item, quantity, reason, reason_detail
         excess_action=excess_action, bank_account=bank_account, actor=actor)
     ret.refresh_from_db()
     return ret
+
+
+SETTLE_NOW_FROM = ("requested", "approved", "item_received")
+
+
+@transaction.atomic
+def settle_received(ret, *, condition, issued_on, excess_action="credit", bank_account=None, actor=None):
+    """An open return request whose goods are already here: skip approve / receive / inspect and settle it
+    now (credit note + stock), like a return recorded with "Barang sudah saya terima". No photo needed: the
+    seller has the goods. All or nothing. Raises ReturnError."""
+    from apps.orders.models import ReturnRequest
+    if ret.request_type != "return_refund" or ret.status not in SETTLE_NOW_FROM:
+        raise ReturnError("Retur ini tidak bisa diselesaikan langsung.")
+    if condition not in dict(ReturnRequest.CONDITIONS):
+        raise ReturnError("Pilih kondisi barang: layak jual atau rusak.")
+    ret.condition, ret.status = condition, "inspected"
+    ret.save(update_fields=["condition", "status", "updated_at"])
+    rows = returnable_lines(ret)
+    quantities = {r["line"].pk: r["suggested"] for r in rows}
+    if not any(quantities.values()):
+        raise ReturnError("Semua unit barang ini sudah diretur atau dikreditkan.")
+    note = settle_refund(ret, quantities=quantities, issued_on=issued_on, excess_action=excess_action,
+        bank_account=bank_account, actor=actor)
+    ret.refresh_from_db()
+    return note

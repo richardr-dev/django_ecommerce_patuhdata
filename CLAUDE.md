@@ -350,7 +350,19 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   the goods are already in hand, so `tax/returns.record_received_return` records and settles in one transaction
   (status `inspected` with the chosen condition → `settle_refund`: credit note, restock when Layak jual, refund
   method credit / transfer from a bank / dipotong pencairan for marketplace orders); a refusal leaves no request
-  behind; audit `return.settled_at_once`. The photo is optional there (the seller inspected the goods); unticked it
+  behind; audit `return.settled_at_once`. Retur & penukaran has one "Retur / tukar" button (2026-12-01): its dialog searches invoices live
+  (`merchant-return-lookup`, `/books/returns/cari/`: number, buyer, phone, marketplace order no.; the latest while empty)
+  and a result opens that invoice's Retur / tukar dialog on the kind chosen. A finished return's page opens with a
+  "Retur selesai" summary (credit note, stock, where the buyer's money went). `posting.status_for` keeps an invoice paid
+  through the shop gateway or a marketplace (succeeded `PaymentTransaction`, no InvoicePayment) paid, so a return
+  never reopens it (`tests/test_return_received.py`). An open return request (requested / approved / item_received) has a "Barang sudah di
+  tangan?" card that settles it at once without photo or approval (`returns.settle_received`, action `settle_now`).
+  The list's tabs are Semua / Perlu diproses / Selesai / Ditolak (`RETURN_TABS`; a single status key still filters).
+  The invoice's return form offers only units not yet credited (`returns.units_left`). A third condition "Untuk promosi" (`ReturnRequest`
+  condition `promo`, return_refund only, user decision 2026-12-01; migration `orders/0055`): the buyer gets the credit
+  note as usual, the goods stay off the shelf, and `returns.post_promo` moves their sold cost from HPP 5100 to 6250 Sampel
+  & promosi barang as `("credit_note_promo", note id)` (strict, same transaction; backlog poster; voiding the note
+  reverses it). The photo is optional there (the seller inspected the goods); unticked it
   is the old five-step request. Credit and restock match the invoice line of the same size
   (`returns._invoice_items`), never another size of the product.
 - **Where an exchange starts** (2026-11-30, `tests/test_exchange_flow.py`): Retur & penukaran has "Tukar barang" next to

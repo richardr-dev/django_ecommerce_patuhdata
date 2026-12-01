@@ -29,7 +29,7 @@ class ExchangeFlowTests(Base):
 
     def test_entry_points_and_the_grouped_chooser(self):
         page = self.client.get(reverse("merchant-returns"))
-        self.assertContains(page, 'data-jenis="tukar"')
+        self.assertContains(page, 'data-open="ret-start"', count=1)   # one "Retur / tukar" button
         self.assertContains(page, 'name="jenis" value="tukar"')
         reply = self.client.get(reverse("merchant-return-start"), {"q": self.invoice.number, "jenis": "tukar"})
         self.assertRedirects(reply, reverse("merchant-invoice-detail", args=[self.invoice.pk]) + "?tukar=1",

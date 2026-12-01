@@ -697,11 +697,19 @@ def merchant_invoice_detail(request, invoice_id):
     amount_paid = sum(p.amount for p in payments)
     credited = invoice.credited
     order_lines_list = list(invoice.order.items.all())
+    if invoice.status != "void":   # a return form offers only what has not come back yet
+        from apps.tax.returns import units_left
+        left = units_left(invoice, order_lines_list)
+        for line in order_lines_list:
+            line.left = left.get(line.pk, line.quantity)
+        order_lines_list = [line for line in order_lines_list if line.left > 0]
     amount_due = invoice.amount_due if invoice.status != "void" else invoice.total - amount_paid
     # Paid through the online shop, a gateway or a marketplace: settled without an InvoicePayment row
     # (the customer statement shows the same as "Lunas lewat ...").
-    paid_elsewhere = amount_due if invoice.status == "paid" and amount_due > 0 else 0
-    if paid_elsewhere:
+    paid_elsewhere = 0
+    if invoice.status == "paid" and amount_due > 0:
+        paid_elsewhere = max(invoice.total - amount_paid, 0)   # what the buyer paid there
+        amount_paid += paid_elsewhere
         amount_due = 0
 
     import datetime

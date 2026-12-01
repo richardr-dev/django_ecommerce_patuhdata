@@ -116,8 +116,12 @@ def post_invoice_payment(payment, *, strict=False, actor=None):
 def status_for(invoice, today=None):
     """Paid once payments and credit notes cover the total; overdue once an unpaid balance is past
     its due date (part paid or not: the balance is late either way); part paid once money has come
-    in; otherwise open. (A credit note alone lowers the balance but is not a payment.)"""
+    in; otherwise open. (A credit note alone lowers the balance but is not a payment.)
+    An order paid through the online-shop gateway or a marketplace carries no InvoicePayment: the
+    money is booked by that payment, so the invoice stays paid (a return must not reopen it)."""
     paid = sum(payment.amount for payment in invoice.payments.all())
+    if not paid and invoice.order.payment_transactions.filter(kind="payment", status="succeeded").exists():
+        return Invoice.STATUS_PAID
     if paid + invoice.credited >= invoice.total:
         return Invoice.STATUS_PAID
     if invoice.due_date and invoice.due_date < (today or timezone.localdate()):

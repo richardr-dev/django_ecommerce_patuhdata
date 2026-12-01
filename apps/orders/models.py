@@ -743,7 +743,9 @@ class ReturnRequest(models.Model):
     admin_notes = models.TextField(blank=True)
     # Inspection and settlement: what condition the goods came back in decides whether they go
     # back on the shelf; the credit note (refund) or the stock movements (exchange) are the record.
-    CONDITIONS = [("good", "Layak jual kembali"), ("damaged", "Rusak / tidak layak jual")]
+    # "promo": back with the seller but used as a sample / giveaway: off the shelf, cost to 6250 (return_refund only).
+    CONDITIONS = [("good", "Layak jual kembali"), ("damaged", "Rusak / tidak layak jual"),
+        ("promo", "Dipakai untuk promosi / sampel")]
     condition = models.CharField(max_length=10, choices=CONDITIONS, blank=True)
     credit_note = models.ForeignKey("tax.CreditNote", on_delete=models.SET_NULL, null=True,
         blank=True, related_name="return_requests")

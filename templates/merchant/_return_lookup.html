@@ -1,0 +1,8 @@
+{% load books %}{% if invoices %}<p class="rl-head">{% if query %}Pilih invoicenya{% else %}Invoice terbaru{% endif %}</p>
+<ul class="rl-list">{% for inv in invoices %}
+  <li><a href="{% url 'merchant-invoice-detail' inv.pk %}{{ suffix }}" data-no-soft>
+    <span class="rl-main"><b>{{ inv.number }}</b><small>{{ inv.buyer_name|default:"Tanpa nama" }}{% if inv.order.phone %} · {{ inv.order.phone }}{% endif %}{% if inv.order.external_order_id %} · pesanan {{ inv.order.external_order_id|truncatechars:24 }}{% endif %}</small></span>
+    <span class="rl-side"><b>{{ inv.total|rp }}</b><small>{{ inv.issued_on|date:"d M Y" }}</small></span>
+  </a></li>{% endfor %}
+</ul>
+{% elif query %}<p class="rl-empty">Tidak ada invoice yang cocok dengan “{{ query }}”. Coba nomor invoice, nama pembeli, no. HP, atau nomor pesanan marketplace.</p>{% endif %}

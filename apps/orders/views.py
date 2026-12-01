@@ -1425,6 +1425,10 @@ def merchant_abshop(request):
 
 
 RETURN_ROLES = roles("returns.manage")
+# The list's tabs: what still needs work, what is done (refunds and exchanges), what was refused.
+RETURN_TABS = {"open": ("requested", "approved", "item_received", "inspected", "replacement_sent"),
+    "done": ("refunded", "completed"), "rejected": ("rejected",)}
+RETURN_TAB_LABELS = [("open", "Perlu diproses"), ("done", "Selesai"), ("rejected", "Ditolak")]
 SWAP_TYPE = "invoice_exchange"   # the type filter's value for exchanges made with "Tukar barang" on an invoice
 
 
@@ -1442,7 +1446,9 @@ def merchant_returns(request):
         "credit_note").order_by("-created_at")
 
     status_filter = request.GET.get("status", "")
-    if status_filter:
+    if status_filter in RETURN_TABS:
+        returns = returns.filter(status__in=RETURN_TABS[status_filter])
+    elif status_filter:
         returns = returns.filter(status=status_filter)
     type_filter = request.GET.get("type", "")
     if type_filter:
@@ -1477,7 +1483,7 @@ def merchant_returns(request):
     swaps_all = InvoiceExchange.objects.filter(store=store)
     counts["completed"] = counts.get("completed", 0) + swaps_all.count()
     swaps = swaps_all.select_related("original_invoice__order", "original_item", "credit_note", "replacement_invoice")
-    if type_filter and type_filter != SWAP_TYPE or status_filter and status_filter != "completed":
+    if type_filter and type_filter != SWAP_TYPE or status_filter and status_filter not in {"completed", "done"}:
         swaps = swaps.none()
     if type_filter == SWAP_TYPE:
         returns = returns.none()
@@ -1510,7 +1516,7 @@ def merchant_returns(request):
         date_to=request.GET.get("date_to") or (end.isoformat() if end and not request.GET.get("range") else ""),
         returns=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,
         query=query, status_filter=status_filter, type_filter=type_filter,
-        statuses=[(key, label, counts[key]) for key, label in ReturnRequest.STATUS],
+        statuses=[(key, label, sum(counts.get(s, 0) for s in RETURN_TABS[key])) for key, label in RETURN_TAB_LABELS],
         types=[*ReturnRequest.TYPES, (SWAP_TYPE, "Tukar barang (invoice)")], counts=counts,
         may_return=store.owner_id == request.user.id or store.staff_members.filter(
             user=request.user, role__in=RETURN_ROLES).exists()))
@@ -1547,6 +1553,28 @@ def merchant_return_detail(request, return_id):
                 ret.save(update_fields=["photo", "updated_at"])
                 messages.success(request, "Foto bukti disimpan.")
             return redirect("merchant-return-detail", return_id=return_id)
+        if action == "settle_now":   # goods already here: settle without approve / receive / inspect
+            bank = next((b for b in bank_accounts(store) if str(b.pk) == request.POST.get("bank_account")), None)
+            try:
+                issued_on = date.fromisoformat(request.POST.get("issued_on", ""))
+            except ValueError:
+                issued_on = timezone.localdate()
+            method = request.POST.get("refund_method")
+            if method == "platform" and ret.order.channel not in return_service.CreditNote.MARKETPLACE_CHANNELS:
+                method = "credit"
+            try:
+                note = return_service.settle_received(ret, condition=request.POST.get("condition", ""),
+                    issued_on=issued_on, bank_account=bank, actor=request.user,
+                    excess_action=method if method in {"refund", "platform"} else "credit")
+            except return_service.ReturnError as error:
+                messages.error(request, f"Retur belum diselesaikan: {error}")
+            else:
+                AuditLog.objects.create(store=store, actor=request.user, action="return.settled_at_once",
+                    object_type="ReturnRequest", object_id=str(ret.pk), details={"credit_note": note.number})
+                messages.success(request, f"Retur selesai: nota kredit {note.number}"
+                    f"{' dan barang kembali ke stok' if ret.condition == 'good' else ''}"
+                    f"{'; barang dipakai untuk promosi (biaya 6250)' if ret.condition == 'promo' else ''}.")
+            return redirect("merchant-return-detail", return_id=return_id)
         if action == "approve" and not ret.photo:
             messages.error(request, "Foto barang belum ada. Minta pembeli mengirim foto, atau unggah "
                 "foto yang Anda terima, lalu setujui.")
@@ -1556,7 +1584,8 @@ def merchant_return_detail(request, return_id):
             if ret.status == from_status:
                 if action == "mark_inspected":
                     condition = request.POST.get("condition", "")
-                    if condition not in dict(ReturnRequest.CONDITIONS):
+                    if condition not in dict(ReturnRequest.CONDITIONS) or (
+                            condition == "promo" and ret.request_type != "return_refund"):
                         messages.error(request, "Pilih kondisi barang: layak jual atau rusak.")
                         return redirect("merchant-return-detail", return_id=return_id)
                     ret.condition = condition
@@ -1626,6 +1655,9 @@ def merchant_return_detail(request, return_id):
     done = keys[:position + 1] if final else keys[:position]
     return render(request, "merchant/return_detail.html", _merchant_context(request, store,
         ret=ret, available_variants=available_variants, steps=[(k, labels[k]) for k in keys],
+        finished=ret.status in {"refunded", "completed"},
+        returned_units=int(sum(i.quantity * i.unit_factor for i in ret.credit_note.items.all())) if ret.credit_note else None,
+        promo_cost=return_service.promo_cost(ret.credit_note) if ret.credit_note and ret.condition == "promo" else 0,
         audit=audit_trail(store, ret),
         done=done,
         lines=return_service.returnable_lines(ret) if ret.request_type == "return_refund" else [],
@@ -1666,6 +1698,26 @@ def merchant_return_start(request):
     else:
         messages.error(request, f"Invoice atau pesanan {query} tidak ditemukan.")
     return redirect(reverse("merchant-returns") + f"?q={url_quote(query)}")
+
+
+@login_required(login_url="/login/")
+def merchant_return_lookup(request):
+    """Live search in the "Retur / tukar" start dialog: invoices by number, buyer, phone or marketplace
+    order number (the latest ones while the box is empty). Each result opens that invoice's dialog."""
+    store = _staff_store(request)
+    _require_roles(request, store, RETURN_ROLES)
+    from apps.tax.models import Invoice
+    query = request.GET.get("q", "").strip()
+    invoices = (Invoice.objects.filter(store=store).exclude(status=Invoice.STATUS_VOID)
+        .exclude(order__order_type="opening").select_related("order"))
+    if query:
+        invoices = invoices.filter(models.Q(number__icontains=query) | models.Q(buyer_name__icontains=query)
+            | models.Q(order__phone__icontains=query) | models.Q(order__external_order_id__icontains=query)
+            | models.Q(order__customer_name__icontains=query))
+    swap = request.GET.get("jenis") == "tukar"
+    return render(request, "merchant/_return_lookup.html", {
+        "invoices": list(invoices.order_by("-issued_on", "-created_at")[:8]), "query": query,
+        "suffix": "?tukar=1" if swap else "?retur=1"})
 
 
 @login_required(login_url="/login/")
@@ -1744,7 +1796,8 @@ def _record_received_return(request, store, order, line, quantity, reason, photo
         object_type="ReturnRequest", object_id=str(ret.pk),
         details={"order": str(order.id), "credit_note": ret.credit_note.number, "condition": ret.condition})
     messages.success(request, f"Retur selesai: nota kredit {ret.credit_note.number}"
-        + (" dan barang kembali ke stok." if ret.condition == "good" else "; barang rusak tidak masuk stok."))
+        + {"good": " dan barang kembali ke stok.", "promo": "; barang dipakai untuk promosi (biaya 6250)."}.get(
+            ret.condition, "; barang rusak tidak masuk stok."))
     return redirect("merchant-return-detail", return_id=ret.pk)
 
 

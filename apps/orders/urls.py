@@ -160,6 +160,7 @@ urlpatterns = [
     path("books/abshop/", views.merchant_abshop, name="merchant-abshop"),
     path("books/returns/", views.merchant_returns, name="merchant-returns"),
     path("books/returns/catat/", views.merchant_return_start, name="merchant-return-start"),
+    path("books/returns/cari/", views.merchant_return_lookup, name="merchant-return-lookup"),
     path("books/returns/<int:return_id>/", views.merchant_return_detail, name="merchant-return-detail"),
     path("books/orders/<uuid:order_id>/return/", views.merchant_return_create, name="merchant-return-create"),
 ]

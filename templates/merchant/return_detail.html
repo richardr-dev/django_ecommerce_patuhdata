@@ -3,18 +3,33 @@
 {% block content %}
 {% with editable=merchant_role %}
 <nav class="dp-crumb"><a href="{% url 'merchant-returns' %}">Retur & penukaran</a> › <span>Retur #{{ ret.pk }}</span></nav>
+{% with inv=ret.order.invoice %}
 <div class="dp-head">
   <div>
-    <h1 class="dp-title">Retur #{{ ret.pk }} <span class="pill pill-{{ ret.status }}">{{ ret.get_status_display }}</span></h1>
-    <p class="dp-sub">{{ ret.get_request_type_display }} · pesanan <b>{{ ret.order.invoice_number|default:ret.order.id|stringformat:"s"|slice:":8" }}</b> · {{ ret.order.customer_name }} · diminta {{ ret.created_at|date:"d M Y" }}</p>
+    <h1 class="dp-title">Retur #{{ ret.pk }} {% if finished %}<span class="pill pill-completed">Selesai</span>{% else %}<span class="pill pill-{{ ret.status }}">{{ ret.get_status_display }}</span>{% endif %}</h1>
+    <p class="dp-sub">{{ ret.get_request_type_display }} · {% if inv %}invoice <a href="{% url 'merchant-invoice-detail' inv.pk %}"><b>{{ inv.number }}</b></a>{% else %}pesanan <b>{{ ret.order.order_number_shown|default:ret.order.invoice_number }}</b>{% endif %} · {{ ret.order.customer_name }} · dicatat {{ ret.created_at|date:"d M Y" }}</p>
   </div>
-  <div class="dp-actions"><a class="btn" href="{% url 'merchant-order-detail' ret.order.id %}">Lihat pesanan</a></div>
+  <div class="dp-actions">{% if inv %}<a class="btn" href="{% url 'merchant-invoice-detail' inv.pk %}">{% icon "file" %} Lihat invoice</a>{% else %}<a class="btn" href="{% url 'merchant-order-detail' ret.order.id %}">Lihat pesanan</a>{% endif %}<a class="btn" href="{% url 'merchant-returns' %}">Daftar retur</a></div>
 </div>
+
+{% if finished and ret.credit_note %}{% with cn=ret.credit_note %}
+<div class="rt-done">
+  <span class="rt-done-ico">{% icon "check" %}</span>
+  <div>
+    <b>Retur selesai.</b>
+    <span>{{ returned_units }} unit diterima kembali · nota kredit <a href="{% url 'merchant-credit-note-detail' cn.id %}">{{ cn.number }}</a> {{ cn.total|rp }}{% if ret.condition == "good" %} · barang kembali ke stok{% elif ret.condition == "damaged" %} · barang rusak, tidak masuk stok{% elif ret.condition == "promo" %} · dipakai untuk promosi, harga pokoknya {{ promo_cost|rp }} jadi biaya 6250{% endif %}.</span>
+    <ul class="rt-money">
+      {% if cn.applied %}<li><span>Mengurangi tagihan {% if inv %}{{ inv.number }}{% else %}invoice{% endif %}</span><b>{{ cn.applied|rp }}</b></li>{% endif %}
+      {% if cn.paid_out %}<li><span>{% if cn.excess_action == "platform" %}Dipotong dari pencairan {{ ret.order.get_channel_display }}{% elif cn.excess_action == "refund" %}Dikembalikan ke pembeli{% if cn.bank_account %} dari {{ cn.bank_account.name }}{% endif %}{% else %}Jadi kredit pelanggan (dipakai di invoice berikutnya){% endif %}</span><b>{{ cn.paid_out|rp }}</b></li>{% endif %}
+    </ul>
+  </div>
+</div>
+{% endwith %}{% endif %}
 
 {# ── Progress ─────────────────────────────────────────────────────────────── #}
 <ol class="mb-5 flex flex-wrap items-center gap-2 text-sm">
   {% for key, label in steps %}
-  <li class="flex items-center gap-2"><span class="bb-bubble {% if key in done %}ok{% elif key == ret.status %}step{% endif %} !h-7 !w-7 !text-xs">{% if key in done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><span class="{% if key == ret.status %}font-bold text-slate-900{% else %}text-slate-500{% endif %}">{{ label }}</span>{% if not forloop.last %}<span class="mx-1 h-px w-6 bg-slate-200"></span>{% endif %}</li>
+  <li class="flex items-center gap-2"><span class="bb-bubble {% if key in done %}ok{% elif key == ret.status %}step{% endif %} !h-7 !w-7 !text-xs">{% if key in done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><span class="{% if key == ret.status %}font-bold text-slate-900{% else %}text-slate-500{% endif %}">{% if forloop.last and finished %}Selesai{% else %}{{ label }}{% endif %}</span>{% if not forloop.last %}<span class="mx-1 h-px w-6 bg-slate-200"></span>{% endif %}</li>
   {% endfor %}
 </ol>
 
@@ -24,7 +39,7 @@
       <header><h2>Barang & alasan</h2></header>
       <div class="dp-card-body">
         <dl class="kv">
-          {% if ret.order_item %}<div><span>Produk</span><span>{{ ret.order_item.name }}{% if ret.order_item.variant_name %} · {{ ret.order_item.variant_name }}{% endif %} ({{ ret.order_item.quantity }}× dibeli)</span></div><div><span>Diajukan</span><span><b>{% if ret.quantity %}{{ ret.quantity }}{% else %}{{ ret.order_item.quantity }}{% endif %} unit</b></span></div>{% endif %}
+          {% if ret.order_item %}<div><span>Produk</span><span>{{ ret.order_item.name }}{% if ret.order_item.variant_name %} · {{ ret.order_item.variant_name }}{% endif %} ({{ ret.order_item.quantity }}× dibeli)</span></div><div><span>Diajukan</span><span>{% if returned_units is not None %}{% if ret.quantity %}{{ ret.quantity }}{% else %}{{ ret.order_item.quantity }}{% endif %} unit{% else %}<b>{% if ret.quantity %}{{ ret.quantity }}{% else %}{{ ret.order_item.quantity }}{% endif %} unit</b>{% endif %}</span></div>{% if returned_units is not None %}<div><span>Dikembalikan</span><span><b>{{ returned_units }} unit</b></span></div>{% endif %}{% endif %}
           <div><span>Alasan</span><span>{{ ret.get_reason_display }}</span></div>
           {% if ret.reason_detail %}<div><span>Keterangan</span><span>{{ ret.reason_detail }}</span></div>{% endif %}
           {% if ret.condition %}<div><span>Kondisi saat diperiksa</span><span><b>{{ ret.get_condition_display }}</b></span></div>{% endif %}
@@ -34,10 +49,31 @@
           {% if ret.admin_notes %}<div><span>Catatan</span><span>{{ ret.admin_notes }}</span></div>{% endif %}
         </dl>
         {% if ret.photo %}<a class="mt-3 block" href="{{ ret.photo.url }}" target="_blank" rel="noopener" data-no-soft><img src="{{ ret.photo.url }}" alt="Foto bukti" style="max-height:220px;max-width:100%;border-radius:16px;box-shadow:0 0 0 1px #e3e9f3"></a>
-        {% elif ret.status == "requested" or ret.status == "approved" %}<div class="notice info mt-3">{% icon "alert" %}<span><b>Belum ada foto barang.</b> Retur baru bisa disetujui setelah ada foto.</span></div>{% endif %}
+        {% elif ret.status == "requested" or ret.status == "approved" %}<div class="notice info mt-3">{% icon "alert" %}<span><b>Belum ada foto barang.</b> Perlu hanya untuk menyetujui retur sebelum barangnya sampai.</span></div>{% endif %}
         {% if editable != "viewer" and ret.status in "requested approved" %}<form method="post" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2">{% csrf_token %}<input type="hidden" name="action" value="upload_photo"><input type="file" name="photo" accept="image/png,image/jpeg,image/webp" required><button class="btn">{% icon "upload" %} {% if ret.photo %}Ganti foto{% else %}Unggah foto{% endif %}</button></form>{% endif %}
       </div>
     </section>
+
+    {% if ret.request_type == "return_refund" and ret.status in "requested approved item_received" and editable != "viewer" %}
+    <section class="dp-card rt-now">
+      <header><div><h2>Barang sudah di tangan?</h2><small>Selesaikan sekarang: nota kredit dibuat dan stok dicatat. Tidak perlu foto atau langkah persetujuan.</small></div></header>
+      <form method="post" class="dp-card-body rt-now-form">{% csrf_token %}
+        <input type="hidden" name="action" value="settle_now">
+        <fieldset class="swap-cond"><legend>Kondisi barang</legend>
+          <label><input type="radio" name="condition" value="good" checked> Layak jual <small>(masuk stok lagi)</small></label>
+          <label><input type="radio" name="condition" value="damaged"> Rusak <small>(tidak masuk stok, harga pokok jadi kerugian)</small></label>
+          <label><input type="radio" name="condition" value="promo"> Untuk promosi <small>(tidak masuk stok, harga pokok jadi biaya promosi)</small></label>
+        </fieldset>
+        <div class="rt-now-row">
+          <label class="field"><span>Uang pembeli</span><select name="refund_method" data-now-method>{% if ret.order.channel in marketplace_channels %}<option value="platform">Dipotong dari pencairan {{ ret.order.get_channel_display }}</option>{% endif %}<option value="credit">Kurangi tagihan / jadi kredit</option><option value="refund">Kembalikan uang (transfer)</option></select></label>
+          <label class="field" data-now-bank hidden><span>Dari rekening</span><select name="bank_account">{% for b in banks %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label>
+          <label class="field"><span>Tanggal</span><input type="date" name="issued_on" value="{{ today|date:'Y-m-d' }}"></label>
+        </div>
+        <div class="rt-now-foot"><span class="dp-help">Nilai retur mengurangi tagihan invoice dulu; sisanya mengikuti pilihan uang pembeli.</span><button class="btn-primary" data-confirm="Selesaikan retur sekarang? Nota kredit dibuat dan stok diperbarui." data-confirm-tone="neutral" data-confirm-ok="Selesaikan">{% icon "check" %} Selesaikan retur</button></div>
+      </form>
+      <script>(function(){var f=document.currentScript.previousElementSibling,m=f.querySelector("[data-now-method]"),b=f.querySelector("[data-now-bank]");function s(){b.hidden=m.value!=="refund";}m.addEventListener("change",s);s();})();</script>
+    </section>
+    {% endif %}
 
     {% if ret.request_type == "return_refund" and ret.status == "inspected" and editable != "viewer" %}
     <section class="dp-card">
@@ -49,7 +85,7 @@
           <tbody>{% for row in lines %}<tr><td><b class="rowlink">{{ row.line.name }}</b>{% if row.line.variant_name %}<small>{{ row.line.variant_name }}</small>{% endif %}</td><td class="num">{{ row.line.quantity }}</td><td class="num">{{ row.left }}</td>
             <td class="num">{% if row.left %}<input type="number" name="qty_{{ row.line.pk }}" min="0" max="{{ row.left }}" value="{{ row.suggested }}" style="width:90px;text-align:right">{% else %}–{% endif %}</td></tr>{% endfor %}</tbody>
         </table></div>
-        <div class="notice {% if ret.condition == 'good' %}ok{% else %}info{% endif %}">{% icon "box" %}<span>{% if ret.condition == "good" %}<b>Layak jual:</b> barang kembali ke stok gudang dan ke Persediaan sebesar harga pokoknya.{% else %}<b>Rusak:</b> barang tidak masuk stok. Harga pokoknya tetap di HPP sebagai kerugian.{% endif %}</span></div>
+        <div class="notice {% if ret.condition == 'good' %}ok{% else %}info{% endif %}">{% icon "box" %}<span>{% if ret.condition == "good" %}<b>Layak jual:</b> barang kembali ke stok gudang dan ke Persediaan sebesar harga pokoknya.{% else %}{% if ret.condition == "promo" %}<b>Untuk promosi:</b> barang tidak masuk stok. Harga pokoknya dipindah dari HPP ke 6250 Sampel &amp; promosi barang.{% else %}<b>Rusak:</b> barang tidak masuk stok. Harga pokoknya tetap di HPP sebagai kerugian.{% endif %}{% endif %}</span></div>
         <div class="form-grid" style="padding:0;grid-template-columns:repeat(2,minmax(0,1fr))">
           <label class="field"><span>Uang pembeli</span>
             <select name="refund_method" id="refund-method">{% if ret.order.channel in marketplace_channels %}<option value="platform">Dipotong dari pencairan {{ ret.order.get_channel_display }}</option>{% endif %}<option value="credit">Simpan sebagai kredit pelanggan</option><option value="refund">Kembalikan uang (transfer)</option></select></label>
@@ -86,7 +122,7 @@
 
   <aside class="dp-stack">
     <section class="dp-card">
-      <header><h2>Langkah berikutnya</h2></header>
+      <header>{% if ret.request_type == "return_refund" and ret.status in "requested approved item_received" %}<div><h2>Barang belum sampai?</h2><small class="dp-help">Ikuti langkah biasa sampai barang diterima.</small></div>{% else %}<h2>Langkah berikutnya</h2>{% endif %}</header>
       <div class="dp-card-body">
       {% if editable == "viewer" %}<p class="dp-help">Anda hanya bisa melihat.</p>
       {% elif ret.status == "requested" %}
@@ -102,13 +138,17 @@
         <form method="post" style="display:grid;gap:10px">{% csrf_token %}<input type="hidden" name="action" value="mark_inspected">
           <fieldset style="border:0;padding:0;margin:0;display:grid;gap:8px"><legend class="field"><span style="font-size:12.5px;font-weight:600">Kondisi barang</span></legend>
             <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="condition" value="good" checked> Layak jual kembali <small class="dp-help">(masuk stok)</small></label>
-            <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="condition" value="damaged"> Rusak / tidak layak jual <small class="dp-help">(tidak masuk stok)</small></label></fieldset>
+            <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="condition" value="damaged"> Rusak / tidak layak jual <small class="dp-help">(tidak masuk stok)</small></label>{% if ret.request_type == "return_refund" %}
+            <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="condition" value="promo"> Untuk promosi / sampel <small class="dp-help">(tidak masuk stok, biaya promosi)</small></label>{% endif %}</fieldset>
           <textarea name="admin_notes" placeholder="Hasil pemeriksaan" rows="2"></textarea>
           <button class="btn-primary justify-center">Simpan hasil pemeriksaan</button></form>
       {% elif ret.status == "inspected" %}
         <p class="dp-help">Selesaikan di kartu di sebelah kiri.</p>
       {% elif ret.status == "replacement_sent" %}
         <form method="post" style="display:grid;gap:8px">{% csrf_token %}<input type="hidden" name="action" value="complete"><textarea name="admin_notes" placeholder="Catatan (opsional)" rows="2"></textarea><button class="btn-primary justify-center">Tandai selesai</button></form>
+      {% elif finished %}
+        <p class="dp-help">Retur ini sudah selesai. Salah catat? Batalkan nota kreditnya; stok dan jurnal ikut dibalik.</p>
+        {% if inv %}<a class="btn justify-center mt-2" href="{% url 'merchant-invoice-detail' inv.pk %}?retur=1">{% icon "undo" %} Retur / tukar barang lain</a>{% endif %}
       {% else %}
         <p class="dp-help">Tidak ada langkah lanjutan.</p>
       {% endif %}
@@ -121,12 +161,13 @@
         {% if ret.credit_note %}<p class="mb-3 text-sm">Nota kredit <a href="{% url 'merchant-credit-note-detail' ret.credit_note.id %}"><b>{{ ret.credit_note.number }}</b></a> · {{ ret.credit_note.total|rp }}</p>{% endif %}
         {% for m in movements %}
         <div class="kv"><div><span>{{ m.created_at|date:"d M H:i" }} · {{ m.get_kind_display }}</span><span><b>{% if m.new_on_hand >= m.previous_on_hand %}+{% else %}−{% endif %}{{ m.quantity }}</b> {% if m.variant %}{{ m.variant.name }}{% else %}{{ m.inventory_level.product.name }}{% endif %}</span></div></div>
-        {% empty %}<p class="dp-help">Belum ada pergerakan stok. Stok dan jurnal dicatat saat retur diselesaikan.</p>{% endfor %}
+        {% empty %}<p class="dp-help">{% if finished %}Barang tidak masuk stok{% if ret.condition == "promo" %}: dipakai untuk promosi{% elif ret.condition == "damaged" %}: rusak{% endif %}.{% else %}Belum ada pergerakan stok. Stok dan jurnal dicatat saat retur diselesaikan.{% endif %}</p>{% endfor %}
+        {% if promo_cost %}<div class="kv"><div><span>Biaya promosi · 6250</span><span><b>{{ promo_cost|rp }}</b></span></div></div>{% endif %}
         {% if ret.credit_note %}<p class="mt-3"><a class="btn" href="{% url 'merchant-credit-note-detail' ret.credit_note.id %}">Lihat jurnal nota kredit</a></p>{% endif %}
       </div>
     </section>
     {% include "merchant/_audit_card.html" %}
   </aside>
 </div>
-{% endwith %}
+{% endwith %}{% endwith %}
 {% endblock %}
