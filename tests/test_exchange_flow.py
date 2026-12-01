@@ -35,7 +35,7 @@ class ExchangeFlowTests(Base):
         self.assertRedirects(reply, reverse("merchant-invoice-detail", args=[self.invoice.pk]) + "?tukar=1",
             fetch_redirect_response=False)
         detail = self.client.get(reverse("merchant-invoice-detail", args=[self.invoice.pk]) + "?tukar=1")
-        self.assertContains(detail, 'id="swap-dialog"')
+        self.assertContains(detail, 'data-swap-form')
         self.assertContains(detail, "data-autoopen")
         self.assertContains(detail, '<optgroup label="Black">')
         self.assertContains(detail, '<option value="ZX-WHT-41">White · 41')

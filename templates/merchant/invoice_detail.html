@@ -36,8 +36,7 @@
       </div>
     </details>
     {% endif %}
-    {% if may_exchange and swap.lines and invoice.status != 'void' and invoice.status != 'draft' and invoice.order.order_type != 'opening' %}<button type="button" class="btn" data-open="swap-dialog">{% icon "swap" %} Tukar barang</button>{% endif %}
-    {% if may_return and order_lines and invoice.status != 'void' and invoice.status != 'draft' and invoice.order.order_type != 'opening' %}<button type="button" class="btn" data-open="return-dialog">{% icon "undo" %} Retur barang</button>{% endif %}
+    {% if can_retur or can_tukar %}<button type="button" class="btn" data-open="return-dialog">{% icon "undo" %} Retur / tukar</button>{% endif %}
     <a class="btn" href="{% url 'merchant-invoice-pdf' invoice.id %}">{% icon "download" %} PDF</a>
     {% if invoice.status != 'void' and invoice.order.order_type != 'opening' %}<a class="btn" href="{% url 'merchant-invoice-edit' invoice.id %}">Edit</a>{% endif %}
     <details class="dp-more">
@@ -224,6 +223,8 @@
           <small>{{ pmt.paid_on|date:"d M Y" }} · {{ pmt.get_method_display }}{% if pmt.reference %} · {{ pmt.reference }}{% endif %}</small>
           {% if pmt.note %}<small>{{ pmt.note }}</small>{% endif %}</li>
         {% endfor %}
+        {% if paid_elsewhere %}<li class="ok"><strong><span>Lunas lewat {{ invoice.order.get_channel_display }}</span><span>{{ paid_elsewhere|rp }}</span></strong>
+          <small>Dibayar pembeli di {{ invoice.order.get_channel_display }}, bukan lewat Catat pembayaran.</small></li>{% endif %}
         {% for note in credit_notes %}
         <li class="{% if note.status == 'void' %}{% else %}ok{% endif %}"><strong><span><a href="{% url 'merchant-credit-note-detail' note.id %}" style="color:inherit">Nota kredit {{ note.number }}</a>{% if note.status == 'void' %} <span class="tag" style="background:#f2f4f7;color:#667085;padding:0 6px;border-radius:4px;font-size:10.5px">batal</span>{% endif %}</span><span>−{{ note.total|rp }}</span></strong>
           <small>{{ note.issued_on|date:"d M Y" }} · {{ note.get_reason_display }}</small></li>
@@ -246,44 +247,60 @@
   </aside>
 </div>
 
-{% if may_return and order_lines and invoice.status != 'void' and invoice.status != 'draft' and invoice.order.order_type != 'opening' %}
-{# ── Customer return: starts the return document (approve → receive → inspect → settle) ── #}
-<dialog id="return-dialog" class="pd-dialog" aria-labelledby="return-title" style="width:min(520px,calc(100vw - 32px))"{% if open_retur %} data-autoopen{% endif %}>
-  <header><h2 id="return-title">Retur barang</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
-  <div>
-    {% if order_returns %}<div class="notice info" style="margin-bottom:12px">{% icon "alert" %}<span>Sudah ada retur untuk penjualan ini: {% for r in order_returns %}<a href="{% url 'merchant-return-detail' r.pk %}"><b>#{{ r.pk }}</b> {{ r.get_status_display }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
-    {% with order=invoice.order lines=order_lines back=request.path in_dialog=True %}{% include "merchant/_return_form.html" %}{% endwith %}
+{% if can_retur or can_tukar %}
+{# ── Retur / tukar: one dialog, the person picks what happens to the goods that come back ── #}
+<dialog id="return-dialog" class="pd-dialog rt-dialog" aria-labelledby="return-title"{% if open_retur or open_swap %} data-autoopen{% endif %} data-start="{% if open_swap and can_tukar or not can_retur %}tukar{% else %}retur{% endif %}">
+  <header><div><h2 id="return-title">Retur / tukar barang</h2><small>{{ invoice.number }} · {{ invoice.buyer_name }}</small></div><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div class="rt-body">
+    <div class="rt-choice" role="radiogroup" aria-label="Apa yang terjadi dengan barangnya?">
+      {% if can_retur %}<label class="rt-card"><input type="radio" name="rt-mode" value="retur" data-rt-mode><span class="rt-ico">{% icon "undo" %}</span><span><b>Retur</b><small>Barang kembali. Uang dikembalikan atau tagihan berkurang.</small></span></label>{% endif %}
+      {% if can_tukar %}<label class="rt-card"><input type="radio" name="rt-mode" value="tukar" data-rt-mode><span class="rt-ico">{% icon "swap" %}</span><span><b>Tukar</b><small>Ganti ukuran atau barang lain. Invoice pengganti dibuat otomatis.</small></span></label>{% endif %}
+    </div>
+
+    {% if can_retur %}<section class="rt-panel" data-rt-panel="retur" hidden>
+      {% if order_returns %}<div class="notice info">{% icon "alert" %}<span>Sudah ada retur untuk penjualan ini: {% for r in order_returns %}<a href="{% url 'merchant-return-detail' r.pk %}"><b>#{{ r.pk }}</b> {{ r.get_status_display }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
+      {% with order=invoice.order lines=order_lines back=request.path in_dialog=True refund_only=True %}{% include "merchant/_return_form.html" %}{% endwith %}
+    </section>{% endif %}
+
+    {% if can_tukar %}<section class="rt-panel" data-rt-panel="tukar" hidden>
+      <form method="post" action="{% url 'merchant-invoice-exchange' invoice.id %}" class="rf-form" data-swap-form>
+        {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+        <label class="field"><span>Barang yang ditukar</span><select name="item" required data-swap-item>{% for row in swap.lines %}<option value="{{ row.item.pk }}" data-left="{{ row.left }}">{{ row.item.description }}{% if row.item.sku %} ({{ row.item.sku }}){% endif %} · sisa {{ row.left }}</option>{% endfor %}</select></label>
+        {% for row in swap.lines %}{% if row.alts %}<label class="field" data-swap-for="{{ row.item.pk }}" hidden><span>Ganti ke ukuran / varian</span>
+          <select data-swap-pick aria-label="Pilih pengganti untuk {{ row.item.description }}"><option value="">Pilih ukuran…</option>{% for name, sizes in row.alts %}<optgroup label="{{ name }}">{% for sku, size, stock in sizes %}<option value="{{ sku }}">{{ name }} · {{ size }} — stok {{ stock }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>{% endif %}{% endfor %}
+        <label class="field"><span>Barang pengganti (SKU)</span><input name="replacement" list="swap-offer" required autocomplete="off" placeholder="mis. M3601-BLK-42"><small class="dp-help">Terisi dari pilihan ukuran, atau ketik SKU barang lain.</small></label>
+        <datalist id="swap-offer">{% for sku, name, left in swap.offer %}<option value="{{ sku }}">{{ name }} · stok {{ left }}</option>{% endfor %}</datalist>
+        <div class="rf-row">
+          <label class="field"><span>Jumlah</span><input type="number" name="quantity" value="1" min="1" step="1" required></label>
+          <label class="field"><span>Tanggal</span><input type="date" name="issued_on" value="{{ today }}" required></label>
+        </div>
+        <fieldset class="swap-cond"><legend>Kondisi barang yang kembali</legend>
+          <label><input type="radio" name="condition" value="good" checked> Layak jual <small>(masuk stok lagi)</small></label>
+          <label><input type="radio" name="condition" value="damaged"> Rusak <small>(tidak masuk stok, dicatat sebagai kerugian)</small></label>
+        </fieldset>
+        <details class="rt-more"><summary>Harga beda atau alasan</summary>
+          <label class="field"><span>Harga pengganti per unit <em>(opsional)</em></span><input type="text" inputmode="numeric" name="unit_price" data-rupiah placeholder="Sama dengan yang dibayar"><small class="dp-help">Lebih mahal: selisihnya ditagih di invoice pengganti. Lebih murah: kelebihannya jadi kredit pelanggan.</small></label>
+          <label class="field"><span>Alasan <em>(opsional)</em></span><input type="text" name="reason" maxlength="200" placeholder="mis. ukuran kekecilan"></label>
+        </details>
+        <p class="dp-help" style="margin:0">Invoice ini tidak diubah. Barang lama kembali lewat nota kredit, barang pengganti dibuatkan invoice pengganti yang dibayar dari nota kredit itu.</p>
+        <div class="rf-actions"><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">{% icon "swap" %} Simpan penukaran</button></div>
+      </form>
+    </section>{% endif %}
   </div>
 </dialog>
-{% endif %}
-
-{% if may_exchange and swap.lines %}
-{# ── Swap goods (another size or item) ──────────────────────────────── #}
-<dialog id="swap-dialog" class="pd-dialog" aria-labelledby="swap-title" style="width:min(560px,calc(100vw - 32px))"{% if open_swap %} data-autoopen{% endif %}>
-  <form method="post" action="{% url 'merchant-invoice-exchange' invoice.id %}">
-    {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
-    <header><h2 id="swap-title">Tukar barang</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
-    <div>
-      <p class="dp-help" style="margin-top:0">Invoice ini tetap seperti yang diterima pembeli. Barang lama dikembalikan dengan nota kredit, barang pengganti dibuatkan invoice pengganti yang langsung dibayar dari nota kredit itu. Harga sama: tidak ada tagihan baru.</p>
-      <label class="field"><span>Barang yang ditukar</span><select name="item" required data-swap-item>{% for row in swap.lines %}<option value="{{ row.item.pk }}" data-left="{{ row.left }}">{{ row.item.description }}{% if row.item.sku %} ({{ row.item.sku }}){% endif %} · sisa {{ row.left }}</option>{% endfor %}</select></label>
-      <div class="field-row">
-        <label class="field"><span>Jumlah</span><input type="number" name="quantity" value="1" min="1" step="1" required></label>
-        <label class="field"><span>Tanggal penukaran</span><input type="date" name="issued_on" value="{{ today }}" required></label>
-      </div>
-      {% for row in swap.lines %}{% if row.alts %}<label class="field" data-swap-for="{{ row.item.pk }}" hidden><span>Ganti ke ukuran / varian lain</span>
-        <select data-swap-pick aria-label="Pilih pengganti untuk {{ row.item.description }}"><option value="">Pilih…</option>{% for name, sizes in row.alts %}<optgroup label="{{ name }}">{% for sku, size, stock in sizes %}<option value="{{ sku }}">{{ name }} · {{ size }} — stok {{ stock }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>{% endif %}{% endfor %}
-      <label class="field"><span>Barang pengganti (SKU)</span><input name="replacement" list="swap-offer" required autocomplete="off" placeholder="mis. M3601-BLK-42"><small class="dp-help">Terisi dari pilihan di atas, atau ketik SKU barang lain.</small></label>
-      <datalist id="swap-offer">{% for sku, name, left in swap.offer %}<option value="{{ sku }}">{{ name }} · stok {{ left }}</option>{% endfor %}</datalist>
-      <fieldset class="swap-cond"><legend>Kondisi barang yang kembali</legend>
-        <label><input type="radio" name="condition" value="good" checked> Baik, masuk stok lagi</label>
-        <label><input type="radio" name="condition" value="damaged"> Rusak, tidak bisa dijual (dicatat sebagai kerugian)</label>
-      </fieldset>
-      <label class="field"><span>Harga pengganti per unit <em>(opsional)</em></span><input type="text" inputmode="numeric" name="unit_price" data-rupiah placeholder="Sama dengan yang dibayar"><small class="dp-help">Kosongkan bila harganya sama. Lebih mahal: selisihnya ditagih di invoice pengganti. Lebih murah: kelebihannya menjadi kredit pelanggan.</small></label>
-      <label class="field"><span>Alasan <em>(opsional)</em></span><input type="text" name="reason" maxlength="200" placeholder="mis. ukuran kekecilan"></label>
-    </div>
-    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Simpan penukaran</button></footer>
-  </form>
-</dialog>
+<script>
+(function () {   /* Retur / tukar: the choice cards show one form at a time */
+  var dialog = document.getElementById("return-dialog");
+  if (!dialog) return;
+  var modes = dialog.querySelectorAll("[data-rt-mode]");
+  function show(mode) {
+    modes.forEach(function (r) { r.checked = r.value === mode; r.closest(".rt-card").classList.toggle("on", r.checked); });
+    dialog.querySelectorAll("[data-rt-panel]").forEach(function (p) { p.hidden = p.dataset.rtPanel !== mode; });
+  }
+  modes.forEach(function (r) { r.addEventListener("change", function () { show(r.value); }); });
+  show(dialog.dataset.start);
+})();
+</script>
 {% endif %}
 
 {# ── Write off the balance ───────────────────────────────────────────── #}
@@ -332,7 +349,7 @@ document.querySelectorAll("dialog [data-close]").forEach(function (el) {
 });
 document.querySelectorAll("dialog[data-autoopen]").forEach(function (d) { d.showModal(); });
 (function () {   /* Tukar barang: show the chosen line's other sizes; picking one fills the replacement SKU */
-  var item = document.querySelector("[data-swap-item]"), code = document.querySelector('#swap-dialog input[name="replacement"]');
+  var item = document.querySelector("[data-swap-item]"), code = document.querySelector('[data-swap-form] input[name="replacement"]');
   if (!item || !code) return;
   function sync() {
     document.querySelectorAll("[data-swap-for]").forEach(function (box) {

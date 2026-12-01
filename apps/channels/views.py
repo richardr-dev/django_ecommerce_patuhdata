@@ -595,6 +595,11 @@ def merchant_invoice_issue(request, order_id):
     raise Http404
 
 
+def _returnable_doc(invoice):
+    """Goods on this invoice can come back or be swapped (not void, draft or an opening balance)."""
+    return invoice.status not in {"void", "draft"} and invoice.order.order_type != "opening"
+
+
 @login_required(login_url="/login/")
 def merchant_invoice_detail(request, invoice_id):
     """Sales invoice detail page — shows issued invoice with line items and payment history."""
@@ -691,7 +696,13 @@ def merchant_invoice_detail(request, invoice_id):
     payments = invoice.payments.all()
     amount_paid = sum(p.amount for p in payments)
     credited = invoice.credited
+    order_lines_list = list(invoice.order.items.all())
     amount_due = invoice.amount_due if invoice.status != "void" else invoice.total - amount_paid
+    # Paid through the online shop, a gateway or a marketplace: settled without an InvoicePayment row
+    # (the customer statement shows the same as "Lunas lewat ...").
+    paid_elsewhere = amount_due if invoice.status == "paid" and amount_due > 0 else 0
+    if paid_elsewhere:
+        amount_due = 0
 
     import datetime
     today = datetime.date.today().isoformat()
@@ -740,10 +751,12 @@ def merchant_invoice_detail(request, invoice_id):
         amount_paid=amount_paid, amount_due=amount_due, paid_pct=paid_pct,
         today=today, journal=journal, ledger_tie=ledger_tie,
         payment_methods=InvoicePayment.METHOD_CHOICES, swap=swap, idem_key=idempotency.new_key(),
-        may_exchange=_can_exchange(request, store),
-        may_return=_can_return(request, store), order_lines=list(order.items.all()),
+        may_exchange=_can_exchange(request, store), paid_elsewhere=paid_elsewhere,
+        may_return=_can_return(request, store), order_lines=order_lines_list,
         may_style=_can_style(request, store),
         open_retur=request.GET.get("retur") == "1", open_swap=request.GET.get("tukar") == "1",
+        can_retur=_returnable_doc(invoice) and _can_return(request, store) and bool(order_lines_list),
+        can_tukar=_returnable_doc(invoice) and _can_exchange(request, store) and bool(swap and swap.get("lines")),
         order_returns=list(order.return_requests.order_by("-created_at")),
     ))
 

@@ -1,14 +1,54 @@
-{% load icons %}{# The one "record a return" form, used on the invoice page and the order page. Needs order, lines, back. #}
-<form method="post" action="{% url 'merchant-return-create' order.id %}" enctype="multipart/form-data" class="rf-form" data-unsaved>{% csrf_token %}
+{% load icons %}{# The one "record a return" form, used on the invoice page and the order page. Needs order, lines, back, banks, today. #}
+<form method="post" action="{% url 'merchant-return-create' order.id %}" enctype="multipart/form-data" class="rf-form" data-unsaved data-return-form>{% csrf_token %}
   <input type="hidden" name="next" value="{{ back }}">
   <label class="field"><span>Barang yang dikembalikan</span><select name="order_item" required>{% for it in lines %}<option value="{{ it.id }}">{{ it.name }}{% if it.variant_name %} · {{ it.variant_name }}{% endif %}{% if it.sku %} ({{ it.sku }}){% endif %} · {{ it.quantity }}× dibeli</option>{% endfor %}</select></label>
-  <div class="rf-row">
-    <label class="field"><span>Jenis</span><select name="request_type"><option value="return_refund">Retur &amp; refund</option><option value="exchange">Tukar ukuran / varian</option></select></label>
+  {% if refund_only %}<input type="hidden" name="request_type" value="return_refund" data-rf-kind>
+  <label class="field"><span>Jumlah <em>(0 = semua)</em></span><input type="number" name="quantity" min="0" value="0" inputmode="numeric"></label>
+  {% else %}<div class="rf-row">
+    <label class="field"><span>Jenis</span><select name="request_type" data-rf-kind><option value="return_refund">Retur &amp; refund</option><option value="exchange">Tukar ukuran / varian</option></select></label>
     <label class="field"><span>Jumlah <em>(0 = semua)</em></span><input type="number" name="quantity" min="0" value="0" inputmode="numeric"></label>
-  </div>
+  </div>{% endif %}
   <label class="field"><span>Alasan</span><select name="reason"><option value="wrong_size">Ukuran tidak sesuai</option><option value="defective">Produk cacat / rusak</option><option value="wrong_item">Produk berbeda</option><option value="not_as_described">Tidak sesuai deskripsi</option><option value="other">Lainnya</option></select></label>
   <label class="field"><span>Keterangan <em>(opsional)</em></span><input name="reason_detail" maxlength="1000"></label>
-  <label class="field"><span>Foto barang <em>(boleh menyusul, wajib sebelum disetujui)</em></span><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
-  <p class="dp-help" style="margin:0">Langkahnya: catat → setujui (perlu foto) → barang diterima → periksa kondisi → selesaikan. Stok dan nota kredit dibuat di langkah terakhir.</p>
-  <div class="rf-actions">{% if in_dialog %}<button type="button" class="btn" data-close>Batal</button>{% endif %}<button type="submit" class="btn-primary">{% icon "undo" %} Catat retur</button></div>
+
+  <div class="rf-now" data-rf-now>
+    <label class="rf-check"><input type="checkbox" name="received" value="1" checked data-rf-received> <span><b>Barang sudah saya terima</b> · selesaikan sekarang: nota kredit dibuat dan stok dicatat saat ini juga</span></label>
+    <div class="rf-now-body" data-rf-body>
+      <fieldset class="swap-cond"><legend>Kondisi barang</legend>
+        <label><input type="radio" name="condition" value="good" checked> Layak jual <small>(masuk stok lagi)</small></label>
+        <label><input type="radio" name="condition" value="damaged"> Rusak <small>(tidak masuk stok, harga pokok jadi kerugian)</small></label>
+      </fieldset>
+      <div class="rf-row">
+        <label class="field"><span>Uang pembeli</span><select name="refund_method" data-rf-method>{% if order.channel == "shopee" or order.channel == "tokopedia" or order.channel == "tiktok_shop" or order.channel == "lazada" %}<option value="platform">Dipotong dari pencairan {{ order.get_channel_display }}</option>{% endif %}<option value="credit">Kurangi tagihan / jadi kredit</option><option value="refund">Kembalikan uang (transfer)</option></select></label>
+        <label class="field"><span>Tanggal</span><input type="date" name="issued_on" value="{% if today.isoformat %}{{ today|date:'Y-m-d' }}{% else %}{{ today }}{% endif %}"></label>
+      </div>
+      <label class="field" data-rf-bank hidden><span>Dari rekening</span><select name="bank_account">{% for b in banks %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label>
+    </div>
+  </div>
+
+  <label class="field"><span>Foto barang <em data-rf-photo-hint>(opsional)</em></span><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
+  <p class="dp-help" style="margin:0" data-rf-steps hidden>Langkahnya: catat → setujui (perlu foto) → barang diterima → periksa kondisi → selesaikan. Stok dan nota kredit dibuat di langkah terakhir.</p>
+  <div class="rf-actions">{% if in_dialog %}<button type="button" class="btn" data-close>Batal</button>{% endif %}<button type="submit" class="btn-primary" data-rf-submit>{% icon "undo" %} <span>Selesaikan retur</span></button></div>
 </form>
+<script>
+(function () {
+  var form = document.currentScript.previousElementSibling;
+  if (!form || !form.matches("[data-return-form]")) return;
+  var kind = form.querySelector("[data-rf-kind]"), received = form.querySelector("[data-rf-received]"),
+      now = form.querySelector("[data-rf-now]"), body = form.querySelector("[data-rf-body]"),
+      method = form.querySelector("[data-rf-method]"), bank = form.querySelector("[data-rf-bank]"),
+      steps = form.querySelector("[data-rf-steps]"), hint = form.querySelector("[data-rf-photo-hint]"),
+      label = form.querySelector("[data-rf-submit] span");
+  function sync() {
+    var refund = kind.value === "return_refund", atOnce = refund && received.checked;
+    now.hidden = !refund;
+    body.hidden = !atOnce;
+    bank.hidden = !(atOnce && method.value === "refund");
+    steps.hidden = atOnce;
+    hint.textContent = atOnce ? "(opsional)" : "(boleh menyusul, wajib sebelum disetujui)";
+    label.textContent = atOnce ? "Selesaikan retur" : "Catat retur";
+  }
+  [kind, received, method].filter(Boolean).forEach(function (el) { el.addEventListener("change", sync); });
+  sync();
+})();
+</script>

@@ -1438,7 +1438,8 @@ def merchant_returns(request):
     from apps.channels.invoice_filters import PRESETS, date_range, values
 
     base = ReturnRequest.objects.filter(order__store=store)
-    returns = base.select_related("order", "order_item__product", "replacement_variant").order_by("-created_at")
+    returns = base.select_related("order", "order__invoice", "order_item__product", "replacement_variant",
+        "credit_note").order_by("-created_at")
 
     status_filter = request.GET.get("status", "")
     if status_filter:
@@ -1699,6 +1700,8 @@ def merchant_return_create(request, order_id):
         quantity = max(int(request.POST.get("quantity") or 0), 0)
     except ValueError:
         quantity = 0
+    if kind == "return_refund" and request.POST.get("received") == "1":
+        return _record_received_return(request, store, order, line, quantity, reason, photo, back)
     ret = ReturnRequest.objects.create(order=order, order_item=line, request_type=kind,
         quantity=min(quantity, line.quantity),
         reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
@@ -1708,6 +1711,40 @@ def merchant_return_create(request, order_id):
         object_type="ReturnRequest", object_id=str(ret.pk), details={"order": str(order.id)})
     messages.success(request, "Retur dicatat. Setujui setelah ada foto barang, lalu catat resi atau "
         "terima barangnya.")
+    return redirect("merchant-return-detail", return_id=ret.pk)
+
+
+def _bank_accounts_for(store):
+    from apps.accounting.bank import bank_accounts
+    return list(bank_accounts(store))
+
+
+def _record_received_return(request, store, order, line, quantity, reason, photo, back):
+    """The goods are already here: credit note and stock now (``tax.returns.record_received_return``)."""
+    from apps.accounting.bank import bank_accounts
+    from apps.tax import returns as return_service
+    method = request.POST.get("refund_method")
+    method = method if method in {"refund", "platform"} else "credit"
+    if method == "platform" and order.channel not in return_service.CreditNote.MARKETPLACE_CHANNELS:
+        method = "credit"
+    bank = next((b for b in bank_accounts(store) if str(b.pk) == request.POST.get("bank_account")), None)
+    try:
+        issued_on = date.fromisoformat(request.POST.get("issued_on", ""))
+    except ValueError:
+        issued_on = timezone.localdate()
+    try:
+        ret = return_service.record_received_return(order, order_item=line, quantity=quantity,
+            reason=reason, reason_detail=request.POST.get("reason_detail", ""),
+            condition=request.POST.get("condition", ""), issued_on=issued_on, excess_action=method,
+            bank_account=bank, photo=photo, actor=request.user)
+    except return_service.ReturnError as error:
+        messages.error(request, f"Retur tidak dicatat: {error}")
+        return redirect(back)
+    AuditLog.objects.create(store=store, actor=request.user, action="return.settled_at_once",
+        object_type="ReturnRequest", object_id=str(ret.pk),
+        details={"order": str(order.id), "credit_note": ret.credit_note.number, "condition": ret.condition})
+    messages.success(request, f"Retur selesai: nota kredit {ret.credit_note.number}"
+        + (" dan barang kembali ke stok." if ret.condition == "good" else "; barang rusak tidak masuk stok."))
     return redirect("merchant-return-detail", return_id=ret.pk)
 
 
@@ -2179,6 +2216,7 @@ def merchant_order_detail(request, order_id):
     from .resi_labels import COURIERS
     return render(request, "merchant/order_detail.html", _merchant_context(request, store,
         order=order, channel_order=channel_order, invoice=invoice, crm_customer=crm_customer,
+        banks=_bank_accounts_for(store), today=timezone.localdate(),
         courier_choices=sorted(COURIERS.items(), key=lambda item: item[1].lower()),
         can_set_resi=store.owner_id == request.user.id or store.staff_members.filter(user=request.user,
             role__in=FULFILMENT_ROLES).exists()))

@@ -346,6 +346,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   penukaran (`merchant-return-start`, `/books/returns/catat/?q=`: finds the invoice by number, or by marketplace order
   number, and opens its dialog with `?retur=1`), and Buat baru › Retur barang. All post to `merchant-return-create`
   (`next=` brings a refusal back to the page it came from). Permission `returns.manage` (admin, manager, ops).
+  **"Barang sudah saya terima"** (ticked by default for Retur & refund; 2026-12-01, `tests/test_return_received.py`):
+  the goods are already in hand, so `tax/returns.record_received_return` records and settles in one transaction
+  (status `inspected` with the chosen condition → `settle_refund`: credit note, restock when Layak jual, refund
+  method credit / transfer from a bank / dipotong pencairan for marketplace orders); a refusal leaves no request
+  behind; audit `return.settled_at_once`. The photo is optional there (the seller inspected the goods); unticked it
+  is the old five-step request. Credit and restock match the invoice line of the same size
+  (`returns._invoice_items`), never another size of the product.
 - **Where an exchange starts** (2026-11-30, `tests/test_exchange_flow.py`): Retur & penukaran has "Tukar barang" next to
   "Catat retur" (one dialog with a Retur / Tukar choice; `merchant-return-start?jenis=tukar` opens the invoice with
   `?tukar=1`, which auto-opens its swap dialog), and Buat baru › Tukar barang. The swap dialog offers, per line, the

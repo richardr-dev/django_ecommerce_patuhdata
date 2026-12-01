@@ -34,7 +34,7 @@
           {% if ret.admin_notes %}<div><span>Catatan</span><span>{{ ret.admin_notes }}</span></div>{% endif %}
         </dl>
         {% if ret.photo %}<a class="mt-3 block" href="{{ ret.photo.url }}" target="_blank" rel="noopener" data-no-soft><img src="{{ ret.photo.url }}" alt="Foto bukti" style="max-height:220px;max-width:100%;border-radius:16px;box-shadow:0 0 0 1px #e3e9f3"></a>
-        {% else %}<div class="notice info mt-3">{% icon "alert" %}<span><b>Belum ada foto barang.</b> Retur baru bisa disetujui setelah ada foto.</span></div>{% endif %}
+        {% elif ret.status == "requested" or ret.status == "approved" %}<div class="notice info mt-3">{% icon "alert" %}<span><b>Belum ada foto barang.</b> Retur baru bisa disetujui setelah ada foto.</span></div>{% endif %}
         {% if editable != "viewer" and ret.status in "requested approved" %}<form method="post" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2">{% csrf_token %}<input type="hidden" name="action" value="upload_photo"><input type="file" name="photo" accept="image/png,image/jpeg,image/webp" required><button class="btn">{% icon "upload" %} {% if ret.photo %}Ganti foto{% else %}Unggah foto{% endif %}</button></form>{% endif %}
       </div>
     </section>

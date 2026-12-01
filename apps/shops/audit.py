@@ -20,6 +20,7 @@ LABELS = {
     "expense.created": "Biaya dicatat", "expense.removed": "Biaya dihapus",
     "return.created": "Retur dicatat", "return.status_updated": "Status retur berubah",
     "return.settle_refund": "Retur diselesaikan (refund)", "return.settle_exchange": "Retur diselesaikan (tukar)",
+    "return.settled_at_once": "Retur dicatat dan diselesaikan (barang sudah diterima)",
     "cash.created": "Transaksi kas dicatat", "cash.voided": "Transaksi kas dibatalkan",
     "approval.requested": "Diajukan untuk persetujuan", "approval.approved": "Disetujui",
     "approval.rejected": "Ditolak", "attachment.added": "Lampiran ditambahkan",

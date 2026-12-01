@@ -47,6 +47,17 @@ def return_invoice(ret):
     return invoice
 
 
+def _invoice_items(invoice, order_line):
+    """The invoice lines that sold ``order_line``: same product and, for a size, the same size, so
+    a return of size 41 never credits (or restocks) size 42 sold on the same invoice."""
+    items = invoice.items.filter(product_id=order_line.product_id)
+    if order_line.variant_id:
+        same_size = items.filter(variant_id=order_line.variant_id)
+        if same_size.exists():
+            return same_size
+    return items
+
+
 def returnable_lines(ret):
     """Order lines with the units that can still come back, for the settlement form."""
     rows = []
@@ -54,7 +65,7 @@ def returnable_lines(ret):
     for line in ret.order.items.select_related("product", "variant"):
         credited = 0
         if invoice:
-            for item in invoice.items.filter(product_id=line.product_id):
+            for item in _invoice_items(invoice, line):
                 credited += credited_quantity(item)
         left = max(line.quantity - int(credited), 0)
         suggested = min(left, ret.quantity or left) if (ret.order_item_id == line.pk) else 0
@@ -85,7 +96,7 @@ def settle_refund(ret, *, quantities, issued_on, excess_action="credit", bank_ac
         if quantity > order_line.quantity:
             raise ReturnError(f"{order_line.name}: hanya {order_line.quantity} yang dibeli.")
         item = None
-        for candidate in invoice.items.filter(product_id=order_line.product_id):
+        for candidate in _invoice_items(invoice, order_line):
             # A return counts base units (pcs); a line sold per dus counts dus.
             if quantity % candidate.unit_factor == 0 and \
                     candidate.quantity - credited_quantity(candidate) >= quantity // candidate.unit_factor:
@@ -188,3 +199,28 @@ def movements(ret):
         query |= Q(source_type="credit_note", source_id=str(ret.credit_note_id))
     return InventoryMovement.objects.filter(query).select_related("variant", "inventory_level__product",
         "inventory_level__warehouse").order_by("created_at")
+
+
+@transaction.atomic
+def record_received_return(order, *, order_item, quantity, reason, reason_detail="", condition,
+        issued_on, excess_action="credit", bank_account=None, photo=None, actor=None):
+    """A return whose goods are already in the seller's hands (counter, courier back, marketplace
+    return received): record it and settle it at once, so the credit note and the stock movement
+    happen now instead of after four more clicks. ``quantity`` 0 means every unit still returnable.
+    All or nothing: a refusal leaves no return request behind. Raises ReturnError."""
+    from apps.orders.models import ReturnRequest
+    if condition not in dict(ReturnRequest.CONDITIONS):
+        raise ReturnError("Pilih kondisi barang: layak jual atau rusak.")
+    ret = ReturnRequest.objects.create(order=order, order_item=order_item, request_type="return_refund",
+        quantity=min(max(int(quantity or 0), 0), order_item.quantity),
+        reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
+        reason_detail=(reason_detail or "")[:1000], status="inspected", condition=condition,
+        photo=photo, original_variant=order_item.variant)
+    row = next((r for r in returnable_lines(ret) if r["line"].pk == order_item.pk), None)
+    units = row["suggested"] if row else 0
+    if units <= 0:
+        raise ReturnError(f"{order_item.name}: semua unit sudah diretur atau dikreditkan.")
+    settle_refund(ret, quantities={order_item.pk: units}, issued_on=issued_on,
+        excess_action=excess_action, bank_account=bank_account, actor=actor)
+    ret.refresh_from_db()
+    return ret
