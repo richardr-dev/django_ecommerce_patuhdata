@@ -100,3 +100,17 @@ class ReceiptFormTests(Base):
         self.assertEqual(Supplier.objects.filter(store=self.store, name__iexact="PT Lama").count(), 1)   # reused
         self.assertTrue(Supplier.objects.filter(store=self.store, name="PT Baru Sekali").exists())        # added
         self.assertEqual(GoodsReceipt.objects.filter(store=self.store).count(), 2)
+
+
+class OpeningBalanceTests(Base):
+    def test_a_history_below_zero_is_explained_in_one_go(self):
+        from apps.orders.inventory import record_movement
+        from apps.orders.stock import record_opening_balances, stock_audit
+        level = InventoryLevel.objects.filter(product=self.kabel).first()
+        record_opening_balances(self.store)                  # Base stocks the shelf without movements
+        self.assertEqual(stock_audit(self.store), [])
+        record_movement(store=self.store, kind="adjust", quantity=level.on_hand + 1, reason="t", inventory_level=level,
+            previous_on_hand=level.on_hand + 1, new_on_hand=0, previous_reserved=0, new_reserved=0)
+        self.assertEqual(len(stock_audit(self.store)), 1)    # the history now explains one unit less than the shelf
+        record_opening_balances(self.store)
+        self.assertEqual(stock_audit(self.store), [])

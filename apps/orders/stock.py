@@ -271,7 +271,9 @@ def record_opening_balances(store, *, actor=None):
         record_movement(store=store, kind="opname", quantity=abs(gap),
             reason="Saldo awal (stok sebelum pencatatan pergerakan)",
             variant=item if is_variant else None, inventory_level=None if is_variant else item,
-            previous_on_hand=max(explained, 0), new_on_hand=recorded,
+            # The movement's change must cover the whole gap. A history that adds up below zero (more out than in)
+            # cannot start there (on-hand fields are never negative), so the opening then runs from 0 to the gap.
+            previous_on_hand=max(explained, 0), new_on_hand=max(explained, 0) + gap,
             previous_reserved=item.reserved, new_reserved=item.reserved, actor=actor,
             source_type="opening")
         added += 1
