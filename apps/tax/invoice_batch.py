@@ -93,6 +93,7 @@ class Planned:
     channel: str = "manual"
     existing: str = ""                             # number of the live invoice this No. Pesanan already has
     fee: Decimal = ZERO                            # marketplace cut (Penjualan less Penjualan bersih), a cost
+    unknown: list = field(default_factory=list)    # codes that look like SKUs but are not in the catalog
 
     @property
     def marketplace(self):
@@ -113,10 +114,17 @@ def find_customer(store, name):
         or (found.filter(phone=name).first() if name.replace("+", "").isdigit() else None))
 
 
-def _products(store):
-    """``{sku: product or variant}``: a variant's SKU (or barcode) sells that size or colour."""
+def _products(store, *, aliases=True):
+    """``{sku: product or variant}``: a variant's SKU (or barcode) sells that size or colour. A ``SkuAlias`` the
+    company saved (another system's code for the item) is found too, but never over a real SKU or barcode."""
+    from apps.catalog.models import SkuAlias
     products = list(Product.objects.filter(store=store, is_active=True))
-    found = {p.barcode.lower(): p for p in products if p.barcode}   # a product barcode scans like its SKU
+    found = {}
+    if aliases:
+        for alias in SkuAlias.objects.filter(store=store, product__is_active=True).select_related(
+                "product", "variant"):
+            found[alias.alias] = alias.variant or alias.product
+    found.update({p.barcode.lower(): p for p in products if p.barcode})   # a product barcode scans like its SKU
     found.update({p.sku.lower(): p for p in products if p.sku})
     for variant in ProductVariant.objects.filter(product__store=store, product__is_active=True,
             is_active=True).select_related("product"):
@@ -151,8 +159,10 @@ def _fee(text, label, planned, number):
 
 
 def _looks_like_sku(text):
-    """One word with a digit in it (W2601-39, KBL01): a product code, never a service's name."""
-    return bool(text) and not any(ch.isspace() for ch in text) and any(ch.isdigit() for ch in text) and len(text) <= 60
+    """One word with a digit or a joining mark in it (W2601-39, KBL01, KBL-Hitam): a product code, never a
+    service's name ("Ongkir", "Jasa pasang rak")."""
+    return (bool(text) and len(text) <= 60 and not any(ch.isspace() for ch in text)
+        and any(ch.isdigit() or ch in "-_./" for ch in text))
 
 
 def _line(text, qty, price, discount, *, products, customer):
@@ -281,6 +291,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None):
             line["_net"] = _fee(net, "penjualan bersih", planned, number)
         if error:
             planned.errors.append(f"baris {number}: {error}")
+            if item.strip().lower() not in products and _looks_like_sku(item.strip()):
+                planned.unknown.append(item.strip())
         else:
             if kind == RETURN:
                 planned.returned.append(len(planned.lines))
@@ -324,6 +336,117 @@ def _already_invoiced(store, plans):
         found.setdefault(ref, number)
     for planned in plans:
         planned.existing = found.get(planned.reference, "")
+
+
+# ── Unknown SKUs: one list for the whole file, matched once and remembered (SkuAlias) ──
+
+def unknown_skus(plans):
+    """``[(code, rows)]`` of every unknown SKU in the plans, in the order first met."""
+    counts = {}
+    for planned in plans:
+        for code in planned.unknown:
+            counts[code] = counts.get(code, 0) + 1
+    return list(counts.items())
+
+
+def _squash_code(text):
+    return "".join(ch for ch in (text or "").lower() if ch.isalnum())
+
+
+def suggest_sku(code, catalog):
+    """The catalog SKU an unknown code most likely means: the same letters and digits (``m2601 41`` ↔
+    ``M2601-41``), else the longest catalog SKU the code starts with up to a separator (``M2601-41-Black`` →
+    ``M2601-41``). "" when nothing fits."""
+    squashed = _squash_code(code)
+    lowered = code.lower()
+    same = [sku for sku in catalog if _squash_code(sku) == squashed]
+    if same:
+        return same[0]
+    starts = [sku for sku in catalog if lowered.startswith(sku) and lowered[len(sku):len(sku) + 1] in {"-", "_", " ",
+        ".", "/"}]
+    return max(starts, key=len) if starts else ""
+
+
+def catalog_codes(store):
+    """``[(sku, label)]`` a code may be matched to: products without sizes, and every size."""
+    out = []
+    for product in Product.objects.filter(store=store, is_active=True).exclude(sku="").prefetch_related("variants"):
+        sizes = [v for v in product.variants.all() if v.is_active and v.sku]
+        if sizes:
+            out.extend((v.sku, f"{product.name} · {v.name}") for v in sizes)
+        else:
+            out.append((product.sku, product.name))
+    return sorted(out)
+
+
+def unknown_rows(store, plans):
+    """What the page shows: ``[{"code", "rows", "suggested"}]``."""
+    found = unknown_skus(plans)
+    if not found:
+        return []
+    shown = {sku.lower(): sku for sku, _label in catalog_codes(store)}
+    return [{"code": code, "rows": rows, "suggested": shown.get(suggest_sku(code, list(shown)), "")}
+        for code, rows in found]
+
+
+def save_aliases(store, pairs, *, actor=None):
+    """``pairs`` is ``[(unknown code, catalog SKU)]``; an empty SKU is skipped. Each code is remembered as that
+    item's alias. Raises BatchError naming a SKU that is not in the catalog or a parent that has sizes."""
+    from apps.catalog.models import SkuAlias
+    real = _products(store, aliases=False)
+    saved = 0
+    for code, target in pairs:
+        code, target = (code or "").strip(), (target or "").strip()
+        if not code or not target:
+            continue
+        item = real.get(target.lower())
+        if item is None:
+            raise BatchError(f"SKU “{target}” tidak ada di katalog.")
+        if isinstance(item, Product) and item.variants.filter(is_active=True).exists():
+            raise BatchError(f"{item.sku} punya varian; pilih SKU ukurannya untuk “{code}”.")
+        if code.lower() in real:
+            continue    # it is a real SKU after all
+        product, variant = (item.product, item) if isinstance(item, ProductVariant) else (item, None)
+        SkuAlias.objects.update_or_create(store=store, alias=code.lower(),
+            defaults={"product": product, "variant": variant})
+        saved += 1
+    if saved and actor is not None:
+        from apps.shops.models import AuditLog
+        AuditLog.objects.create(store=store, actor=actor, action="sku_alias.saved", object_type="SkuAlias",
+            object_id="", details={"count": saved})
+    return saved
+
+
+# ── Stock for the whole file, checked in Periksa ──
+
+def stock_check(store, plans, *, actor=None, warehouse=None):
+    """The items the whole file sells beyond the shelf: ``{"short": [(label, sku, wanted, available)], "allowed"}``.
+    When the person may not sell short, each invoice holding such an item gets an error, so nothing is made until
+    stock is added (the same rule ``create_sales_invoice`` applies, seen before pressing Buat)."""
+    from apps.orders.deficits import may_sell_short
+    from apps.orders.inventory import stock_shortages
+
+    from .sales import _variant_shortages, _wants
+    live = [p for p in plans if p.ok and not p.existing]
+    lines = [line for planned in live for line in planned.lines if line.get("product")]
+    if not lines:
+        return {"short": [], "allowed": False}
+    short_products = stock_shortages(store, _wants(lines), warehouse)
+    short_sizes = _variant_shortages(lines, warehouse)
+    short = [(p.name, p.sku, wanted, available) for p, wanted, available in short_products] + [
+        (str(v), v.sku, wanted, available) for v, wanted, available in short_sizes]
+    allowed = bool(short) and may_sell_short(store, actor)
+    if short and not allowed:
+        product_ids = {p.pk for p, *_rest in short_products}
+        variant_ids = {v.pk for v, *_rest in short_sizes}
+        for planned in live:
+            names = sorted({str(line["variant"]) if line.get("variant") else line["product"].name
+                for line in planned.lines if line.get("product") and (
+                    (line.get("variant") and line["variant"].pk in variant_ids)
+                    or (not line.get("variant") and line["product"].pk in product_ids))})
+            if names:
+                planned.errors.append("stok tidak cukup untuk seluruh file: " + ", ".join(names))
+    return {"short": short, "allowed": allowed}
 
 
 def _split_net(planned):

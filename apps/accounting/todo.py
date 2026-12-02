@@ -15,9 +15,7 @@ def depreciation_due(store, today):
     due = Decimal(0)
     for asset in FixedAsset.objects.filter(store=store, status=FixedAsset.ACTIVE,
             acquired_on__lte=last_month_end):
-        planned = sum((row["amount"] for row in assets.schedule(asset)
-            if row["month"] <= last_month_end), Decimal(0))
-        due += max(planned - assets.accumulated(asset), Decimal(0))
+        due += assets.due(asset, last_month_end)
     return due
 
 

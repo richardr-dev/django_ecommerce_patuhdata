@@ -110,7 +110,18 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `EXCESS_PLATFORM`. A mitra's or own sale takes the cut as a line discount and stays on credit, or is paid into the
   page's "Penjualan selain marketplace" account (`create_all(paid_account=)`; its Retur refunded from that account).
   The money arriving later is a Kas & bank receipt on 1300 (or a bank line matched to 1300); `controls.held_by_providers`
-  adds `marketplace_costs.owed_on_invoices` (marketplace-paid invoices − costs − platform returns − 1300 receipts). a row
+  adds `marketplace_costs.owed_on_invoices` (marketplace-paid invoices − costs − platform returns − 1300 receipts).
+  **Pencairan penjualan dari Excel** (`/books/payouts/penjualan-excel/`, `views_mp_adjust.merchant_sheet_payouts`, link on
+  Pencairan dana): per marketplace sold / kept / returned / received / owed (`marketplace_costs.owed_by_marketplace`), and
+  "Catat dana cair" (`marketplace_costs.receive`: a Kas & bank receipt on 1300 with the marketplace's name as contact;
+  more than is owed is refused; idem scope `sheet_payout`).
+  **Unknown SKUs and stock in Periksa** (2026-12-02, `tests/test_batch_sku_stock.py`): every code that looks like a SKU
+  (`_looks_like_sku`: one word with a digit or - _ . /) but is not in the catalog is listed once ("SKU belum dikenal",
+  `unknown_rows` with `suggest_sku`: same letters/digits, else the longest catalog SKU it starts with); "Samakan dengan"
+  saves a `catalog.SkuAlias` (migration `catalog/0033`, never a parent with sizes) read by `_products` for every later
+  paste or file, a real SKU always winning. `stock_check` counts the whole file against the shelf (product levels and
+  sizes, `warehouse` honoured) in Periksa: without stok minus each invoice holding a short item gets an error; with it,
+  a warning list. a row
   with only ongkir adds to the invoice above; the same ongkir repeated on item rows of one ref counts once
   (`Planned.fees_seen`, marketplace sheets repeat order-level figures); a Saluran text containing a mitra's name passes `partner=` (the text goes
   to notes). The upload template (`template-penjualan.xlsx`, Indonesian headers Tanggal / No. Pesanan / SKU / Jumlah / Nama
@@ -255,7 +266,34 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   the source lacks free stock (it never creates stok minus). Outlets are `Warehouse` rows with
   `is_outlet`. Not built yet: a request → approve → send → receive screen (only the service exists) and
   variant stock per location. Goods moving to a *different brand* are an intercompany transfer instead.
-- **Saldo awal piutang per invoice** (`tax/opening_invoices.py`, page Saldo awal › Piutang per invoice at
+- **Migration from Accurate on a cut-off date** (user decision 2026-12-02: cut-off, history stays in Accurate; first client
+  PT SINAR LANGKAH MAKMUR, only after development). Page Saldo awal › Neraca saldo Accurate
+  (`/books/accounting/opening/neraca-saldo/`, `views_opening.merchant_opening_trial_balance`, service
+  `accounting/trial_balance.py`, models `TrialBalanceImport` / `TrialBalanceRow` (migration `accounting/0035`); tests
+  `tests/test_trial_balance_import.py` with the worked example; Impor data card `trial_balance`). Shows the migration order
+  (pelanggan, supplier, produk + stok + harga pokok **before** posting, piutang per invoice, utang per tagihan, neraca
+  saldo). `parse` reads Accurate's Neraca Saldo / account list loosely (`HEADERS`), leaves out parents (Akun Induk) and
+  total rows, signs a one-sided Saldo by the code's first digit, and refuses a file that does not balance. `suggest` maps
+  each account (Kas & Bank → new BankAccount `bank`/`cash`, fixed assets / accumulated depreciation / unknown → `new`
+  account in `NEW_RANGES`, else a chart account by `KEYWORDS`); choices are kept per code on re-upload. `post` makes one
+  Saldo awal entry through `opening.post_opening(lines=)` (now takes any account's signed balance): Piutang usaha and
+  Utang usaha are the old figure less what was entered per document (booked as a total), Persediaan is the stock per item
+  (`inventory.opening_stock`), never the old figure (a difference is warned and lands in Modal pemilik). `compare` lists
+  every account, Accurate vs the books on the cut-off date. **Not yet checked against a real Accurate export.**
+  Fixed assets map to 1600 and accumulated depreciation to 1690 (the register's accounts); old assets are then
+  registered with **Aset tetap › Aset dari saldo awal** (`assets.register_opening` / `parse_opening` / `import_opening`,
+  paste `nama; tanggal perolehan; harga perolehan; akumulasi per tanggal saldo awal; masa manfaat (bulan); nilai sisa`;
+  `FixedAsset.opening_on` / `opening_accumulated`, migration `accounting/0036`): no purchase entry, depreciation only for
+  the life left after the cut-off (`_elapsed` / `_remaining`; `assets.booked` = posted here, `accumulated` = opening +
+  booked, `due` for the reminders). `controls.fixed_assets_tie` compares 1600 − 1690 with the register's book value.
+  **End to end** (`tests/test_end_to_end_books.py`): install a PKP company → imports → opening invoices/bills → trial
+  balance → opening asset → a month of purchases, sales sheet (Shopee + WhatsApp + retur), receipts, rent, depreciation,
+  Shopee payout → every check clean, balance sheet balanced, stock = Persediaan, PPN and P&L pinned, month checklist
+  open only on the SPT step. Extend it when a flow changes.
+  **PKP means a PPN rate** (`tax/services.ensure_vat_rate`, 2026-12-02): installing a PKP company or ticking PKP on the
+  PPN page sets a 0% store rate to 11% (`DEFAULT_VAT_RATE`); before, a PKP company charged no PPN until the rate was
+  typed on Brand & konten.
+**Saldo awal piutang per invoice** (`tax/opening_invoices.py`, page Saldo awal › Piutang per invoice at
   `/books/accounting/opening/piutang/`, `accounting/views_opening.py`; tests `tests/test_opening_invoices.py`): an
   unpaid invoice from the old system is an ordinary `Invoice` (old number kept, one line, tax 0) carried by an order of
   `order_type="opening"`. `posting.post_invoice` books only Piutang usaha / Modal pemilik (3100), on the Saldo awal

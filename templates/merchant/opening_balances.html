@@ -4,6 +4,7 @@
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Saldo awal pembukuan</h1>
     <p>Mulai pembukuan dari kondisi usaha hari ini: uang di rekening, piutang pelanggan, stok, utang supplier, dan pinjaman. Modal pemilik dihitung otomatis sebagai selisihnya, sehingga neraca langsung seimbang.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-opening-trial-balance' %}">{% icon "upload" %} Pindah dari Accurate (neraca saldo)</a></div>
 </div>
 {% if locked_through %}<div class="notice">{% icon "lock" %}<span>Pembukuan sampai {{ locked_through|date:"d M Y" }} sudah ditutup: pilih tanggal setelahnya.</span></div>{% endif %}
 

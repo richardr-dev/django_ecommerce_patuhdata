@@ -16,7 +16,7 @@
   <div class="dp-card-body"><label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".csv,.xlsx" required><small><b>Penjualan</b> (Sales) adalah total harga baris itu (harga satuan = Penjualan ÷ Jumlah); selisih dengan <b>Penjualan Bersih</b> (Net Sales) menjadi diskon. <b>Ongkir</b> dicatat sebagai biaya kirim yang dibayar perusahaan. <b>Sales Channel</b> yang memuat nama mitra dicatat atas mitra itu. Satu <b>No. Pesanan</b> = satu invoice. Setelah diunggah, setiap <b>Status</b> di file bisa Anda pilih: penjualan, retur (nota kredit), atau dibatalkan / lewati. Petunjuk lengkap ada di sheet "Petunjuk" template.</small></label></div>
   <footer><button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></footer></form>
 {% endif %}
-<form method="post" data-unsaved class="ib-grid">{% csrf_token %}<input type="hidden" name="cara" value="{{ mode }}"><input type="hidden" name="idem" value="{{ idem_key }}">
+<form method="post" data-unsaved class="ib-grid" id="ib-form">{% csrf_token %}<input type="hidden" name="cara" value="{{ mode }}"><input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="ib-main">
   {% if mode == "tempel" %}
     <section class="panel">
@@ -94,6 +94,29 @@
     <p class="dp-help" id="ib-stale" hidden>Isian berubah: periksa lagi sebelum membuat invoice.</p>{% endif %}
   </aside>
 </form>
+
+{% if unknown %}
+<section class="panel" id="ib-unknown">
+  <header><div><h2>SKU belum dikenal ({{ unknown|length }})</h2><p>Kode di file ini tidak ada di Produk. Samakan dengan SKU di katalog (diingat untuk file berikutnya), atau tambahkan produknya dulu.</p></div>
+    <a class="btn" href="{% url 'merchant-product-import' %}">{% icon "upload" %} Impor produk</a></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU di file</th><th class="num">Baris</th><th>Samakan dengan SKU katalog</th></tr></thead><tbody>
+  {% for u in unknown %}<tr><td><b>{{ u.code }}</b><input type="hidden" name="alias_from_{{ forloop.counter0 }}" value="{{ u.code }}" form="ib-form"></td><td class="num">{{ u.rows }}</td>
+    <td data-no-row><input name="alias_to_{{ forloop.counter0 }}" value="{{ u.suggested }}" list="ib-catalog" form="ib-form" autocomplete="off" placeholder="ketik SKU atau nama" aria-label="SKU katalog untuk {{ u.code }}">{% if u.suggested %} <span class="pill pill-info">saran</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <datalist id="ib-catalog">{% for sku, label in catalog_codes %}<option value="{{ sku }}">{{ label }}</option>{% endfor %}</datalist>
+  <footer><button class="btn-primary" name="action" value="aliases" form="ib-form">{% icon "check" %} Simpan pencocokan dan periksa lagi</button></footer>
+</section>
+{% endif %}
+
+{% if stock.short %}
+<section class="panel">
+  <header><div><h2>Stok tidak cukup untuk seluruh file</h2><p>{% if stock.allowed %}Stok minus diizinkan: barang ini tetap terjual dan kekurangannya tercatat sebagai stok minus sampai barang diterima.{% else %}Invoice yang memuat barang ini ditandai. Terima barang atau impor stok dulu, atau izinkan stok minus di Stok &amp; Produk › Stok minus.{% endif %}</p></div>
+    <span class="pill {% if stock.allowed %}pill-warn{% else %}pill-overdue{% endif %}">{{ stock.short|length }} barang</span></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th>SKU</th><th class="num">Dibutuhkan</th><th class="num">Tersedia</th></tr></thead><tbody>
+  {% for name, sku, wanted, available in stock.short %}<tr><td>{{ name }}</td><td>{{ sku }}</td><td class="num">{{ wanted }}</td><td class="num">{{ available }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
 
 {% if plans %}
 <section class="panel">

@@ -5,9 +5,11 @@
   <div><span class="pg-kicker">Akuntansi</span><h1>Aset Tetap</h1>
     <p>Laptop, kendaraan, mesin, dan peralatan yang dipakai bertahun-tahun. Nilainya disusutkan setiap bulan (garis lurus) sebagai beban di laba rugi.</p></div>
   {% if can_edit %}<div class="dp-actions">
+    {% if opening_entry %}<button type="button" class="btn" data-open="opening-asset-dialog">{% icon "upload" %} Aset dari saldo awal</button>{% endif %}
     <button type="button" class="btn" data-open="dep-dialog">{% icon "calendar" %} Catat penyusutan</button>
     <button type="button" class="btn-primary" data-open="asset-dialog">{% icon "plus" %} Tambah aset</button></div>{% endif %}
 </div>
+{% if unregistered and opening_entry %}<div class="notice">{% icon "alert" %}<span>Aset tetap di buku {{ unregistered|rp }} lebih besar dari daftar aset. Daftarkan aset dari saldo awal (harga perolehan dan akumulasi per {{ opening_entry.date|date:"d M Y" }}) agar penyusutannya berjalan.</span></div>{% endif %}
 {% if due %}<div class="notice info">{% icon "alert" %}<span>Penyusutan sampai {{ last_month_end|date:"d M Y" }} belum dicatat sebesar <b>{{ due|rp }}</b>. Klik “Catat penyusutan” agar laba rugi akurat.</span></div>{% endif %}
 <div class="tiles">
   <div class="tile"><small>Harga perolehan</small><strong>{{ totals.cost|rp }}</strong></div>
@@ -25,6 +27,11 @@
   {% else %}<div class="empty-box"><strong>Belum ada aset tetap</strong>Catat pembelian laptop, motor pengantar, atau mesin agar nilainya tampil di neraca dan disusutkan otomatis.</div>{% endif %}
 </section>
 {% if can_edit %}
+<dialog id="opening-asset-dialog" class="pd-dialog" style="width:min(680px,calc(100vw - 32px))"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="opening">
+  <header><h2>Aset dari saldo awal</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div><p class="dp-help">Aset lama yang sudah ada di saldo awal per {{ opening_entry.date|date:"d M Y" }}. Tidak ada jurnal pembelian; penyusutan berlanjut untuk sisa masa manfaat. Satu baris per aset, pisahkan dengan tab (tempel dari Excel) atau titik koma:<br><b>nama; tanggal perolehan; harga perolehan; akumulasi penyusutan per tanggal saldo awal; masa manfaat (bulan); nilai sisa</b></p>
+  <label class="field"><span>Baris aset</span><textarea name="rows" rows="6" required placeholder="Mobil box L300; 15/03/2023; 150.000.000; 50.000.000; 96; 0"></textarea></label></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Daftarkan</button></footer></form></dialog>
 <dialog id="dep-dialog" class="pd-dialog"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="depreciate">
   <header><h2>Catat penyusutan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
   <div><label class="field"><span>Sampai tanggal</span><input type="date" name="through" value="{{ last_month_end|date:'Y-m-d' }}" required></label>

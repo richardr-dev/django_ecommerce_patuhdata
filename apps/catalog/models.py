@@ -694,3 +694,27 @@ class ProductUnit(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.factor} {self.product.base_unit or 'pcs'})"
+
+
+class SkuAlias(models.Model):
+    """A code another system or a sales sheet uses for one of the company's products or sizes (``M2601-41-Black``
+    for ``M2601-41``). Set on Buat banyak invoice when a file names an unknown SKU, and read wherever a pasted or
+    imported SKU is looked up (``tax/invoice_batch._products``). The real SKU always wins over an alias."""
+    store = models.ForeignKey("shops.Store", on_delete=models.CASCADE, related_name="sku_aliases")
+    alias = models.CharField(max_length=120)
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="sku_aliases")
+    variant = models.ForeignKey(ProductVariant, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="sku_aliases")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["alias"]
+        constraints = [models.UniqueConstraint(fields=["store", "alias"], name="unique_store_sku_alias")]
+
+    def save(self, *args, **kwargs):
+        self.alias = self.alias.strip().lower()
+        super().save(*args, **kwargs)
+
+    @property
+    def item(self):
+        return self.variant or self.product

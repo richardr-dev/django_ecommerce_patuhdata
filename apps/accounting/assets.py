@@ -48,11 +48,27 @@ def _months(start, end):
             year, month = year + 1, 1
 
 
+def _elapsed(asset):
+    """Months of life already used before the Saldo awal (the acquisition month through ``opening_on``'s)."""
+    if not asset.opening_on:
+        return 0
+    return max(0, (asset.opening_on.year - asset.acquired_on.year) * 12 + asset.opening_on.month
+        - asset.acquired_on.month + 1)
+
+
+def _remaining(asset):
+    return max(asset.useful_life_months - _elapsed(asset), 0)
+
+
 def monthly_charge(asset):
-    return money((asset.cost - asset.residual_value) / asset.useful_life_months)
+    left = _remaining(asset)
+    if not left:
+        return Decimal(0)
+    return money((asset.cost - asset.residual_value - asset.opening_accumulated) / left)
 
 
-def accumulated(asset, *, through=None):
+def booked(asset, *, through=None):
+    """Depreciation this system has posted for the asset (an opening asset's earlier depreciation excluded)."""
     lines = JournalLine.objects.filter(entry__store=asset.store, account__code=ACCUMULATED_DEPRECIATION,
         entry__source_type="depreciation", entry__source_id__startswith=f"{asset.pk}:",
         entry__superseded=False)
@@ -62,19 +78,34 @@ def accumulated(asset, *, through=None):
     return totals["c"] - totals["d"]
 
 
+def accumulated(asset, *, through=None):
+    """All depreciation on the asset: what the old books held at the Saldo awal plus what was posted here."""
+    return asset.opening_accumulated + booked(asset, through=through)
+
+
+def due(asset, through):
+    """Depreciation planned up to ``through`` that is not posted yet."""
+    planned = sum((row["amount"] for row in schedule(asset) if row["month"] <= through), Decimal(0))
+    return max(planned - booked(asset), Decimal(0))
+
+
 def book_value(asset):
     return asset.cost - accumulated(asset)
 
 
 def schedule(asset):
     """Every month of the asset's life: charge, accumulated and book value after it."""
-    rows, total = [], Decimal(0)
+    rows, total = [], asset.opening_accumulated
     charge = monthly_charge(asset)
     depreciable = asset.cost - asset.residual_value
-    for index, (year, month) in enumerate(_months(asset.acquired_on, Date(9999, 12, 31))):
-        if index >= asset.useful_life_months:
+    life = _remaining(asset)
+    start = asset.acquired_on
+    if asset.opening_on:   # an opening asset: the months after the Saldo awal only
+        start = Date(asset.opening_on.year + asset.opening_on.month // 12, asset.opening_on.month % 12 + 1, 1)
+    for index, (year, month) in enumerate(_months(start, Date(9999, 12, 31))):
+        if index >= life:
             break
-        amount = depreciable - total if index == asset.useful_life_months - 1 else charge
+        amount = depreciable - total if index == life - 1 else charge
         total += amount
         rows.append({"month": Date(year, month, 1), "amount": amount, "accumulated": total,
             "book_value": asset.cost - total})
@@ -105,6 +136,8 @@ def acquire(store, *, name, acquired_on, cost, useful_life_months, paid_from_cod
 
 
 def post_acquisition(asset, *, strict=False, actor=None):
+    if asset.opening_on:
+        return None    # its cost came in with the Saldo awal entry
     return post_entry(asset.store, date=asset.acquired_on, source=("asset", asset.pk),
         memo=f"Pembelian aset tetap: {asset.name}", strict=strict, actor=actor,
         amounts={FIXED_ASSETS: asset.cost, asset.paid_from.code: -asset.cost})
@@ -176,7 +209,8 @@ def dispose(asset, *, disposed_on, proceeds=0, received_into_code=None, actor=No
 @register_backlog
 def post_asset_backlog(limit=200):
     posted = 0
-    for asset in unposted(FixedAsset.objects.select_related("store", "paid_from")[:limit], "asset"):
+    for asset in unposted(FixedAsset.objects.filter(opening_on__isnull=True).select_related("store", "paid_from")[:limit],
+            "asset"):
         try:
             with transaction.atomic():
                 post_acquisition(asset)
@@ -184,3 +218,61 @@ def post_asset_backlog(limit=200):
         except (IntegrityError, LedgerError):
             continue
     return posted
+
+
+@transaction.atomic
+def register_opening(store, *, name, acquired_on, cost, accumulated_depreciation, useful_life_months,
+        residual_value=0, group="x", number="", actor=None):
+    """An asset the old books held on the Saldo awal date: its cost and accumulated depreciation are already in the
+    Saldo awal entry (1600 / 1690), so nothing is booked now; depreciation continues for the life left."""
+    from .opening import existing
+    entry = existing(store)
+    if entry is None:
+        raise AssetError("Posting saldo awal dulu; aset lama didaftarkan per tanggal saldo awal.")
+    cost, acc, residual_value = money(cost or 0), money(accumulated_depreciation or 0), money(residual_value or 0)
+    if not name.strip():
+        raise AssetError("Nama aset wajib diisi.")
+    if cost <= 0:
+        raise AssetError(f"{name}: harga perolehan harus lebih dari nol.")
+    if acc < 0 or acc + residual_value > cost:
+        raise AssetError(f"{name}: akumulasi penyusutan tidak boleh melebihi harga perolehan dikurangi nilai sisa.")
+    if not useful_life_months or useful_life_months <= 0:
+        raise AssetError(f"{name}: masa manfaat wajib diisi.")
+    if acquired_on > entry.date:
+        raise AssetError(f"{name}: dibeli setelah tanggal saldo awal; catat sebagai pembelian aset biasa.")
+    accounts = chart_of_accounts(store)
+    return FixedAsset.objects.create(store=store, name=name.strip()[:160], number=number[:40], group=group,
+        acquired_on=acquired_on, cost=cost, residual_value=residual_value, useful_life_months=useful_life_months,
+        paid_from=accounts["3100"], opening_on=entry.date, opening_accumulated=acc, created_by=actor)
+
+
+def parse_opening(text):
+    """Pasted rows ``nama; tanggal perolehan; harga perolehan; akumulasi penyusutan; masa manfaat (bulan);
+    nilai sisa`` → ``[(number, fields, error)]``."""
+    from .opening_paste import parse_amount, parse_date
+    out = []
+    for number, raw in enumerate((text or "").splitlines(), start=1):
+        if not raw.strip():
+            continue
+        cells = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(";"))] + [""] * 6
+        name, day, cost, acc, life, residual = cells[:6]
+        if number == 1 and name.lower() in {"nama", "nama aset", "aset"}:
+            continue
+        on, cost_v, acc_v = parse_date(day), parse_amount(cost), parse_amount(acc or "0")
+        residual_v = parse_amount(residual or "0")
+        life_v = int(life) if life.isdigit() else None
+        error = ("tanggal perolehan tidak terbaca" if not on else "harga perolehan tidak terbaca" if cost_v is None
+            else "akumulasi tidak terbaca" if acc_v is None else "masa manfaat (bulan) tidak terbaca" if not life_v
+            else "nilai sisa tidak terbaca" if residual_v is None else "")
+        out.append((number, {"name": name, "acquired_on": on, "cost": cost_v, "accumulated_depreciation": acc_v,
+            "useful_life_months": life_v, "residual_value": residual_v}, error))
+    return out
+
+
+@transaction.atomic
+def import_opening(store, rows, *, actor=None):
+    """Every pasted row or none."""
+    bad = next(((n, e) for n, _f, e in rows if e), None)
+    if bad:
+        raise AssetError(f"Baris {bad[0]}: {bad[1]}.")
+    return [register_opening(store, actor=actor, **fields) for _n, fields, _e in rows]

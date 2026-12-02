@@ -827,13 +827,31 @@ def merged_products(store, today, ledger):
         items=[f"{product.sku} · {product.name}: {units} unit" for product, units in rows[:10]])
 
 
+def fixed_assets_tie(store, today, ledger):
+    """Aset tetap 1600 and Akumulasi penyusutan 1690 against the register (bought here or brought in from the
+    Saldo awal). Silent for a store with neither."""
+    from . import assets
+    from .models import FixedAsset
+    active = list(FixedAsset.objects.filter(store=store, status=FixedAsset.ACTIVE))
+    book_cost, book_acc = ledger.get("1600", ZERO), -ledger.get("1690", ZERO)
+    if not active and not book_cost and not book_acc:
+        return Check("fixed_assets", "Aset tetap sama dengan daftar aset", OK, "Tidak ada aset tetap.")
+    cost = sum((a.cost for a in active), ZERO)
+    acc = sum((assets.accumulated(a) for a in active), ZERO)
+    return _tie("fixed_assets", "Aset tetap dan akumulasi penyusutan sama dengan daftar aset",
+        book_cost - book_acc, cost - acc, "Nilai buku di daftar aset", url=reverse("merchant-assets"),
+        action="Buka aset tetap", ok="Nilai aset tetap di buku sama dengan daftar aset.",
+        off="Aset tetap di buku berbeda dari daftar aset. Aset dari saldo awal didaftarkan di Aset tetap › "
+            "Aset dari saldo awal.")
+
+
 CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable,
     inventory_value, negative_inventory, stock_movements, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
     marketplace_income, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
-    pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products]
+    pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]
 
 
 def run_checks(store, today):

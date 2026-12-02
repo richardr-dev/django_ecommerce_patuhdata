@@ -40,6 +40,18 @@ def tax_profile(store):
     return TaxProfile.objects.filter(store=store).first() or TaxProfile(store=store)
 
 
+DEFAULT_VAT_RATE = Decimal(11)   # 12% x DPP nilai lain 11/12 for ordinary goods (PMK 131/2024)
+
+
+def ensure_vat_rate(store, is_pkp):
+    """A company that is PKP charges PPN: a rate still at 0 becomes the standard 11%. A rate already set is kept."""
+    if is_pkp and not store.tax_rate:
+        store.tax_rate = DEFAULT_VAT_RATE
+        store.save(update_fields=["tax_rate"])
+        return True
+    return False
+
+
 def vat_for(store, tax_base, *, is_pkp=None):
     """PPN to charge on a sale of ``tax_base``: ``(rate, amount)``. Only a PKP seller charges
     PPN, at the store's rate; everyone else charges none."""

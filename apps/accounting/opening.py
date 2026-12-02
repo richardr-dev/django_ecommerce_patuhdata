@@ -34,9 +34,11 @@ def existing(store):
 
 @transaction.atomic
 def post_opening(store, *, date, banks=None, receivable=0, payable=0, loans=0,
-        stock=None, actor=None):
+        stock=None, lines=None, memo="Saldo awal pembukuan", actor=None):
     """``banks`` maps a BankAccount to its balance; ``stock`` is ``(shelf_value, mitra_value)``
-    to book as Persediaan, or None to leave stock out. Returns the entry."""
+    to book as Persediaan, or None to leave stock out. ``lines`` maps any other account code to its
+    balance, debit positive (a trial balance from the old system: fixed assets, other debts, equity,
+    the year's revenue and costs so far). Modal pemilik takes what is left. Returns the entry."""
     if existing(store):
         raise LedgerError("Saldo awal sudah dicatat. Batalkan dulu bila ingin mengubahnya.")
     chart_of_accounts(store)
@@ -66,14 +68,17 @@ def post_opening(store, *, date, banks=None, receivable=0, payable=0, loans=0,
         credit[PAYABLE] = money(payable)
     if money(loans or 0):
         credit[LOANS] = money(loans)
-    if not debit and not credit:
+    other = {code: money(value) for code, value in (lines or {}).items() if money(value)}
+    if not debit and not credit and not other:
         raise LedgerError("Isi minimal satu saldo.")
-    equity = sum(debit.values(), Decimal(0)) - sum(credit.values(), Decimal(0))
     amounts = dict(debit)
     for code, value in credit.items():
         amounts[code] = amounts.get(code, Decimal(0)) - value
-    amounts[EQUITY] = -equity  # modal pemilik: aset dikurangi utang
-    entry = post_entry(store, date=date, source=SOURCE, memo="Saldo awal pembukuan",
+    for code, value in other.items():
+        amounts[code] = amounts.get(code, Decimal(0)) + value
+    equity = sum(amounts.values(), Decimal(0))
+    amounts[EQUITY] = amounts.get(EQUITY, Decimal(0)) - equity  # modal pemilik: aset dikurangi utang
+    entry = post_entry(store, date=date, source=SOURCE, memo=memo,
         amounts=amounts, strict=True, actor=actor)
     if entry is None:
         raise LedgerError("Isi minimal satu saldo.")

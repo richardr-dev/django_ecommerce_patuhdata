@@ -157,10 +157,25 @@ def merchant_invoice_batch(request):
         posted = status_choice.from_post(post, status_choice.SHEET_KIND)
         status_choice.remember(request.user, store, status_choice.SHEET_KIND, posted)
         status_map.update(posted)
+    if post is not None and post.get("action") == "aliases":
+        # Unknown SKUs matched to catalog items: remembered for this and every later file, then checked again.
+        pairs = [(post.get(f"alias_from_{n}", ""), post.get(f"alias_to_{n}", "")) for n in range(500)
+            if f"alias_from_{n}" in post]
+        try:
+            saved = batch.save_aliases(store, pairs, actor=request.user)
+            if saved:
+                messages.success(request, f"{saved} SKU dicocokkan dan diingat untuk file berikutnya.")
+        except InvoiceError as exc:
+            messages.error(request, str(exc))
+        post = post.copy()
+        post["action"] = "preview"
+    stock, unknown = None, []
     if post is not None:
         try:
             plans = _plan(store, post, mode, status_map)
             warehouse = _warehouse(store, post.get("warehouse"))
+            stock = batch.stock_check(store, plans, actor=request.user, warehouse=warehouse)
+            unknown = batch.unknown_rows(store, plans)
         except InvoiceError as exc:
             error = str(exc)
         if plans is not None and not error and post.get("action") == "create":
@@ -199,6 +214,7 @@ def merchant_invoice_batch(request):
         strict=False)] if post is not None and mode == "pelanggan" else []
     return render(request, "merchant/invoice_batch.html", _merchant_context(request, store,
         modes=MODES, mode=mode, plans=plans, summary=batch.summary(plans) if plans else None,
+        stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),
             status_map) if post is not None and mode == "tempel" else [],
         status_choices=status_choice.SHEET,

@@ -77,7 +77,7 @@ def plan(store, text, *, default_bank=None):
     for number, raw in enumerate((text or "").splitlines(), start=1):
         if not raw.strip():
             continue
-        cells = [c.strip() for c in raw.split("\t")] + [""] * 9
+        cells = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(";"))] + [""] * 9
         day, who, ref, inv_no, value, method, bank_text, note, disc_text = cells[:9]
         if number == 1 and who.lower() in {"pelanggan", "customer no"}:
             continue

@@ -1,0 +1,32 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Pencairan penjualan Excel{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-payouts' %}">Pencairan dana</a> › <span>Penjualan dari Excel</span></nav>
+<div class="pg-head">
+  <div><span class="pg-kicker">Marketplace</span><h1>Pencairan penjualan dari Excel</h1>
+    <p>Penjualan marketplace yang diimpor dari rekap Excel sudah lunas lewat marketplace. Di sini terlihat yang masih harus dicairkan tiap marketplace, dan dana cair dicatat saat masuk rekening.</p></div>
+</div>
+
+<div class="tiles"><div class="tile accent"><small>Masih harus dicairkan</small><strong>{{ total|rp }}</strong><span>Piutang marketplace dari penjualan Excel</span></div></div>
+
+<section class="panel">
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Marketplace</th><th class="num">Invoice</th><th class="num">Terjual</th><th class="num">Dipotong (komisi + ongkir)</th><th class="num">Retur</th><th class="num">Sudah cair</th><th class="num">Masih harus cair</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td><b>{{ r.label }}</b></td><td class="num">{{ r.invoices }}</td><td class="num">{{ r.sold|rp }}</td><td class="num">{{ r.kept|rp }}</td><td class="num">{{ r.returned|rp }}</td><td class="num">{{ r.received|rp }}</td><td class="num"><b>{{ r.owed|rp }}</b></td></tr>
+  {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada penjualan marketplace dari Excel. Impor lewat <a href="{% url 'merchant-invoice-batch' %}">Buat banyak invoice</a>.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+{% if can_edit and rows %}
+<form method="post" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <header><div><h2>Catat dana cair</h2><p>Jumlah yang masuk ke rekening, sesuai laporan pencairan marketplace. Dicatat sebagai Terima uang dari Piutang marketplace (1300).</p></div></header>
+  <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
+    <label class="field"><span>Marketplace</span><select name="marketplace" required>{% for r in rows %}<option value="{{ r.code }}"{% if posted.marketplace == r.code %} selected{% endif %}>{{ r.label }} · sisa {{ r.owed|rp }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Jumlah dana cair</span><input name="amount" inputmode="numeric" data-rupiah required value="{{ posted.amount }}" placeholder="0"></label>
+    <label class="field"><span>Tanggal masuk</span><input type="date" name="date" value="{{ posted.date|default:today }}" required></label>
+    <label class="field"><span>Masuk ke rekening</span><select name="bank" required>{% for b in banks %}<option value="{{ b.pk }}"{% if posted.bank == b.pk|stringformat:"s" %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>No. referensi <em>(opsional)</em></span><input name="reference" maxlength="120" value="{{ posted.reference }}" placeholder="ID pencairan"></label>
+  </div>
+  <footer><button class="btn-primary">{% icon "check" %} Catat dana cair</button></footer>
+</form>
+{% endif %}
+{% endblock %}

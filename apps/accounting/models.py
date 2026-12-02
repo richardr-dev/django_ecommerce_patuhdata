@@ -451,6 +451,11 @@ class FixedAsset(models.Model):
     disposal_to = models.ForeignKey(Account, on_delete=models.PROTECT, null=True, blank=True,
         related_name="+")
     notes = models.TextField(blank=True)
+    # An asset brought in from the old books on the Saldo awal date: its cost and the depreciation accumulated
+    # until then are in the Saldo awal entry (1600 / 1690), so no purchase is booked and only the life left after
+    # ``opening_on`` is depreciated here.
+    opening_on = models.DateField(null=True, blank=True)
+    opening_accumulated = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1306,3 +1311,33 @@ class LandedCostLine(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class TrialBalanceImport(models.Model):
+    """An old system's trial balance (Accurate's Neraca Saldo) on the cut-off date, kept while its accounts are
+    mapped, then posted as the Saldo awal entry (``accounting/trial_balance.py``). One per store; uploading again
+    replaces it until it is posted."""
+    store = models.OneToOneField(Store, on_delete=models.CASCADE, related_name="trial_balance_import")
+    date = models.DateField()
+    source = models.CharField(max_length=40, default="accurate")
+    file_name = models.CharField(max_length=200, blank=True)
+    uploaded_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    uploaded_at = models.DateTimeField(auto_now=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+
+class TrialBalanceRow(models.Model):
+    """One account of the imported trial balance. ``balance`` is signed, debit positive. ``target`` is where it
+    goes: ``a<account id>``, ``bank`` / ``cash`` (a new Kas & bank account), or ``new`` (a new ledger account
+    named like the old one); ``account`` is filled once posted."""
+    trial_balance = models.ForeignKey(TrialBalanceImport, on_delete=models.CASCADE, related_name="rows")
+    position = models.PositiveIntegerField(default=0)
+    code = models.CharField(max_length=60)
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=80, blank=True)
+    balance = models.DecimalField(max_digits=16, decimal_places=2)
+    target = models.CharField(max_length=20, blank=True)
+    account = models.ForeignKey(Account, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["position"]

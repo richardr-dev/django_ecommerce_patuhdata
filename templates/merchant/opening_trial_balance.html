@@ -1,0 +1,69 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Neraca saldo Accurate{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <span>Neraca saldo Accurate</span></nav>
+<div class="pg-head">
+  <div><span class="pg-kicker">Migrasi</span><h1>Pindah dari Accurate per tanggal mulai</h1>
+    <p>Data master dan stok dulu, lalu neraca saldo Accurate pada tanggal mulai menjadi saldo awal. Riwayat sebelum tanggal itu tetap di Accurate.</p></div>
+</div>
+
+<section class="panel">
+  <header><div><h2>Urutan migrasi</h2><p>Kerjakan dari atas. Produk dan stok harus masuk <b>sebelum</b> saldo awal diposting.</p></div></header>
+  <ol class="tb-steps">{% for title, detail, done, url in steps %}
+    <li class="{% if done %}ok{% endif %}"><span class="bb-bubble {% if done %}ok{% else %}step{% endif %}">{% if done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+      <div><b>{{ title }}</b><small>{{ detail }}</small></div>{% if url %}<a class="btn" href="{{ url }}">Buka</a>{% endif %}</li>
+  {% endfor %}</ol>
+</section>
+
+{% if comparison %}
+{% with rows=comparison.0 diff=comparison.1 %}
+<section class="panel">
+  <header><div><h2>Cocokkan dengan Accurate per {{ imported.date|date:"d M Y" }}</h2><p>{% if diff %}Ada akun yang berbeda. Biasanya dari stok per barang, atau piutang/utang yang dirinci belakangan.{% else %}Semua akun sama dengan neraca saldo Accurate.{% endif %}</p></div>
+    <span class="pill {% if diff %}pill-warn{% else %}pill-paid{% endif %}">{% if diff %}selisih {{ diff|rp }}{% else %}cocok{% endif %}</span></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Akun</th><th class="num">Accurate</th><th class="num">{{ platform_name }}</th><th class="num">Selisih</th></tr></thead><tbody>
+  {% for account, old, books, d in rows %}<tr><td>{{ account.code }} {{ account.name }}</td><td class="num">{{ old|signed_rp }}</td><td class="num">{{ books|signed_rp }}</td><td class="num">{% if d %}<b class="text-red-700">{{ d|signed_rp }}</b>{% else %}✓{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="dp-help" style="padding:0 20px 16px">Saldo debit positif, kredit negatif. Untuk mengulang: batalkan saldo awal di halaman <a href="{% url 'merchant-opening-balances' %}">Saldo awal</a>, lalu unggah lagi.</p>
+</section>
+{% endwith %}
+{% endif %}
+
+{% if can_edit and not imported.posted_at %}
+<form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}<input type="hidden" name="action" value="upload">
+  <header><div><h2>{% if imported %}Unggah ulang{% else %}Unggah{% endif %} neraca saldo</h2><p>Di Accurate: Laporan › Neraca Saldo per tanggal mulai (mis. 31 Desember), ekspor ke Excel. Daftar Akun dengan kolom saldo juga bisa. Akun induk dan baris total dilewati; file harus seimbang.</p></div></header>
+  <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+    <label class="field"><span>Tanggal mulai (tanggal neraca saldo)</span><input type="date" name="date" value="{{ imported.date|date:'Y-m-d' }}" required></label>
+    <label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".xlsx,.csv" required></label>
+  </div>
+  <footer><button class="btn{% if not imported %}-primary{% endif %}">{% icon "upload" %} Unggah dan baca</button></footer>
+</form>
+{% endif %}
+
+{% if result %}
+<form method="post" class="panel" data-unsaved>{% csrf_token %}
+  <header><div><h2>Tujuan tiap akun ({{ result.rows|length }})</h2><p>Saldo per {{ imported.date|date:"d M Y" }} dari {{ imported.file_name|default:"file" }}. Pilihan diingat bila file diunggah ulang.</p></div></header>
+  <div class="tiles" style="padding:0 20px">
+    <div class="tile"><small>Total debit</small><strong>{{ result.debit|rp }}</strong></div>
+    <div class="tile"><small>Total kredit</small><strong>{{ result.credit|rp }}</strong></div>
+    <div class="tile {% if result.receivable.documents %}accent{% endif %}"><small>Piutang usaha</small><strong>{{ result.receivable.old|rp }}</strong><span>{{ result.receivable.documents|rp }} per invoice · {{ result.receivable.total|rp }} sebagai total</span></div>
+    <div class="tile"><small>Utang usaha</small><strong>{{ result.payable.old|rp }}</strong><span>{{ result.payable.documents|rp }} per tagihan · {{ result.payable.total|rp }} sebagai total</span></div>
+    <div class="tile {% if result.warnings %}warn{% endif %}"><small>Persediaan</small><strong>{{ result.stock.old|rp }}</strong><span>nilai stok per barang {{ result.stock.system|rp }}</span></div>
+  </div>
+  {% for p in result.problems %}<div class="notice bad">{% icon "alert" %}<span>{{ p }}</span></div>{% endfor %}
+  {% for w in result.warnings %}<div class="notice">{% icon "alert" %}<span>{{ w }}</span></div>{% endfor %}
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>No. akun Accurate</th><th>Nama</th><th class="num">Saldo</th><th>Masuk ke {{ platform_name }}</th></tr></thead><tbody>
+  {% for row in result.rows %}<tr><td>{{ row.code }}</td><td>{{ row.name }}{% if row.kind %}<br><small class="text-slate-500">{{ row.kind }}</small>{% endif %}</td>
+    <td class="num">{{ row.balance|signed_rp }}</td>
+    <td data-no-row><select name="t_{{ row.pk }}" aria-label="Tujuan {{ row.name }}"{% if not can_edit %} disabled{% endif %}>
+      <option value="bank"{% if row.target == "bank" %} selected{% endif %}>Rekening bank baru: {{ row.name|truncatechars:40 }}</option>
+      <option value="cash"{% if row.target == "cash" %} selected{% endif %}>Kas tunai baru: {{ row.name|truncatechars:40 }}</option>
+      <option value="new"{% if row.target == "new" %} selected{% endif %}>Akun baru: {{ row.name|truncatechars:40 }}</option>
+      {% for key, label in accounts %}<option value="{{ key }}"{% if row.target == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="dp-help" style="padding:0 20px">Piutang usaha, Utang usaha dan Persediaan diambil dari dokumennya: invoice dan tagihan saldo awal yang sudah dimasukkan, sisanya sebagai total; persediaan sebesar nilai stok per barang. Modal pemilik menampung selisihnya.</p>
+  {% if can_edit %}<footer><button class="btn" name="action" value="map">Simpan tujuan</button>
+    {% if result.ready %}<button class="btn-primary" name="action" value="post" data-confirm="Posting saldo awal per {{ imported.date|date:'d M Y' }} dari {{ result.rows|length }} akun Accurate? Rekening dan akun baru dibuat." data-confirm-ok="Posting saldo awal" data-confirm-tone="neutral">{% icon "check" %} Posting saldo awal</button>{% endif %}</footer>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

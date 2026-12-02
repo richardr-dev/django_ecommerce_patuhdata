@@ -102,3 +102,22 @@ class SheetSettlementTests(Base):
         bank.record_cash_transaction(self.store, kind=CashTransaction.RECEIVE, bank_account=self.main,
             date=timezone.localdate(), lines=[("1300", "Pencairan Shopee", D(190800))], description="Shopee")
         self.assertEqual(state(), (controls.OK, D(0)))
+
+    def test_the_payout_page_shows_what_is_owed_and_records_the_money(self):
+        from django.urls import reverse
+
+        self.make([["05/10/2026", "SHP-5", "KBL", 2, "Budi", "Shopee Zenko", "Sales", 222000, 199800, 9000]])
+        from apps.tax import marketplace_costs
+        (row,) = marketplace_costs.owed_by_marketplace(self.store)
+        self.assertEqual((row["label"], row["sold"], row["kept"], row["owed"]), ("Shopee", D(222000), D(31200),
+            D(190800)))
+        self.client.force_login(self.owner)
+        url = reverse("merchant-sheet-payouts")
+        self.assertContains(self.client.get(url), "Masih harus dicairkan")
+        too_much = self.client.post(url, {"marketplace": "shopee", "amount": "200000", "date": "2026-10-20",
+            "bank": str(self.main.pk), "idem": "k1"}, follow=True)
+        self.assertContains(too_much, "melebihi")
+        self.client.post(url, {"marketplace": "shopee", "amount": "190800", "date": "2026-10-20",
+            "bank": str(self.main.pk), "idem": "k2"})
+        self.assertEqual(marketplace_costs.owed_by_marketplace(self.store)[0]["owed"], D(0))
+        self.assertEqual((balance(self.store, "1300"), balance(self.store, self.main.account.code)), (D(0), D(190800)))

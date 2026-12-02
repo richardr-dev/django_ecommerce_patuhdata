@@ -41,6 +41,9 @@ CARDS = [
     ("bills", "Tagihan pembelian", ("Tagihan supplier: barang langsung masuk stok dengan harga pokok rata-rata, biaya ke "
      "akun yang dipilih, PPN masukan."), "Template Patuhdata · faktur pembelian Accurate", "merchant-bill-import",
      "merchant-bill-import-template", "books.edit", "Pembelian"),
+    ("trial_balance", "Neraca saldo Accurate", ("Pindah dari Accurate per tanggal mulai: saldo setiap akun menjadi "
+     "saldo awal, dengan urutan migrasi dan pencocokan per akun."), "Neraca Saldo Accurate (Excel)",
+     "merchant-opening-trial-balance", "", "books.edit", "Saldo awal"),
     ("opening_ar", "Saldo awal piutang", ("Invoice lama yang belum dibayar saat mulai memakai Patuhdata: hanya "
      "piutangnya, tanpa penjualan, stok, atau PPN."), "Tempel dari Excel", "merchant-opening-invoices", "",
      "books.edit", "Saldo awal"),
@@ -61,6 +64,13 @@ def _last(store, key):
         if batch:
             return batch.imported_at, batch.imported_by, f"{batch.channel.name}: {batch.file_name or 'file'}"
         return None
+    if key == "trial_balance":
+        from apps.accounting.models import TrialBalanceImport
+        row = TrialBalanceImport.objects.filter(store=store).select_related("uploaded_by").first()
+        if not row:
+            return None
+        state = "diposting" if row.posted_at else "diunggah, belum diposting"
+        return row.uploaded_at, row.uploaded_by, f"per {row.date:%d/%m/%Y}, {state}"
     if key in ("opening_ar", "opening_ap"):
         if key == "opening_ar":
             from apps.tax.models import Invoice

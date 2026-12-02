@@ -425,6 +425,19 @@ def merchant_assets(request):
             else:
                 messages.success(request, "Penyusutan sudah tercatat sampai tanggal itu.")
             return redirect("merchant-assets")
+        if action == "opening":
+            try:
+                created = asset_service.import_opening(store, asset_service.parse_opening(
+                    request.POST.get("rows", "")), actor=request.user)
+            except (asset_service.AssetError, LedgerError) as error:
+                messages.error(request, f"Gagal: {error}")
+                return redirect("merchant-assets")
+            for asset in created:
+                _audit(request, store, "asset.opening_registered", asset, cost=str(asset.cost),
+                    accumulated=str(asset.opening_accumulated))
+            messages.success(request, f"{len(created)} aset dari saldo awal didaftarkan; penyusutannya berlanjut "
+                "dari bulan setelah tanggal saldo awal.")
+            return redirect("merchant-assets")
         try:
             group = request.POST.get("group", "x")
             years = asset_service.GROUP_LIFE.get(group, 0)
@@ -454,15 +467,27 @@ def merchant_assets(request):
             totals["cost"] += asset.cost
             totals["accumulated"] += asset.accumulated
             totals["book"] += asset.book_value
-            planned = sum((row["amount"] for row in asset_service.schedule(asset)
-                if row["month"] <= last_month_end), Decimal(0))
-            asset_due = planned - asset.accumulated
-            asset.due = asset_due if asset_due > 0 else Decimal(0)
+            asset.due = asset_service.due(asset, last_month_end)
             due += asset.due
     return render(request, "merchant/assets.html", _merchant_context(request, store,
         assets=items, totals=totals, due=due, last_month_end=last_month_end,
         groups=ASSET_GROUPS, funding=_funding_accounts(store), today=today.isoformat(),
-        can_edit=_can_edit(request, store)))
+        can_edit=_can_edit(request, store), opening_entry=_opening_entry(store),
+        unregistered=_unregistered_assets(store, items)))
+
+
+def _opening_entry(store):
+    from .opening import existing
+    return existing(store)
+
+
+def _unregistered_assets(store, items):
+    """Aset tetap in the books (1600) that the register does not explain: brought in with the Saldo awal and not
+    registered yet."""
+    from .ledger import account_balances
+    book = sum((a.balance for a in account_balances(store) if a.code == "1600"), Decimal(0))
+    registered = sum((a.cost for a in items if a.status == FixedAsset.ACTIVE), Decimal(0))
+    return max(book - registered, Decimal(0))
 
 
 @login_required(login_url=LOGIN)

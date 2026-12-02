@@ -88,3 +88,47 @@ def merchant_marketplace_adjustments(request):
         open_claims=sum((r.amount for r in open_rows if r.kind == r.CLAIM), 0),
         open_count=len(open_rows), today=datetime.date.today(), posted=posted, journal=journal,
         idem_key=idempotency.new_key(), can_edit=_can_edit(request, store)))
+
+
+SHEET_SCOPE = "sheet_payout"
+
+
+@login_required(login_url="/login/")
+def merchant_sheet_payouts(request):
+    """/books/payouts/penjualan-excel/: what each marketplace still owes for sales entered from a sales sheet,
+    and recording the money when it arrives."""
+    from decimal import Decimal, InvalidOperation
+
+    from apps.tax import marketplace_costs
+    from apps.tax.services import InvoiceError
+
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    posted = {}
+    if request.method == "POST":
+        _require_roles(request, store, EDIT_ROLES)
+        posted = request.POST
+        key = posted.get("idem", "")
+        if idempotency.claim(store, SHEET_SCOPE, key) is not None:
+            messages.info(request, "Sudah dicatat.")
+            return redirect("merchant-sheet-payouts")
+        banks = {str(b.pk): b for b in bank_accounts(store)}
+        try:
+            amount = Decimal((posted.get("amount") or "0").replace(".", "").replace(",", "."))
+        except InvalidOperation:
+            amount = Decimal(0)
+        try:
+            txn = marketplace_costs.receive(store, marketplace=posted.get("marketplace", ""), amount=amount,
+                date=_date(posted.get("date"), datetime.date.today()), bank_account=banks.get(posted.get("bank", "")),
+                reference=posted.get("reference", ""), actor=request.user)
+        except InvoiceError as error:
+            idempotency.release(store, SHEET_SCOPE, key)
+            messages.error(request, str(error))
+        else:
+            idempotency.finish(store, SHEET_SCOPE, key, txn.pk)
+            messages.success(request, f"Dana cair {txn.contact} dicatat ke {txn.bank_account.name}.")
+            return redirect("merchant-sheet-payouts")
+    rows = marketplace_costs.owed_by_marketplace(store)
+    return render(request, "merchant/sheet_payouts.html", _merchant_context(request, store, rows=rows,
+        total=sum((r["owed"] for r in rows), 0), banks=bank_accounts(store), can_edit=_can_edit(request, store),
+        posted=posted, idem_key=idempotency.new_key(), today=datetime.date.today().isoformat()))

@@ -54,6 +54,9 @@ def merchant_tax(request):
         if form.is_valid():
             form.instance.store = store
             form.save()
+            from .services import ensure_vat_rate
+            if ensure_vat_rate(store, form.instance.is_pkp):
+                messages.info(request, "Tarif PPN diatur ke 11% karena perusahaan PKP. Ubah di Brand & konten bila perlu.")
             AuditLog.objects.create(store=store, actor=request.user, action="tax_profile.updated",
                 object_type="TaxProfile", object_id=str(form.instance.id),
                 details={"is_pkp": form.instance.is_pkp, "regime": form.instance.pph_regime})

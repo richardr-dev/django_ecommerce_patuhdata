@@ -126,3 +126,94 @@ def merchant_opening_bills(request):
         suppliers=Supplier.objects.filter(store=store).order_by("name").values_list("name", flat=True)[:2000],
         can_edit=can(request.user, store, "books.edit"), post=post, idem_key=idempotency.new_key(),
         void=Bill.STATUS_VOID))
+
+
+# ── Saldo awal › Neraca saldo Accurate (migration on a cut-off date) ────────
+
+def _migration_steps(store, imported):
+    """The migration in the order it must be done: master data and stock before the Saldo awal is posted."""
+    from django.urls import reverse
+
+    from apps.catalog.models import Product
+
+    from .models import Bill, Supplier
+    customers = Customer.objects.filter(store=store).count()
+    suppliers = Supplier.objects.filter(store=store).count()
+    products = Product.objects.filter(store=store).count()
+    with_cost = Product.objects.filter(store=store, cost_price__gt=0).count()
+    opening_ar = Invoice.objects.filter(store=store, order__order_type="opening").exclude(
+        status=Invoice.STATUS_VOID).count()
+    opening_ap = Bill.objects.filter(store=store, is_opening=True).exclude(status="void").count()
+    posted = bool(imported and imported.posted_at)
+    return [
+        ("Pelanggan", f"{customers} pelanggan", customers > 0, reverse("merchant-customer-import")),
+        ("Supplier", f"{suppliers} supplier", suppliers > 0, reverse("merchant-supplier-import")),
+        ("Produk, stok dan harga pokok per tanggal mulai",
+         f"{products} produk, {with_cost} dengan harga pokok", products > 0 and with_cost == products,
+         reverse("merchant-product-import")),
+        ("Piutang per invoice yang belum lunas", f"{opening_ar} invoice", opening_ar > 0,
+         reverse("merchant-opening-invoices")),
+        ("Utang per tagihan yang belum lunas", f"{opening_ap} tagihan", opening_ap > 0,
+         reverse("merchant-opening-bills")),
+        ("Neraca saldo Accurate → Saldo awal", "sudah diposting" if posted else (
+            "diunggah, belum diposting" if imported else "belum diunggah"), posted, ""),
+        ("Aset tetap lama didaftarkan (penyusutan berlanjut)", _assets_detail(store), posted and not _assets_left(store),
+         reverse("merchant-assets")),
+    ]
+
+
+def _assets_left(store):
+    from .ledger import account_balances
+    from .models import FixedAsset
+    book = sum((a.balance for a in account_balances(store) if a.code == "1600"), Decimal(0))
+    registered = sum((a.cost for a in FixedAsset.objects.filter(store=store, status=FixedAsset.ACTIVE)), Decimal(0))
+    return max(book - registered, Decimal(0))
+
+
+def _assets_detail(store):
+    left = _assets_left(store)
+    return f"aset tetap Rp{left:,.0f} belum terdaftar".replace(",", ".") if left else "semua terdaftar"
+
+
+@login_required(login_url="/login/")
+def merchant_opening_trial_balance(request):
+    from . import trial_balance as tb
+    from .models import Account, TrialBalanceImport
+
+    store = _staff_store(request)
+    _require_roles(request, store, roles("books.view"))
+    imported = TrialBalanceImport.objects.filter(store=store).first()
+    if request.method == "POST":
+        _require_roles(request, store, roles("books.edit"))
+        action = request.POST.get("action")
+        try:
+            if action == "upload":
+                day = _date(request.POST.get("date", ""))
+                upload = request.FILES.get("file")
+                if not day:
+                    raise tb.TrialBalanceError("Isi tanggal mulai (tanggal neraca saldo).")
+                if not upload:
+                    raise tb.TrialBalanceError("Pilih file neraca saldo (.xlsx atau .csv).")
+                imported = tb.upload(store, upload, date=day, actor=request.user)
+                messages.success(request, f"{imported.rows.count()} akun dibaca. Periksa tujuan tiap akun, lalu posting.")
+            elif action in {"map", "post"} and imported:
+                tb.set_targets(imported, {int(key[2:]): value for key, value in request.POST.items()
+                    if key.startswith("t_") and key[2:].isdigit()})
+                if action == "post":
+                    tb.post(imported, actor=request.user)
+                    from apps.shops import audit
+                    audit.log(store, request.user, "opening.trial_balance_posted", imported,
+                        date=str(imported.date), rows=imported.rows.count())
+                    messages.success(request, "Saldo awal dari neraca saldo diposting. Cocokkan tiap akun di bawah.")
+                else:
+                    messages.success(request, "Tujuan akun disimpan.")
+        except tb.TrialBalanceError as error:
+            messages.error(request, str(error))
+        return redirect("merchant-opening-trial-balance")
+    result = tb.check(imported) if imported and not imported.posted_at else None
+    comparison = tb.compare(imported) if imported and imported.posted_at else None
+    accounts = [(f"a{a.pk}", f"{a.code} {a.name}") for a in Account.objects.filter(store=store).order_by("code")]
+    return render(request, "merchant/opening_trial_balance.html", _merchant_context(request, store,
+        imported=imported, result=result, comparison=comparison, accounts=accounts,
+        steps=_migration_steps(store, imported), can_edit=can(request.user, store, "books.edit"),
+        documents=tb.DOCUMENT_ACCOUNTS))

@@ -89,3 +89,62 @@ def owed_on_invoices(store):
     received = lines.filter(transaction__kind=CashTransaction.RECEIVE).aggregate(total=Sum("amount", default=0))["total"]
     paid_back = lines.filter(transaction__kind=CashTransaction.SPEND).aggregate(total=Sum("amount", default=0))["total"]
     return paid - kept - returned - received + paid_back
+
+
+# ── Pencairan for sales typed in from a sheet (no order file, so no imported payout) ──
+
+LABELS = {"shopee": "Shopee", "tokopedia": "Tokopedia", "tiktok_shop": "TikTok Shop", "lazada": "Lazada"}
+
+
+def owed_by_marketplace(store):
+    """Per marketplace, for invoices paid "through the marketplace" outside an order file: what was sold, what it
+    kept (fee + ongkir), what was returned off the payout, what has been received (Kas & bank receipts on 1300
+    whose contact is the marketplace's name, as ``receive`` records them) and what is still owed."""
+    from django.db.models import Sum
+
+    from apps.accounting.models import CashTransaction, CashTransactionLine
+
+    from .models import CreditNote, InvoicePayment
+
+    live = Invoice.objects.filter(store=store).exclude(status=Invoice.STATUS_VOID)
+    out = []
+    for code, label in LABELS.items():
+        mine = live.filter(order__channel=code, payments__method=InvoicePayment.METHOD_MARKETPLACE).distinct()
+        sold = InvoicePayment.objects.filter(invoice__in=mine, method=InvoicePayment.METHOD_MARKETPLACE).aggregate(
+            total=Sum("amount", default=0))["total"]
+        if not sold:
+            continue
+        kept = sum((cost.total for cost in MarketplaceSaleCost.objects.filter(invoice__in=mine)), Decimal(0))
+        returned = CreditNote.objects.filter(invoice__in=mine, excess_action=CreditNote.EXCESS_PLATFORM).exclude(
+            status=CreditNote.STATUS_VOID).aggregate(total=Sum("total", default=0))["total"]
+        lines = CashTransactionLine.objects.filter(transaction__store=store, transaction__voided=False,
+            transaction__contact__iexact=label, account__code=MARKETPLACE)
+        received = (lines.filter(transaction__kind=CashTransaction.RECEIVE).aggregate(t=Sum("amount", default=0))["t"]
+            - lines.filter(transaction__kind=CashTransaction.SPEND).aggregate(t=Sum("amount", default=0))["t"])
+        out.append({"code": code, "label": label, "invoices": mine.count(), "sold": sold, "kept": kept,
+            "returned": returned, "received": received, "owed": sold - kept - returned - received})
+    return out
+
+
+def receive(store, *, marketplace, amount, date, bank_account, reference="", actor=None):
+    """Money a marketplace paid out for sheet sales: Bank / Piutang marketplace 1300, a Kas & bank receipt with
+    the marketplace as contact (so ``owed_by_marketplace`` counts it). Refuses more than is owed."""
+    from apps.accounting.bank import record_cash_transaction
+    from apps.accounting.models import CashTransaction
+
+    from .services import InvoiceError
+    label = LABELS.get(marketplace)
+    if label is None:
+        raise InvoiceError("Pilih marketplace.")
+    amount = Decimal(amount or 0)
+    if amount <= 0:
+        raise InvoiceError("Isi jumlah dana cair.")
+    if bank_account is None or bank_account.store_id != store.pk:
+        raise InvoiceError("Pilih rekening penerima.")
+    row = next((r for r in owed_by_marketplace(store) if r["code"] == marketplace), None)
+    if row is None or amount > row["owed"]:
+        owed = row["owed"] if row else Decimal(0)
+        raise InvoiceError(f"Dana cair melebihi yang masih harus dibayar {label} ({owed:,.0f}).".replace(",", "."))
+    return record_cash_transaction(store, kind=CashTransaction.RECEIVE, bank_account=bank_account, date=date,
+        lines=[(MARKETPLACE, f"Pencairan {label}", amount)], contact=label, reference=reference[:120],
+        description=f"Pencairan {label} (penjualan dari Excel)", actor=actor)
