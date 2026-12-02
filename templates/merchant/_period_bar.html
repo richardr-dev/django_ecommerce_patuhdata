@@ -1,5 +1,6 @@
 <form class="toolbar" method="get">
-  <nav class="seg">{% for code, label in presets %}<a href="?period={{ code }}" class="{% if preset == code %}on{% endif %}">{{ label }}</a>{% endfor %}</nav>
+  <nav class="seg">{% for code, label in presets %}<a href="?period={{ code }}{% if keep_jenis %}&jenis={{ keep_jenis }}{% endif %}" class="{% if preset == code %}on{% endif %}">{{ label }}</a>{% endfor %}</nav>
   <input type="date" name="start" value="{{ start|date:'Y-m-d' }}" aria-label="Dari"><input type="date" name="end" value="{{ end|date:'Y-m-d' }}" aria-label="Sampai">
+  {% if keep_jenis %}<input type="hidden" name="jenis" value="{{ keep_jenis }}">{% endif %}
   <button class="btn">Terapkan</button>
 </form>

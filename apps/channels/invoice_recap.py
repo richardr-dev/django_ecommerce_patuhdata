@@ -51,11 +51,13 @@ def _blank(code):
         "awaiting_value": ZERO}
 
 
-def invoice_recap(store, start, end, *, today):
+def invoice_recap(store, start, end, *, today, jenis=""):
     """``{"channels": [...], "totals": {...}, "months": [...], "month_matrix": {...}}``.
     Invoices are grouped by the channel of their order and the month they were issued."""
     invoices = Invoice.objects.filter(store=store, issued_on__range=(start, end)).exclude(
         order__order_type="opening")  # carried over from the old books: not a sale of this period
+    if jenis in ("mitra", "non"):   # Ke mitra / Bukan mitra, like the invoice list's filter
+        invoices = invoices.filter(order__consignment_partner__isnull=(jenis == "non"))
     rows = defaultdict(lambda: None)
 
     def row(code):
@@ -144,3 +146,4 @@ def _monthly(store, live, notes):
     return {"month_channels": [{"code": c, "label": labels.get(c, c)} for c in codes],
         "month_rows": grid,
         "month_totals": [sum((matrix[m][c] for m in ordered), ZERO) for c in codes]}
+

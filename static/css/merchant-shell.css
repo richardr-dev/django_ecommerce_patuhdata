@@ -1935,3 +1935,20 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #f2f4f7; }
 .rt-now-foot .dp-help{margin:0;max-width:360px}
 .rt-tbl td:nth-child(2) span,.rt-tbl td:nth-child(8),.rt-tbl td:nth-child(9),.rt-tbl td:nth-child(3){white-space:nowrap}
 .rt-tbl td:first-child .rowlink{font-weight:700}
+/* Retur: one parcel, several items (checklist with a quantity per item) */
+.rf-items{border:0;padding:0;margin:0;display:grid;gap:6px;min-width:0}
+.rf-items legend{padding:0;margin-bottom:6px;font-size:12.5px;font-weight:600;color:var(--ds-ink,#012441)}
+.rf-items legend em{font-style:normal;font-weight:400;color:#5b7186}
+.rf-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #d6e6f0;border-radius:10px;background:#fff}
+.rf-item.on{border-color:#0b6fb8;background:#eaf7fe}
+.rf-item-pick{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}
+.rf-item-pick input{flex:none;width:18px;height:18px}
+.rf-item-pick > span{display:grid;gap:1px;min-width:0}
+.rf-item-pick b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rf-item-pick small{font-size:12px;color:#5b7186;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rf-item-qty input{width:72px;height:36px;text-align:right}
+.rf-item-qty input:disabled{opacity:.45}
+.pd-dialog .rf-form > .rf-items{padding:0;display:grid}
+.rf-item-img{flex:none;width:36px;height:36px;border-radius:8px;object-fit:cover;background:#eaf7fe;border:1px solid #d6e6f0}
+.rc-kind{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+.rc-kind .bb-chip.on{background:#0b6fb8;color:#fff;border-color:#0b6fb8}

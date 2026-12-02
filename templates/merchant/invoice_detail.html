@@ -133,6 +133,7 @@
           {% if invoice.has_line_discount %}<td class="num">{% if item.discount %}−{{ item.discount|rp }}{% else %}—{% endif %}</td>{% endif %}
           <td class="num"><strong>{{ item.line_total|rp }}</strong></td>
         </tr>
+        {% for r in item.return_rows %}<tr class="dp-swap-row"><td colspan="{% if invoice.has_line_discount %}6{% else %}5{% endif %}">↳ Diretur {{ r.quantity|floatformat:"-2" }} · nota kredit <a href="{% url 'merchant-credit-note-detail' r.note_id %}">{{ r.note.number }}</a>{% for ret in r.returns %} · <a href="{% url 'merchant-return-detail' ret.pk %}">Retur #{{ ret.pk }}</a>{% endfor %}{% if r.restock %} · kembali ke stok{% endif %}</td></tr>{% endfor %}
         {% for x in item.exchange_rows %}<tr class="dp-swap-row"><td colspan="{% if invoice.has_line_discount %}6{% else %}5{% endif %}">↳ Ditukar {{ x.quantity|floatformat:"-2" }} dengan <b>{{ x.replacement_sku }}</b> · <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a> · nota kredit {{ x.credit_note.number }}{% if x.condition == "damaged" %} · barang kembali rusak{% endif %}</td></tr>{% endfor %}
       {% empty %}
         <tr><td colspan="6" class="dp-empty">Invoice ini belum punya baris barang.</td></tr>

@@ -1656,7 +1656,9 @@ def merchant_return_detail(request, return_id):
     return render(request, "merchant/return_detail.html", _merchant_context(request, store,
         ret=ret, available_variants=available_variants, steps=[(k, labels[k]) for k in keys],
         finished=ret.status in {"refunded", "completed"},
-        returned_units=int(sum(i.quantity * i.unit_factor for i in ret.credit_note.items.all())) if ret.credit_note else None,
+        returned_units=return_service.units_returned(ret),
+        same_note=list(ReturnRequest.objects.filter(credit_note=ret.credit_note).exclude(pk=ret.pk)
+            .select_related("order_item")) if ret.credit_note_id else [],
         promo_cost=return_service.promo_cost(ret.credit_note) if ret.credit_note and ret.condition == "promo" else 0,
         audit=audit_trail(store, ret),
         done=done,
@@ -1732,8 +1734,23 @@ def merchant_return_create(request, order_id):
     if not (back.startswith("/books/") and url_has_allowed_host_and_scheme(back,
             allowed_hosts={request.get_host()})):
         back = reverse("merchant-order-detail", args=[order.id])
-    line = order.items.filter(pk=request.POST.get("order_item") or 0).first()
-    if line is None:
+    # The checklist posts pick=<line id> with qty_<line id>; the older single form posts order_item + quantity.
+    lines = {str(line.pk): line for line in order.items.all()}
+    rows = []
+    for pk in request.POST.getlist("pick"):
+        if pk in lines:
+            try:
+                qty = max(int(request.POST.get(f"qty_{pk}") or 0), 0)
+            except ValueError:
+                qty = 0
+            rows.append((lines[pk], qty))
+    if not rows and request.POST.get("order_item") in lines:
+        try:
+            qty = max(int(request.POST.get("quantity") or 0), 0)
+        except ValueError:
+            qty = 0
+        rows.append((lines[request.POST["order_item"]], qty))
+    if not rows:
         messages.error(request, "Pilih barang yang dikembalikan.")
         return redirect(back)
     kind = request.POST.get("request_type", "return_refund")
@@ -1748,22 +1765,23 @@ def merchant_return_create(request, order_id):
         except return_requests.ReturnRequestError as error:
             messages.error(request, str(error))
             return redirect(back)
-    try:
-        quantity = max(int(request.POST.get("quantity") or 0), 0)
-    except ValueError:
-        quantity = 0
     if kind == "return_refund" and request.POST.get("received") == "1":
-        return _record_received_return(request, store, order, line, quantity, reason, photo, back)
-    ret = ReturnRequest.objects.create(order=order, order_item=line, request_type=kind,
-        quantity=min(quantity, line.quantity),
-        reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
-        reason_detail=request.POST.get("reason_detail", "")[:1000], status="requested",
-        photo=photo, original_variant=line.variant)
-    AuditLog.objects.create(store=store, actor=request.user, action="return.created",
-        object_type="ReturnRequest", object_id=str(ret.pk), details={"order": str(order.id)})
-    messages.success(request, "Retur dicatat. Setujui setelah ada foto barang, lalu catat resi atau "
-        "terima barangnya.")
-    return redirect("merchant-return-detail", return_id=ret.pk)
+        return _record_received_return(request, store, order, rows, reason, photo, back)
+    made = []
+    for line, quantity in rows:
+        ret = ReturnRequest.objects.create(order=order, order_item=line, request_type=kind,
+            quantity=min(quantity, line.quantity),
+            reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
+            reason_detail=request.POST.get("reason_detail", "")[:1000], status="requested",
+            photo=photo if not made else None, original_variant=line.variant)
+        AuditLog.objects.create(store=store, actor=request.user, action="return.created",
+            object_type="ReturnRequest", object_id=str(ret.pk), details={"order": str(order.id)})
+        made.append(ret)
+    messages.success(request, ("Retur dicatat" if len(made) == 1 else f"{len(made)} retur dicatat")
+        + ". Setujui setelah ada foto barang, lalu catat resi atau terima barangnya.")
+    if len(made) == 1:
+        return redirect("merchant-return-detail", return_id=made[0].pk)
+    return redirect(reverse("merchant-returns") + "?status=open")
 
 
 def _bank_accounts_for(store):
@@ -1771,7 +1789,7 @@ def _bank_accounts_for(store):
     return list(bank_accounts(store))
 
 
-def _record_received_return(request, store, order, line, quantity, reason, photo, back):
+def _record_received_return(request, store, order, rows, reason, photo, back):
     """The goods are already here: credit note and stock now (``tax.returns.record_received_return``)."""
     from apps.accounting.bank import bank_accounts
     from apps.tax import returns as return_service
@@ -1785,17 +1803,20 @@ def _record_received_return(request, store, order, line, quantity, reason, photo
     except ValueError:
         issued_on = timezone.localdate()
     try:
-        ret = return_service.record_received_return(order, order_item=line, quantity=quantity,
+        rets = return_service.record_received_returns(order, rows=rows,
             reason=reason, reason_detail=request.POST.get("reason_detail", ""),
             condition=request.POST.get("condition", ""), issued_on=issued_on, excess_action=method,
             bank_account=bank, photo=photo, actor=request.user)
+        ret = rets[0]
     except return_service.ReturnError as error:
         messages.error(request, f"Retur tidak dicatat: {error}")
         return redirect(back)
-    AuditLog.objects.create(store=store, actor=request.user, action="return.settled_at_once",
-        object_type="ReturnRequest", object_id=str(ret.pk),
-        details={"order": str(order.id), "credit_note": ret.credit_note.number, "condition": ret.condition})
-    messages.success(request, f"Retur selesai: nota kredit {ret.credit_note.number}"
+    for each in rets:
+        AuditLog.objects.create(store=store, actor=request.user, action="return.settled_at_once",
+            object_type="ReturnRequest", object_id=str(each.pk),
+            details={"order": str(order.id), "credit_note": ret.credit_note.number, "condition": ret.condition})
+    messages.success(request, f"Retur selesai{f' ({len(rets)} barang)' if len(rets) > 1 else ''}: "
+        f"nota kredit {ret.credit_note.number}"
         + {"good": " dan barang kembali ke stok.", "promo": "; barang dipakai untuk promosi (biaya 6250)."}.get(
             ret.condition, "; barang rusak tidak masuk stok."))
     return redirect("merchant-return-detail", return_id=ret.pk)

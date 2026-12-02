@@ -21,7 +21,7 @@ from apps.shops.audit import trail as audit_trail
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import roles
 
-from . import credit_notes, quotes, receipts, recurring
+from . import credit_notes, quotes, receipts, recurring, sharing
 from .models import (
     CreditNote,
     CustomerReceipt,
@@ -218,14 +218,34 @@ def merchant_credit_note_detail(request, note_id):
             _audit(request, store, "credit_note.voided", note)
             messages.success(request, "Nota kredit dibatalkan dan jurnalnya dibalik.")
         return redirect("merchant-credit-note-detail", note.pk)
-    journal = entries_for(store, [("credit_note", note.pk)])
+    returns = list(note.return_requests.select_related("order_item"))
+    journal = entries_for(store, [("credit_note", note.pk), ("credit_note_promo", note.pk)])
     from apps.accounting.ledger import REFUNDS, control_tie
     # Retur penjualan in the books must equal the note's subtotal (nothing once it is voided).
     ledger_tie = control_tie(journal, REFUNDS, 0 if note.status == CreditNote.STATUS_VOID else note.subtotal,
         label="Retur penjualan", document_label="nilai nota (sebelum PPN)")
     return render(request, "merchant/credit_note_detail.html", _merchant_context(request, store,
         note=note, items=note.items.all(), journal=journal, ledger_tie=ledger_tie, can_edit=_can_edit(request, store),
-        audit=audit_trail(store, note)))
+        audit=audit_trail(store, note), returns=returns, promo=any(r.condition == "promo" for r in returns),
+        whatsapp=sharing.whatsapp_link(note.invoice.order.phone or "", _credit_note_text(note, returns))))
+
+
+def _credit_note_text(note, returns):
+    """The WhatsApp message to the buyer: what came back and where the money went."""
+    from apps.accounting.templatetags.books import rp
+    lines = [f"Halo {note.buyer_name},", "",
+        (f"Retur Anda sudah kami proses: nota kredit {note.number} untuk invoice {note.invoice.number}, "
+            f"senilai {rp(note.total)}.")]
+    for item in note.items.all():
+        lines.append(f"- {item.description} × {item.quantity:g}")
+    if note.applied:
+        lines.append(f"{rp(note.applied)} mengurangi tagihan invoice.")
+    if note.paid_out:
+        lines.append({"credit": f"{rp(note.paid_out)} menjadi saldo kredit untuk belanja berikutnya.",
+            "refund": f"{rp(note.paid_out)} kami kembalikan ke rekening Anda.",
+            "platform": f"{rp(note.paid_out)} dikembalikan oleh marketplace."}.get(note.excess_action, ""))
+    lines += ["", "Terima kasih."]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------

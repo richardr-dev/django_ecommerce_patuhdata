@@ -362,7 +362,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   condition `promo`, return_refund only, user decision 2026-12-01; migration `orders/0055`): the buyer gets the credit
   note as usual, the goods stay off the shelf, and `returns.post_promo` moves their sold cost from HPP 5100 to 6250 Sampel
   & promosi barang as `("credit_note_promo", note id)` (strict, same transaction; backlog poster; voiding the note
-  reverses it). The photo is optional there (the seller inspected the goods); unticked it
+  reverses it). **Several items in one return** (2026-12-01): the return form is a checklist (`pick` = order line
+  id, `qty_<id>`; old `order_item` + `quantity` still accepted) with a photo per line; with "Barang sudah saya terima"
+  `returns.record_received_returns` makes one ReturnRequest per item and **one** credit note for the parcel (one condition
+  for all); unticked, one request per item. `returns.units_returned` gives a return's own units on a shared note. The
+  invoice list rows have a "Retur / tukar" icon (`?retur=1`). After a return, each invoice line shows "↳ Diretur n · nota kredit · Retur #"
+  (credit-note items outside exchanges), and the invoice and credit note journal cards include the `credit_note_promo`
+  entry; the credit note page lists its returns and has "Kirim lewat WhatsApp" (`sales_views._credit_note_text`). The photo is optional there (the seller inspected the goods); unticked it
   is the old five-step request. Credit and restock match the invoice line of the same size
   (`returns._invoice_items`), never another size of the product.
 - **Where an exchange starts** (2026-11-30, `tests/test_exchange_flow.py`): Retur & penukaran has "Tukar barang" next to
@@ -417,6 +423,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
 - **Charts are drawn in HTML/CSS with one hue** (blue = magnitude; identity by label, not colour) and
   a hover tooltip (`data-tip`). Never put a Django float in `style="width:{{ x }}%"`: the Indonesian
   locale prints a decimal comma and the bar loses its width; use `|stringformat:"s"`.
+- **Mitra vs bukan mitra** (2026-12-01, `tests/test_mitra_split.py`): the invoice filter takes `jenis=mitra|non`
+  (`invoice_filters.MITRA_KINDS`: order has / has no `consignment_partner`), combined with `channel` ("Shopee + Ke mitra"),
+  shown as the "Penjualan" chip row on Invoice penjualan (counts follow the chosen channels; exports and Pesanan share
+  it). Filters only, no comparison panel (user decision): the same Semua / Ke mitra / Bukan mitra choice is on Rekap
+  per channel (`invoice_recap(jenis=)`, kept by `_period_bar.html keep_jenis` and the CSV), Laporan semua channel
+  (`sales_report(jenis=)`) and Analitik penjualan (`apply_filters` + `_margin(jenis)`); shown once the company has a
+  mitra sale (`report_views._has_mitra`).
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

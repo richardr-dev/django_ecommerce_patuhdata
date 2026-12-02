@@ -5,6 +5,9 @@ The list page, its CSV, Excel and PDF exports all read the same query parameters
 
   q          invoice no., order ref, buyer name, phone, or product name / SKU
   channel    one or more sales channels (shopee, tokopedia, web…; repeat the parameter)
+  jenis      mitra: sold to or through a mitra · non: every other sale (combine with channel:
+             Shopee mitra vs Shopee non-mitra)
+  mitra      one or more mitra ids
   inv        invoice tab: awaiting, overdue, paid, draft, void, none
   status     order status
   range      today | 7d | 30d | month | lastmonth | year
@@ -40,8 +43,9 @@ TABS = [
     ("none", "Belum diterbitkan", Q(invoice__isnull=True)),
 ]
 # Every query parameter this filter owns, so a link or a form can carry or clear them.
-KEYS = ("q", "channel", "mitra", "inv", "status", "range", "date_from", "date_to", "month", "min_total",
+KEYS = ("q", "channel", "jenis", "mitra", "inv", "status", "range", "date_from", "date_to", "month", "min_total",
     "max_total", "crm", "sort")
+MITRA_KINDS = {"mitra": "Ke mitra", "non": "Bukan mitra"}
 SORTS = [("newest", "Terbaru"), ("oldest", "Terlama"), ("total_desc", "Total terbesar"),
     ("total_asc", "Total terkecil"), ("due", "Jatuh tempo terdekat")]
 
@@ -140,6 +144,10 @@ def apply_filters(qs, params, today=None):
         qs = qs.filter(channel__in=channels)
         names = dict(Order.CHANNELS)
         active.append({"label": " + ".join(names.get(c, c) for c in channels), "keys": ["channel"]})
+    kind = params.get("jenis") or ""
+    if kind in MITRA_KINDS:   # mitra sales against everything else, on any channel
+        qs = qs.filter(consignment_partner__isnull=(kind == "non"))
+        active.append({"label": MITRA_KINDS[kind], "keys": ["jenis"]})
     partners = [int(v) for v in values(params, "mitra") if v.isdigit()]
     if partners:   # invoices sold to a mitra (a reseller...) through "Jual ke mitra"
         from apps.settlements.models import ConsignmentPartner

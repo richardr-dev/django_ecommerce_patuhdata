@@ -89,6 +89,7 @@
           {% if inv %}
           <span class="inline-flex gap-1 opacity-60 transition group-hover:opacity-100">
             <a href="{% url 'merchant-invoice-pdf' inv.id %}" title="Unduh PDF" aria-label="PDF {{ inv.number }}" class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "download" %}</a>
+            {% if inv.status != "void" and inv.status != "draft" %}<a href="{% url 'merchant-invoice-detail' inv.id %}?retur=1" title="Retur / tukar" aria-label="Retur atau tukar {{ inv.number }}" data-no-soft class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "undo" %}</a>{% endif %}
             <a href="{% url 'merchant-invoice-duplicate' inv.id %}" title="Duplikat" aria-label="Duplikat {{ inv.number }}" class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "copy" %}</a>
           </span>
           {% else %}

@@ -124,6 +124,16 @@
       </div>
     </div>
     {% endif %}
+    {% if mitra_chips or kind_filter %}
+    <div class="bb-filter-row" role="group" aria-label="Penjualan ke mitra atau bukan">
+      <span class="bb-filter-label">{% icon "users" %}Penjualan</span>
+      <div class="bb-chips">
+        <label><input type="radio" name="jenis" value="" class="peer sr-only"{% if not kind_filter %} checked{% endif %}><span class="bb-chip">Semua</span></label>
+        {% for chip in kind_chips %}<label><input type="radio" name="jenis" value="{{ chip.code }}" class="peer sr-only"{% if chip.active %} checked{% endif %}><span class="bb-chip">{{ chip.label }} <b>{{ chip.count }}</b></span></label>{% endfor %}
+        <span class="bb-hint">gabungkan dengan channel, mis. Shopee + Ke mitra</span>
+      </div>
+    </div>
+    {% endif %}
     {% if mitra_chips %}
     <div class="bb-filter-row" role="group" aria-label="Mitra">
       <span class="bb-filter-label">{% icon "store" %}Mitra</span>

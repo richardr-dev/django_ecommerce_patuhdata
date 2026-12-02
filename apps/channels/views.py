@@ -475,6 +475,15 @@ def merchant_sales_invoices(request):
         r["order__channel"], r["order__channel"]), "count": r["n"],
         "active": r["order__channel"] in channel_filter} for r in chip_rows]
     channel_total = sum(chip["count"] for chip in channel_chips)
+    # Mitra / non-mitra chips, counted within the chosen channels (so "Shopee": mitra 3 · bukan mitra 120).
+    kind_base = _Inv.objects.filter(store=store).exclude(status__in=(_Inv.STATUS_DRAFT, _Inv.STATUS_VOID))
+    if channel_filter:
+        kind_base = kind_base.filter(order__channel__in=channel_filter)
+    with_mitra = kind_base.filter(order__consignment_partner__isnull=False).count()
+    from .invoice_filters import MITRA_KINDS
+    kind_chips = [{"code": code, "label": label, "active": params.get("jenis") == code,
+        "count": with_mitra if code == "mitra" else kind_base.count() - with_mitra}
+        for code, label in MITRA_KINDS.items()]
     mitra_filter = {int(v) for v in values(params, "mitra") if v.isdigit()}
     mitra_chips = [{"id": r["order__consignment_partner"], "label": r["order__consignment_partner__name"],
         "count": r["n"], "active": r["order__consignment_partner"] in mitra_filter}
@@ -497,6 +506,7 @@ def merchant_sales_invoices(request):
         min_total=params.get("min_total", ""), max_total=params.get("max_total", ""),
         query=params.get("q", "").strip(), filter_query=filter_query,
         channel_chips=channel_chips, channel_total=channel_total, mitra_chips=mitra_chips,
+        kind_chips=kind_chips, kind_filter=params.get("jenis", ""),
         channel_choices=channel_choices, status_choices=status_choices,
         revenue=revenue, order_count=order_count, outstanding=outstanding,
         overdue_total=overdue_total, paid_total=paid_total,
@@ -696,7 +706,13 @@ def merchant_invoice_detail(request, invoice_id):
     payments = invoice.payments.all()
     amount_paid = sum(p.amount for p in payments)
     credited = invoice.credited
-    order_lines_list = list(invoice.order.items.all())
+    order_lines_list = list(invoice.order.items.select_related("product", "variant__group", "variant__product"))
+    for line in order_lines_list:   # a picture per line, so the return checklist is easy to scan
+        if line.variant_id:
+            line.photo = line.variant.image_url
+        else:
+            first = line.product.images.first()
+            line.photo = first.image_url if first else ""
     if invoice.status != "void":   # a return form offers only what has not come back yet
         from apps.tax.returns import units_left
         left = units_left(invoice, order_lines_list)
@@ -722,6 +738,7 @@ def merchant_invoice_detail(request, invoice_id):
     credit_notes = list(invoice.credit_notes.all())
     journal = entries_for(store, [("invoice", invoice.pk)]
         + [("credit_note", note.pk) for note in credit_notes]
+        + [("credit_note_promo", note.pk) for note in credit_notes]   # returns kept for promotion
         + [("invoice_payment", payment.pk) for payment in payments]
         + [("payment", tx.pk) for tx in order.payment_transactions.all()]
         + [("refund", refund.pk) for refund in order.refunds.all()])
@@ -741,6 +758,20 @@ def merchant_invoice_detail(request, invoice_id):
 
     from .invoice_recap import marketplace_summary
     swap = exchange_context(store, invoice, items)
+    # Units that came back by return (credit notes outside exchanges), shown under their line like a swap.
+    from apps.tax.models import CreditNoteItem
+    swap_notes = {x.credit_note_id for x in swap["swaps"]}
+    returned = {}
+    for row in (CreditNoteItem.objects.filter(note__invoice=invoice).exclude(note__status="void")
+            .exclude(note_id__in=swap_notes).exclude(invoice_item=None)
+            .select_related("note").prefetch_related("note__return_requests__order_item")):
+        returned.setdefault(row.invoice_item_id, []).append(row)
+    for item in items:
+        item.return_rows = returned.get(item.pk, [])
+        for row in item.return_rows:   # the returns of this line's product and size, not the whole parcel
+            row.returns = [ret for ret in row.note.return_requests.all() if ret.order_item
+                and ret.order_item.product_id == item.product_id
+                and (not item.variant_id or ret.order_item.variant_id == item.variant_id)]
     share_url, text = "", ""
     if invoice.status not in (Invoice.STATUS_VOID, Invoice.STATUS_DRAFT):
         share_url = sharing.public_url(request, invoice)

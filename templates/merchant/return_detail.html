@@ -18,6 +18,7 @@
   <div>
     <b>Retur selesai.</b>
     <span>{{ returned_units }} unit diterima kembali · nota kredit <a href="{% url 'merchant-credit-note-detail' cn.id %}">{{ cn.number }}</a> {{ cn.total|rp }}{% if ret.condition == "good" %} · barang kembali ke stok{% elif ret.condition == "damaged" %} · barang rusak, tidak masuk stok{% elif ret.condition == "promo" %} · dipakai untuk promosi, harga pokoknya {{ promo_cost|rp }} jadi biaya 6250{% endif %}.</span>
+    {% if same_note %}<span>Satu nota kredit dengan {% for o in same_note %}<a href="{% url 'merchant-return-detail' o.pk %}">Retur #{{ o.pk }}</a> ({{ o.order_item.name }}){% if not forloop.last %}, {% endif %}{% endfor %}; jumlah di bawah untuk seluruh nota.</span>{% endif %}
     <ul class="rt-money">
       {% if cn.applied %}<li><span>Mengurangi tagihan {% if inv %}{{ inv.number }}{% else %}invoice{% endif %}</span><b>{{ cn.applied|rp }}</b></li>{% endif %}
       {% if cn.paid_out %}<li><span>{% if cn.excess_action == "platform" %}Dipotong dari pencairan {{ ret.order.get_channel_display }}{% elif cn.excess_action == "refund" %}Dikembalikan ke pembeli{% if cn.bank_account %} dari {{ cn.bank_account.name }}{% endif %}{% else %}Jadi kredit pelanggan (dipakai di invoice berikutnya){% endif %}</span><b>{{ cn.paid_out|rp }}</b></li>{% endif %}

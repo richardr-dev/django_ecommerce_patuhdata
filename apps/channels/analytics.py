@@ -51,10 +51,10 @@ def _sales(store, params, today):
     return scoped.exclude(status__in=NOT_A_SALE), scoped, active
 
 
-def _margin(store, start, end, channels):
+def _margin(store, start, end, channels, jenis=""):
     """What is left after the cost of goods and the fees the marketplace kept, from the same report
     as Laporan margin per channel (net sales there exclude cancelled, returned and discounts)."""
-    report = sales_report(store, start, end)
+    report = sales_report(store, start, end, jenis=jenis)
     rows = [r for r in report["channels"] if not channels or r["channel"] in channels]
     total = {key: sum((r[key] for r in rows), Decimal(0)) for key in ("net_sales", "cogs", "fees", "margin")}
     total["margin_pct"] = round(float(total["margin"]) / float(total["net_sales"]) * 100, 1) \
@@ -174,7 +174,7 @@ def analyze(store, params, today=None):
     weekdays = _bars([{"label": WEEKDAYS[i], "revenue": weekday[i][0], "orders": weekday[i][1]}
         for i in range(7)], lambda r: r["orders"])
 
-    margin = _margin(store, start, end, values(params, "channel"))
+    margin = _margin(store, start, end, values(params, "channel"), params.get("jenis", ""))
     no_cost = (OrderItem.objects.filter(order__in=sales, unit_cost__isnull=True,
         product__cost_price__isnull=True).filter(Q(variant__isnull=True) | Q(variant__cost_price__isnull=True))
         .values("product").distinct().count())

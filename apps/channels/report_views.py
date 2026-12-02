@@ -11,10 +11,23 @@ from django.utils.dateparse import parse_date
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.permissions import roles
+from apps.tax.models import Invoice
 
 from . import analytics, sales_export
 from .invoice_recap import invoice_recap
 from .reporting import sales_report
+
+# Penjualan: Semua · Ke mitra · Bukan mitra (the invoice list's `jenis` filter), on every sales report.
+MITRA_TABS = [("", "Semua"), ("mitra", "Ke mitra"), ("non", "Bukan mitra")]
+
+
+def _jenis(request):
+    value = request.GET.get("jenis", "")
+    return value if value in ("mitra", "non") else ""
+
+
+def _has_mitra(store):
+    return Invoice.objects.filter(store=store, order__consignment_partner__isnull=False).exists()
 
 REPORT_ROLES = roles("reports.view")
 
@@ -39,7 +52,8 @@ def merchant_sales_overview(request):
     channel = request.GET.get("channel") or None
     if channel not in {code for code, _ in Order.CHANNELS}:
         channel = None
-    report = sales_report(store, start, end, channel=channel)
+    jenis = _jenis(request)
+    report = sales_report(store, start, end, channel=channel, jenis=jenis)
     if request.GET.get("format") == "csv" and request.GET.get("view") == "kategori":
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="penjualan-per-kategori-{start}-{end}.csv"'
@@ -64,7 +78,7 @@ def merchant_sales_overview(request):
         return response
     return render(request, "merchant/sales_overview.html", _merchant_context(request, store,
         report=report, start=start, end=end, channel=channel, channels=Order.CHANNELS,
-        today=date.today()))
+        jenis=jenis, kinds=MITRA_TABS, has_mitra=bool(jenis) or _has_mitra(store), today=date.today()))
 
 
 @login_required(login_url="/login/")
@@ -80,7 +94,8 @@ def merchant_channel_recap(request):
     if request.GET.get("start") and request.GET.get("end"):
         preset = "custom"
     end = min(end, today) if preset != "custom" else end
-    recap = invoice_recap(store, start, end, today=today)
+    jenis = _jenis(request)
+    recap = invoice_recap(store, start, end, today=today, jenis=jenis)
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="rekap-channel-{start}-{end}.csv"'
@@ -97,7 +112,8 @@ def merchant_channel_recap(request):
             totals["overdue"], totals["void_count"]])
         return response
     return render(request, "merchant/channel_recap.html", _merchant_context(request, store,
-        recap=recap, start=start, end=end, label=label, preset=preset,
+        recap=recap, start=start, end=end, label=label, preset=preset, jenis=jenis, kinds=MITRA_TABS,
+        has_mitra=bool(jenis) or _has_mitra(store),
         presets=period_tools.PRESETS))
 
 
@@ -202,7 +218,8 @@ def merchant_sales_analytics(request):
             "date_from", "date_to", "month")) else "30d"),
         date_from=request.GET.get("date_from", ""), date_to=request.GET.get("date_to", ""),
         channel_choices=[(c, n) for c, n in Order.CHANNELS if c in used], channel_selected=selected,
-        channel_qs=urlencode([("channel", c) for c in selected])))
+        channel_qs=urlencode([("channel", c) for c in selected]), jenis=_jenis(request), kinds=MITRA_TABS,
+        has_mitra=bool(_jenis(request)) or _has_mitra(store)))
 
 
 @login_required(login_url="/login/")

@@ -210,3 +210,64 @@ class SettleOpenReturnTests(Base):
         self.assertEqual(dict((k, n) for k, _label, n in page.context["statuses"])["open"], 1)
         done = self.client.get(reverse("merchant-returns"), {"status": "done"})
         self.assertNotContains(done, reverse("merchant-return-detail", args=[self.ret.pk]))
+
+
+class ParcelReturnTests(Base):
+    """Two items of one sale come back together: one credit note, both restocked, two rows on the list."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.owner)
+        record_opening_balances(self.store)
+        self.inv = self.invoice(kabel=2, lampu=1, credit=True)
+        self.kabel_line = self.inv.order.items.get(product=self.kabel)
+        self.lampu_line = self.inv.order.items.get(product=self.lampu)
+        self.url = reverse("merchant-invoice-detail", args=[self.inv.pk])
+
+    def test_one_credit_note_for_the_parcel(self):
+        kabel_before, lampu_before = self.on_hand(self.kabel), self.on_hand(self.lampu)
+        self.client.post(reverse("merchant-return-create", args=[self.inv.order.id]), {
+            "pick": [self.kabel_line.pk, self.lampu_line.pk], f"qty_{self.kabel_line.pk}": "2",
+            f"qty_{self.lampu_line.pk}": "1", "request_type": "return_refund", "reason": "wrong_item",
+            "received": "1", "condition": "good", "refund_method": "credit", "next": self.url})
+        rets = list(ReturnRequest.objects.filter(order=self.inv.order).order_by("pk"))
+        self.assertEqual(len(rets), 2)
+        self.assertEqual({r.credit_note_id for r in rets}, {rets[0].credit_note_id})
+        self.assertEqual({r.status for r in rets}, {"refunded"})
+        self.assertEqual(rets[0].credit_note.items.count(), 2)
+        self.assertEqual((self.on_hand(self.kabel), self.on_hand(self.lampu)), (kabel_before + 2, lampu_before + 1))
+        page = self.client.get(reverse("merchant-return-detail", args=[rets[1].pk]))
+        self.assertEqual(page.context["returned_units"], 1)
+        self.assertContains(page, "Satu nota kredit dengan")
+
+    def test_nothing_ticked_records_nothing(self):
+        self.client.post(reverse("merchant-return-create", args=[self.inv.order.id]), {
+            "request_type": "return_refund", "received": "1", "condition": "good", "next": self.url})
+        self.assertFalse(ReturnRequest.objects.filter(order=self.inv.order).exists())
+
+    def test_the_form_lists_every_item_and_the_invoice_list_has_the_shortcut(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, 'name="pick"', count=2)
+        listing = self.client.get(reverse("merchant-sales-invoices"))
+        self.assertContains(listing, f"{self.url}?retur=1")
+
+
+class ReturnDocumentsTests(ParcelReturnTests):
+    """After a parcel return: each invoice line says what came back, and the credit note names its returns,
+    shows the promotion entry and offers a WhatsApp message to the buyer."""
+
+    def test_invoice_lines_and_credit_note(self):
+        self.client.post(reverse("merchant-return-create", args=[self.inv.order.id]), {
+            "pick": [self.kabel_line.pk, self.lampu_line.pk], f"qty_{self.kabel_line.pk}": "1",
+            f"qty_{self.lampu_line.pk}": "1", "request_type": "return_refund", "reason": "wrong_item",
+            "received": "1", "condition": "promo", "refund_method": "credit", "next": self.url})
+        rets = list(ReturnRequest.objects.filter(order=self.inv.order).order_by("pk"))
+        page = self.client.get(self.url)
+        self.assertContains(page, "↳ Diretur 1", count=2)
+        self.assertContains(page, f"Retur #{rets[0].pk}", count=1)   # each line names its own return
+        note = rets[0].credit_note
+        detail = self.client.get(reverse("merchant-credit-note-detail", args=[note.pk]))
+        self.assertContains(detail, f"Retur #{rets[1].pk}")
+        self.assertContains(detail, "Kirim lewat WhatsApp")
+        self.assertContains(detail, "Sampel")                    # the 6250 entry is in the journal card
+        self.assertContains(detail, "Dipakai untuk promosi")

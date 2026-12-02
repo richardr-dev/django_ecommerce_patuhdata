@@ -11,7 +11,7 @@
     </div>
     <div class="flex flex-wrap gap-2">
       <a class="btn" href="{% url 'merchant-channel-recap' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">Rekap invoice per channel →</a>
-      <a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}&format=csv">Ekspor CSV</a>
+      <a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}{% if jenis %}&jenis={{ jenis }}{% endif %}&format=csv">Ekspor CSV</a>
     </div>
   </div>
 </section>
@@ -21,6 +21,8 @@
   <label class="field !flex-col !items-start"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
   <label class="field !flex-col !items-start"><span>Channel</span>
     <select name="channel"><option value="">Semua channel</option>{% for code, label in channels %}<option value="{{ code }}" {% if code == channel %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% if has_mitra %}<label class="field !flex-col !items-start"><span>Penjualan</span>
+    <select name="jenis">{% for code, text in kinds %}<option value="{{ code }}"{% if code == jenis %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
   <button class="btn-primary self-end">Terapkan</button>
 </form>
 
@@ -64,7 +66,7 @@
 {% with cats=report.categories %}
 <section class="panel" id="per-kategori">
   <header><div><h2>Per kategori</h2><p>Penjualan per kategori utama dan sub-kategorinya, dari harga baris sebelum diskon pesanan. Margin di sini sebelum biaya marketplace, karena biaya dipotong per pesanan, bukan per barang.</p></div>
-    {% if cats.rows %}<a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}&format=csv&view=kategori" data-no-soft>{% icon "download" %} CSV per kategori</a>{% endif %}</header>
+    {% if cats.rows %}<a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}{% if jenis %}&jenis={{ jenis }}{% endif %}&format=csv&view=kategori" data-no-soft>{% icon "download" %} CSV per kategori</a>{% endif %}</header>
   {% if cats.missing_cost %}<p class="notice" style="margin:0 18px 12px">Harga pokok belum diisi untuk <b>{{ cats.missing_cost }} produk</b> yang terjual. HPP-nya dihitung 0, jadi margin kategorinya terlihat terlalu besar. Isi harga pokok di <a href="{% url 'merchant-entity-list' 'products' %}">Produk</a>.</p>{% endif %}
   <div class="scroll-x">
   <table class="tbl">

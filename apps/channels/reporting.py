@@ -43,11 +43,13 @@ def _blank(channel):
         "fees": ZERO, "fee_orders": 0}
 
 
-def sales_report(store, start, end, *, channel=None):
+def sales_report(store, start, end, *, channel=None, jenis=""):
     orders = Order.objects.filter(store=store, created_at__date__range=(start, end)).exclude(
         status__in=UNPAID).exclude(order_type="opening")
     if channel:
         orders = orders.filter(channel=channel)
+    if jenis in ("mitra", "non"):   # Ke mitra / Bukan mitra
+        orders = orders.filter(consignment_partner__isnull=(jenis == "non"))
     rows = defaultdict(lambda: None)
 
     def row(code):

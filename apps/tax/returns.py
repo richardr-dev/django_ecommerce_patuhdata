@@ -272,22 +272,54 @@ def record_received_return(order, *, order_item, quantity, reason, reason_detail
     return received): record it and settle it at once, so the credit note and the stock movement
     happen now instead of after four more clicks. ``quantity`` 0 means every unit still returnable.
     All or nothing: a refusal leaves no return request behind. Raises ReturnError."""
+    return record_received_returns(order, rows=[(order_item, quantity)], reason=reason,
+        reason_detail=reason_detail, condition=condition, issued_on=issued_on, excess_action=excess_action,
+        bank_account=bank_account, photo=photo, actor=actor)[0]
+
+
+@transaction.atomic
+def record_received_returns(order, *, rows, reason, reason_detail="", condition, issued_on,
+        excess_action="credit", bank_account=None, photo=None, actor=None):
+    """Several items of one sale coming back together: one return request per item (so each shows on
+    Retur & penukaran) and **one** credit note for all of them. ``rows`` is [(order_item, quantity)],
+    quantity 0 = every unit still returnable. One condition for the whole parcel. All or nothing."""
     from apps.orders.models import ReturnRequest
     if condition not in dict(ReturnRequest.CONDITIONS):
         raise ReturnError("Pilih kondisi barang: layak jual atau rusak.")
-    ret = ReturnRequest.objects.create(order=order, order_item=order_item, request_type="return_refund",
-        quantity=min(max(int(quantity or 0), 0), order_item.quantity),
-        reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
-        reason_detail=(reason_detail or "")[:1000], status="inspected", condition=condition,
-        photo=photo, original_variant=order_item.variant)
-    row = next((r for r in returnable_lines(ret) if r["line"].pk == order_item.pk), None)
-    units = row["suggested"] if row else 0
-    if units <= 0:
-        raise ReturnError(f"{order_item.name}: semua unit sudah diretur atau dikreditkan.")
-    settle_refund(ret, quantities={order_item.pk: units}, issued_on=issued_on,
+    rets, quantities = [], {}
+    for order_item, quantity in rows:
+        if order_item.pk in quantities:
+            continue
+        ret = ReturnRequest.objects.create(order=order, order_item=order_item, request_type="return_refund",
+            quantity=min(max(int(quantity or 0), 0), order_item.quantity),
+            reason=reason if reason in dict(ReturnRequest.REASONS) else "other",
+            reason_detail=(reason_detail or "")[:1000], status="inspected", condition=condition,
+            photo=photo if not rets else None, original_variant=order_item.variant)
+        row = next((r for r in returnable_lines(ret) if r["line"].pk == order_item.pk), None)
+        units = row["suggested"] if row else 0
+        if units <= 0:
+            raise ReturnError(f"{order_item.name}: semua unit sudah diretur atau dikreditkan.")
+        quantities[order_item.pk] = units
+        rets.append(ret)
+    if not rets:
+        raise ReturnError("Pilih barang yang dikembalikan.")
+    note = settle_refund(rets[0], quantities=quantities, issued_on=issued_on,
         excess_action=excess_action, bank_account=bank_account, actor=actor)
-    ret.refresh_from_db()
-    return ret
+    for ret in rets[1:]:   # the same credit note settles every item of the parcel
+        ret.credit_note, ret.status, ret.settled_at = note, "refunded", timezone.now()
+        ret.save(update_fields=["credit_note", "status", "settled_at", "updated_at"])
+    for ret in rets:
+        ret.refresh_from_db()
+    return rets
+
+
+def units_returned(ret):
+    """Units of ``ret``'s own item on its credit note (a note may settle several items of one parcel)."""
+    if not ret.credit_note_id or ret.order_item is None:
+        return None
+    invoice_items = {item.pk for item in _invoice_items(ret.credit_note.invoice, ret.order_item)}
+    return int(sum(i.quantity * i.unit_factor for i in ret.credit_note.items.all()
+        if i.invoice_item_id in invoice_items))
 
 
 SETTLE_NOW_FROM = ("requested", "approved", "item_received")

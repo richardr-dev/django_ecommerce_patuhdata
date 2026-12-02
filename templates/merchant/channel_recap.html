@@ -7,10 +7,14 @@
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-sales-overview' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "bar-chart" %} Margin per channel</a>
     <a class="btn" href="{% url 'merchant-sales-export' %}?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "file" %} Data lengkap</a>
-    <a class="btn" href="?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&format=csv">{% icon "download" %} CSV</a>
+    <a class="btn" href="?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% if jenis %}&jenis={{ jenis }}{% endif %}&format=csv">{% icon "download" %} CSV</a>
   </div>
 </div>
-{% include "merchant/_period_bar.html" %}
+{% include "merchant/_period_bar.html" with keep_jenis=jenis %}
+{% if has_mitra %}<nav class="bb-chips rc-kind" aria-label="Penjualan ke mitra atau bukan">
+  <span class="bb-filter-label">Penjualan</span>
+  {% for code, text in kinds %}<a class="bb-chip{% if jenis == code %} on{% endif %}" href="?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% if code %}&jenis={{ code }}{% endif %}">{{ text }}</a>{% endfor %}
+</nav>{% endif %}
 
 <div class="tiles">
   <div class="tile accent"><small>Penjualan bersih (diinvoice)</small><strong>{{ recap.totals.net|rp }}</strong><span>{{ recap.totals.count }} invoice{% if recap.totals.credited %} · nota kredit {{ recap.totals.credited|rp }}{% endif %}</span></div>
@@ -27,14 +31,14 @@
     <tbody>
     {% for r in recap.channels %}
       <tr>
-        <td><a class="rowlink" href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.label }}</a>{% if r.void_count %}<small>{{ r.void_count }} dibatalkan</small>{% endif %}</td>
+        <td><a class="rowlink" href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}{% if jenis %}&jenis={{ jenis }}{% endif %}&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.label }}</a>{% if r.void_count %}<small>{{ r.void_count }} dibatalkan</small>{% endif %}</td>
         <td class="num">{{ r.count }}</td>
         <td class="num">{{ r.invoiced|rp }}</td>
         <td class="num">{% if r.tax %}{{ r.tax|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num">{% if r.credited %}<span class="neg">−{{ r.credited|rp }}</span><small>{{ r.credit_count }} nota</small>{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num"><strong>{{ r.net|rp }}</strong></td>
         <td class="num"><div class="progress" style="width:70px;margin:0 0 4px auto"><span style="width:{{ r.share }}%"></span></div>{{ r.share }}%</td>
-        <td class="num">{% if r.outstanding %}<a class="rowlink" href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}&inv=awaiting&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.outstanding|rp }}</a>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td class="num">{% if r.outstanding %}<a class="rowlink" href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}{% if jenis %}&jenis={{ jenis }}{% endif %}&inv=awaiting&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.outstanding|rp }}</a>{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num {% if r.overdue %}neg{% endif %}">{% if r.overdue %}<strong>{{ r.overdue|rp }}</strong><small>{{ r.overdue_count }} invoice</small>{% else %}<span class="muted">–</span>{% endif %}</td>
         {% if recap.has_marketplace %}
         <td class="num">{% if r.fees %}{{ r.fees|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
