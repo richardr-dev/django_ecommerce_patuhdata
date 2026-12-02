@@ -3,6 +3,7 @@ import io
 import logging
 import re
 from collections import OrderedDict
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
@@ -76,6 +77,9 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
     SKUs and skips stock deduction. Use for importing past orders when catalog isn't set up yet.
     soft=False (default): strict mode — raises ChannelImportError on unknown SKU or low stock.
     """
+    from . import holds
+    if data.state not in holds.IN_PROGRESS:   # the order moved on: what the API held for it is free again first
+        holds.release(channel, data.external_id)
     existing = ChannelOrder.objects.filter(channel=channel,
         external_order_id=data.external_id).select_related("order").first()
     if existing:
@@ -635,17 +639,55 @@ def pull_channel_orders():
     whole batch imported, so a short-stock order is retried after the seller restocks."""
     imported = 0
     for channel in SalesChannel.objects.filter(is_active=True, connection="api"):
-        started = timezone.now()
-        try:
-            orders = adapter_for(channel).fetch_orders(since=channel.last_order_sync_at)
-        except (ChannelNotReady, ProviderError) as error:
-            channel.last_error = str(error)[:300]
-            channel.save(update_fields=["last_error"])
-            continue
-        summary = import_orders(channel, orders)
-        imported += summary["created"]
-        channel.last_error = "; ".join(summary["errors"])[:300]
-        if not summary["errors"]:
-            channel.last_order_sync_at = started
-        channel.save(update_fields=["last_error", "last_order_sync_at"])
+        imported += pull_one_channel(channel)["created"]
     return imported
+
+
+def pull_one_channel(channel, *, imported_by=None):
+    """One API pull for one shop (the worker, or "Sinkron sekarang"). Same rule as a marketplace file: an
+    order becomes a sale when the marketplace calls it finished, a cancelled or returned one takes it back, and
+    one still in progress waits for a later pull (it comes again when its status changes)."""
+    started = timezone.now()
+    try:
+        orders = adapter_for(channel).fetch_orders(since=channel.last_order_sync_at)
+    except (ChannelNotReady, ProviderError) as error:
+        channel.last_error = str(error)[:300]
+        channel.save(update_fields=["last_error"])
+        return {"created": 0, "errors": [channel.last_error], "duplicates": 0}
+    from . import holds
+    summary_holds = holds.follow(channel, orders)   # in progress: hold the stock; finished or gone: give it back
+    summary = import_orders(channel, orders, states=IMPORT_FINISHED, imported_by=imported_by,
+        file_name="API Shopee" if channel.platform == "shopee" else "API")
+    channel.last_error = "; ".join(summary["errors"])[:300]
+    if not summary["errors"]:
+        channel.last_order_sync_at = started
+    channel.save(update_fields=["last_error", "last_order_sync_at"])
+    summary["held"], summary["released"] = summary_holds
+    summary["income"] = pull_income(channel, actor=imported_by, force=imported_by is not None)
+    return summary
+
+
+INCOME_EVERY = timedelta(hours=1)   # the worker reads released money at most hourly; "Sinkron sekarang" at once
+
+
+def pull_income(channel, *, actor=None, force=False):
+    """What the marketplace released since the last pull: fees, PPh 22 and the payout, booked through the same
+    income import as the Penghasilan file, into the shop's chosen payout account. Without that account it
+    waits (and says so). Released money is idempotent per order, so the window overlaps safely."""
+    from .income import import_income
+    adapter = adapter_for(channel)
+    if not hasattr(adapter, "fetch_income"):
+        return None
+    if channel.payout_bank_account_id is None:
+        return {"waiting": "Pilih rekening tujuan pencairan agar biaya dan dana cair tercatat otomatis."}
+    if not force and channel.last_income_sync_at and timezone.now() - channel.last_income_sync_at < INCOME_EVERY:
+        return None
+    started = timezone.now()
+    try:
+        rows = adapter.fetch_income(since=channel.last_income_sync_at)
+    except (ChannelNotReady, ProviderError) as error:
+        return {"errors": [str(error)[:300]]}
+    summary = import_income(channel, rows, actor=actor, bank_account=channel.payout_bank_account)
+    channel.last_income_sync_at = started   # orders not imported yet are listed, and come again in the overlap
+    channel.save(update_fields=["last_income_sync_at"])
+    return summary

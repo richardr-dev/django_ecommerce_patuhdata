@@ -1,0 +1,62 @@
+{% load static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Integrasi marketplace · {{ platform_name }}</title><meta name="robots" content="noindex">
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/login.css' %}">
+<style>.pi-card+.pi-card{margin-top:20px}.pi-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pi-head h2{margin:0;font-size:20px}.pi-state{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600;background:#fff4e5;color:#b85d00}.pi-state.ok{background:#e6f7ee;color:#0d7a3e}.pi-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}.pi-actions .ln-btn{width:auto;padding:0 22px;margin:0}.pi-ghost{height:44px;padding:0 18px;border-radius:12px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;font:inherit;font-weight:600;cursor:pointer}.pi-danger{border-color:#f0b4b4;color:#c92a2a}.pi-steps{margin:12px 0 0;padding-left:18px;color:#5b7186;font-size:13px;line-height:1.7}.pi-steps a{color:#0b6fb8}</style></head>
+<body class="ln ln-wide"><main class="ln-wrap">{% include "platform/_nav.html" with active="integrations" %}
+  {% for m in messages %}<p class="ln-msg {% if m.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ m }}</p>{% endfor %}
+  {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="ln-card pi-card">
+    <div class="pi-head"><h1 style="margin:0">Integrasi marketplace</h1></div>
+    <p class="ln-sub">Satu aplikasi partner per marketplace melayani semua perusahaan. Isi kuncinya sekali di sini; setelah itu setiap perusahaan menghubungkan tokonya sendiri lewat <b>Marketplace › (toko) › Hubungkan</b>. Kunci rahasia disimpan terenkripsi dan tidak ditampilkan lagi.</p>
+  </div>
+
+  <div class="ln-card pi-card" id="shopee">
+    <div class="pi-head"><h2>Shopee Open Platform</h2>
+      <span class="pi-state{% if shopee.ready %} ok{% endif %}">{% if shopee.ready %}Aktif · {% if shopee.live %}live{% else %}sandbox{% endif %}{% if shopee.source == "server" %} · dari server{% endif %}{% else %}Belum dipasang{% endif %}</span></div>
+    <ol class="pi-steps">
+      <li>Daftar di <a href="https://open.shopee.com" target="_blank" rel="noopener">open.shopee.com</a> sebagai developer perusahaan, buat aplikasi jenis <i>ERP System</i>.</li>
+      <li>Isi <b>Redirect URL</b> aplikasi dengan alamat di bawah, lalu salin Partner ID dan Partner key ke sini.</li>
+      <li>Mulai dengan kunci <b>sandbox</b>; setelah Shopee menyetujui aplikasi, ganti ke kunci live dan centang "Live".</li>
+    </ol>
+    <label class="ln-field" style="margin-top:14px"><span>Redirect URL untuk Shopee</span><input class="ln-copy" readonly value="{{ shopee_callback }}" onclick="this.select()" aria-label="Redirect URL Shopee"></label>
+    <form method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="section" value="shopee">
+      <div class="ln-grid">
+        <label class="ln-field"><span>Partner ID</span><span class="ln-input"><input name="shopee_partner_id" inputmode="numeric" autocomplete="off" value="{% if post %}{{ post.shopee_partner_id }}{% else %}{{ conf.shopee_partner_id }}{% endif %}" placeholder="mis. 2001234"></span></label>
+        <label class="ln-field"><span>Partner key</span><span class="ln-input"><input type="password" name="shopee_partner_key" autocomplete="new-password" placeholder="{{ shopee_key_shown|default:'tempel partner key' }}"></span>
+          <span class="ln-help">{% if shopee_key_shown %}Kosongkan untuk tetap memakai kunci yang tersimpan.{% else %}Belum ada kunci tersimpan.{% endif %}</span></label>
+      </div>
+      <label class="ln-check"><input type="checkbox" name="shopee_live" value="1"{% if post %}{% if post.shopee_live %} checked{% endif %}{% elif conf.shopee_live %} checked{% endif %}> Live (partner.shopeemobile.com). Tidak dicentang: sandbox.</label>
+      <div class="pi-actions">
+        <button class="ln-btn">Simpan kunci Shopee</button>
+        {% if conf.shopee_partner_id %}<button class="pi-ghost pi-danger" name="clear" value="1" type="submit">Hapus kunci</button>{% endif %}
+      </div>
+    </form>
+    {% if shopee.ready %}<form method="post" class="pi-actions">{% csrf_token %}<input type="hidden" name="section" value="shopee_test"><button class="pi-ghost">Uji kunci ke Shopee</button><span class="ln-help" style="margin:0">Toko terhubung lewat API: {{ connected.shopee|default:0 }}</span></form>{% endif %}
+  </div>
+
+  <div class="ln-card pi-card" id="tiktok">
+    <div class="pi-head"><h2>TikTok Shop (termasuk Tokopedia)</h2>
+      <span class="pi-state{% if tiktok.ready %} ok{% endif %}">{% if tiktok.ready %}Kunci tersimpan{% if tiktok.source == "server" %} · dari server{% endif %}{% else %}Belum dipasang{% endif %}</span></div>
+    <ol class="pi-steps">
+      <li>Daftar di <a href="https://partner.tiktokshop.com" target="_blank" rel="noopener">partner.tiktokshop.com</a> sebagai developer (ISV), buat aplikasi untuk pasar Indonesia.</li>
+      <li>Salin App key, App secret dan Service ID ke sini.</li>
+    </ol>
+    <p class="ln-msg bad" style="margin-top:12px">Konektor TikTok Shop belum dibuat. Kunci bisa disimpan sekarang; tombol "Hubungkan" di halaman toko muncul setelah konektornya selesai. Sementara itu pakai impor file.</p>
+    <form method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="section" value="tiktok">
+      <div class="ln-grid">
+        <label class="ln-field"><span>App key</span><span class="ln-input"><input name="tiktok_app_key" autocomplete="off" value="{% if post %}{{ post.tiktok_app_key }}{% else %}{{ conf.tiktok_app_key }}{% endif %}"></span></label>
+        <label class="ln-field"><span>App secret</span><span class="ln-input"><input type="password" name="tiktok_app_secret" autocomplete="new-password" placeholder="{{ tiktok_secret_shown|default:'tempel app secret' }}"></span>
+          <span class="ln-help">{% if tiktok_secret_shown %}Kosongkan untuk tetap memakai yang tersimpan.{% else %}Belum ada secret tersimpan.{% endif %}</span></label>
+        <label class="ln-field"><span>Service ID</span><span class="ln-input"><input name="tiktok_service_id" autocomplete="off" value="{% if post %}{{ post.tiktok_service_id }}{% else %}{{ conf.tiktok_service_id }}{% endif %}"></span></label>
+      </div>
+      <div class="pi-actions">
+        <button class="ln-btn">Simpan kunci TikTok Shop</button>
+        {% if conf.tiktok_app_key %}<button class="pi-ghost pi-danger" name="clear" value="1" type="submit">Hapus kunci</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</main></body></html>

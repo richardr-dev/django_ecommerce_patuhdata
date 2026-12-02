@@ -99,16 +99,36 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   form: it has no pricing or posting of its own. Two ways in: paste from Excel (`No. ref; pelanggan; tanggal; jatuh tempo;
   SKU atau jasa; jumlah; harga; diskon; telepon; alamat; saluran; ongkir ditagih; ongkir dibayar`; "ongkir ditagih" is
   the invoice's `shipping` (4200, outside PPN; Accurate's expense rows fill it), "ongkir dibayar" is the courier cost the
-  company paid: one `Expense` 6700 per invoice from the "Ongkir dibayar dari" account (approval as any expense); a row
-  with only ongkir adds to the invoice above; a Saluran text containing a mitra's name passes `partner=` (the text goes
+  company paid: one `Expense` 6700 per invoice from the "Ongkir dibayar dari" account (approval as any expense);
+  **Settlement by channel** (2026-12-02, user decision "fee, not discount"; `tests/test_sheet_settlement.py` with the
+  worked example): paste column 15 is Penjualan bersih (`sheet_import` no longer folds it into the discount). A
+  marketplace sale (`Planned.marketplace`: channel shopee/tokopedia/tiktok_shop/lazada and no mitra) stays at the full
+  price (revenue and PPN keluaran on it), is paid through the marketplace at once (`InvoicePayment` method
+  `marketplace` → 1300), and what the marketplace kept, Penjualan − Penjualan bersih (returned lines excluded) plus its
+  ongkir, is a `MarketplaceSaleCost` booked `("mp_sale_cost", id)` 6110 / 6700 against 1300 (`tax/marketplace_costs.py`,
+  migration `tax/0024`, reversed by `void_invoice`, backlog poster); no bank Expense; a Retur on it is a credit note
+  `EXCESS_PLATFORM`. A mitra's or own sale takes the cut as a line discount and stays on credit, or is paid into the
+  page's "Penjualan selain marketplace" account (`create_all(paid_account=)`; its Retur refunded from that account).
+  The money arriving later is a Kas & bank receipt on 1300 (or a bank line matched to 1300); `controls.held_by_providers`
+  adds `marketplace_costs.owed_on_invoices` (marketplace-paid invoices − costs − platform returns − 1300 receipts). a row
+  with only ongkir adds to the invoice above; the same ongkir repeated on item rows of one ref counts once
+  (`Planned.fees_seen`, marketplace sheets repeat order-level figures); a Saluran text containing a mitra's name passes `partner=` (the text goes
   to notes). The upload template (`template-penjualan.xlsx`, Indonesian headers Tanggal / No. Pesanan / SKU / Jumlah / Nama
   Pelanggan / Alamat / No. HP / Kecamatan / Provinsi / Saluran Penjualan / Status / Penjualan / Penjualan Bersih / Ongkir,
   mapped to the English ones by `sheet_import.SALES_ALIASES`; sheet Penjualan + Petunjuk) is the owner's own sales sheet:
   Sales = line total at retail, Net Sales → line discount (invoice worth Net Sales), Ongkir → ongkir dibayar. A Status
   "Retur" row is invoiced and then credited (`invoice_batch._credit_returns`: one credit note, restocked, on the invoice date; paste
-  column 14 "Status"); other non-Sales statuses are skipped. Rows sharing a No. Pesanan are one invoice (user decision).
+  column 14 "Status"); other non-Sales statuses are skipped. Rows sharing a No. Pesanan are one invoice (user decision). The order column is found by `sheet_import.ORDER_HEADERS`
+  (No. Pesanan, No. Order, ID Pesanan, Order SN, Ref…, compared letters/digits only; without one, a note says every row
+  is its own invoice). A No. Pesanan that already has a live invoice (`invoice_batch._already_invoiced`, by
+  `Order.external_order_id`, marketplace imports included) is shown "sudah ada" and skipped by `create_all`, never
+  invoiced twice. **Merged cells** (`tabular.read_rows(merges={})`, full workbook load only then): a cell merged
+  over an order's item rows gives its text to every row (date, buyer, status: a merged "Retur" returns every item);
+  a merged Penjualan / Penjualan Bersih / Diskon is the order's figure, shared over the items by catalog price x qty
+  (`sheet_import._split_merged`, last item takes the rest, note shown); a merged ongkir stays on the first row.
   "Harga sudah termasuk PPN" applies to the whole paste, rows sharing a ref are one invoice, the ref becomes Referensi; a SKU is a goods
-  line, other text a service line that needs a price; empty price = customer's price list else retail; empty due = the
+  line, other text a service line that needs a price; one word with a digit that is not in the catalog is refused as an unknown SKU
+  (`_looks_like_sku`: a sheet always has a price, so it would otherwise slip in as a service without stock or HPP); empty price = customer's price list else retail; empty due = the
   customer's terms), or the same lines ticked to many customers. "Periksa" plans without writing (`parse_paste` /
   `for_customers` → `Planned` with errors per invoice); "Buat" plans again on the server and `create_all` makes every
   invoice through `create_sales_invoice(on_credit=True, credit_check=…)` in one transaction, or none (numbers roll back
@@ -328,8 +348,32 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `AuditLog` / `ImportBatch.imported_at`), only those the person may use and the plan opens; a new import gets a card in
   `import_hub.CARDS`. Bulan marketplace shows per active shop five steps (pesanan, invoice, penghasilan, cek selisih,
   tutup bulan) with ok/warn/todo and the button that fixes each, figures from `marketplace_tax.build`. Reads only.
-  Live Shopee/TikTok API: not built; needs the company's partner accounts (`SalesChannel.connection="api"`,
-  `external_shop_id`, `encrypted_credentials` wait for it).
+  **Shopee API connector** (`channels/shopee_api.py`, built 2026-12-02, tests `tests/test_shopee_api.py`; **not yet run
+  against Shopee**: needs the platform's partner app keys, sandbox first). **Partner keys live on the dashboard**
+  (2026-12-02, `channels/partner_keys.py`, page Platform › Integrasi `/platform/integrasi/`, superuser only, fields on
+  `PlatformSettings` (migration `shops/0040`), secrets encrypted with `integrations.secrets`, shown only as "…1234", an
+  empty box keeps the saved one; "Uji kunci ke Shopee" calls `get_shops_by_partner`; tests
+  `tests/test_platform_integrations.py`). Shopee: Partner ID + key + Live tick (sandbox/live host); TikTok Shop: App key,
+  App secret, Service ID (stored only, connector not built). Nothing typed there falls back to `SHOPEE_PARTNER_ID` /
+  `SHOPEE_PARTNER_KEY` / `SHOPEE_API_HOST` / `TIKTOK_*` in settings. Never read `settings.SHOPEE_*` directly: use
+  `partner_keys.shopee()`. Pengaturan › Integrasi lists each company's marketplace shops with their connection
+  (Terhubung / Siap dihubungkan / Menunggu kunci / Impor file) and a Hubungkan link to the channel page's `#api` card. Open Platform API v2, HMAC-SHA256 signing. A company
+  connects its shop on the channel page ("Hubungkan Shopee" → Shopee → `merchant-shopee-callback` with a signed
+  `state`), tokens encrypted on `SalesChannel.credentials` and refreshed before expiry. The worker
+  (`process_outbox`: `pull_channel_orders`, `push_stock_updates`) pulls by update time through
+  `services.pull_one_channel`, which imports with `states=IMPORT_FINISHED` (same rule as files: Selesai = sale,
+  batal/retur takes it back, in progress waits; TO_RETURN waits, a return is recorded with Retur / tukar). "Ambil
+  produk Shopee" (`match_items`) fills `ChannelListing.external_item_id` / `external_sku_id` by SKU so stock can be
+  pushed (`update_stock`). Shopee field names are read only in `order_from_detail`. **Income from the API** (2026-12-02): the
+  shop picks "Dana cair Shopee masuk ke" (`SalesChannel.payout_bank_account`, migration `channels/0013`);
+  `services.pull_income` (hourly from the worker, at once on "Sinkron sekarang"; cursor `last_income_sync_at`, 2-day
+  overlap) reads `get_escrow_list` + `get_escrow_detail` (`shopee_api.ESCROW_FEES` maps Shopee's fee names; anything
+  unnamed lands in other_fee) and books through the same `income.import_income` as the Penghasilan file (idempotent
+  per order). **Holding stock for orders in progress** (`channels/holds.py`, `MarketplaceHold`, migration
+  `channels/0014`): a paid, unfinished order seen through the API reserves its free units (`reserve` movements,
+  source `marketplace_hold`; no money, no on-hand change); finishing (the import then takes the stock), cancelling or
+  returning releases them, and any import of the order (file too) releases first. Not built yet: returns API,
+  webhooks (push), TikTok Shop (incl. Tokopedia).
 - **Tukar barang on an invoice** (`tax/exchanges.py:exchange_line`, `InvoiceExchange`, button and dialog on the invoice page,
   `tax/exchange_views.py`, route `merchant-invoice-exchange`, permission `sales.edit`, idem scope `invoice_exchange`;
   tests `tests/test_invoice_exchange.py`; built 2026-11-26). Works with sizes kept as separate SKUs (any SKU, variant SKU

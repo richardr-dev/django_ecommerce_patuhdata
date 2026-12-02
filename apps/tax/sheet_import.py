@@ -17,6 +17,21 @@ def _first(row, *names):
     return next((row[n] for n in names if row.get(n)), "")
 
 
+# Headers naming the order number, compared with only letters and digits ("No. Pesanan" = "nopesanan"). Rows
+# sharing it are one invoice; without such a column every row is an invoice of its own.
+ORDER_HEADERS = {"nopesanan", "nomorpesanan", "idpesanan", "kodepesanan", "nopesananshopee", "orderid", "orderno",
+    "ordernumber", "ordersn", "noorder", "nomororder", "ref", "noref", "referensi", "notransaksi", "nomortransaksi",
+    "idtransaksi", "noinvoicemarketplace"}
+
+
+def _squash(text):
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def _order_header(headers):
+    return next((h for h in headers if _squash(h) in ORDER_HEADERS), None)
+
+
 def _amount(text):
     """Digits of a sheet amount as a plain number text (the cells were already cleaned by the reader)."""
     text = (text or "").strip()
@@ -85,6 +100,48 @@ def _customer_names(store):
     return {c.customer_code.lower(): c.name for c in Customer.objects.filter(store=store, customer_code__gt="")}
 
 
+SPLIT_COLUMNS = ("sales", "net sales", "discount", "diskon")          # an order's amount: shared over its items
+ONCE_COLUMNS = ("ongkir", "ongkos kirim", "ongkir dibayar", "ongkir ditagih")   # one per order: first row only
+
+
+def _split_merged(store, rows, merges, notes):
+    """A sales sheet that merges an order's cells over its item rows. Text (date, buyer, status...) was already
+    given to every row by the reader. An amount merged over the rows is the order's figure, not each item's:
+    Penjualan / Penjualan Bersih / Diskon are shared over the items in proportion to their catalog price x qty
+    (by quantity when a SKU has no price), the last item taking the rupiah left over, so the invoice totals what
+    the cell says; an ongkir stays on the first row only."""
+    from .invoice_batch import _products
+
+    products, shared = None, 0
+    for column in SPLIT_COLUMNS:
+        for block in merges.get(column, []):
+            total = _number(rows[block[0]].get(column, ""))
+            if total is None:
+                continue
+            if products is None:
+                products = _products(store)
+            weights = []
+            for index in block:
+                qty = _number(rows[index].get("qty", "")) or 1
+                item = products.get((rows[index].get("sku") or "").strip().lower())
+                price = getattr(item, "effective_price", None) or getattr(item, "price", None)
+                weights.append(Decimal(str(qty)) * (Decimal(str(price)) if price else 1))
+            whole, left = sum(weights) or 1, Decimal(str(total))
+            for n, index in enumerate(block):
+                part = left if n == len(block) - 1 else (Decimal(str(total)) * weights[n] / whole).quantize(Decimal(1))
+                left -= part
+                rows[index][column] = _paste_number(float(part))
+            shared += 1
+    for column in ONCE_COLUMNS:
+        for block in merges.get(column, []):
+            for index in block[1:]:
+                rows[index][column] = ""
+    if shared:
+        notes.append(f"{shared} angka di sel gabungan (merge) dibaca sebagai nilai satu pesanan dan dibagi ke "
+                     "barangnya menurut harga katalog, jadi total invoice sama dengan angka di sel itu. "
+                     "Periksa harga per barang di pratinjau.")
+
+
 def invoice_rows(store, upload):
     """``(text, notes)``: paste rows for Buat banyak invoice.
 
@@ -100,7 +157,8 @@ def invoice_rows(store, upload):
       is the courier cost the company paid (an expense, not billed). A Sales Channel naming a mitra puts the
       sale under that mitra. The Status text is kept in the paste's status column; what each status becomes
       (sale, return = invoiced and credited back, or left out) is decided by ``invoice_batch.parse_paste``."""
-    headers, rows = read_rows(upload)
+    merges = {}
+    headers, rows = read_rows(upload, merges=merges)
     notes, out = [], []
     if "item:item no" in headers:
         names, unknown, skipped, shipping_rows, charge_rows = _customer_names(store), [], 0, 0, 0
@@ -154,12 +212,19 @@ def invoice_rows(store, upload):
         if any(row.get("total including vat", "").lower() in {"yes", "ya"} for row in rows):
             notes.append("File menyebut total sudah termasuk PPN: centang “Harga sudah termasuk PPN” bila benar.")
     else:
-        headers, rows = _sales_headers(headers, rows)
+        renamed, rows = _sales_headers(headers, rows)
+        merges = {dict(zip(headers, renamed)).get(h, h): blocks for h, blocks in merges.items()}
+        headers = renamed
+        _split_merged(store, rows, merges, notes)
         need = {"sku", "qty"}
         if not need.issubset(headers) or not ({"customer name", "pelanggan"} & set(headers)):
             raise ValueError("Kolom wajib: Tanggal, SKU, Jumlah, Nama Pelanggan (atau Date, SKU, Qty, Customer Name). "
                              "Gunakan template yang bisa diunduh di halaman ini.")
         cut = 0
+        order_col = _order_header(headers)
+        if not order_col and len(rows) > 1:
+            notes.append("Tidak ada kolom No. Pesanan: setiap baris menjadi satu invoice. Tambahkan kolom No. Pesanan "
+                         "agar beberapa barang dalam satu pesanan menjadi satu invoice.")
         for row in rows:
             # The row's own status text travels to the paste: the page lists every status with what it becomes
             # (Penjualan, Retur, Dibatalkan / lewati) and the person may choose otherwise (status_choice.SHEET).
@@ -170,22 +235,23 @@ def invoice_rows(store, upload):
                 total, count = _number(row["sales"]), _number(qty)
                 price = _paste_number(total / count) if total is not None and count else row["sales"]
             discount = _first(row, "discount", "diskon")
-            net = row.get("net sales", "")
-            if not discount and net and row.get("sales"):
-                gross_total, net_total = _number(row["sales"]), _number(net)
+            # Penjualan Bersih travels as its own column: on a marketplace sale the difference is the
+            # marketplace's fee, on a mitra's or own sale a line discount (decided per invoice by parse_paste).
+            net = ""
+            if row.get("net sales") and row.get("sales"):
+                gross_total, net_total = _number(row["sales"]), _number(row["net sales"])
                 if gross_total is not None and net_total is not None and 0 <= net_total < gross_total:
-                    discount = _paste_number(gross_total - net_total)
+                    net = _paste_number(net_total)
                     cut += 1
             address = row.get("address", "")
             place = ", ".join([address] + [x for x in (row.get("district", ""), row.get("province", ""))
                                            if x and x.lower() not in address.lower()]).strip(", ")
-            out.append([_first(row, "no. pesanan", "no pesanan", "nomor pesanan", "order id", "ref", "no. ref",
-                                   "referensi"), _first(row, "customer name", "pelanggan"),
+            out.append([(row.get(order_col) or "").strip() if order_col else "", _first(row, "customer name", "pelanggan"),
                         _first(row, "date", "tanggal"), _first(row, "due date", "jatuh tempo"),
                         _first(row, "sku", "barang"), qty, price, discount,
                         _first(row, "phone number", "telepon", "phone"), place,
                         _first(row, "sales channel", "saluran"), _first(row, "ongkir ditagih"),
-                        _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status])
+                        _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status, net])
         from apps.channels.status_choice import RETURN, SKIP, sheet_guess
         guessed = [sheet_guess(row.get("status", "")) for row in rows]
         if guessed.count(SKIP):
@@ -195,11 +261,13 @@ def invoice_rows(store, upload):
             notes.append(f"{guessed.count(RETURN)} baris Retur: penjualannya dibuat lalu langsung dibuatkan nota kredit "
                          "(barang kembali ke stok, ongkirnya tetap dicatat sebagai biaya).")
         if cut:
-            notes.append(f"{cut} baris: selisih Penjualan dan Penjualan Bersih dicatat sebagai diskon baris, "
-                         "jadi invoice bernilai Penjualan Bersih dan harga jualnya tetap terlihat.")
+            notes.append(f"{cut} baris punya Penjualan Bersih di bawah Penjualan. Penjualan di marketplace (Shopee, "
+                         "Tokopedia, TikTok, Lazada) dicatat penuh dan selisihnya menjadi biaya komisi marketplace (6110); "
+                         "penjualan lewat mitra atau langsung memakai selisihnya sebagai diskon baris.")
         if any(row.get("ongkir") or row.get("ongkos kirim") for row in rows):
-            notes.append("Ongkir dicatat sebagai biaya ongkos kirim yang dibayar perusahaan (akun 6700), tidak "
-                         "ditagihkan ke pembeli. Pilih rekening pembayarnya sebelum membuat invoice.")
+            notes.append("Ongkir dicatat sebagai biaya ongkos kirim (6700), tidak ditagihkan ke pembeli. Di marketplace "
+                         "ongkir dipotong dari pencairan (Piutang marketplace); penjualan lain memakai rekening "
+                         "\u201cOngkir dibayar dari\u201d.")
     if not out:
         raise ValueError("Tidak ada baris penjualan yang bisa dibaca di file ini.")
     return "\n".join("\t".join(_clean(cell) for cell in line) for line in out), notes

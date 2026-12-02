@@ -113,6 +113,91 @@ class InvoiceSheetTests(Base):
         self.assertEqual((len(plans), plans[0].reference, len(plans[0].lines), plans[0].subtotal,
             plans[0].shipping_cost), (1, "SHP-2", 2, D(90000), D(21000)))
 
+    def test_an_ongkir_repeated_on_each_row_of_one_order_counts_once(self):
+        """Two sizes in one Shopee order: the sheet repeats the order's ongkir on both rows."""
+        head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Status", "Sales", "Net Sales", "Ongkir"]
+        text, _notes = sheet_import.invoice_rows(self.store, xlsx([head,
+            ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", "Sales", 100000, 100000, 25000],
+            ["02/10/2026", "261002HDV75HDU", "LMP", 1, "drskhariri", "Sales", 50000, 50000, 25000]]))
+        plans = batch.parse_paste(self.store, text)
+        self.assertEqual((len(plans), len(plans[0].lines), plans[0].subtotal, plans[0].shipping_cost),
+            (1, 2, D(150000), D(25000)))
+
+    def test_an_unknown_sku_is_refused_not_turned_into_a_service(self):
+        """The sheet always has a price, so a SKU missing from the catalog must not pass as a service line."""
+        head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Status", "Sales", "Net Sales", "Ongkir"]
+        text, _notes = sheet_import.invoice_rows(self.store, xlsx([head,
+            ["02/10/2026", "SHP-9", "KBL", 1, "Budi", "Sales", 100000, 100000, ""],
+            ["02/10/2026", "SHP-9", "W2601-99", 1, "Budi", "Sales", 1498000, 1498000, ""]]))
+        plans = batch.parse_paste(self.store, text)
+        self.assertEqual(len(plans[0].lines), 1)
+        self.assertIn("SKU “W2601-99” tidak ada di katalog", " ".join(plans[0].errors))
+        service = batch.parse_paste(self.store, "S-1;Budi;;;Jasa pasang rak;1;50000")
+        self.assertEqual((service[0].errors, service[0].lines[0]["description"]), ([], "Jasa pasang rak"))
+
+    def test_other_order_number_headers_group_rows_too(self):
+        for name in ("No. Order", "ID Pesanan", "Order SN", "nomor_pesanan"):
+            head = ["Date", name, "SKU", "Qty", "Customer Name", "Sales"]
+            text, notes = sheet_import.invoice_rows(self.store, xlsx([head,
+                ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", 100000],
+                ["02/10/2026", "261002HDV75HDU", "LMP", 1, "drskhariri", 50000]]))
+            plans = batch.parse_paste(self.store, text)
+            self.assertEqual((name, len(plans), len(plans[0].lines)), (name, 1, 2))
+        head = ["Date", "SKU", "Qty", "Customer Name", "Sales"]
+        _text, notes = sheet_import.invoice_rows(self.store, xlsx([head, ["02/10/2026", "KBL", 1, "Budi", 1],
+            ["02/10/2026", "LMP", 1, "Budi", 1]]))
+        self.assertTrue(any("Tidak ada kolom No. Pesanan" in n for n in notes))
+
+    def test_an_order_already_invoiced_is_skipped_on_the_next_upload(self):
+        head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Sales"]
+        first = xlsx([head, ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", 100000],
+            ["02/10/2026", "261002HDV75HDU", "LMP", 1, "drskhariri", 50000]])
+        text, _ = sheet_import.invoice_rows(self.store, first)
+        made = batch.create_all(self.store, batch.parse_paste(self.store, text))
+        self.assertEqual(len(made), 1)
+        text, _ = sheet_import.invoice_rows(self.store, xlsx([head,
+            ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", 100000],
+            ["03/10/2026", "SHP-NEW", "LMP", 1, "Budi", 50000]]))
+        plans = batch.parse_paste(self.store, text)
+        self.assertEqual([p.existing for p in plans], [made[0].number, ""])
+        self.assertEqual((batch.summary(plans)["count"], batch.summary(plans)["existing"]), (1, 1))
+        again = batch.create_all(self.store, plans)
+        self.assertEqual([i.order.external_order_id for i in again], ["SHP-NEW"])
+        self.assertEqual(Invoice.objects.filter(order__external_order_id="261002HDV75HDU").count(), 1)
+        with self.assertRaises(batch.BatchError):
+            batch.create_all(self.store, [p for p in batch.parse_paste(self.store, text) if p.existing])
+
+    def merged_sheet(self, *, sales_merged, status="Sales"):
+        """An order written the way sellers keep it in Excel: date, buyer, address, channel, status (and maybe the
+        order's Penjualan) merged over its item rows."""
+        book = Workbook()
+        ws = book.active
+        ws.append(["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "Saluran Penjualan",
+            "Status", "Penjualan", "Ongkir"])
+        ws.append(["19/10/2026", "261018VPUUWD0R", "KBL", 1, "Erna Todialing", "Jl. Suling Raya, Makassar",
+            "Shopee Zenko", status, 150000 if sales_merged else 100000, 20000])
+        ws.append(["", "261018VPUUWD0R", "LMP", 1, "", "", "", "", "" if sales_merged else 50000, ""])
+        for col in "AEFGHJ" + ("I" if sales_merged else ""):
+            ws.merge_cells(f"{col}2:{col}3")
+        buffer = io.BytesIO()
+        book.save(buffer)
+        text, notes = sheet_import.invoice_rows(self.store, SimpleUploadedFile("s.xlsx", buffer.getvalue()))
+        return batch.parse_paste(self.store, text), notes
+
+    def test_merged_order_cells_are_one_invoice_with_the_order_total(self):
+        for sales_merged in (False, True):
+            plans, notes = self.merged_sheet(sales_merged=sales_merged)
+            self.assertEqual(len(plans), 1)
+            plan = plans[0]
+            self.assertEqual((plan.buyer_name, plan.issued_on.isoformat(), plan.subtotal, plan.shipping_cost,
+                plan.errors), ("Erna Todialing", "2026-10-19", D(150000), D(20000), []))
+            self.assertEqual([line["product"].sku for line in plan.lines], ["KBL", "LMP"])
+            self.assertEqual(any("sel gabungan" in n for n in notes), sales_merged)
+
+    def test_a_merged_retur_status_covers_every_item(self):
+        plans, _notes = self.merged_sheet(sales_merged=False, status="Retur")
+        self.assertEqual(plans[0].returned, [0, 1])
+
     def test_the_sample_file_gives_four_invoices_and_a_credit_note_for_the_retur(self):
         """contoh-penjualan-abshop.xlsx: 5 rows, two share an order number, one is Retur."""
         from apps.accounting.models import Expense
@@ -155,8 +240,10 @@ class InvoiceSheetTests(Base):
         plans = batch.parse_paste(self.store, text)
         self.assertEqual([(p.reference, p.buyer_name, p.channel, p.phone) for p in plans],
             [("A-1", "Budi", "shopee", "08123"), ("A-2", "Sari", "manual", "")])
-        self.assertEqual((plans[0].lines[0]["unit_price"], plans[0].lines[0]["discount"], plans[0].shipping_cost,
-            plans[0].address), (D(120000), D(90000), D(9000), "Jl. Pakan 29, Hulu, Kalsel"))
+        # Shopee (no mitra): the sale stays at the full price and the cut is the marketplace's fee
+        self.assertEqual((plans[0].lines[0]["unit_price"], plans[0].lines[0]["discount"], plans[0].fee,
+            plans[0].marketplace, plans[0].shipping_cost, plans[0].address),
+            (D(120000), D(0), D(90000), True, D(9000), "Jl. Pakan 29, Hulu, Kalsel"))
 
     def test_the_template_downloads_as_a_workbook_with_help(self):
         from openpyxl import load_workbook

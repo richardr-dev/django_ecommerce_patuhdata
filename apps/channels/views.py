@@ -1,18 +1,24 @@
 import csv
 import logging
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.db import IntegrityError
+from django.db.models import Count, Sum
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
+from apps.accounting.templatetags.books import rp
 from apps.billing.plans import channel_limit_error
 from apps.catalog.views import paginate
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 
+from . import shopee_api
 from .adapters import PLATFORMS
 from .forms import OrdersImportForm, SalesChannelForm
 from .import_prefs import (
@@ -33,6 +39,7 @@ logger = logging.getLogger(__name__)
 OrdersCsvForm = OrdersImportForm
 
 CHANNEL_ROLES = roles("channels.manage")
+SHOPEE_SALT = "shopee-connect"
 
 
 @login_required(login_url="/login/")
@@ -76,6 +83,8 @@ def merchant_channel_detail(request, channel_id):
             added = match_listings(channel)
             messages.success(request, f"{added} SKU baru dicocokkan.")
             return redirect("merchant-channel-detail", channel_id=channel.id)
+        if action.startswith("shopee_") and channel.platform == "shopee":
+            return _shopee_action(request, store, channel, action)
         if action == "toggle":
             channel.is_active = not channel.is_active
             channel.save(update_fields=["is_active"])
@@ -106,7 +115,95 @@ def merchant_channel_detail(request, channel_id):
         channel=channel, listings=listings, imported=imported,
         csv_form=import_form,  # template still uses csv_form variable name
         import_form=import_form,
-        summary=summary, platform=PLATFORMS[channel.platform]))
+        summary=summary, platform=PLATFORMS[channel.platform],
+        shopee_ready=channel.platform == "shopee" and shopee_api.configured(),
+        banks=_banks(store) if channel.platform == "shopee" else [],
+        holds=channel.holds.aggregate(orders=Count("external_order_id", distinct=True), units=Sum("quantity")),
+        api_listings=channel.listings.exclude(external_item_id="").count() if channel.connection == "api" else 0))
+
+
+def _banks(store):
+    from apps.accounting.bank import bank_accounts
+    return list(bank_accounts(store))
+
+
+def _shopee_redirect(store, channel):
+    """Where Shopee sends the seller back; ``state`` is signed so nobody can attach a shop to another company."""
+    state = signing.dumps({"c": channel.id, "s": store.id}, salt=SHOPEE_SALT)
+    return f"{settings.PUBLIC_BASE_URL}{reverse('merchant-shopee-callback')}?state={state}"
+
+
+def _shopee_action(request, store, channel, action):
+    from apps.integrations.http import ProviderError
+
+    from .adapters import ChannelNotReady
+    from .services import pull_one_channel
+    back = redirect("merchant-channel-detail", channel_id=channel.id)
+    try:
+        if action == "shopee_connect":
+            return redirect(shopee_api.auth_url(_shopee_redirect(store, channel)))
+        if action == "shopee_disconnect":
+            shopee_api.disconnect(channel)
+            AuditLog.objects.create(store=store, actor=request.user, action="channel.api_disconnected",
+                object_type="SalesChannel", object_id=str(channel.id), details={})
+            messages.success(request, "Koneksi API Shopee diputus. Toko ini kembali memakai impor file.")
+        elif action == "shopee_sync":
+            summary = pull_one_channel(channel, imported_by=request.user)
+            if summary["errors"]:
+                messages.error(request, f"Sinkron Shopee belum berhasil: {summary['errors'][0]}")
+            else:
+                income = summary.get("income") or {}
+                text = f"Sinkron Shopee: {summary['created']} pesanan baru, {summary.get('updated', 0)} diperbarui."
+                if income.get("waiting"):
+                    text += " " + income["waiting"]
+                elif "orders" in income:
+                    text += (f" Dana cair: {income['orders']} pesanan, {income['payouts']} pencairan dicatat"
+                        f" (biaya {rp(income['fees'])}, PPh 22 {rp(income['pph22'])}).")
+                messages.success(request, text)
+                for problem in (income.get("errors") or [])[:3]:
+                    messages.warning(request, problem)
+        elif action == "shopee_payout_bank":
+            from apps.accounting.bank import bank_accounts
+            channel.payout_bank_account = next((b for b in bank_accounts(store)
+                if str(b.pk) == request.POST.get("bank_account")), None)
+            channel.save(update_fields=["payout_bank_account"])
+            messages.success(request, "Rekening pencairan Shopee disimpan." if channel.payout_bank_account
+                else "Rekening pencairan dikosongkan: biaya dan dana cair tidak ditarik otomatis.")
+        elif action == "shopee_items":
+            match_listings(channel)
+            matched, unknown = shopee_api.match_items(channel)
+            messages.success(request, f"{matched} SKU cocok dengan produk Shopee."
+                + (f" {len(unknown)} SKU Shopee belum ada di katalog: {', '.join(unknown[:5])}." if unknown else ""))
+    except (ChannelNotReady, ProviderError) as error:
+        messages.error(request, str(error))
+    return back
+
+
+@login_required(login_url="/login/")
+def merchant_shopee_callback(request):
+    """Shopee sends the seller back here with ``code`` and ``shop_id`` after they approve the app."""
+    from apps.integrations.http import ProviderError
+
+    from .adapters import ChannelNotReady
+    try:
+        state = signing.loads(request.GET.get("state", ""), salt=SHOPEE_SALT, max_age=3600)
+    except signing.BadSignature as error:
+        raise Http404 from error
+    channel = get_object_or_404(SalesChannel, id=state["c"], store_id=state["s"], platform="shopee")
+    _require_roles(request, channel.store, CHANNEL_ROLES)
+    code, shop_id = request.GET.get("code", ""), request.GET.get("shop_id", "")
+    if not code or not shop_id.isdigit():
+        messages.error(request, "Shopee tidak mengirim izin. Coba Hubungkan Shopee lagi.")
+    else:
+        try:
+            shopee_api.connect(channel, code, shop_id)
+        except (ChannelNotReady, ProviderError) as error:
+            messages.error(request, f"Gagal menghubungkan Shopee: {error}")
+        else:
+            AuditLog.objects.create(store=channel.store, actor=request.user, action="channel.api_connected",
+                object_type="SalesChannel", object_id=str(channel.id), details={"shop_id": shop_id})
+            messages.success(request, "Toko Shopee terhubung. Pesanan dan stok kini disinkronkan otomatis.")
+    return redirect(reverse("merchant-channel-detail", args=[channel.id]) + f"?store={channel.store_id}")
 
 
 

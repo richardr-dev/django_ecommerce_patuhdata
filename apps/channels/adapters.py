@@ -139,4 +139,8 @@ PLATFORMS = {
 
 
 def adapter_for(channel):
-    return PLATFORMS[channel.platform].adapter(channel)
+    adapter = PLATFORMS[channel.platform].adapter
+    if channel.platform == "shopee" and adapter is ChannelAdapter:   # the live connector (imports this module)
+        from .shopee_api import ShopeeAdapter
+        adapter = ShopeeAdapter
+    return adapter(channel)

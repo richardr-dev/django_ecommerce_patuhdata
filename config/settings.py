@@ -271,6 +271,16 @@ DOKU_API_KEY = os.getenv("DOKU_API_KEY", "")
 DOKU_SECRET_KEY = os.getenv("DOKU_SECRET_KEY", "")
 DOKU_API_URL = os.getenv("DOKU_API_URL", "https://api-sandbox.doku.com").rstrip("/")
 DOKU_PAYMENT_DUE_MINUTES = int(os.getenv("DOKU_PAYMENT_DUE_MINUTES", "60"))
+# Shopee Open Platform (apps/channels/shopee_api.py): the platform's partner app, one for every company. Empty
+# means the API connection is not offered. SHOPEE_API_HOST: sandbox https://partner.test-stable.shopeemobile.com,
+# live https://partner.shopeemobile.com.
+SHOPEE_PARTNER_ID = os.getenv("SHOPEE_PARTNER_ID", "")
+SHOPEE_PARTNER_KEY = os.getenv("SHOPEE_PARTNER_KEY", "")
+SHOPEE_API_HOST = os.getenv("SHOPEE_API_HOST", "https://partner.test-stable.shopeemobile.com").rstrip("/")
+# TikTok Shop Partner Center app (also serves Tokopedia). Normally typed on Platform › Integrasi instead.
+TIKTOK_APP_KEY = os.getenv("TIKTOK_APP_KEY", "")
+TIKTOK_APP_SECRET = os.getenv("TIKTOK_APP_SECRET", "")
+TIKTOK_SERVICE_ID = os.getenv("TIKTOK_SERVICE_ID", "")
 # Subscription payment page (apps/billing/payment_page.py). DOKU_VA_BANKS: banks whose virtual account number we
 # ask DOKU's direct API for and show on our own page (others, and these when DOKU refuses, open DOKU's page set
 # to that one method). DOKU_HIDDEN_METHODS: method codes not activated on the DOKU account, left off the page.

@@ -2,7 +2,7 @@ import json
 
 from django.db import models
 
-from apps.catalog.models import Bundle, Product, ProductVariant
+from apps.catalog.models import Bundle, InventoryLevel, Product, ProductVariant
 from apps.integrations.secrets import decrypt, encrypt
 from apps.orders.models import Order
 from apps.shops.models import Store
@@ -23,6 +23,11 @@ class SalesChannel(models.Model):
     is_active = models.BooleanField(default=True)
     last_order_sync_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=300, blank=True)
+    # API connection: the account the marketplace pays this shop's released money into (payouts pulled
+    # from the API are booked there), and how far the income pull has read.
+    payout_bank_account = models.ForeignKey("accounting.BankAccount", on_delete=models.SET_NULL, null=True,
+        blank=True, related_name="+")
+    last_income_sync_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -277,3 +282,21 @@ class ImportPreference(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "store"], name="one_import_preference_per_user")]
+
+
+class MarketplaceHold(models.Model):
+    """Units held for a marketplace order seen through the API while it is still in progress (paid, packed,
+    shipped): not a sale yet, but the stock is no longer free, so another channel cannot sell it. Released when the
+    order is finished (its import takes the stock), cancelled or returned. See ``channels/holds.py``."""
+    channel = models.ForeignKey(SalesChannel, on_delete=models.CASCADE, related_name="holds")
+    external_order_id = models.CharField(max_length=100)
+    sku = models.CharField(max_length=80)
+    inventory_level = models.ForeignKey(InventoryLevel, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+")
+    variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    quantity = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["channel", "external_order_id"])]

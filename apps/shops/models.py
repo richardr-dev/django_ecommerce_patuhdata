@@ -432,10 +432,38 @@ class PlatformSettings(models.Model):
     sales_email = models.EmailField(blank=True)
     default_trial_days = models.PositiveSmallIntegerField(null=True, blank=True,
         help_text="Lama uji coba yang diisi otomatis di halaman instalasi. Kosong: tanpa uji coba.")
+    # Marketplace partner apps (one per platform, serving every company). Secrets are encrypted; an empty
+    # field falls back to the server setting (SHOPEE_PARTNER_ID ...), see channels/partner_keys.py.
+    shopee_partner_id = models.CharField(max_length=30, blank=True)
+    encrypted_shopee_partner_key = models.TextField(blank=True)
+    shopee_live = models.BooleanField(default=False, help_text="Off: Shopee sandbox host; on: production host.")
+    tiktok_app_key = models.CharField(max_length=60, blank=True)
+    encrypted_tiktok_app_secret = models.TextField(blank=True)
+    tiktok_service_id = models.CharField(max_length=60, blank=True)
 
     @classmethod
     def get(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+    @property
+    def shopee_partner_key(self):
+        from apps.integrations.secrets import decrypt
+        return decrypt(self.encrypted_shopee_partner_key)
+
+    @shopee_partner_key.setter
+    def shopee_partner_key(self, value):
+        from apps.integrations.secrets import encrypt
+        self.encrypted_shopee_partner_key = encrypt(value)
+
+    @property
+    def tiktok_app_secret(self):
+        from apps.integrations.secrets import decrypt
+        return decrypt(self.encrypted_tiktok_app_secret)
+
+    @tiktok_app_secret.setter
+    def tiktok_app_secret(self, value):
+        from apps.integrations.secrets import encrypt
+        self.encrypted_tiktok_app_secret = encrypt(value)
 
 
 class PlatformLog(models.Model):

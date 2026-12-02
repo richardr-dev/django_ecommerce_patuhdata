@@ -4,7 +4,7 @@ price, tax, take stock and post exactly like an invoice made on the form.
 Two ways in, one plan:
 
 - **Paste from Excel**: one row per line, ``no. ref; pelanggan; tanggal; jatuh tempo; barang atau jasa; jumlah;
-  harga; diskon; telepon; alamat; saluran; ongkir ditagih; ongkir dibayar; status`` (tab or ``;``). Rows that share a reference are one invoice; the reference is kept as the
+  harga; diskon; telepon; alamat; saluran; ongkir ditagih; ongkir dibayar; status; penjualan bersih`` (tab or ``;``). Rows that share a reference are one invoice; the reference is kept as the
   invoice's Referensi. "Barang atau jasa" is a product SKU (stock and HPP) or else the text of a service line.
   An empty price takes the customer's price list, else the product's price.
   "Saluran" naming a mitra (its name inside the text, e.g. "Shopee ABShop") records the sale under that mitra.
@@ -13,6 +13,11 @@ Two ways in, one plan:
   "Status" ``retur`` marks a line that came back: the invoice is made as usual, then one credit note
   ("Barang diretur", restocked) for those lines on the invoice date, so the sale and its return are both on the
   books and the stock is back.
+  "Penjualan bersih" (what the company keeps of the line): on a marketplace sale (Shopee, Tokopedia, TikTok,
+  Lazada, not through a mitra) the invoice stays at the full price, is paid through the marketplace (Piutang
+  marketplace 1300) and the difference is the marketplace's fee, booked with its ongkir by ``marketplace_costs``
+  (6110 / 6700 against 1300), so revenue and PPN keluaran are on the full price. On any other sale it is a line
+  discount. Other sales are left on credit, or paid at once into the account chosen on the page (``paid_account``).
 - **The same lines to many customers** (a monthly fee, a rent): the lines once, the customers ticked.
 
 ``plan`` reads the input and prices every invoice without writing anything, naming what is wrong per invoice,
@@ -31,6 +36,7 @@ from apps.catalog.models import Product, ProductVariant
 from apps.shops.models import Customer
 
 from .credit_notes import CreditNoteError, create_credit_note
+from .models import CreditNote, InvoicePayment
 from .pricing import customer_price, due_date_for
 from .sales import clean_lines, create_sales_invoice, from_inclusive, price_lines
 from .services import InvoiceError, vat_for
@@ -39,7 +45,8 @@ ZERO = Decimal(0)
 MAX_INVOICES = 300
 HEADER_WORDS = {"no", "no.", "ref", "referensi", "no ref", "no. ref", "nomor", "kelompok"}
 COLUMNS = ["No. ref", "Pelanggan", "Tanggal", "Jatuh tempo", "Barang (SKU) atau jasa", "Jumlah", "Harga",
-    "Diskon", "Telepon", "Alamat", "Saluran", "Ongkir ditagih", "Ongkir dibayar", "Status"]
+    "Diskon", "Telepon", "Alamat", "Saluran", "Ongkir ditagih", "Ongkir dibayar", "Status", "Penjualan bersih"]
+MARKETPLACES = {"shopee", "tokopedia", "tiktok_shop", "lazada"}
 SHIPPING_COST_CATEGORY = "6700"   # Transportasi & ongkos kirim
 # Order.channel for the words a sales sheet uses ("Shopee Toko Mitra", "Tokopedia", "TikTok"...).
 CHANNEL_WORDS = (("shopee", "shopee"), ("tokopedia", "tokopedia"), ("tiktok", "tiktok_shop"), ("lazada", "lazada"),
@@ -78,11 +85,19 @@ class Planned:
     partner: object = None                         # the mitra the sale went through
     channel_text: str = ""
     returned: list = field(default_factory=list)   # indexes of lines that came back (credit note)
+    fees_seen: set = field(default_factory=set)    # (kind, amount) already counted from an item row
     returned_total: Decimal = ZERO                 # what the credit note will take off, PPN included
     inclusive: bool = False                        # prices typed with PPN in them
     phone: str = ""                                # optional: for a customer that is not in the CRM yet
     address: str = ""
     channel: str = "manual"
+    existing: str = ""                             # number of the live invoice this No. Pesanan already has
+    fee: Decimal = ZERO                            # marketplace cut (Penjualan less Penjualan bersih), a cost
+
+    @property
+    def marketplace(self):
+        """Sold on a marketplace by the company itself: paid through the marketplace, its cut is a fee."""
+        return self.channel in MARKETPLACES and self.partner is None
 
     @property
     def ok(self):
@@ -135,6 +150,11 @@ def _fee(text, label, planned, number):
     return value
 
 
+def _looks_like_sku(text):
+    """One word with a digit in it (W2601-39, KBL01): a product code, never a service's name."""
+    return bool(text) and not any(ch.isspace() for ch in text) and any(ch.isdigit() for ch in text) and len(text) <= 60
+
+
 def _line(text, qty, price, discount, *, products, customer):
     """One line from its typed cells: ``(line, error)``."""
     text = (text or "").strip()
@@ -155,6 +175,11 @@ def _line(text, qty, price, discount, *, products, customer):
         unit_price = Decimal(listed if listed is not None else (variant.effective_price if variant else product.price))
     else:
         return None, f"“{text}” bukan SKU produk; isi harganya untuk baris jasa"
+    if product is None and _looks_like_sku(text):
+        # A sales sheet always carries a price, so a mistyped or missing SKU would otherwise pass as a service
+        # line: no stock out and no HPP. A service is named in words ("Jasa pasang"), not with a code.
+        return None, (f"SKU “{text}” tidak ada di katalog. Tambahkan produknya (atau SKU variannya), "
+            "atau tulis nama jasa dengan kata-kata")
     line_discount = parse_amount(discount) if (discount or "").strip() else ZERO
     if line_discount is None:
         return None, f"diskon “{discount}” tidak terbaca"
@@ -206,8 +231,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None):
         cells = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(";"))]
         if not order and cells and cells[0].lower() in HEADER_WORDS:
             continue
-        cells += [""] * (14 - len(cells))
-        ref, name, issued, due, item, qty, price, discount, phone, address, channel, ongkir, paid, status = cells[:14]
+        cells += [""] * (15 - len(cells))
+        ref, name, issued, due, item, qty, price, discount, phone, address, channel, ongkir, paid, status, net = cells[:15]
         kind = resolve(SHEET_KIND, status, status_map or {})
         if kind == SKIP:
             continue
@@ -233,16 +258,27 @@ def parse_paste(store, text, *, inclusive=False, status_map=None):
                 if planned.customer else "")}:
             planned.errors.append(f"baris {number}: pelanggan berbeda dari baris pertama ref {ref}")
         planned.rows.append(number)
-        if ongkir:
-            planned.shipping += _fee(ongkir, "ongkir", planned, number)
-        if paid:
-            planned.shipping_cost += _fee(paid, "ongkir dibayar", planned, number)
+        # A marketplace or hand-kept sheet repeats the order's ongkir on every item row of the same No. Pesanan:
+        # the same amount again on an item row is that one ongkir, not a second one. A row with only an ongkir
+        # (Accurate's expense rows) or a different amount still adds up.
+        for cell, label, attr in ((ongkir, "ongkir", "shipping"), (paid, "ongkir dibayar", "shipping_cost")):
+            if not cell:
+                continue
+            value = _fee(cell, label, planned, number)
+            seen = (attr, value)
+            if item and ref and seen in planned.fees_seen:
+                continue
+            if item:
+                planned.fees_seen.add(seen)
+            setattr(planned, attr, getattr(planned, attr) + value)
         if not item and (ongkir or paid):
             continue        # a row carrying only the ongkir of the invoice above
         if not item:
             planned.errors.append(f"baris {number}: isi barang (SKU) atau nama jasa")
             continue
         line, error = _line(item, qty, price, discount, products=products, customer=planned.customer)
+        if not error and net:
+            line["_net"] = _fee(net, "penjualan bersih", planned, number)
         if error:
             planned.errors.append(f"baris {number}: {error}")
         else:
@@ -275,8 +311,42 @@ def for_customers(store, customers, *, items, issued_on, due_date=None, referenc
     return found
 
 
-def _finish(store, plans, *, inclusive):
+def _already_invoiced(store, plans):
+    """A No. Pesanan that already has a live invoice (an earlier upload, an overlapping month, or the same
+    marketplace order imported from its own file) is shown as "sudah ada" and left out, never invoiced twice."""
+    from .models import Invoice
+    refs = {p.reference for p in plans if p.reference}
+    if not refs:
+        return
+    found = {}
+    for number, ref in Invoice.objects.filter(store=store, order__external_order_id__in=refs).exclude(
+            status=Invoice.STATUS_VOID).values_list("number", "order__external_order_id"):
+        found.setdefault(ref, number)
     for planned in plans:
+        planned.existing = found.get(planned.reference, "")
+
+
+def _split_net(planned):
+    """Penjualan bersih per line: on a marketplace sale the cut is the marketplace's fee (lines that came back
+    carry none); on any other sale it is taken off the line as a discount."""
+    planned.fee = ZERO
+    for index, line in enumerate(planned.lines):
+        net = line.pop("_net", None)
+        if net is None:
+            continue
+        gross = Decimal(line["qty"]) * Decimal(line["unit_price"]) - Decimal(line.get("discount") or 0)
+        cut = max(gross - net, ZERO)
+        if planned.marketplace:
+            if index not in planned.returned:
+                planned.fee += cut
+        else:
+            line["discount"] = Decimal(line.get("discount") or 0) + cut
+
+
+def _finish(store, plans, *, inclusive):
+    _already_invoiced(store, plans)
+    for planned in plans:
+        _split_net(planned)
         if not planned.lines and not planned.errors:
             planned.errors.append("tidak ada baris barang atau jasa")
         if planned.due_date is None and planned.customer is not None:
@@ -288,21 +358,33 @@ def _finish(store, plans, *, inclusive):
 
 
 def summary(plans):
+    existing = [p for p in plans if p.existing]
+    plans = [p for p in plans if not p.existing]
     good = [p for p in plans if p.ok]
-    return {"count": len(plans), "ready": len(good), "bad": len(plans) - len(good),
+    return {"count": len(plans), "ready": len(good), "bad": len(plans) - len(good), "existing": len(existing),
         "shipping_cost": sum((p.shipping_cost for p in good), ZERO),
+        "marketplace": sum(1 for p in good if p.marketplace), "fees": sum((p.fee for p in good), ZERO),
+        "marketplace_shipping": sum((p.shipping_cost for p in good if p.marketplace), ZERO),
         "returns": sum(1 for p in good if p.returned), "returned_total": sum((p.returned_total for p in good), ZERO),
         "total": sum((p.total for p in good), ZERO), "new_customers": sorted({p.buyer_name for p in plans
             if p.new_customer})}
 
 
 @transaction.atomic
-def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, cost_account=None):
+def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, cost_account=None, paid_account=None):
     """Make every planned invoice, or none: ``[Invoice]``. Raises ``BatchError`` naming the invoice that
     could not be made (stock short, credit limit, a closed period...). A customer not in the CRM yet is added
     by name. Every invoice is on credit (Piutang usaha) with its due date; receive the money afterwards.
     Ongkir the company paid becomes one Expense per invoice from ``cost_account`` (a ``BankAccount``; the main
-    cash account when None), through the expense approval like any other."""
+    cash account when None), through the expense approval like any other.
+
+    A marketplace sale (``Planned.marketplace``) is paid through the marketplace on its date (Piutang marketplace
+    1300) and what the marketplace kept, its fee and the ongkir, is booked against 1300 instead of an expense paid
+    from a bank; a return on it is taken off the payout. Any other sale is paid at once into ``paid_account`` (a
+    ``BankAccount``) when one is given, a return refunded from it; else it stays on credit."""
+    if plans and all(p.existing for p in plans):
+        raise BatchError("Semua pesanan di daftar ini sudah punya invoice; tidak ada yang dibuat.")
+    plans = [p for p in plans if not p.existing]
     if not plans:
         raise BatchError("Tidak ada invoice untuk dibuat.")
     if len(plans) > MAX_INVOICES:
@@ -320,6 +402,7 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
             added[planned.buyer_name.lower()] = customer
         planned.customer = customer
         notes = f"Saluran: {planned.channel_text}" if planned.partner and planned.channel_text else ""
+        settled = planned.marketplace or paid_account is not None
         try:
             created.append(create_sales_invoice(store, lines=planned.lines, buyer_name=planned.buyer_name,
                 customer=customer, company_name=customer.company_name, buyer_npwp=customer.npwp or "",
@@ -327,12 +410,27 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
                 channel=planned.channel, issued_on=planned.issued_on,
                 due_date=planned.due_date, on_credit=True, external_order_id=planned.reference,
                 discount=planned.discount, shipping=planned.shipping, rounding=planned.rounding, warehouse=warehouse, actor=actor,
-                credit_check=credit_check, prices_include_tax=planned.inclusive, partner=planned.partner,
-                notes=notes))
-            if planned.shipping_cost:
-                _shipping_expense(store, created[-1], planned.shipping_cost, cost_account, actor)
+                credit_check=credit_check and not settled, prices_include_tax=planned.inclusive,
+                partner=planned.partner, notes=notes))
+            invoice = created[-1]
+            if planned.marketplace:
+                _settle(invoice, InvoicePayment.METHOD_MARKETPLACE, None, actor)
+                from .marketplace_costs import record as record_cost
+                record_cost(invoice, fee=planned.fee, shipping=planned.shipping_cost, actor=actor)
+            else:
+                if paid_account is not None:
+                    _settle(invoice, InvoicePayment.METHOD_CASH if paid_account.kind == "cash"
+                        else InvoicePayment.METHOD_TRANSFER, paid_account, actor)
+                if planned.shipping_cost:
+                    _shipping_expense(store, invoice, planned.shipping_cost, cost_account, actor)
             if planned.returned:
-                _credit_returns(created[-1], planned.returned, actor)
+                if planned.marketplace:
+                    excess, bank = CreditNote.EXCESS_PLATFORM, None
+                elif paid_account is not None:
+                    excess, bank = CreditNote.EXCESS_REFUND, paid_account
+                else:
+                    excess, bank = CreditNote.EXCESS_CREDIT, None
+                _credit_returns(invoice, planned.returned, actor, excess_action=excess, bank_account=bank)
         except (InvoiceError, LedgerError, CreditNoteError) as error:
             raise BatchError(f"{_label(planned)}: {error}") from error
     return created
@@ -345,14 +443,24 @@ def _credit_price(line):
     return (net / qty).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
 
 
-def _credit_returns(invoice, indexes, actor):
+def _settle(invoice, method, bank_account, actor):
+    """The whole invoice paid on its own date: through the marketplace, or into ``bank_account``."""
+    from .services import record_payment
+    invoice.refresh_from_db()
+    if invoice.amount_due > 0:
+        record_payment(invoice, invoice.amount_due, invoice.issued_on, method, user=actor,
+            bank_account=bank_account, note="Dibayar saat impor penjualan")
+
+
+def _credit_returns(invoice, indexes, actor, *, excess_action=None, bank_account=None):
     """One credit note for the lines that came back, restocked, dated with the invoice."""
     items = list(invoice.items.order_by("id"))
     lines = [{"item": items[i], "quantity": items[i].quantity, "restock": bool(items[i].product_id),
         "unit_price": _credit_price({"qty": items[i].quantity, "unit_price": items[i].unit_price,
             "discount": items[i].discount})} for i in indexes]
     note = create_credit_note(invoice, lines=lines, issued_on=invoice.issued_on, reason="return",
-        notes="Retur dari impor penjualan", actor=actor)
+        notes="Retur dari impor penjualan", actor=actor,
+        excess_action=excess_action or CreditNote.EXCESS_CREDIT, bank_account=bank_account)
     if len(indexes) == len(items):   # everything came back: the order is a return, not a sale
         from apps.orders.models import Order, OrderStatusEvent
         Order.objects.filter(pk=invoice.order_id).update(status="returned")

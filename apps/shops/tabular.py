@@ -18,18 +18,36 @@ def _cell(value):
     return str(value).strip()
 
 
-def read_rows(upload, *, max_rows=10000):
-    """Rows of ``upload`` (.csv or .xlsx) as dicts. Raises ValueError with a message for the screen."""
+def read_rows(upload, *, max_rows=10000, merges=None):
+    """Rows of ``upload`` (.csv or .xlsx) as dicts. Raises ValueError with a message for the screen.
+
+    Pass a dict as ``merges`` to read an Excel sheet with merged cells: a cell merged over several rows (an order's
+    date or buyer written once beside its items) gives its value to every row it covers, and ``merges`` receives
+    ``{header: [[row index, ...], ...]}`` for each such block (indexes into the returned rows), so a caller can
+    tell an amount written once for the whole block from one repeated on each row."""
     if upload.size > MAX_BYTES:
         raise ValueError("Ukuran file maksimal 10 MB.")
     name = upload.name.lower()
+    spans = []
     if name.endswith(".xlsx"):
         from openpyxl import load_workbook
         try:
-            sheet = load_workbook(io.BytesIO(upload.read()), read_only=True, data_only=True).worksheets[0]
+            # read_only mode does not know merged ranges, so ask for the full workbook only when they matter.
+            sheet = load_workbook(io.BytesIO(upload.read()), read_only=merges is None, data_only=True).worksheets[0]
         except Exception:  # noqa: BLE001 - any unreadable workbook is the same message
             raise ValueError("File Excel tidak dapat dibaca.") from None
         table = [[_cell(cell) for cell in row] for row in sheet.iter_rows(values_only=True)]
+        if merges is not None:
+            for block in sheet.merged_cells.ranges:
+                top, left = block.min_row - 1, block.min_col - 1
+                value = table[top][left] if top < len(table) and left < len(table[top]) else ""
+                for r in range(top, min(block.max_row, len(table))):
+                    row = table[r]
+                    row.extend([""] * (block.max_col - len(row)))
+                    for c in range(left, block.max_col):
+                        row[c] = value
+                if block.max_row > block.min_row:
+                    spans.append((top, block.max_row - 1, left, block.max_col - 1))
     elif name.endswith(".csv"):
         text = upload.read().decode("utf-8-sig")
         try:
@@ -39,14 +57,24 @@ def read_rows(upload, *, max_rows=10000):
         table = list(csv.reader(io.StringIO(text), dialect))
     else:
         raise ValueError("Gunakan file .csv atau .xlsx.")
-    table = [row for row in table if any(str(cell).strip() for cell in row)]
-    if not table:
+    kept = [i for i, row in enumerate(table) if any(str(cell).strip() for cell in row)]
+    if not kept:
         raise ValueError("File kosong.")
-    headers = [str(h).strip().lower() for h in table[0]]
-    rows = [{headers[i]: str(value).strip() for i, value in enumerate(row) if i < len(headers) and headers[i]}
-            for row in table[1:]]
+    head_at, kept = kept[0], kept[1:]
+    headers = [str(h).strip().lower() for h in table[head_at]]
+    rows = [{headers[i]: str(value).strip() for i, value in enumerate(table[r]) if i < len(headers) and headers[i]}
+            for r in kept]
     if not rows:
         raise ValueError("File tidak berisi data di bawah judul kolom.")
     if len(rows) > max_rows:
         raise ValueError(f"Maksimal {max_rows:,} baris per impor.".replace(",", "."))
+    if merges is not None:
+        position = {r: n for n, r in enumerate(kept)}
+        for top, bottom, left, right in spans:
+            covered = [position[r] for r in range(top, bottom + 1) if r in position]
+            if len(covered) < 2:
+                continue
+            for c in range(left, right + 1):
+                if c < len(headers) and headers[c]:
+                    merges.setdefault(headers[c], []).append(covered)
     return headers, rows

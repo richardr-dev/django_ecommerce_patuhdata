@@ -852,3 +852,19 @@ class InvoiceExchange(models.Model):
 
     def __str__(self):
         return f"{self.original_invoice.number} → {self.replacement_invoice.number}"
+
+
+class MarketplaceSaleCost(models.Model):
+    """What a marketplace kept from a sale entered from a sales sheet (Buat banyak invoice): its cut (Penjualan less
+    Penjualan Bersih, a fee, not a discount, so the sale and its PPN stay at the full price) and the ongkir it took
+    off the payout. Booked as ``("mp_sale_cost", id)``: fee 6110 + ongkir 6700 against Piutang marketplace 1300, so
+    1300 holds what the marketplace will pay. Reversed when the invoice is voided."""
+    invoice = models.OneToOneField(Invoice, on_delete=models.CASCADE, related_name="marketplace_cost")
+    fee = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    shipping = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def total(self):
+        return self.fee + self.shipping

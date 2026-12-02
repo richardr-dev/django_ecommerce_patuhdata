@@ -1,4 +1,5 @@
 """Marketplace channels: one Lakuin stock, orders imported from marketplaces, stock pushed out."""
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
@@ -160,19 +161,23 @@ class ListingAndSyncTests(ChannelTestCase):
         pull_channel_orders()
 
         self.channel.refresh_from_db()
-        self.assertIn("menunggu persetujuan", self.channel.last_error)
-        self.assertIn("menunggu persetujuan", ChannelListing.objects.first().sync_error)
+        # Shopee has a live connector now: without the partner keys it says so instead of crashing
+        self.assertIn("Kunci partner Shopee belum dipasang", self.channel.last_error)
+        self.assertIn("Kunci partner Shopee belum dipasang", ChannelListing.objects.first().sync_error)
 
     def test_order_pull_cursor_waits_for_a_clean_batch(self):
         self.channel.connection = "api"
         self.channel.save()
-        FakeAdapter.orders = [_order("A"), _order("B", quantity=99)]
+        # the pull imports finished orders as sales, like a marketplace file; a finished order short of stock is
+        # recorded and flagged (never refused), so the failing order here is one without products
+        FakeAdapter.orders = [replace(_order("A"), status_text="Selesai"), replace(_order("B"), lines=[],
+            status_text="Selesai")]
         with patch.dict(PLATFORMS, {"shopee": Platform("Shopee", FakeAdapter)}):
             self.assertEqual(pull_channel_orders(), 1)
             self.channel.refresh_from_db()
             self.assertIsNone(self.channel.last_order_sync_at)
 
-            FakeAdapter.orders = [_order("A")]
+            FakeAdapter.orders = [replace(_order("A"), status_text="Selesai")]
             pull_channel_orders()
         self.channel.refresh_from_db()
         self.assertGreater(self.channel.last_order_sync_at, timezone.now() - timedelta(minutes=1))

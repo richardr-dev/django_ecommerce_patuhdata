@@ -27,7 +27,7 @@
       {% if status_rows %}<div class="field" style="margin-top:4px"><span style="font-weight:600">Status di file</span>
         {% include "merchant/_import_status_map.html" with rows=status_rows choices=status_choices kind="sheet" problems=None picked=True %}</div>{% endif %}
       <ul class="ib-help">
-        <li><b>Barang</b>: tulis SKU produk; stok keluar dan HPP dibukukan. Selain SKU dianggap jasa (tanpa stok) dan harganya wajib diisi.</li>
+        <li><b>Barang</b>: tulis SKU produk; stok keluar dan HPP dibukukan. Selain SKU dianggap jasa (tanpa stok) dan harganya wajib diisi; kode yang mirip SKU tetapi tidak ada di katalog ditolak.</li>
         <li><b>Harga kosong</b>: memakai daftar harga pelanggan, bila tidak ada harga jual produk. <b>Tanggal kosong</b>: hari ini. <b>Jatuh tempo kosong</b>: termin pembayaran pelanggan.</li>
         <li><b>Pelanggan</b> dicocokkan dengan nama, nama perusahaan, atau nomor WhatsApp. Nama baru ditambahkan ke daftar pelanggan saat invoice dibuat.</li>
       </ul>
@@ -77,7 +77,8 @@
     {% if warehouses %}<label class="field"><span>Jual dari gudang</span><select name="warehouse"><option value="">Semua gudang (urut prioritas)</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if post.warehouse == w.pk|stringformat:"s" %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
     {% if mode == "tempel" and cost_accounts %}<label class="field"><span>Ongkir dibayar dari</span><select name="cost_account"><option value="">Kas utama</option>{% for a in cost_accounts %}<option value="{{ a.pk }}"{% if post.cost_account == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select><small>Untuk kolom Ongkir: dicatat sebagai biaya ongkos kirim (6700).</small></label>{% endif %}
     {% if may_override_credit %}<label class="ib-check"><input type="checkbox" name="credit_override" value="1"{% if post.credit_override == "1" %} checked{% endif %}><span>Setujui melewati batas kredit</span></label>{% endif %}
-    <p class="dp-help">Semua invoice dicatat belum dibayar (piutang). Catat pembayarannya lewat Terima pembayaran. Paling banyak {{ max_invoices }} invoice sekali buat.</p>
+    {% if cost_accounts %}<label class="field"><span>Penjualan selain marketplace</span><select name="paid_account"><option value="">Belum dibayar (piutang)</option>{% for a in cost_accounts %}<option value="{{ a.pk }}"{% if post.paid_account == a.pk|stringformat:"s" %} selected{% endif %}>Sudah dibayar ke {{ a.name }}</option>{% endfor %}</select><small>Untuk WhatsApp, toko, mitra. Retur dikembalikan dari rekening yang sama.</small></label>{% endif %}
+    <p class="dp-help">Penjualan Shopee, Tokopedia, TikTok dan Lazada langsung lunas lewat marketplace (Piutang marketplace); selisih Penjualan Bersih dan ongkirnya dicatat sebagai biaya marketplace. Paling banyak {{ max_invoices }} invoice sekali buat.</p>
     {% if summary %}<div class="ib-sum">
       <div><span>Invoice</span><b>{{ summary.count }}</b></div>
       <div><span>Siap dibuat</span><b>{{ summary.ready }}</b></div>
@@ -85,16 +86,18 @@
       <div class="total"><span>Total tagihan</span><b>{{ summary.total|rp }}</b></div>
       {% if summary.returns %}<div><span>Retur (nota kredit)</span><b>{{ summary.returns }} · −{{ summary.returned_total|rp }}</b></div>{% endif %}
       {% if summary.shipping_cost %}<div><span>Biaya ongkir dibayar</span><b>{{ summary.shipping_cost|rp }}</b></div>{% endif %}
+      {% if summary.marketplace %}<div><span>Lunas lewat marketplace</span><b>{{ summary.marketplace }}</b></div>{% endif %}
+      {% if summary.fees %}<div><span>Biaya komisi marketplace</span><b>{{ summary.fees|rp }}</b></div>{% endif %}
     </div>{% endif %}
     <button class="btn{% if not summary or summary.bad %}-primary{% endif %}" name="action" value="preview" id="ib-check">{% icon "search" %} Periksa</button>
-    {% if summary and not summary.bad %}<button class="btn-primary" name="action" value="create" data-confirm="Buat {{ summary.count }} invoice dengan total {{ summary.total|rp }}?{% if summary.new_customers %} {{ summary.new_customers|length }} pelanggan baru ditambahkan.{% endif %}" data-confirm-ok="Buat invoice" data-confirm-tone="neutral" id="ib-make">{% icon "check" %} Buat {{ summary.count }} invoice</button>
+    {% if summary and not summary.bad and summary.count %}<button class="btn-primary" name="action" value="create" data-confirm="Buat {{ summary.count }} invoice dengan total {{ summary.total|rp }}?{% if summary.new_customers %} {{ summary.new_customers|length }} pelanggan baru ditambahkan.{% endif %}" data-confirm-ok="Buat invoice" data-confirm-tone="neutral" id="ib-make">{% icon "check" %} Buat {{ summary.count }} invoice</button>
     <p class="dp-help" id="ib-stale" hidden>Isian berubah: periksa lagi sebelum membuat invoice.</p>{% endif %}
   </aside>
 </form>
 
 {% if plans %}
 <section class="panel">
-  <header><div><h2>Pratinjau</h2><p>{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi. Tidak ada invoice yang dibuat sebelum semuanya benar.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
+  <header><div><h2>Pratinjau</h2><p>{% if summary.existing %}{{ summary.existing }} pesanan sudah punya invoice dan dilewati (tidak dibuat dua kali). {% endif %}{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi. Tidak ada invoice yang dibuat sebelum semuanya benar.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
   <div class="scroll-x"><table class="tbl">
     <thead><tr><th>Ref</th><th>Pelanggan</th><th>Tanggal</th><th>Jatuh tempo</th><th>Isi</th><th class="num">DPP</th><th class="num">PPN</th><th class="num">Total</th><th>Status</th></tr></thead>
     <tbody>{% for p in plans %}<tr>
@@ -102,11 +105,11 @@
       <td><b>{{ p.buyer_name|default:"—" }}</b>{% if p.new_customer %} <span class="pill pill-info">baru</span>{% endif %}{% if p.partner %}<div class="ib-item">Mitra {{ p.partner.name }}{% if p.channel_text %} · {{ p.channel_text }}{% endif %}</div>{% elif p.channel_text %}<div class="ib-item">{{ p.channel_text }}</div>{% endif %}</td>
       <td>{{ p.issued_on|date:"d M Y" }}</td>
       <td>{{ p.due_date|date:"d M Y"|default:"Saat diterima" }}</td>
-      <td>{% for line in p.lines %}<div class="ib-item">{{ line.qty|floatformat:"-2" }} × {% if line.product %}{{ line.product.name }}{% else %}{{ line.description }}{% endif %}{% if line.discount %} · diskon {{ line.discount|rp }}{% endif %}</div>{% endfor %}{% if p.shipping %}<div class="ib-item">Ongkir ditagih {{ p.shipping|rp }}</div>{% endif %}{% if p.shipping_cost %}<div class="ib-item">Ongkir dibayar {{ p.shipping_cost|rp }} (biaya)</div>{% endif %}{% if p.returned %}<div class="ib-item"><span class="pill pill-warn">retur</span> nota kredit {{ p.returned_total|rp }}, barang kembali ke stok</div>{% endif %}</td>
-      <td class="num">{% if p.ok %}{{ p.subtotal|rp }}{% endif %}</td>
-      <td class="num">{% if p.ok %}{{ p.tax|rp }}{% endif %}</td>
-      <td class="num"><b>{% if p.ok %}{{ p.total|rp }}{% endif %}</b></td>
-      <td>{% if p.ok %}<span class="pill pill-paid">siap</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% endif %}</td>
+      <td>{% for line in p.lines %}<div class="ib-item">{{ line.qty|floatformat:"-2" }} × {% if line.product %}{{ line.product.name }}{% if line.variant %} · {{ line.variant.name }}{% endif %}{% else %}{{ line.description }} <span class="pill pill-info">jasa, tanpa stok</span>{% endif %}{% if line.discount %} · diskon {{ line.discount|rp }}{% endif %}</div>{% endfor %}{% if p.shipping %}<div class="ib-item">Ongkir ditagih {{ p.shipping|rp }}</div>{% endif %}{% if p.marketplace %}<div class="ib-item"><span class="pill pill-info">lunas lewat marketplace</span>{% if p.fee %} komisi {{ p.fee|rp }}{% endif %}{% if p.shipping_cost %} · ongkir {{ p.shipping_cost|rp }}{% endif %}</div>{% elif p.shipping_cost %}<div class="ib-item">Ongkir dibayar {{ p.shipping_cost|rp }} (biaya)</div>{% endif %}{% if p.returned %}<div class="ib-item"><span class="pill pill-warn">retur</span> nota kredit {{ p.returned_total|rp }}, barang kembali ke stok</div>{% endif %}</td>
+      <td class="num">{% if p.ok and not p.existing %}{{ p.subtotal|rp }}{% endif %}</td>
+      <td class="num">{% if p.ok and not p.existing %}{{ p.tax|rp }}{% endif %}</td>
+      <td class="num"><b>{% if p.ok and not p.existing %}{{ p.total|rp }}{% endif %}</b></td>
+      <td>{% if p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">No. pesanan ini sudah diinvoice di {{ p.existing }}; dilewati.{% if p.returned %} Returnya dicatat lewat Retur / tukar di invoice itu.{% endif %}</div>{% elif p.ok %}<span class="pill pill-paid">siap</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
   <p class="dp-help" style="padding:0 20px 16px">Stok dan batas kredit diperiksa lagi saat invoice dibuat.</p>

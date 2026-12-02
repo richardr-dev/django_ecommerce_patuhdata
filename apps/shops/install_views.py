@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
+from django.db import models
 from django.shortcuts import redirect, render
 
 from .models import Organization, Store
@@ -403,3 +404,84 @@ def platform_log_page(request):
     return render(request, "platform/log.html", {"entries": entries[:300], "q": query, "kind": kind,
         "kinds": [("plan", "Paket & harga"), ("subscription", "Langganan"), ("store", "Perusahaan"),
             ("company", "Data perusahaan"), ("trial", "Uji coba"), ("user", "Pengguna"), ("settings", "Pengaturan")]})
+
+
+def _masked(secret):
+    return f"tersimpan · …{secret[-4:]}" if len(secret) > 8 else ("tersimpan" if secret else "")
+
+
+@login_required(login_url="/login/")
+def platform_integrations(request):
+    """/platform/integrasi/: the platform's own marketplace partner apps (Shopee Open Platform, TikTok Shop
+    Partner Center), one per platform for every company. Secrets are stored encrypted and never shown again;
+    an empty secret box keeps what is saved. Each company then connects its own shop on its channel page."""
+    from django.urls import reverse
+
+    from apps.channels import partner_keys, shopee_api
+    from apps.integrations.http import ProviderError
+
+    from . import platform_log
+    from .models import PlatformSettings
+
+    if not request.user.is_superuser:
+        messages.error(request, "Integrasi platform hanya untuk akun partner platform.")
+        return redirect("merchant-dashboard")
+    conf, error = PlatformSettings.get(), ""
+    if request.method == "POST":
+        section, post = request.POST.get("section", ""), request.POST
+        if section == "shopee_test":
+            try:
+                shops = shopee_api.check_keys(partner_keys.shopee())
+            except (ProviderError, shopee_api.ChannelNotReady) as exc:
+                messages.error(request, f"Shopee menolak kunci ini: {exc}")
+            else:
+                messages.success(request, f"Kunci Shopee diterima. Toko yang sudah memberi izin: {shops}.")
+            return redirect("platform-integrations")
+        if section == "shopee":
+            partner_id, key = post.get("shopee_partner_id", "").strip(), post.get("shopee_partner_key", "").strip()
+            if post.get("clear"):
+                conf.shopee_partner_id, conf.shopee_partner_key, conf.shopee_live = "", "", False
+                change = "dihapus"
+            elif partner_id and not partner_id.isdigit():
+                error = "Partner ID Shopee berupa angka."
+            elif partner_id and not (key or conf.encrypted_shopee_partner_key):
+                error = "Isi juga Partner key Shopee."
+            else:
+                conf.shopee_partner_id, conf.shopee_live = partner_id, bool(post.get("shopee_live"))
+                if key:
+                    conf.shopee_partner_key = key
+                change = "diubah"
+            if not error:
+                conf.save()
+                platform_log.log(request.user, "integration.shopee", "PlatformSettings", "Kunci partner Shopee",
+                    {"shopee": ["", f"{change} · {'live' if conf.shopee_live else 'sandbox'}"]})
+                messages.success(request, "Kunci Shopee disimpan.")
+                return redirect("platform-integrations")
+        elif section == "tiktok":
+            app_key, secret = post.get("tiktok_app_key", "").strip(), post.get("tiktok_app_secret", "").strip()
+            if post.get("clear"):
+                conf.tiktok_app_key, conf.tiktok_app_secret, conf.tiktok_service_id = "", "", ""
+                change = "dihapus"
+            elif app_key and not (secret or conf.encrypted_tiktok_app_secret):
+                error = "Isi juga App secret TikTok Shop."
+            else:
+                conf.tiktok_app_key = app_key[:60]
+                conf.tiktok_service_id = post.get("tiktok_service_id", "").strip()[:60]
+                if secret:
+                    conf.tiktok_app_secret = secret
+                change = "diubah"
+            if not error:
+                conf.save()
+                platform_log.log(request.user, "integration.tiktok", "PlatformSettings", "Kunci TikTok Shop",
+                    {"tiktok": ["", change]})
+                messages.success(request, "Kunci TikTok Shop disimpan.")
+                return redirect("platform-integrations")
+    from apps.channels.models import SalesChannel
+    connected = {row["platform"]: row["n"] for row in SalesChannel.objects.filter(connection="api").values(
+        "platform").annotate(n=models.Count("id"))}
+    return render(request, "platform/integrations.html", {"conf": conf, "error": error,
+        "shopee": partner_keys.shopee(), "tiktok": partner_keys.tiktok(),
+        "shopee_key_shown": _masked(conf.shopee_partner_key),
+        "tiktok_secret_shown": _masked(conf.tiktok_app_secret),
+        "shopee_callback": settings.PUBLIC_BASE_URL + reverse("merchant-shopee-callback"),
+        "connected": connected, "post": request.POST if error else None})

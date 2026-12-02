@@ -59,7 +59,11 @@ TEMPLATE_ROWS = [
 TEMPLATE_HELP = [
     ("Tanggal", "Tanggal penjualan, mis. 03/08/2026 (hari/bulan/tahun). Kosong: hari ini."),
     ("No. Pesanan", ("Opsional. Nomor pesanan (Shopee, mitra...) disimpan sebagai Referensi invoice. Baris dengan nomor "
-     "yang sama menjadi satu invoice dengan beberapa barang; kosong: satu baris satu invoice.")),
+     "yang sama menjadi satu invoice dengan beberapa barang; kosong: satu baris satu invoice. Tulis nomornya di setiap "
+     "baris barang. Pesanan yang sudah punya invoice dilewati saat diunggah lagi (tidak dibuat dua kali).")),
+    ("Satu pesanan, beberapa barang", ("Satu baris per barang (per SKU/ukuran), nomor pesanan sama. Tanggal, pelanggan, "
+     "alamat, saluran dan status boleh ditulis sekali dengan sel gabungan (merge). Penjualan sebaiknya per barang; "
+     "bila digabung untuk satu pesanan, nilainya dibagi ke barang menurut harga katalog. Ongkir ditulis sekali per pesanan.")),
     ("SKU", "SKU produk atau SKU varian (ukuran/warna) persis seperti di Produk. Stok keluar dan HPP dibukukan."),
     ("Jumlah", "Jumlah barang. Kosong: 1."),
     ("Nama Pelanggan", "Nama pembeli. Nama baru ditambahkan ke Pelanggan."),
@@ -168,7 +172,8 @@ def merchant_invoice_batch(request):
             override = post.get("credit_override") == "1" and may_override
             try:
                 created = batch.create_all(store, plans, actor=request.user, warehouse=warehouse,
-                    credit_check=not override, cost_account=_cost_account(store, post.get("cost_account")))
+                    credit_check=not override, cost_account=_cost_account(store, post.get("cost_account")),
+                    paid_account=_cost_account(store, post.get("paid_account")))
             except InvoiceError as exc:
                 idempotency.release(store, SCOPE, idem)
                 error = str(exc)

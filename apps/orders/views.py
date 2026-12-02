@@ -2928,7 +2928,29 @@ def merchant_integrations(request):
     mismatches = PaymentTransaction.objects.filter(order__store=store, reconciled=False).exclude(
         status="pending").select_related("order").order_by("-updated_at")
     return render(request, "merchant/integrations.html", _merchant_context(request, store,
-        integration_events=events, reconciliation_mismatches=mismatches))
+        integration_events=events, reconciliation_mismatches=mismatches,
+        marketplace_rows=_marketplace_connections(store)))
+
+
+def _marketplace_connections(store):
+    """Each marketplace shop of the company and whether it runs on the API, can be connected now (the
+    platform's partner keys are in), or still waits for the connector."""
+    from apps.channels import partner_keys
+    from apps.channels.models import SalesChannel
+
+    ready = {"shopee": partner_keys.shopee().ready}
+    rows = []
+    for channel in SalesChannel.objects.filter(store=store, is_active=True).order_by("platform", "name"):
+        if channel.connection == "api":
+            state, label = "ok", "Terhubung lewat API"
+        elif ready.get(channel.platform):
+            state, label = "ready", "Siap dihubungkan"
+        elif channel.platform == "shopee":
+            state, label = "wait", "Menunggu kunci partner platform"
+        else:
+            state, label = "file", "Impor file (API belum tersedia)"
+        rows.append({"channel": channel, "state": state, "label": label})
+    return rows
 
 
 @login_required(login_url="/login/")
