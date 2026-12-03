@@ -1,0 +1,14 @@
+{% load icons %}<div class="flex flex-wrap items-center gap-2">
+  <nav class="im-modes" aria-label="Cara membuat invoice">
+    <a href="{% url 'merchant-invoice-new' %}"{% if current == "one" %} aria-current="page"{% endif %}>{% icon "file" %} Satu invoice</a>
+    <a href="{% url 'merchant-invoice-new' %}?banyak=1"{% if current == "many" %} aria-current="page"{% endif %}>{% icon "layers" %} Banyak invoice</a>
+  </nav>
+  <a href="{% url 'merchant-invoice-batch' %}" class="btn" title="Tempel baris dari Excel, atau satu isi untuk banyak pelanggan sekaligus">{% icon "upload" %} Impor dari Excel</a>
+</div>
+<style>
+.im-modes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1px var(--ds-line,#d6e6f0)}
+.im-modes a{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;color:var(--ds-muted,#5b7186)}
+.im-modes a svg{width:15px;height:15px}
+.im-modes a:hover{color:var(--ds-ink,#012441);background:var(--ds-frost,#eaf7fe)}
+.im-modes a[aria-current]{background:var(--ds-primary,#0b6fb8);color:#fff}
+</style>

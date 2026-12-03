@@ -100,6 +100,14 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   saving it as an invoice deletes the draft. "Terbitkan" issues the ticked drafts one by one through the form's own
   `invoice_form_views.create_from_post` (→ `create_sales_invoice`), each in its own transaction with the draft deleted in it;
   a refused one stays with its reason in `error`. Never give a draft its own pricing or posting.
+  **Banyak invoice** (same URL, `?banyak=1`; `invoice_form_views._multi`, `templates/merchant/invoice_multi.html`, switch
+  `_invoice_modes.html`; tests `MultiTests` in `tests/test_invoice_drafts.py`): invoice cards stacked on the invoice page
+  (max 50), "+ Tambah invoice", copy and remove per card. Card fields post as `c<k>-<field>`, `card` lists the keys in page
+  order; channel, warehouse and "Harga sudah termasuk PPN" are once per page (`invoice_drafts.split_cards` copies them into
+  each card). "Simpan semua" runs `create_from_post` per card in one transaction (all or none, idem scope
+  `invoice_multi`; the refused card is named and outlined, every card kept). "Simpan sebagai draft" saves each card as an
+  `InvoiceDraft` and reopens them at `?banyak=1&draft=1,2`; the draft list's "Buka di Banyak invoice" does the same.
+  Cards take products, variants and services at base units (no Satuan, mitra or per-line notes: use Satu invoice).
 - **Buat banyak invoice** (`tax/invoice_batch.py`, page `/books/sales/invoices/banyak/`, `tax/batch_views.py`,
   `templates/merchant/invoice_batch.html`; tests `tests/test_invoice_batch.py`; built 2026-11-22). Not a second invoice
   form: it has no pricing or posting of its own. Two ways in: paste from Excel (`No. ref; pelanggan; tanggal; jatuh tempo;

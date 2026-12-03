@@ -88,3 +88,78 @@ class DraftTests(Base):
         self.assertNotContains(self.client.get(NEW + f"?draft={foreign.pk}"), "Lanjutkan draft")
         self.client.post(DRAFTS, {"action": "delete", "draft": [str(foreign.pk)]})
         self.assertTrue(InvoiceDraft.objects.filter(pk=foreign.pk).exists())
+
+
+MANY = NEW + "?banyak=1"
+
+
+class MultiTests(Base):
+    """Banyak invoice: several invoice cards on the invoice page."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.owner)
+
+    def card(self, key, buyer, qty="2", **extra):
+        fields = {"buyer_name": buyer, "issued_on": self.today.isoformat(), "payment_status": "credit",
+            "product[]": [str(self.kabel.pk), ""], "description[]": ["", ""], "qty[]": [qty, ""],
+            "unit_price[]": ["100.000", ""], "line_discount[]": ["", ""], **extra}
+        return {f"c{key}-{name}": value for name, value in fields.items()}
+
+    def page(self, *cards, action="save", idem="m-1"):
+        data = {"multi": "1", "idem": idem, "action": action, "channel": "manual",
+            "card": [str(k) for k in range(1, len(cards) + 1)]}
+        for card in cards:
+            data.update(card)
+        return self.client.post(MANY, data)
+
+    def test_page_opens_with_one_card_and_the_mode_switch(self):
+        page = self.client.get(MANY)
+        self.assertContains(page, "Tambah invoice")
+        self.assertContains(page, "Simpan semua")
+        self.assertContains(self.client.get(NEW), "?banyak=1")
+
+    def test_save_all_makes_one_invoice_per_card(self):
+        response = self.page(self.card(1, "A"), self.card(2, "B", qty="3"), {"c3-issued_on": self.today.isoformat(), "c3-payment_status": "paid", "c3-product[]": [""],
+            "c3-description[]": [""], "c3-qty[]": [""]})  # third left untouched
+        self.assertRedirects(response, reverse("merchant-sales-invoices"), fetch_redirect_response=False)
+        self.assertEqual(sorted(Invoice.objects.values_list("buyer_name", flat=True)), ["A", "B"])
+        self.assertEqual(self.on_hand(self.kabel), 95)
+        self.page(self.card(1, "A"), self.card(2, "B", qty="3"))   # pressed twice: same key, nothing more
+        self.assertEqual(Invoice.objects.count(), 2)
+
+    def test_one_refused_card_makes_none_and_keeps_every_card(self):
+        page = self.page(self.card(1, "A"), self.card(2, "B", qty="500"))
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(Invoice.objects.exists())
+        self.assertEqual(self.on_hand(self.kabel), 100)
+        self.assertContains(page, "Invoice 2 (B)")
+        self.assertContains(page, 'data-error="2"')
+        self.assertContains(page, '"buyer_name": "A"')
+
+    def test_save_as_draft_then_reopen_together_and_issue(self):
+        response = self.page(self.card(1, "A"), self.card(2, "B", qty=""), action="draft", idem="")
+        self.assertEqual(InvoiceDraft.objects.count(), 2)
+        self.assertFalse(Invoice.objects.exists())
+        ids = list(InvoiceDraft.objects.order_by("pk").values_list("pk", flat=True))
+        self.assertRedirects(response, MANY + f"&draft={ids[0]},{ids[1]}", fetch_redirect_response=False)
+        page = self.client.get(MANY + f"&draft={ids[0]},{ids[1]}")
+        self.assertContains(page, f'"draft_id": "{ids[1]}"')
+        # Saving again from the reopened cards updates those drafts rather than adding new ones.
+        self.page(self.card(1, "A", draft_id=str(ids[0])), self.card(2, "B2", draft_id=str(ids[1])),
+            action="draft", idem="")
+        self.assertEqual(sorted(InvoiceDraft.objects.values_list("buyer_name", flat=True)), ["A", "B2"])
+        self.page(self.card(1, "A", draft_id=str(ids[0])), self.card(2, "B2", draft_id=str(ids[1])), idem="m-2")
+        self.assertEqual(Invoice.objects.count(), 2)
+        self.assertFalse(InvoiceDraft.objects.exists())
+
+    def test_drafts_list_opens_ticked_drafts_as_cards(self):
+        self.page(self.card(1, "A"), self.card(2, "B"), action="draft", idem="")
+        ids = [str(pk) for pk in InvoiceDraft.objects.order_by("pk").values_list("pk", flat=True)]
+        response = self.client.post(DRAFTS, {"action": "multi", "draft": ids})
+        self.assertRedirects(response, MANY + "&draft=" + ",".join(ids), fetch_redirect_response=False)
+
+    def test_a_draft_from_the_cards_opens_in_the_single_form(self):
+        self.page(self.card(1, "Sari"), action="draft", idem="")
+        draft = InvoiceDraft.objects.get()
+        self.assertContains(self.client.get(NEW + f"?draft={draft.pk}"), 'value="Sari"')

@@ -1,0 +1,51 @@
+{% load icons books %}{% if drafts %}
+<section id="drafts" class="if-drafts mt-5 rounded-3xl bg-white shadow-[0_10px_30px_-18px_rgba(11,111,184,.35)] ring-1 ring-slate-900/5">
+  <form method="post" action="{% url 'merchant-invoice-drafts' %}">
+    {% csrf_token %}
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+      <div class="flex items-center gap-3">
+        <span class="grid h-8 w-8 place-items-center rounded-full bg-blue-50 text-blue-700 ring-1 ring-blue-100 [&>svg]:h-4 [&>svg]:w-4">{% icon "layers" %}</span>
+        <div><h2 class="font-bold text-slate-900">Draft invoice <span class="font-semibold text-slate-400">({{ drafts|length }})</span></h2>
+          <p class="text-xs text-slate-500">Belum diterbitkan: tanpa nomor, stok, dan jurnal. Centang lalu terbitkan sekaligus; setiap draft menjadi invoice sendiri.</p></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        {% if may_override_credit %}<label class="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" name="credit_override" value="1" style="width:16px;height:16px;accent-color:var(--ds-primary)"> Setujui melewati batas kredit</label>{% endif %}
+        <button type="submit" name="action" value="multi" class="btn" title="Buka draft yang dicentang sebagai kartu di satu halaman">{% icon "layers" %} Buka di Banyak invoice</button>
+        <button type="submit" name="action" value="delete" class="btn" data-confirm="Hapus draft yang dicentang? Draft yang dihapus tidak bisa dikembalikan.">Hapus</button>
+        <button type="submit" name="action" value="issue" class="btn-primary" data-confirm="Terbitkan draft yang dicentang sebagai invoice? Stok berkurang dan jurnal dibukukan." data-confirm-ok="Terbitkan" data-confirm-tone="neutral">{% icon "check" %} Terbitkan</button>
+      </div>
+    </header>
+    <div class="overflow-x-auto px-2 pb-2">
+      <table class="tbl w-full text-sm">
+        <thead><tr>
+          <th class="w-10" data-no-row><input type="checkbox" id="drafts-all" aria-label="Pilih semua draft" checked></th>
+          <th class="text-left">Pembeli</th><th class="text-left">Tanggal</th><th class="text-right">Baris</th>
+          <th class="text-right">Subtotal</th><th class="text-left">Dibuat oleh</th><th></th>
+        </tr></thead>
+        <tbody>{% for d in drafts %}
+          <tr{% if draft and draft.pk == d.pk %} class="bg-blue-50"{% endif %}>
+            <td data-no-row><input type="checkbox" name="draft" value="{{ d.pk }}" aria-label="Pilih draft {{ d.buyer_name|default:'tanpa nama' }}" checked></td>
+            <td><a href="{% url 'merchant-invoice-new' %}?draft={{ d.pk }}" class="font-semibold text-blue-700 hover:underline">{{ d.buyer_name|default:"(tanpa nama)" }}</a>
+              {% if d.error %}<span class="mt-1 block"><span class="pill pill-overdue">Ditolak</span> <span class="text-xs text-slate-500">{{ d.error }}</span></span>{% endif %}</td>
+            <td class="tabular-nums">{{ d.issued_on|date:"d M Y"|default:"–" }}</td>
+            <td class="text-right tabular-nums">{{ d.line_count }}</td>
+            <td class="text-right tabular-nums">{{ d.subtotal|rp }}</td>
+            <td class="text-slate-500">{{ d.created_by.get_full_name|default:d.created_by.username|default:"–" }}</td>
+            <td class="text-right"><a href="{% url 'merchant-invoice-new' %}?draft={{ d.pk }}" class="text-xs font-bold text-blue-700 hover:underline">{% if draft and draft.pk == d.pk %}Sedang dibuka{% else %}Buka{% endif %}</a></td>
+          </tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="px-5 pb-4 text-xs text-slate-400">Subtotal sebelum diskon invoice, ongkir, dan PPN; jumlah akhir dihitung saat diterbitkan.</p>
+  </form>
+</section>
+<script>
+(function () {
+  var all = document.getElementById("drafts-all");
+  if (!all) return;
+  all.addEventListener("change", function () {
+    document.querySelectorAll('#drafts input[name="draft"]').forEach(function (box) { box.checked = all.checked; });
+  });
+})();
+</script>
+{% endif %}

@@ -5,8 +5,10 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
@@ -249,6 +251,8 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
     if editing and source.status == Invoice.STATUS_VOID:
         messages.error(request, "Invoice yang dibatalkan tidak bisa diubah.")
         return redirect("merchant-invoice-detail", invoice_id=source.pk)
+    if mode == "new" and (request.GET.get("banyak") or request.POST.get("multi")):
+        return _multi(request, store)   # several invoice cards on this same page
     initial = _initial(store, source, mode, _customer(store, request.GET.get("customer")))
     draft = _draft(store, request.GET.get("draft")) if not editing else None
     if draft is not None and request.method != "POST":
@@ -389,6 +393,79 @@ def _draft(store, value):
     return invoice_drafts.InvoiceDraft.objects.filter(store=store, pk=pk).first() if pk else None
 
 
+def _multi(request, store):
+    """Banyak invoice: invoice cards stacked on the invoice page. "Simpan semua" makes every card an invoice
+    through ``create_from_post`` in one transaction (all or none, numbers too); "Simpan sebagai draft" keeps
+    each card as an ``InvoiceDraft``. ``?draft=1,2`` opens drafts as cards."""
+    cards, error_key, shared = [], "", request.POST
+    if request.method == "POST":
+        post = request.POST
+        found = [(key, fields) for key, fields in invoice_drafts.split_cards(post)
+            if not invoice_drafts.is_empty(fields)]
+        if post.get("action") == "draft":
+            saved = []
+            for _key, fields in found:
+                saved.append(invoice_drafts.save(store, fields, actor=request.user,
+                    draft=_draft(store, fields.get("draft_id"))).pk)
+            if not saved:
+                messages.info(request, "Belum ada invoice yang diisi.")
+                return redirect(reverse("merchant-invoice-new") + "?banyak=1")
+            messages.success(request, f"{len(saved)} draft invoice disimpan. Belum ada nomor, stok, atau jurnal "
+                "sampai diterbitkan.")
+            return redirect(reverse("merchant-invoice-new") + "?banyak=1&draft=" + ",".join(map(str, saved)))
+        idem = post.get("idem", "")
+        earlier = idempotency.claim(store, "invoice_multi", idem)
+        if earlier is not None:
+            messages.info(request, "Invoice di halaman ini sudah dibuat.")
+            return redirect("merchant-sales-invoices")
+        override = post.get("credit_override") == "1" and can(request.user, store, "sales.credit")
+        made = []
+        try:
+            if not found:
+                raise InvoiceError("Belum ada invoice yang diisi.")
+            with transaction.atomic():
+                for number, (key, fields) in enumerate(found, 1):
+                    try:
+                        made.append(create_from_post(store, fields, actor=request.user, override=override))
+                    except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:
+                        error_key = key
+                        name = (fields.get("buyer_name") or "").strip()
+                        raise InvoiceError(f"Invoice {number}{f' ({name})' if name else ''}: "
+                            f"{error or 'isian tidak valid'}") from error
+        except (InvoiceError, LedgerError) as error:
+            idempotency.release(store, "invoice_multi", idem)
+            messages.error(request, f"Belum ada yang dibuat. {error}")
+            cards = [invoice_drafts.card_data(fields, key) for key, fields in invoice_drafts.split_cards(post)]
+        else:
+            idempotency.finish(store, "invoice_multi", idem, made[0].pk)
+            draft_ids = [_draft_pk(fields.get("draft_id")) for _key, fields in found]
+            invoice_drafts.InvoiceDraft.objects.filter(store=store, pk__in=[pk for pk in draft_ids if pk]).delete()
+            for invoice in made:
+                if override and invoice.order.customer_id:
+                    credit_limit.log_override(store, request.user, invoice, invoice.order.customer)
+                AuditLog.objects.create(store=store, actor=request.user, action="invoice.created",
+                    object_type="Invoice", object_id=str(invoice.pk), details={"number": invoice.number,
+                        "total": str(invoice.total), "mode": "multi"})
+            numbers = ", ".join(i.number for i in made[:6]) + ("…" if len(made) > 6 else "")
+            messages.success(request, f"{len(made)} invoice dibuat: {numbers}.")
+            return redirect("merchant-sales-invoices")
+    else:
+        wanted = [pk for pk in map(_draft_pk, request.GET.get("draft", "").split(",")) if pk]
+        drafts = {d.pk: d for d in invoice_drafts.InvoiceDraft.objects.filter(store=store, pk__in=wanted)}
+        opened = [drafts[pk] for pk in wanted if pk in drafts]
+        cards = [invoice_drafts.card_data(invoice_drafts.as_post(d), n, d.pk) for n, d in enumerate(opened, 1)]
+        shared = invoice_drafts.as_post(opened[0]) if opened else {}   # page choices from the first draft
+    vat_rate, _ = vat_for(store, Decimal(100))
+    return render(request, "merchant/invoice_multi.html", _merchant_context(request, store,
+        cards=cards, error_key=error_key, vat_rate=vat_rate, today=timezone.localdate().isoformat(),
+        catalog=_catalog(store), terms=TERMS, idem_key=idempotency.new_key(),
+        price_lists=__import__("apps.tax.pricing", fromlist=["lists_for_form"]).lists_for_form(store),
+        channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}], warehouses=_warehouses(store),
+        shared={name: shared.get(name, "") for name in invoice_drafts.SHARED},
+        may_override_credit=can(request.user, store, "sales.credit"), max_cards=invoice_drafts.MAX_CARDS,
+        drafts=invoice_drafts.InvoiceDraft.objects.filter(store=store).select_related("created_by")))
+
+
 @login_required(login_url=LOGIN)
 @require_POST
 def merchant_invoice_drafts(request):
@@ -397,6 +474,9 @@ def merchant_invoice_drafts(request):
     _require_roles(request, store, EDIT_ROLES)
     picked = invoice_drafts.InvoiceDraft.objects.filter(store=store,
         pk__in=[pk for pk in map(_draft_pk, request.POST.getlist("draft")) if pk])
+    if request.POST.get("action") == "multi":   # open the ticked drafts together as cards
+        ids = ",".join(str(pk) for pk in picked.order_by("created_at", "id").values_list("pk", flat=True))
+        return redirect(reverse("merchant-invoice-new") + "?banyak=1" + (f"&draft={ids}" if ids else ""))
     if request.POST.get("action") == "delete":
         count = picked.count()
         picked.delete()

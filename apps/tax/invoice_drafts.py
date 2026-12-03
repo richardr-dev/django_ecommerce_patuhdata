@@ -82,3 +82,49 @@ def issue(store, drafts, *, actor, override=False):
         else:
             made.append(invoice)
     return made, failed
+
+
+# ── Banyak invoice: several invoice cards on the one invoice page ─────────────────────────────────
+# Each card posts its fields as ``c<k>-<field>`` (``c3-buyer_name``, ``c3-product[]``); ``card`` lists the
+# keys in page order. Choices made once for the page (channel, warehouse, prices with PPN) are copied into
+# every card, so each card reads exactly like one submitted invoice form.
+SHARED = ("channel", "warehouse", "prices_include_tax")
+LINE_FIELDS = ("product[]", "description[]", "qty[]", "unit_price[]", "line_discount[]")
+MAX_CARDS = 50
+
+
+def split_cards(post):
+    """``[(key, fields)]`` in page order, each ``fields`` shaped like ``request.POST`` of the one form."""
+    keys = [k for k in dict.fromkeys(post.getlist("card")) if k.isdigit()][:MAX_CARDS]
+    cards = []
+    for key in keys:
+        prefix = f"c{key}-"
+        fields = MultiValueDict()
+        for name in post:
+            if name.startswith(prefix):
+                fields.setlist(name[len(prefix):], post.getlist(name))
+        for name in SHARED:
+            if post.get(name):
+                fields.setlist(name, [post.get(name)])
+        cards.append((key, fields))
+    return cards
+
+
+def is_empty(fields):
+    """A card nobody typed in: no buyer and no line."""
+    lines = [v for name in ("product[]", "description[]") for v in fields.getlist(name) if v.strip()]
+    return not (fields.get("buyer_name") or "").strip() and not fields.get("customer_id") and not lines
+
+
+def card_data(fields, key, draft_id=""):
+    """A card as the page's script draws it."""
+    single = {name: fields.get(name, "") for name in ("customer_id", "buyer_name", "company_name", "buyer_npwp",
+        "phone", "address", "issued_on", "payment_status", "due_date", "reference", "notes", "discount", "shipping")}
+    columns = [fields.getlist(name) for name in LINE_FIELDS]
+    count = max((len(c) for c in columns), default=0)
+    lines = []
+    for i in range(count):
+        product, text, qty, price, discount = (c[i] if i < len(c) else "" for c in columns)
+        if product.strip() or text.strip():
+            lines.append({"product_id": product, "text": text, "qty": qty, "price": price, "discount": discount})
+    return {**single, "key": str(key), "draft_id": str(draft_id or fields.get("draft_id", "")), "lines": lines}
