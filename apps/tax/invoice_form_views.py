@@ -393,6 +393,43 @@ def _draft(store, value):
     return invoice_drafts.InvoiceDraft.objects.filter(store=store, pk=pk).first() if pk else None
 
 
+def _log_made(store, user, made, override, mode):
+    """Audit what a page of cards (or a set of drafts) made: invoices and, for returns, notas kredit."""
+    for doc in made:
+        if not isinstance(doc, Invoice):
+            AuditLog.objects.create(store=store, actor=user, action="credit_note.created", object_type="CreditNote",
+                object_id=str(doc.pk), details={"number": doc.number, "total": str(doc.total),
+                    "invoice": doc.invoice.number, "mode": mode})
+            continue
+        if override and doc.order.customer_id:
+            credit_limit.log_override(store, user, doc, doc.order.customer)
+        AuditLog.objects.create(store=store, actor=user, action="invoice.created", object_type="Invoice",
+            object_id=str(doc.pk), details={"number": doc.number, "total": str(doc.total), "mode": mode})
+
+
+def _made_text(made):
+    sales = [d.number for d in made if isinstance(d, Invoice)]
+    notes = [d.number for d in made if not isinstance(d, Invoice)]
+    parts = []
+    if sales:
+        parts.append(f"{len(sales)} invoice dibuat: " + ", ".join(sales[:6]) + ("…" if len(sales) > 6 else ""))
+    if notes:
+        parts.append(f"{len(notes)} retur dicatat (nota kredit " + ", ".join(notes[:6])
+            + ("…" if len(notes) > 6 else "") + ")")
+    return "; ".join(parts) + "."
+
+
+@login_required(login_url=LOGIN)
+def merchant_invoice_returnable(request):
+    """For a return card: the customer's invoices (or those matching a number) with goods left to return."""
+    store = _staff_store(request)
+    _require_roles(request, store, EDIT_ROLES)
+    customer = _customer(store, request.GET.get("customer"))
+    query = request.GET.get("q", "").strip()[:40]
+    return JsonResponse({"invoices": invoice_drafts.returnable(store, customer=customer,
+        query=query if len(query) >= 3 else "", invoice_id=request.GET.get("invoice", "").strip())})
+
+
 def _multi(request, store):
     """Banyak invoice: invoice cards stacked on the invoice page. "Simpan semua" makes every card an invoice
     through ``create_from_post`` in one transaction (all or none, numbers too); "Simpan sebagai draft" keeps
@@ -426,11 +463,13 @@ def _multi(request, store):
             with transaction.atomic():
                 for number, (key, fields) in enumerate(found, 1):
                     try:
-                        made.append(create_from_post(store, fields, actor=request.user, override=override))
+                        made.append(invoice_drafts.issue_fields(store, fields, actor=request.user,
+                            override=override))
                     except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:
                         error_key = key
                         name = (fields.get("buyer_name") or "").strip()
-                        raise InvoiceError(f"Invoice {number}{f' ({name})' if name else ''}: "
+                        kind = "Retur" if invoice_drafts.is_return(fields) else "Invoice"
+                        raise InvoiceError(f"{kind} {number}{f' ({name})' if name else ''}: "
                             f"{error or 'isian tidak valid'}") from error
         except (InvoiceError, LedgerError) as error:
             idempotency.release(store, "invoice_multi", idem)
@@ -440,14 +479,8 @@ def _multi(request, store):
             idempotency.finish(store, "invoice_multi", idem, made[0].pk)
             draft_ids = [_draft_pk(fields.get("draft_id")) for _key, fields in found]
             invoice_drafts.InvoiceDraft.objects.filter(store=store, pk__in=[pk for pk in draft_ids if pk]).delete()
-            for invoice in made:
-                if override and invoice.order.customer_id:
-                    credit_limit.log_override(store, request.user, invoice, invoice.order.customer)
-                AuditLog.objects.create(store=store, actor=request.user, action="invoice.created",
-                    object_type="Invoice", object_id=str(invoice.pk), details={"number": invoice.number,
-                        "total": str(invoice.total), "mode": "multi"})
-            numbers = ", ".join(i.number for i in made[:6]) + ("…" if len(made) > 6 else "")
-            messages.success(request, f"{len(made)} invoice dibuat: {numbers}.")
+            _log_made(store, request.user, made, override, "multi")
+            messages.success(request, _made_text(made))
             return redirect("merchant-sales-invoices")
     else:
         wanted = [pk for pk in map(_draft_pk, request.GET.get("draft", "").split(",")) if pk]
@@ -463,6 +496,7 @@ def _multi(request, store):
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}], warehouses=_warehouses(store),
         shared={name: shared.get(name, "") for name in invoice_drafts.SHARED},
         may_override_credit=can(request.user, store, "sales.credit"), max_cards=invoice_drafts.MAX_CARDS,
+        banks=__import__("apps.accounting.bank", fromlist=["bank_accounts"]).bank_accounts(store),
         drafts=invoice_drafts.InvoiceDraft.objects.filter(store=store).select_related("created_by")))
 
 
@@ -506,15 +540,9 @@ def merchant_invoice_drafts(request):
         return redirect("merchant-invoice-new")
     override = can(request.user, store, "sales.credit") and request.POST.get("credit_override") == "1"
     made, failed = invoice_drafts.issue(store, picked, actor=request.user, override=override)
-    for invoice in made:
-        if override and invoice.order.customer_id:
-            credit_limit.log_override(store, request.user, invoice, invoice.order.customer)
-        AuditLog.objects.create(store=store, actor=request.user, action="invoice.created", object_type="Invoice",
-            object_id=str(invoice.pk), details={"number": invoice.number, "total": str(invoice.total),
-                "mode": "draft"})
+    _log_made(store, request.user, made, override, "draft")
     if made:
-        numbers = ", ".join(i.number for i in made[:5]) + ("…" if len(made) > 5 else "")
-        messages.success(request, f"{len(made)} invoice diterbitkan: {numbers}.")
+        messages.success(request, _made_text(made))
     if failed:
         messages.error(request, f"{len(failed)} draft belum bisa diterbitkan; alasannya tertulis di daftar draft.")
     if not made and not failed:

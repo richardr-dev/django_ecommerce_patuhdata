@@ -108,6 +108,17 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `invoice_multi`; the refused card is named and outlined, every card kept). "Simpan sebagai draft" saves each card as an
   `InvoiceDraft` and reopens them at `?banyak=1&draft=1,2`; the draft list's "Buka di Banyak invoice" does the same.
   Cards take products, variants and services at base units (no Satuan, mitra or per-line notes: use Satu invoice).
+  The page is kept simple on purpose: one Pelanggan field that searches the customer list (Enter picks the first match,
+  typed text is a new buyer), Tanggal, Lunas/Tempo, lines (Enter on a line adds the next; Enter never submits), and
+  "Detail lainnya" folded (HP, alamat, referensi, catatan, diskon, ongkir); page settings are folded too.
+  **Retur barang card** (`type=return`, "Tambah retur barang" or the card's Penjualan/Retur switch; tests
+  `ReturnCardTests`): the customer's invoices with goods left to return come from `merchant-invoice-returnable`
+  (`invoice_drafts.returnable`: by customer, number or id); each goods line takes Qty retur (never above what is left)
+  and Kondisi (Baik = restock, Rusak = not). It becomes a nota kredit through `create_credit_note` (`create_return`,
+  unit price = what the buyer paid per unit after the line discount, `unit_credit`), reason `return`, restocked to the
+  page's warehouse; "Uang retur" = take off the bill / customer credit, or refund from a chosen account. Inside "Simpan
+  semua" it is in the same all-or-nothing transaction as the sales; drafts and the draft list handle it
+  (`issue_fields` dispatches; a return draft opens in Banyak invoice).
   **Autosave** (2026-12-04): the single form (new and duplicate, never edit) posts itself to
   `merchant-invoice-draft-autosave` 3 s after typing stops; the draft keeps the form's idem key (`InvoiceDraft.form_key`),
   the page's URL becomes `?draft=<id>` so a reload reopens it, and the invoice made from that form deletes every draft with

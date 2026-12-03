@@ -29,6 +29,8 @@ urlpatterns = [
         name="merchant-invoice-new"),
     path("books/sales/invoices/draft/", invoice_form_views.merchant_invoice_drafts,
         name="merchant-invoice-drafts"),
+    path("books/sales/invoices/retur-bisa/", invoice_form_views.merchant_invoice_returnable,
+        name="merchant-invoice-returnable"),
     path("books/sales/invoices/draft/autosave/", invoice_form_views.merchant_invoice_draft_autosave,
         name="merchant-invoice-draft-autosave"),
     path("books/sales/invoices/banyak/proses/<int:job_id>/", batch_views.merchant_invoice_batch_job,

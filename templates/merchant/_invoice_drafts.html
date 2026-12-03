@@ -25,13 +25,13 @@
         <tbody>{% for d in drafts %}
           <tr{% if draft and draft.pk == d.pk %} class="bg-blue-50"{% endif %}>
             <td data-no-row><input type="checkbox" name="draft" value="{{ d.pk }}" aria-label="Pilih draft {{ d.buyer_name|default:'tanpa nama' }}" checked></td>
-            <td><a href="{% url 'merchant-invoice-new' %}?draft={{ d.pk }}" class="font-semibold text-blue-700 hover:underline">{{ d.buyer_name|default:"(tanpa nama)" }}</a>
+            <td><a href="{% url 'merchant-invoice-new' %}?{% if d.data.type.0 == "return" %}banyak=1&amp;{% endif %}draft={{ d.pk }}" class="font-semibold text-blue-700 hover:underline">{{ d.buyer_name|default:"(tanpa nama)" }}</a>{% if d.data.type.0 == "return" %} <span class="pill pill-partial">Retur</span>{% endif %}
               {% if d.error %}<span class="mt-1 block"><span class="pill pill-overdue">Ditolak</span> <span class="text-xs text-slate-500">{{ d.error }}</span></span>{% endif %}</td>
             <td class="tabular-nums">{{ d.issued_on|date:"d M Y"|default:"–" }}</td>
             <td class="text-right tabular-nums">{{ d.line_count }}</td>
             <td class="text-right tabular-nums">{{ d.subtotal|rp }}</td>
             <td class="text-slate-500">{{ d.created_by.get_full_name|default:d.created_by.username|default:"–" }}</td>
-            <td class="text-right"><a href="{% url 'merchant-invoice-new' %}?draft={{ d.pk }}" class="text-xs font-bold text-blue-700 hover:underline">{% if draft and draft.pk == d.pk %}Sedang dibuka{% else %}Buka{% endif %}</a></td>
+            <td class="text-right"><a href="{% url 'merchant-invoice-new' %}?{% if d.data.type.0 == "return" %}banyak=1&amp;{% endif %}draft={{ d.pk }}" class="text-xs font-bold text-blue-700 hover:underline">{% if draft and draft.pk == d.pk %}Sedang dibuka{% else %}Buka{% endif %}</a></td>
           </tr>{% endfor %}
         </tbody>
       </table>

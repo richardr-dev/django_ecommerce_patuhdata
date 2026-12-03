@@ -5,7 +5,7 @@ from django.urls import reverse
 from test_sales_docs import Base
 
 from apps.accounting.models import JournalEntry
-from apps.tax.models import Invoice, InvoiceDraft
+from apps.tax.models import CreditNote, Invoice, InvoiceDraft
 
 NEW = reverse("merchant-invoice-new")
 DRAFTS = reverse("merchant-invoice-drafts")
@@ -98,8 +98,8 @@ class DraftTests(DraftForm):
 MANY = NEW + "?banyak=1"
 
 
-class MultiTests(Base):
-    """Banyak invoice: several invoice cards on the invoice page."""
+class MultiPage(Base):
+    """Helpers that post the Banyak invoice page as the browser does."""
 
     def setUp(self):
         super().setUp()
@@ -117,6 +117,11 @@ class MultiTests(Base):
         for card in cards:
             data.update(card)
         return self.client.post(MANY, data)
+
+
+
+class MultiTests(MultiPage):
+    """Banyak invoice: several invoice cards on the invoice page."""
 
     def test_page_opens_with_one_card_and_the_mode_switch(self):
         page = self.client.get(MANY)
@@ -207,3 +212,76 @@ class AutosaveTests(DraftForm):
         self.assertNotContains(page, "Draft invoice (")
         self.client.post(NEW, self.form(next="draft"))
         self.assertContains(self.client.get(reverse("merchant-sales-invoices")), "Draft invoice (1)")
+
+
+class ReturnCardTests(MultiPage):
+    """Retur barang on the Banyak invoice page: a card that becomes a nota kredit on an earlier invoice."""
+
+    def setUp(self):
+        super().setUp()
+        self.sold = self.invoice(kabel=3)            # Budi bought 3 cables on credit, Rp333.000 with PPN
+        self.item = self.sold.items.get()
+
+    def ret(self, key, qty="1", restock="1", **extra):
+        fields = {"type": "return", "customer_id": str(self.customer.pk), "buyer_name": "Budi",
+            "issued_on": self.today.isoformat(), "invoice_id": str(self.sold.pk), "ret_item[]": [str(self.item.pk)],
+            "ret_qty[]": [qty], "ret_restock[]": [restock], "refund": "credit", **extra}
+        return {f"c{key}-{name}": value for name, value in fields.items()}
+
+    def test_returnable_lists_the_customers_goods_left_to_return(self):
+        found = self.client.get(reverse("merchant-invoice-returnable"), {"customer": self.customer.pk}).json()
+        self.assertEqual([i["number"] for i in found["invoices"]], [self.sold.number])
+        line = found["invoices"][0]["lines"][0]
+        self.assertEqual((line["item"], line["left"], line["price"]), (str(self.item.pk), "3", "100000.00"))
+        by_number = self.client.get(reverse("merchant-invoice-returnable"), {"q": self.sold.number[-4:]}).json()
+        self.assertEqual(len(by_number["invoices"]), 1)
+
+    def test_good_goods_come_back_on_the_shelf_and_off_the_bill(self):
+        before = self.on_hand(self.kabel)
+        response = self.page(self.ret(1, qty="2"))
+        self.assertRedirects(response, reverse("merchant-sales-invoices"), fetch_redirect_response=False)
+        note = CreditNote.objects.get()
+        self.assertEqual((note.invoice_id, note.total, note.reason), (self.sold.pk, Decimal(222_000), "return"))
+        self.assertEqual(self.on_hand(self.kabel), before + 2)
+        self.sold.refresh_from_db()
+        self.assertEqual(self.sold.amount_due, Decimal(111_000))
+        self.assertEqual(self.client.get(reverse("merchant-invoice-returnable"),
+            {"customer": self.customer.pk}).json()["invoices"][0]["lines"][0]["left"], "1")
+
+    def test_damaged_goods_stay_off_the_shelf(self):
+        before = self.on_hand(self.kabel)
+        self.page(self.ret(1, qty="1", restock="0"))
+        self.assertEqual(CreditNote.objects.get().total, Decimal(111_000))
+        self.assertEqual(self.on_hand(self.kabel), before)
+
+    def test_sales_and_returns_on_one_page_are_all_or_nothing(self):
+        page = self.page(self.card(1, "A"), self.ret(2, qty="9"))       # only 3 were sold
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Retur 2 (Budi)")
+        self.assertEqual((Invoice.objects.count(), CreditNote.objects.count()), (1, 0))   # only the earlier sale
+        self.page(self.card(1, "A"), self.ret(2, qty="1"), idem="m-2")
+        self.assertEqual((Invoice.objects.count(), CreditNote.objects.count()), (2, 1))
+
+    def test_a_return_card_needs_an_invoice_and_a_quantity(self):
+        self.assertContains(self.page(self.ret(1, invoice_id="")), "Pilih invoice")
+        self.assertContains(self.page(self.ret(1, qty="0"), idem="m-3"), "Isi jumlah barang")
+        self.assertFalse(CreditNote.objects.exists())
+
+    def test_a_return_saved_as_draft_reopens_as_a_return_and_issues(self):
+        self.page(self.ret(1, qty="1"), action="draft", idem="")
+        draft = InvoiceDraft.objects.get()
+        self.assertEqual((draft.line_count, draft.subtotal), (1, Decimal(100_000)))
+        page = self.client.get(NEW)
+        self.assertContains(page, f"?banyak=1&amp;draft={draft.pk}")
+        self.assertContains(page, "Retur</span>")
+        self.client.post(DRAFTS, {"action": "issue", "draft": [str(draft.pk)]})
+        self.assertEqual(CreditNote.objects.get().total, Decimal(111_000))
+        self.assertFalse(InvoiceDraft.objects.exists())
+
+    def test_refund_from_a_bank_account(self):
+        from apps.tax.services import record_payment
+        record_payment(self.sold, self.sold.total, self.today, "transfer", bank_account=self.main)
+        self.page(self.ret(1, qty="1", refund=str(self.main.pk)))
+        note = CreditNote.objects.get()
+        self.assertEqual((note.excess_action, note.bank_account_id, note.paid_out),
+            (CreditNote.EXCESS_REFUND, self.main.pk, Decimal(111_000)))

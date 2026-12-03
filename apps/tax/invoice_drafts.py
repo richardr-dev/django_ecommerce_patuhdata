@@ -5,9 +5,10 @@ anything, even a half-typed line. Issuing it runs the form's own ``create_from_p
 ``create_sales_invoice``), so a draft is priced, checked and posted exactly like a typed invoice; the
 draft is deleted in the same transaction, so issuing twice never makes two invoices.
 """
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from django.db import transaction
+from django.utils import timezone
 from django.utils.datastructures import MultiValueDict
 from django.utils.dateparse import parse_date
 
@@ -47,6 +48,9 @@ def save(store, post, *, actor=None, draft=None, form_key=""):
     products, texts = post.getlist("product[]"), post.getlist("description[]")
     qtys, prices, discounts = post.getlist("qty[]"), post.getlist("unit_price[]"), post.getlist("line_discount[]")
     count, subtotal = 0, Decimal(0)
+    if is_return(post):   # what comes back, valued as the invoice sold it
+        count, subtotal = _return_preview(store, post)
+        products = texts = []
     for i in range(max(len(products), len(texts))):
         product = products[i] if i < len(products) else ""
         text = texts[i] if i < len(texts) else ""
@@ -79,7 +83,6 @@ def issue(store, drafts, *, actor, override=False):
     """Issue each draft as its own invoice, oldest first. ``(made, failed)``: an invoice that is refused
     (stock, credit limit, closed period, a bad line) leaves its draft in place with the reason, and the
     others still go through."""
-    from .invoice_form_views import create_from_post  # the form's own reading of its fields
     made, failed = [], []
     for pk in drafts.order_by("created_at", "id").values_list("pk", flat=True):
         try:
@@ -87,9 +90,9 @@ def issue(store, drafts, *, actor, override=False):
                 draft = InvoiceDraft.objects.select_for_update().filter(store=store, pk=pk).first()
                 if draft is None:   # issued or deleted meanwhile
                     continue
-                invoice = create_from_post(store, as_post(draft), actor=actor, override=override)
+                invoice = issue_fields(store, as_post(draft), actor=actor, override=override)
                 draft.delete()
-        except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:
+        except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:   # CreditNoteError too
             InvoiceDraft.objects.filter(store=store, pk=pk).update(error=str(error)[:500] or "Isian tidak valid.")
             failed.append(pk)
         else:
@@ -103,6 +106,8 @@ def issue(store, drafts, *, actor, override=False):
 # every card, so each card reads exactly like one submitted invoice form.
 SHARED = ("channel", "warehouse", "prices_include_tax")
 LINE_FIELDS = ("product[]", "description[]", "qty[]", "unit_price[]", "line_discount[]")
+RETURN = "return"       # a card's ``type``: a sale (default) or goods coming back (a nota kredit)
+RETURN_FIELDS = ("ret_item[]", "ret_qty[]", "ret_restock[]")
 MAX_CARDS = 50
 
 
@@ -123,8 +128,15 @@ def split_cards(post):
     return cards
 
 
+def is_return(fields):
+    return fields.get("type") == RETURN
+
+
 def is_empty(fields):
-    """A card nobody typed in: no buyer and no line."""
+    """A card nobody typed in: no buyer and no line (a return card: no buyer and no invoice chosen)."""
+    if is_return(fields):
+        return not (fields.get("buyer_name") or "").strip() and not fields.get("customer_id") \
+            and not fields.get("invoice_id")
     lines = [v for name in ("product[]", "description[]") for v in fields.getlist(name) if v.strip()]
     return not (fields.get("buyer_name") or "").strip() and not fields.get("customer_id") and not lines
 
@@ -140,4 +152,123 @@ def card_data(fields, key, draft_id=""):
         product, text, qty, price, discount = (c[i] if i < len(c) else "" for c in columns)
         if product.strip() or text.strip():
             lines.append({"product_id": product, "text": text, "qty": qty, "price": price, "discount": discount})
-    return {**single, "key": str(key), "draft_id": str(draft_id or fields.get("draft_id", "")), "lines": lines}
+    returns = [{"item": item, "qty": qty, "restock": restock} for item, qty, restock in
+        zip(*(fields.getlist(name) for name in RETURN_FIELDS), strict=False)]
+    return {**single, "key": str(key), "draft_id": str(draft_id or fields.get("draft_id", "")), "lines": lines,
+        "type": fields.get("type", ""), "invoice_id": fields.get("invoice_id", ""), "refund": fields.get("refund", ""),
+        "ret_notes": fields.get("ret_notes", ""),
+        "returns": returns}
+
+
+# ── Retur barang: a card that records goods coming back on an earlier invoice ─────────────────────────
+def _is_uuid(value):
+    import uuid
+    try:
+        uuid.UUID(str(value or ""))
+    except ValueError:
+        return False
+    return True
+
+
+def unit_credit(item):
+    """What one unit of an invoice line is credited at: what the buyer was charged, after its own discount."""
+    qty = Decimal(item.quantity)
+    if not qty:
+        return Decimal(0)
+    net = qty * Decimal(item.unit_price) - Decimal(item.discount or 0)
+    return (net / qty).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+
+
+def returnable(store, *, customer=None, query="", invoice_id="", limit=20):
+    """Invoices goods can come back on, newest first, each with its goods lines and what is left to return:
+    one invoice (``invoice_id``), the customer's (``customer``) or those whose number contains ``query``."""
+    from .credit_notes import creditable
+    from .models import Invoice
+    found = Invoice.objects.filter(store=store).exclude(status__in=(Invoice.STATUS_DRAFT, Invoice.STATUS_VOID)) \
+        .exclude(order__order_type="opening").select_related("order")
+    if invoice_id:
+        if not _is_uuid(invoice_id):
+            return []
+        found = found.filter(pk=invoice_id)
+    elif customer is not None:
+        found = found.filter(order__customer=customer)
+    elif query:
+        found = found.filter(number__icontains=query)
+    else:
+        return []
+    out = []
+    for invoice in found.order_by("-issued_on", "-created_at")[:limit * 3]:
+        lines = [{"item": str(row["item"].pk), "name": row["item"].description, "sku": row["item"].sku,
+            "unit": row["item"].unit or "", "sold": f"{row['item'].quantity.normalize():f}",
+            "left": f"{row['left'].normalize():f}", "price": f"{unit_credit(row['item']):.2f}"}
+            for row in creditable(invoice) if row["item"].product_id]
+        if lines:
+            out.append({"id": str(invoice.pk), "number": invoice.number, "date": invoice.issued_on.isoformat(),
+                "buyer": invoice.buyer_name, "tax_rate": f"{invoice.tax_rate or 0}", "lines": lines})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _return_lines(invoice, fields):
+    lines = []
+    items = {str(item.pk): item for item in invoice.items.all()}
+    for item_id, qty, restock in zip(*(fields.getlist(name) for name in RETURN_FIELDS), strict=False):
+        amount = parse_amount(qty) if (qty or "").strip() else None
+        if not amount or amount <= 0:
+            continue
+        item = items.get(str(item_id))
+        if item is None:
+            raise InvoiceError("Baris retur bukan milik invoice yang dipilih.")
+        lines.append({"item": item, "quantity": amount, "unit_price": unit_credit(item), "restock": restock != "0"})
+    return lines
+
+
+def _return_preview(store, fields):
+    """``(lines, value before PPN)`` of a return card, for the draft list. Unchecked."""
+    from .models import Invoice
+    pk = fields.get("invoice_id") or ""
+    invoice = Invoice.objects.filter(store=store, pk=pk).first() if _is_uuid(pk) else None
+    if invoice is None:
+        return 0, Decimal(0)
+    try:
+        lines = _return_lines(invoice, fields)
+    except (InvoiceError, InvalidOperation, ValueError):
+        return 0, Decimal(0)
+    return len(lines), sum((Decimal(line["quantity"]) * line["unit_price"] for line in lines), Decimal(0))
+
+
+def create_return(store, fields, *, actor):
+    """A return card becomes a nota kredit on the invoice it names (``create_credit_note``): good goods back on
+    the shelf and in Persediaan, damaged ones stay out. The money is taken off what the buyer still owes; the
+    rest stays as customer credit, or is paid back from the account named in ``refund``."""
+    from apps.accounting.bank import bank_accounts
+
+    from .credit_notes import create_credit_note
+    from .invoice_form_views import _warehouse
+    from .models import CreditNote, Invoice
+    invoice = Invoice.objects.filter(store=store, pk=fields.get("invoice_id")).first() \
+        if _is_uuid(fields.get("invoice_id")) else None
+    if invoice is None:
+        raise InvoiceError("Pilih invoice yang barangnya diretur.")
+    lines = _return_lines(invoice, fields)
+    if not lines:
+        raise InvoiceError("Isi jumlah barang yang diretur.")
+    refund, bank = fields.get("refund") or "credit", None
+    if refund != "credit":
+        bank = next((b for b in bank_accounts(store) if str(b.pk) == refund), None)
+        if bank is None:
+            raise InvoiceError("Rekening untuk mengembalikan uang tidak ditemukan.")
+    return create_credit_note(invoice, lines=lines,
+        issued_on=parse_date(fields.get("issued_on") or "") or timezone.localdate(), reason="return",
+        notes=(fields.get("ret_notes") or "Retur barang")[:500], actor=actor,
+        excess_action=CreditNote.EXCESS_REFUND if bank else CreditNote.EXCESS_CREDIT, bank_account=bank,
+        warehouse=_warehouse(store, fields.get("warehouse")))
+
+
+def issue_fields(store, fields, *, actor, override=False):
+    """One card or draft: an invoice through the form's own ``create_from_post``, or a nota kredit for a return."""
+    if is_return(fields):
+        return create_return(store, fields, actor=actor)
+    from .invoice_form_views import create_from_post  # the form's own reading of its fields
+    return create_from_post(store, fields, actor=actor, override=override)
