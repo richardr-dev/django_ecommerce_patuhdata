@@ -10,7 +10,7 @@
   #lines:not([data-cols~="note"]) [data-col="note"],
   #lines:not([data-cols~="foto"]) [data-col="foto"] { display: none; }
   #inv-form label { min-width: 0; }
-  #inv-form label > input, #inv-form label > select, #inv-form label > textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+  #inv-form label > input:not([type=checkbox]):not([type=radio]), #inv-form label > select, #inv-form label > textarea { width: 100%; min-width: 0; box-sizing: border-box; }
   #lines input { border: 0; background: transparent; width: 100%; }
   #lines tbody tr { transition: background .12s; }
   #lines .cell { border-radius: 12px; background: #f8fafc; box-shadow: inset 0 0 0 1px #e2e8f0; height: 40px; padding: 0 12px; }

@@ -145,8 +145,10 @@
 .pd-user-head small { color: var(--pd-muted); font-size: 12px; margin-top: 2px; }
 
 /* ── Content ─────────────────────────────────────────────────────────────── */
-.pd-main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 28px 32px 48px;
+.pd-main { flex: 1; width: 100%; max-width: none; margin: 0; padding: 28px 32px 48px;
   box-sizing: border-box; }
+/* A display utility (Tailwind grid/flex) must never undo the hidden attribute that scripts toggle. */
+.pd-main [hidden]:not(dialog), #pd-nav [hidden] { display: none !important; }
 .pd-messages { display: grid; gap: 8px; margin-bottom: 18px; }
 .pd-message { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 9px;
   border: 1px solid #bfe8fb; background: var(--pd-primary-50); color: #123e82; font-size: 13.5px; }
