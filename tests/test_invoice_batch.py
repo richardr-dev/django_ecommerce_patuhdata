@@ -108,6 +108,9 @@ class BatchPageTests(Base):
         self.client.post(self.url, data)                       # pressed twice
         self.assertEqual(Invoice.objects.count(), 2)
 
+    def test_new_invoice_page_links_here(self):
+        self.assertContains(self.client.get(reverse("merchant-invoice-new")), self.url)
+
     def test_create_is_refused_while_a_row_is_wrong(self):
         page = self.client.post(self.url, {"cara": "tempel", "rows": "A;Budi;;;Konsultasi;1;;", "action": "create",
             "idem": "k2"})

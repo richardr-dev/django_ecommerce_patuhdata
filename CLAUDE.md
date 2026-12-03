@@ -94,6 +94,12 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   variant as its own entry (`product[]` = `v<id>`, `_catalog` / `_item` in `invoice_form_views.py`) and hides a parent
   that has variants; the batch takes a variant SKU or barcode and refuses a parent SKU. A variant sells short only when stok
   minus is on and the person may (`sales._check_stock` treats `_variant_shortages` like product shortages).
+- **Draft invoice** (`tax/invoice_drafts.py`, model `InvoiceDraft`, list under the Buat invoice form, POST
+  `/books/sales/invoices/draft/`; tests `tests/test_invoice_drafts.py`; built 2026-12-04): "Simpan draft & tambah invoice lain"
+  keeps the form's fields as posted (unchecked: no number, stock or journal). `?draft=<id>` reopens it in the same form;
+  saving it as an invoice deletes the draft. "Terbitkan" issues the ticked drafts one by one through the form's own
+  `invoice_form_views.create_from_post` (→ `create_sales_invoice`), each in its own transaction with the draft deleted in it;
+  a refused one stays with its reason in `error`. Never give a draft its own pricing or posting.
 - **Buat banyak invoice** (`tax/invoice_batch.py`, page `/books/sales/invoices/banyak/`, `tax/batch_views.py`,
   `templates/merchant/invoice_batch.html`; tests `tests/test_invoice_batch.py`; built 2026-11-22). Not a second invoice
   form: it has no pricing or posting of its own. Two ways in: paste from Excel (`No. ref; pelanggan; tanggal; jatuh tempo;

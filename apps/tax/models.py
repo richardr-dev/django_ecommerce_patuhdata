@@ -897,3 +897,22 @@ class InvoiceBatchJob(models.Model):
     @property
     def percent(self):
         return int((self.made + self.skipped) * 100 / self.total) if self.total else 0
+
+
+class InvoiceDraft(models.Model):
+    """An invoice still being typed on the one invoice form: the form's fields as posted, nothing else.
+    It has no number, takes no stock and books nothing; issuing it runs the same ``create_sales_invoice``
+    as the form and then the draft is gone (``tax/invoice_drafts.py``)."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="invoice_drafts")
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, related_name="+")
+    data = models.JSONField(default=dict)          # field name -> list of values, as in request.POST
+    buyer_name = models.CharField(max_length=160, blank=True)
+    issued_on = models.DateField(null=True, blank=True)
+    line_count = models.PositiveIntegerField(default=0)
+    subtotal = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    error = models.TextField(blank=True)           # why the last "Terbitkan" refused it
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]

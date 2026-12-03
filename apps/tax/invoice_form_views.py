@@ -26,7 +26,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 
-from . import credit_limit
+from . import credit_limit, invoice_drafts
 from .models import Invoice
 from .sales import (
     clean_lines,
@@ -77,10 +77,9 @@ def _partner(store, value):
         return None
 
 
-def _post_lines(request, store):
+def _post_lines(post, store):
     """The submitted rows. A row with a product id is stock; one without is a service or fee."""
     from apps.settlements.pricing import partner_price
-    post = request.POST
     partner = _partner(store, post.get("partner_id"))
     count = len(post.getlist("product[]"))
 
@@ -251,6 +250,16 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         messages.error(request, "Invoice yang dibatalkan tidak bisa diubah.")
         return redirect("merchant-invoice-detail", invoice_id=source.pk)
     initial = _initial(store, source, mode, _customer(store, request.GET.get("customer")))
+    draft = _draft(store, request.GET.get("draft")) if not editing else None
+    if draft is not None and request.method != "POST":
+        _from_post(store, invoice_drafts.as_post(draft), initial)
+    if request.method == "POST" and request.POST.get("next") == "draft" and not editing:
+        # A draft keeps whatever was typed, checked or not: no number, no stock, no journal.
+        draft = invoice_drafts.save(store, request.POST, actor=request.user,
+            draft=_draft(store, request.POST.get("draft_id")))
+        messages.success(request, f"Draft invoice untuk {draft.buyer_name or 'pelanggan'} disimpan. "
+            "Belum ada nomor, stok, atau jurnal sampai diterbitkan.")
+        return redirect("merchant-invoice-new")
     if request.method == "POST":
         post = request.POST
         idem = "" if editing else post.get("idem", "")
@@ -262,64 +271,17 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         # A manager or finance may sell past the customer's credit limit; everyone else is held to it.
         override = post.get("credit_override") == "1" and can(request.user, store, "sales.credit")
         try:
-            lines = _post_lines(request, store) if not locks else None
-            if lines is not None:
-                clean_lines(lines)
-            common = {"buyer_name": post.get("buyer_name", "").strip() or (
-                customer.name if customer else "Pelanggan"), "company_name": post.get("company_name", ""),
-                "buyer_npwp": normalize_npwp(post.get("buyer_npwp", "")), "phone": post.get("phone", "-"),
-                "customer": customer, "notes": post.get("notes", ""),
-                "issued_on": parse_date(post.get("issued_on", "")) or timezone.localdate()}
-            due = parse_date(post.get("due_date", ""))
-            if due is None and post.get("payment_status") == "credit" and not editing:
-                from .pricing import due_date_for  # the customer's terms fill a due date left empty
-                due = due_date_for(customer, common["issued_on"])
-            reference = post.get("reference", "")
-            inclusive = post.get("prices_include_tax") == "1" and lines is not None
-            discount, rounding = _number(post.get("discount")), Decimal(0)
-            if inclusive:   # prices typed with PPN in them
-                lines, discount, rounding = from_inclusive(store, lines, discount)
-            if editing:
-                invoice = update_sales_invoice(source, **common, buyer_address=post.get("address", ""),
-                    due_date=due, external_order_id=reference, lines=lines,
-                    discount=discount if lines is not None else None,
-                    shipping=_number(post.get("shipping")) if lines is not None else None,
-                    rounding=rounding, prices_include_tax=inclusive if lines is not None else None,
-                    actor=request.user, credit_check=not override)
-                Order.objects.filter(pk=invoice.order_id).update(
-                    courier_code=post.get("courier", "").strip().lower()[:40],
-                    tracking_number=post.get("tracking_number", "").strip()[:100])
-            else:
-                invoice = create_sales_invoice(store, lines=lines, address=post.get("address", "-"),
-                    channel=post.get("channel", "manual"), external_order_id=reference,
-                    discount=discount, shipping=_number(post.get("shipping")), rounding=rounding,
-                    warehouse=_warehouse(store, post.get("warehouse")),
-                    on_credit=post.get("payment_status") == "credit", due_date=due,
-                    actor=request.user, **{k: v for k, v in common.items() if k != "notes"},
-                    notes=common["notes"], courier=post.get("courier", ""),
-                    tracking_number=post.get("tracking_number", ""),
-                    partner=_partner(store, post.get("partner_id")), credit_check=not override,
-                    prices_include_tax=inclusive)
+            invoice = (_update_from_post(source, post, actor=request.user, locks=locks, override=override)
+                if editing else create_from_post(store, post, actor=request.user, override=override))
         except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:
             idempotency.release(store, "invoice", idem)
             messages.error(request, f"Gagal: {error}" if str(error) else "Isian tidak valid.")
-            initial.update({"customer": customer, "buyer_name": post.get("buyer_name", ""),
-                "company_name": post.get("company_name", ""), "npwp": post.get("buyer_npwp", ""),
-                "phone": post.get("phone", ""), "address": post.get("address", ""),
-                "channel": post.get("channel", "manual"), "reference": post.get("reference", ""),
-                "courier": post.get("courier", ""), "tracking_number": post.get("tracking_number", ""),
-                "partner_id": post.get("partner_id", ""),
-                "notes": post.get("notes", ""), "discount": post.get("discount", ""),
-                "shipping": post.get("shipping", ""), "on_credit": post.get("payment_status") == "credit",
-                "issued_on": parse_date(post.get("issued_on", "")) or timezone.localdate(),
-                "due_date": parse_date(post.get("due_date", "")),
-                "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", "")})
-            try:
-                initial["lines"] = _rows(_post_lines(request, store))
-            except (InvalidOperation, InvoiceError):
-                pass
+            _from_post(store, post, initial)
+            draft = _draft(store, post.get("draft_id")) if not editing else None
         else:
             idempotency.finish(store, "invoice", idem, invoice.pk)
+            if not editing:
+                invoice_drafts.InvoiceDraft.objects.filter(store=store, pk=_draft_pk(post.get("draft_id"))).delete()
             if override and customer is not None:
                 credit_limit.log_override(store, request.user, invoice, customer)
             AuditLog.objects.create(store=store, actor=request.user,
@@ -339,7 +301,123 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}],
         catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
         may_override_credit=can(request.user, store, "sales.credit"),
-        today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store)))
+        today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store),
+        draft=draft, drafts=[] if editing else invoice_drafts.InvoiceDraft.objects.filter(store=store)
+            .select_related("created_by")))
+
+
+def create_from_post(store, post, *, actor, override=False):
+    """A new invoice from the form's fields (the page's POST, or a saved draft's). Raises like
+    ``create_sales_invoice``; ``override`` lets a sale past the customer's credit limit through."""
+    customer = _customer(store, post.get("customer_id"))
+    lines = _post_lines(post, store)
+    clean_lines(lines)
+    issued_on = parse_date(post.get("issued_on", "")) or timezone.localdate()
+    on_credit = post.get("payment_status") == "credit"
+    due = parse_date(post.get("due_date", ""))
+    if due is None and on_credit:
+        from .pricing import due_date_for  # the customer's terms fill a due date left empty
+        due = due_date_for(customer, issued_on)
+    inclusive = post.get("prices_include_tax") == "1"
+    discount, rounding = _number(post.get("discount")), Decimal(0)
+    if inclusive:   # prices typed with PPN in them
+        lines, discount, rounding = from_inclusive(store, lines, discount)
+    return create_sales_invoice(store, lines=lines, address=post.get("address", "-"),
+        channel=post.get("channel", "manual"), external_order_id=post.get("reference", ""),
+        discount=discount, shipping=_number(post.get("shipping")), rounding=rounding,
+        warehouse=_warehouse(store, post.get("warehouse")), on_credit=on_credit, due_date=due, actor=actor,
+        buyer_name=post.get("buyer_name", "").strip() or (customer.name if customer else "Pelanggan"),
+        company_name=post.get("company_name", ""), buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")),
+        phone=post.get("phone", "-"), customer=customer, issued_on=issued_on, notes=post.get("notes", ""),
+        courier=post.get("courier", ""), tracking_number=post.get("tracking_number", ""),
+        partner=_partner(store, post.get("partner_id")), credit_check=not override, prices_include_tax=inclusive)
+
+
+def _update_from_post(source, post, *, actor, locks, override=False):
+    """Change an invoice from the form's fields; locked amounts are left as they are."""
+    store = source.store
+    customer = _customer(store, post.get("customer_id"))
+    lines = _post_lines(post, store) if not locks else None
+    if lines is not None:
+        clean_lines(lines)
+    inclusive = post.get("prices_include_tax") == "1" and lines is not None
+    discount, rounding = _number(post.get("discount")), Decimal(0)
+    if inclusive:   # prices typed with PPN in them
+        lines, discount, rounding = from_inclusive(store, lines, discount)
+    invoice = update_sales_invoice(source, buyer_name=post.get("buyer_name", "").strip() or (
+            customer.name if customer else "Pelanggan"), company_name=post.get("company_name", ""),
+        buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")), phone=post.get("phone", "-"),
+        customer=customer, notes=post.get("notes", ""),
+        issued_on=parse_date(post.get("issued_on", "")) or timezone.localdate(),
+        buyer_address=post.get("address", ""), due_date=parse_date(post.get("due_date", "")),
+        external_order_id=post.get("reference", ""), lines=lines,
+        discount=discount if lines is not None else None,
+        shipping=_number(post.get("shipping")) if lines is not None else None,
+        rounding=rounding, prices_include_tax=inclusive if lines is not None else None,
+        actor=actor, credit_check=not override)
+    Order.objects.filter(pk=invoice.order_id).update(
+        courier_code=post.get("courier", "").strip().lower()[:40],
+        tracking_number=post.get("tracking_number", "").strip()[:100])
+    return invoice
+
+
+def _from_post(store, post, initial):
+    """Put typed fields back into the form: after a refusal, or when a draft is opened."""
+    initial.update({"customer": _customer(store, post.get("customer_id")), "buyer_name": post.get("buyer_name", ""),
+        "company_name": post.get("company_name", ""), "npwp": post.get("buyer_npwp", ""),
+        "phone": post.get("phone", ""), "address": post.get("address", ""),
+        "channel": post.get("channel", "manual"), "reference": post.get("reference", ""),
+        "courier": post.get("courier", ""), "tracking_number": post.get("tracking_number", ""),
+        "partner_id": post.get("partner_id", ""),
+        "notes": post.get("notes", ""), "discount": post.get("discount", ""),
+        "shipping": post.get("shipping", ""), "on_credit": post.get("payment_status") == "credit",
+        "issued_on": parse_date(post.get("issued_on", "")) or timezone.localdate(),
+        "due_date": parse_date(post.get("due_date", "")),
+        "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", "")})
+    try:
+        initial["lines"] = _rows(_post_lines(post, store))
+    except (InvalidOperation, InvoiceError):
+        pass
+
+
+def _draft_pk(value):
+    return int(value) if str(value or "").isdigit() else None
+
+
+def _draft(store, value):
+    pk = _draft_pk(value)
+    return invoice_drafts.InvoiceDraft.objects.filter(store=store, pk=pk).first() if pk else None
+
+
+@login_required(login_url=LOGIN)
+@require_POST
+def merchant_invoice_drafts(request):
+    """The draft list under the invoice form: issue the ticked drafts, or delete them."""
+    store = _staff_store(request)
+    _require_roles(request, store, EDIT_ROLES)
+    picked = invoice_drafts.InvoiceDraft.objects.filter(store=store,
+        pk__in=[pk for pk in map(_draft_pk, request.POST.getlist("draft")) if pk])
+    if request.POST.get("action") == "delete":
+        count = picked.count()
+        picked.delete()
+        messages.success(request, f"{count} draft dihapus.")
+        return redirect("merchant-invoice-new")
+    override = can(request.user, store, "sales.credit") and request.POST.get("credit_override") == "1"
+    made, failed = invoice_drafts.issue(store, picked, actor=request.user, override=override)
+    for invoice in made:
+        if override and invoice.order.customer_id:
+            credit_limit.log_override(store, request.user, invoice, invoice.order.customer)
+        AuditLog.objects.create(store=store, actor=request.user, action="invoice.created", object_type="Invoice",
+            object_id=str(invoice.pk), details={"number": invoice.number, "total": str(invoice.total),
+                "mode": "draft"})
+    if made:
+        numbers = ", ".join(i.number for i in made[:5]) + ("…" if len(made) > 5 else "")
+        messages.success(request, f"{len(made)} invoice diterbitkan: {numbers}.")
+    if failed:
+        messages.error(request, f"{len(failed)} draft belum bisa diterbitkan; alasannya tertulis di daftar draft.")
+    if not made and not failed:
+        messages.info(request, "Pilih draft yang akan diterbitkan.")
+    return redirect("merchant-invoice-new")
 
 
 def _warehouses(store):
