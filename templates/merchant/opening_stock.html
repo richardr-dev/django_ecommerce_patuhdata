@@ -1,0 +1,32 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Stok awal per gudang{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <a href="{% url 'merchant-opening-trial-balance' %}">Pindah dari Accurate</a> › <span>Stok per gudang</span></nav>
+<div class="pg-head">
+  <div><span class="pg-kicker">Migrasi</span><h1>Stok awal per gudang</h1>
+    <p>Jumlah barang di setiap gudang pada tanggal mulai, termasuk per ukuran (SKU varian). {% if started %}Pembukuan sudah berjalan: setiap perubahan menjadi Penyesuaian stok “Stok lama belum tercatat”.{% else %}Belum ada jurnal: jumlahnya dicatat sebagai pergerakan stok, nilainya dibukukan bersama saldo awal.{% endif %}</p></div>
+</div>
+
+{% if can_edit %}
+<form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
+  <header><div><h2>Tempel atau unggah</h2><p>Satu baris per barang per gudang: <b>SKU; gudang; jumlah; harga pokok</b> (tab atau titik koma). Gudang kosong: gudang utama; nama gudang baru dibuat. Harga pokok kosong: tetap. File Excel dengan kolom SKU / Kode barang, Gudang, Jumlah / Kuantitas, Harga pokok juga bisa (laporan Kuantitas barang per gudang Accurate).</p></div></header>
+  <div class="form-grid" style="grid-template-columns:1fr">
+    <label class="field"><span>Baris stok</span><textarea name="rows" rows="7" placeholder="M2601-41; Gudang Utama; 12; 650000&#10;W2601-38; Toko Makassar; 4; 650000">{{ text }}</textarea></label>
+    <label class="field"><span>atau file .xlsx / .csv</span><input type="file" name="file" accept=".xlsx,.csv"></label>
+  </div>
+  <footer><button class="btn" name="action" value="check">{% icon "search" %} Periksa</button>
+    {% if rows and not bad %}<button class="btn-primary" name="action" value="save" data-confirm="Simpan stok {{ rows|length }} baris per gudang?" data-confirm-ok="Simpan" data-confirm-tone="neutral">{% icon "check" %} Simpan {{ rows|length }} baris</button>{% endif %}</footer>
+</form>
+{% endif %}
+
+{% if rows %}
+<section class="panel">
+  <header><div><h2>Pratinjau</h2><p>{% if bad %}{{ bad }} baris perlu diperbaiki; tidak ada yang disimpan sebelum semuanya benar.{% else %}Semua baris siap. Nilai stok di file {{ value|rp }}.{% endif %}</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Baris</th><th>SKU</th><th>Barang</th><th>Gudang</th><th class="num">Sekarang</th><th class="num">Menjadi</th><th class="num">Harga pokok</th><th>Status</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.sku }}</td><td>{{ r.item|default:"—" }}</td><td>{% if r.warehouse %}{{ r.warehouse.name }}{% else %}{{ r.warehouse_text }} <span class="pill pill-info">baru</span>{% endif %}</td>
+    <td class="num">{{ r.current }}</td><td class="num">{{ r.quantity|default_if_none:"—" }}</td><td class="num">{% if r.cost is not None %}{{ r.cost|rp }}{% else %}—{% endif %}</td>
+    <td>{% if r.error %}<span class="pill pill-overdue">perbaiki</span><div class="ib-err">{{ r.error }}</div>{% else %}<span class="pill pill-paid">siap</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

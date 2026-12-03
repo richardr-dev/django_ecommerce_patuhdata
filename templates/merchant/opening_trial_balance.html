@@ -28,6 +28,16 @@
 {% endwith %}
 {% endif %}
 
+{% for d in details %}
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="action" value="{% if d.code == '2400' %}credits{% else %}withholdings{% endif %}">
+  <header><div><h2>Rincian {{ d.label }}</h2><p>{% if d.code == '2400' %}Uang muka per pelanggan, agar bisa dipakai di invoice berikutnya atau dikembalikan.{% else %}PPh yang belum disetor per jenis, agar disetor lewat PPh dipotong.{% endif %} Tidak ada jurnal baru: saldonya sudah ada di saldo awal.</p></div>
+    <span class="pill {% if d.book == d.itemised %}pill-paid{% else %}pill-warn{% endif %}">di buku {{ d.book|rp }} · dirinci {{ d.itemised|rp }}</span></header>
+  {% if can_edit and d.book != d.itemised %}<div class="dp-card-body"><label class="field"><span>{% if d.code == '2400' %}pelanggan; jumlah{% else %}jenis (21 / 23 / 4(2) / lainnya); jumlah; pihak; NPWP{% endif %} (satu baris per {% if d.code == '2400' %}pelanggan{% else %}jenis{% endif %}, tab atau titik koma)</span>
+    <textarea name="rows" rows="4" required placeholder="{% if d.code == '2400' %}Toko Maju; 4.000.000{% else %}21; 1.000.000; Karyawan November; {% endif %}"></textarea></label></div>
+  <footer><button class="btn-primary">{% icon "check" %} Catat rincian</button></footer>{% endif %}
+</form>
+{% endfor %}
+
 {% if can_edit and not imported.posted_at %}
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}<input type="hidden" name="action" value="upload">
   <header><div><h2>{% if imported %}Unggah ulang{% else %}Unggah{% endif %} neraca saldo</h2><p>Di Accurate: Laporan › Neraca Saldo per tanggal mulai (mis. 31 Desember), ekspor ke Excel. Daftar Akun dengan kolom saldo juga bisa. Akun induk dan baris total dilewati; file harus seimbang.</p></div></header>

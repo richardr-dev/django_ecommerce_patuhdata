@@ -41,9 +41,15 @@ CARDS = [
     ("bills", "Tagihan pembelian", ("Tagihan supplier: barang langsung masuk stok dengan harga pokok rata-rata, biaya ke "
      "akun yang dipilih, PPN masukan."), "Template Patuhdata · faktur pembelian Accurate", "merchant-bill-import",
      "merchant-bill-import-template", "books.edit", "Pembelian"),
+    ("cash_book", "Buku kas", ("Catatan uang masuk dan keluar dari aplikasi pencatatan sederhana atau Excel menjadi "
+     "Terima uang / Kirim uang; setiap kategori dipetakan sekali ke akun."), "Excel · CSV · tempel",
+     "merchant-cash-import", "", "books.edit", "Kas & bank"),
     ("trial_balance", "Neraca saldo Accurate", ("Pindah dari Accurate per tanggal mulai: saldo setiap akun menjadi "
      "saldo awal, dengan urutan migrasi dan pencocokan per akun."), "Neraca Saldo Accurate (Excel)",
      "merchant-opening-trial-balance", "", "books.edit", "Saldo awal"),
+    ("opening_stock", "Stok awal per gudang", ("Jumlah barang per gudang dan per ukuran pada tanggal mulai, dengan "
+     "harga pokok; gudang baru dibuat."), "Tempel · Excel · kuantitas barang per gudang Accurate",
+     "merchant-opening-stock", "", "books.edit", "Saldo awal"),
     ("opening_ar", "Saldo awal piutang", ("Invoice lama yang belum dibayar saat mulai memakai Patuhdata: hanya "
      "piutangnya, tanpa penjualan, stok, atau PPN."), "Tempel dari Excel", "merchant-opening-invoices", "",
      "books.edit", "Saldo awal"),
@@ -64,6 +70,14 @@ def _last(store, key):
         if batch:
             return batch.imported_at, batch.imported_by, f"{batch.channel.name}: {batch.file_name or 'file'}"
         return None
+    if key == "cash_book":
+        log = AuditLog.objects.filter(store=store, action="cash.imported").select_related("actor").order_by(
+            "-created_at").first()
+        return (log.created_at, log.actor, f"{(log.details or {}).get('count', '')} transaksi") if log else None
+    if key == "opening_stock":
+        log = AuditLog.objects.filter(store=store, action="opening.stock_imported").select_related("actor").order_by(
+            "-created_at").first()
+        return (log.created_at, log.actor, f"{(log.details or {}).get('rows', '')} baris") if log else None
     if key == "trial_balance":
         from apps.accounting.models import TrialBalanceImport
         row = TrialBalanceImport.objects.filter(store=store).select_related("uploaded_by").first()

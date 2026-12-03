@@ -5,6 +5,7 @@ from . import (
     views,
     views_adjust,
     views_books,
+    views_cash_import,
     views_cash_purchase,
     views_counts,
     views_imports,
@@ -27,6 +28,7 @@ from . import (
 urlpatterns = [
     path("books/accounting/bank/", views_books.merchant_bank_accounts,
         name="merchant-bank-accounts"),
+    path("books/accounting/bank/impor/", views_cash_import.merchant_cash_import, name="merchant-cash-import"),
     path("books/accounting/bank/<int:account_id>/", views_books.merchant_bank_account,
         name="merchant-bank-account"),
     path("books/accounting/bank/<int:account_id>/edit/",
@@ -66,6 +68,7 @@ urlpatterns = [
         name="merchant-opening-bills"),
     path("books/accounting/opening/neraca-saldo/", views_opening.merchant_opening_trial_balance,
         name="merchant-opening-trial-balance"),
+    path("books/accounting/opening/stok/", views_opening.merchant_opening_stock, name="merchant-opening-stock"),
     path("books/accounting/checks/", views_books.merchant_books_checks,
         name="merchant-books-checks"),
     path("books/accounting/inventory/", views_books.merchant_inventory_value,

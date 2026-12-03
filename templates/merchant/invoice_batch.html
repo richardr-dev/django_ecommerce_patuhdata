@@ -78,7 +78,7 @@
     {% if mode == "tempel" and cost_accounts %}<label class="field"><span>Ongkir dibayar dari</span><select name="cost_account"><option value="">Kas utama</option>{% for a in cost_accounts %}<option value="{{ a.pk }}"{% if post.cost_account == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select><small>Untuk kolom Ongkir: dicatat sebagai biaya ongkos kirim (6700).</small></label>{% endif %}
     {% if may_override_credit %}<label class="ib-check"><input type="checkbox" name="credit_override" value="1"{% if post.credit_override == "1" %} checked{% endif %}><span>Setujui melewati batas kredit</span></label>{% endif %}
     {% if cost_accounts %}<label class="field"><span>Penjualan selain marketplace</span><select name="paid_account"><option value="">Belum dibayar (piutang)</option>{% for a in cost_accounts %}<option value="{{ a.pk }}"{% if post.paid_account == a.pk|stringformat:"s" %} selected{% endif %}>Sudah dibayar ke {{ a.name }}</option>{% endfor %}</select><small>Untuk WhatsApp, toko, mitra. Retur dikembalikan dari rekening yang sama.</small></label>{% endif %}
-    <p class="dp-help">Penjualan Shopee, Tokopedia, TikTok dan Lazada langsung lunas lewat marketplace (Piutang marketplace); selisih Penjualan Bersih dan ongkirnya dicatat sebagai biaya marketplace. Paling banyak {{ max_invoices }} invoice sekali buat.</p>
+    <p class="dp-help">Penjualan Shopee, Tokopedia, TikTok dan Lazada langsung lunas lewat marketplace (Piutang marketplace); selisih Penjualan Bersih dan ongkirnya dicatat sebagai biaya marketplace. Lebih dari {{ direct_limit }} invoice dibuat bertahap di latar belakang (isi No. Pesanan di setiap baris), paling banyak {{ max_invoices }} sekali unggah.</p>
     {% if summary %}<div class="ib-sum">
       <div><span>Invoice</span><b>{{ summary.count }}</b></div>
       <div><span>Siap dibuat</span><b>{{ summary.ready }}</b></div>
@@ -90,7 +90,7 @@
       {% if summary.fees %}<div><span>Biaya komisi marketplace</span><b>{{ summary.fees|rp }}</b></div>{% endif %}
     </div>{% endif %}
     <button class="btn{% if not summary or summary.bad %}-primary{% endif %}" name="action" value="preview" id="ib-check">{% icon "search" %} Periksa</button>
-    {% if summary and not summary.bad and summary.count %}<button class="btn-primary" name="action" value="create" data-confirm="Buat {{ summary.count }} invoice dengan total {{ summary.total|rp }}?{% if summary.new_customers %} {{ summary.new_customers|length }} pelanggan baru ditambahkan.{% endif %}" data-confirm-ok="Buat invoice" data-confirm-tone="neutral" id="ib-make">{% icon "check" %} Buat {{ summary.count }} invoice</button>
+    {% if summary and not summary.bad and summary.count %}<button class="btn-primary" name="action" value="create" data-confirm="Buat {{ summary.count }} invoice dengan total {{ summary.total|rp }}?{% if summary.new_customers %} {{ summary.new_customers|length }} pelanggan baru ditambahkan.{% endif %}" data-confirm-ok="Buat invoice" data-confirm-tone="neutral" id="ib-make">{% icon "check" %} Buat {{ summary.count }} invoice{% if summary.count > direct_limit %} (bertahap){% endif %}</button>
     <p class="dp-help" id="ib-stale" hidden>Isian berubah: periksa lagi sebelum membuat invoice.</p>{% endif %}
   </aside>
 </form>

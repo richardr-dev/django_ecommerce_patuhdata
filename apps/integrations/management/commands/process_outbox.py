@@ -155,6 +155,8 @@ def run_cycle(batch_size):
         _run_task("channel_stock", lambda: push_stock_updates(limit=batch_size), errors)
     _run_task("ledger_posting", lambda: post_pending_entries(limit=batch_size), errors)
     _run_task("invoicing", lambda: issue_pending_invoices(limit=batch_size), errors)
+    from apps.tax.invoice_batch import run_jobs
+    _run_task("invoice_batches", lambda: run_jobs(seconds=45), errors)   # large Buat banyak invoice runs
     if _due("ledger_backlog", 3600):
         _run_task("ledger_backlog", post_backlog, errors)
     if _due("renewals", 3600):

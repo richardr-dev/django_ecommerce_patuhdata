@@ -1,0 +1,9 @@
+{% load icons books %}<section class="panel" id="job"{% if running %} hx-get="{% url 'merchant-invoice-batch-job' job.pk %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <header><div><h2>{% if job.status == "done" %}Selesai{% elif job.status == "failed" %}Berhenti{% elif job.status == "running" %}Sedang dibuat…{% else %}Menunggu giliran…{% endif %}</h2>
+    <p>{{ job.made }} invoice dibuat{% if job.skipped %}, {{ job.skipped }} sudah ada sebelumnya{% endif %} dari {{ job.total }} pesanan.{% if job.first_number %} Nomor {{ job.first_number }}{% if job.last_number != job.first_number %} sampai {{ job.last_number }}{% endif %}.{% endif %}</p></div>
+    <span class="pill {% if job.status == 'done' %}pill-paid{% elif job.status == 'failed' %}pill-overdue{% else %}pill-info{% endif %}">{{ job.percent }}%</span></header>
+  <div class="dp-card-body"><div class="bb-bar-row"><div style="height:10px;border-radius:99px;background:#eaf7fe;overflow:hidden"><div style="height:100%;width:{{ job.percent|stringformat:'s' }}%;background:#0b6fb8"></div></div></div>
+  {% if job.status == "failed" %}<div class="notice bad">{% icon "alert" %}<span><b>{{ job.error }}</b><br>Invoice yang sudah dibuat tetap tersimpan. Perbaiki penyebabnya (mis. tambah stok), lalu unggah file yang sama lagi: pesanan yang sudah punya invoice dilewati.</span></div>{% endif %}
+  {% if running %}<p class="dp-help">Halaman ini diperbarui sendiri. Boleh ditinggal; proses tetap berjalan.</p>{% endif %}</div>
+  <footer><a class="btn" href="{% url 'merchant-sales-invoices' %}">Lihat invoice penjualan</a>{% if not running %}<a class="btn" href="{% url 'merchant-invoice-batch' %}">Impor lagi</a>{% endif %}</footer>
+</section>

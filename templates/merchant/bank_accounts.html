@@ -10,6 +10,7 @@
   </div>
   {% if can_edit %}
   <div class="dp-actions">
+    <a class="btn" href="{% url 'merchant-cash-import' %}">{% icon "upload" %} Impor buku kas</a>
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=transfer">{% icon "swap" %} Transfer</a>
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=receive">{% icon "arrow-in" %} Terima uang</a>
     <a class="btn-primary" href="{% url 'merchant-cash-new' %}?kind=spend">{% icon "arrow-out" %} Kirim uang</a>

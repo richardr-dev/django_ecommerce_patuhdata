@@ -868,3 +868,32 @@ class MarketplaceSaleCost(models.Model):
     @property
     def total(self):
         return self.fee + self.shipping
+
+
+class InvoiceBatchJob(models.Model):
+    """A large Buat banyak invoice run done by the worker in chunks (``invoice_batch.run_jobs``): the rows as pasted
+    and the page's choices are kept, each chunk is all or nothing, and an order already invoiced is skipped, so a run
+    that stopped is finished by uploading the same file again."""
+    QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
+    STATUSES = [(QUEUED, "Menunggu"), (RUNNING, "Diproses"), (DONE, "Selesai"), (FAILED, "Berhenti")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="invoice_batch_jobs")
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, related_name="+")
+    rows = models.TextField()
+    options = models.JSONField(default=dict)
+    status = models.CharField(max_length=10, choices=STATUSES, default=QUEUED)
+    total = models.PositiveIntegerField(default=0)
+    made = models.PositiveIntegerField(default=0)
+    skipped = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+    first_number = models.CharField(max_length=40, blank=True)
+    last_number = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def percent(self):
+        return int((self.made + self.skipped) * 100 / self.total) if self.total else 0

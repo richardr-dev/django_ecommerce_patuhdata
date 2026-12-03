@@ -584,6 +584,7 @@ WITHHOLDING_KINDS = [
     ("pph4_2_sewa", "PPh 4(2) · sewa tanah/bangunan (10%)", "PPh 4(2)", Decimal(10)),
     ("pph4_2_konstruksi", "PPh 4(2) · jasa konstruksi kecil (1,75%)", "PPh 4(2)", Decimal("1.75")),
     ("pph21", "PPh 21 · gaji, honorarium, jasa perorangan", "PPh 21", Decimal(5)),
+    ("lainnya", "PPh lain dari saldo awal (belum disetor)", "PPh", Decimal(0)),
 ]
 
 
@@ -1341,3 +1342,17 @@ class TrialBalanceRow(models.Model):
 
     class Meta:
         ordering = ["position"]
+
+
+class CashCategory(models.Model):
+    """What a category in an imported cash book means: "Gaji" money out → 6200, "Modal" money in → 3100. Chosen once
+    on Impor buku kas and remembered per company (``accounting/cash_import.py``)."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="cash_categories")
+    key = models.CharField(max_length=90)          # "<in|out>:<category in lower case>"
+    direction = models.CharField(max_length=3)
+    category = models.CharField(max_length=80)
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        ordering = ["direction", "category"]
+        constraints = [models.UniqueConstraint(fields=["store", "key"], name="unique_cash_category")]

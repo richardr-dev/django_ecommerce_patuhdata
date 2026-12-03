@@ -453,11 +453,29 @@ def withholding_tie(store, today, ledger):
     return check
 
 
+def _opening_payroll_left(store, codes):
+    """Salaries and BPJS the old books still owed on the Saldo awal date, less what Kas & bank has paid on those
+    accounts since: they are not a payroll run, so the tie counts them separately until paid."""
+    from .models import CashTransaction, CashTransactionLine
+    from .opening import existing
+    entry = existing(store)
+    if entry is None:
+        return ZERO
+    opening = entry.lines.filter(account__code__in=codes).aggregate(c=Sum("credit", default=0),
+        d=Sum("debit", default=0))
+    lines = CashTransactionLine.objects.filter(transaction__store=store, transaction__voided=False,
+        account__code__in=codes)
+    paid = (lines.filter(transaction__kind=CashTransaction.SPEND).aggregate(t=Sum("amount", default=0))["t"]
+        - lines.filter(transaction__kind=CashTransaction.RECEIVE).aggregate(t=Sum("amount", default=0))["t"])
+    return max(opening["c"] - opening["d"] - paid, ZERO)
+
+
 def payroll_tie(store, today, ledger):
     """Utang gaji equals the take-home pay of posted runs not yet paid; Utang BPJS what is not yet paid to BPJS."""
     from .ledger import BPJS_PAYABLE, WAGES_PAYABLE
     from .payroll import owed
     wages, bpjs = owed(store)
+    wages += _opening_payroll_left(store, (WAGES_PAYABLE, BPJS_PAYABLE))
     check = _tie("payroll", "Utang gaji dan BPJS sama dengan penggajian", ledger.get(WAGES_PAYABLE, ZERO)
         + ledger.get(BPJS_PAYABLE, ZERO), wages + bpjs, "Gaji dan BPJS belum dibayar di penggajian",
         url=reverse("merchant-payroll"), action="Buka penggajian",

@@ -143,7 +143,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   customer's terms), or the same lines ticked to many customers. "Periksa" plans without writing (`parse_paste` /
   `for_customers` → `Planned` with errors per invoice); "Buat" plans again on the server and `create_all` makes every
   invoice through `create_sales_invoice(on_credit=True, credit_check=…)` in one transaction, or none (numbers roll back
-  too). Unknown customer names are added. Idempotency scope `invoice_batch`; max 300 per run; permission `sales.edit`.
+  too). Unknown customer names are added. Idempotency scope `invoice_batch`; up to `DIRECT_LIMIT` (40) made in the request; permission `sales.edit`.
+  **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
+  allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
+  status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker
+  (`process_outbox` step `invoice_batches` → `invoice_batch.run_jobs(seconds=45)`) re-plans the rows and makes them
+  `CHUNK` (25) per transaction; a refusal stops the job (`failed`, what was made stays) and uploading the same rows again
+  finishes it because orders already invoiced are skipped, so every row needs a No. Pesanan in this mode (refused
+  otherwise); a running job idle for `STALE_AFTER` (120 s) is taken over. Max `MAX_JOB` (5000) per upload; the "same
+  lines to many customers" mode stays at 40.
 - **The invoice form takes PPN-inclusive prices and a sales location**: "Harga sudah termasuk PPN"
   (`prices_include_tax=1`) runs `tax/sales.py:from_inclusive`, which backs each price and discount out to before PPN with
   `exclusive_price` and returns the leftover cents as `rounding` (Pembulatan 4950), so the total is what was typed. The
@@ -286,6 +294,17 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `FixedAsset.opening_on` / `opening_accumulated`, migration `accounting/0036`): no purchase entry, depreciation only for
   the life left after the cut-off (`_elapsed` / `_remaining`; `assets.booked` = posted here, `accumulated` = opening +
   booked, `due` for the reminders). `controls.fixed_assets_tie` compares 1600 − 1690 with the register's book value.
+  **Stok per gudang** (`accounting/opening_stock.py`, page `/books/accounting/opening/stok/`, `views_opening.merchant_opening_stock`,
+  Impor data card `opening_stock`; tests `tests/test_opening_stock.py`): rows `SKU; gudang; jumlah; harga pokok` (paste or
+  Excel, Accurate's quantity-per-warehouse headers read), product, size or SkuAlias (a parent with sizes refused),
+  warehouse by name or code (made when new), each row through `stock_adjustments.set_quantity` (movement `setup` before
+  the books start, Penyesuaian "opening" after; cost set only before), all or nothing; replaces the product import's
+  stock column for companies with several warehouses or sizes.
+  **Balances with their own details** (`trial_balance.add_opening_credits` / `add_opening_withholdings` / `details`,
+  forms on the migration page after posting; migration `accounting/0037` adds withholding kind `lainnya`): Uang muka
+  pelanggan 2400 becomes `CustomerCredit` rows (kind deposit, no entry), Utang PPh 2150 becomes `Withholding` rows
+  (`source_type="opening"`, deposited through Setor PPh); Utang gaji / BPJS at the cut-off are counted by
+  `controls._opening_payroll_left` (opening credit less Kas & bank payments on 2160/2170) until paid.
   **End to end** (`tests/test_end_to_end_books.py`): install a PKP company → imports → opening invoices/bills → trial
   balance → opening asset → a month of purchases, sales sheet (Shopee + WhatsApp + retur), receipts, rent, depreciation,
   Shopee payout → every check clean, balance sheet balanced, stock = Persediaan, PPN and P&L pinned, month checklist
@@ -380,6 +399,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   - Expenses on item rows: in Accurate's invoice file an expense may share a row with an item, so `invoice_rows` reads
     it on every row. A name matching `SHIPPING_WORDS` is the invoice's ongkir (4200); any other becomes an invoice line
     under that name. The imported total therefore equals Accurate's.
+- **Impor buku kas** (2026-12-03, user priority: records from simple apps before Accurate; `accounting/cash_import.py`,
+  page Kas & bank › Impor buku kas `/books/accounting/bank/impor/`, `views_cash_import.py`, model `CashCategory`
+  (migration `accounting/0038`), Impor data card `cash_book`, idem scope `cash_import`; tests `tests/test_cash_import.py`).
+  A cash book from a simple app or Excel (columns by name: Tanggal, Keterangan/Catatan, Masuk/Pemasukan, Keluar/
+  Pengeluaran or Jumlah + Jenis/sign, Kategori, Rekening, Kontak; paste `tanggal; keterangan; masuk; keluar; kategori;
+  rekening; kontak`) becomes Terima uang / Kirim uang through `bank.record_cash_transaction`. Each (direction, category)
+  is mapped once to a non-cash account (`suggest` by code, name, then `KEYWORDS`) and remembered; nothing is made while a
+  category has no account. A row already imported (same account, date, direction, amount, note, contact:
+  `CashTransaction.reference` = `bk-<hash>`) is skipped. Money in mapped to 4100 is warned (no invoice, stock or HPP).
 - **Impor data and Bulan marketplace** (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
   `channels/hub_views.py`, pages `/books/impor/` and `/books/marketplace/bulan/`; tests `tests/test_marketplace_month.py`).
   Impor data lists every import as a card (what it does, files accepted incl. Accurate, template, last run from

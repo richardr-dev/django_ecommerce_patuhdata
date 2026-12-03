@@ -27,6 +27,8 @@ urlpatterns = [
         name="merchant-channel-stock"),
     path("books/sales/invoices/new/", invoice_form_views.merchant_invoice_form,
         name="merchant-invoice-new"),
+    path("books/sales/invoices/banyak/proses/<int:job_id>/", batch_views.merchant_invoice_batch_job,
+        name="merchant-invoice-batch-job"),
     path("books/sales/invoices/banyak/template/", batch_views.merchant_invoice_batch_template,
         name="merchant-invoice-batch-template"),
     path("books/sales/invoices/banyak/", batch_views.merchant_invoice_batch, name="merchant-invoice-batch"),

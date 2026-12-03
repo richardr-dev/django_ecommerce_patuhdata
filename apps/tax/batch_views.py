@@ -185,7 +185,19 @@ def merchant_invoice_batch(request):
                 messages.info(request, "Invoice ini sudah dibuat.")
                 return redirect("merchant-sales-invoices")
             override = post.get("credit_override") == "1" and may_override
+            big = sum(1 for p in plans if not p.existing) > batch.DIRECT_LIMIT
             try:
+                if big and mode != "tempel":
+                    raise InvoiceError(f"Pilih paling banyak {batch.DIRECT_LIMIT} pelanggan sekali buat.")
+                if big:
+                    # Too many for one request (60 s): the worker makes them in chunks; the person watches progress.
+                    job = batch.queue(store, post.get("rows", ""), plans, actor=request.user, options={
+                        "inclusive": post.get("prices_include_tax") == "1", "status_map": status_map,
+                        "credit_check": not override, "warehouse": post.get("warehouse") or None,
+                        "cost_account": post.get("cost_account") or None,
+                        "paid_account": post.get("paid_account") or None})
+                    idempotency.finish(store, SCOPE, idem, job.pk)
+                    return redirect("merchant-invoice-batch-job", job.pk)
                 created = batch.create_all(store, plans, actor=request.user, warehouse=warehouse,
                     credit_check=not override, cost_account=_cost_account(store, post.get("cost_account")),
                     paid_account=_cost_account(store, post.get("paid_account")))
@@ -222,7 +234,7 @@ def merchant_invoice_batch(request):
         lines=lines or [{"item": "", "qty": "1", "price": "", "discount": ""}] * 2,
         post=post or {}, idem_key=idempotency.new_key(), warehouses=_warehouses(store),
         is_pkp=bool(vat_for(store, Decimal(100))[1]), may_override_credit=may_override,
-        today=timezone.localdate().isoformat(), max_invoices=batch.MAX_INVOICES,
+        today=timezone.localdate().isoformat(), max_invoices=batch.MAX_JOB, direct_limit=batch.DIRECT_LIMIT,
         cost_accounts=BankAccount.objects.filter(store=store, is_active=True).order_by("account__code")))
 
 
@@ -231,3 +243,18 @@ def _cost_account(store, value):
     if not (value or "").isdigit():
         return None
     return BankAccount.objects.filter(store=store, is_active=True, pk=value).first()
+
+
+@login_required(login_url="/login/")
+def merchant_invoice_batch_job(request, job_id):
+    """Progress of a large run the worker makes in chunks; the page refreshes itself until it ends."""
+    from django.shortcuts import get_object_or_404
+
+    from .models import InvoiceBatchJob
+    store = _staff_store(request)
+    _require_roles(request, store, roles("sales.edit"))
+    job = get_object_or_404(InvoiceBatchJob, pk=job_id, store=store)
+    template = "merchant/_invoice_batch_job.html" if request.headers.get("HX-Request") else \
+        "merchant/invoice_batch_job.html"
+    return render(request, template, _merchant_context(request, store, job=job,
+        running=job.status in (InvoiceBatchJob.QUEUED, InvoiceBatchJob.RUNNING)))

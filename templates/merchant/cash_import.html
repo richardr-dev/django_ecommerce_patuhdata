@@ -1,0 +1,46 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Impor buku kas{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a> › <span>Impor buku kas</span></nav>
+<div class="pg-head">
+  <div><span class="pg-kicker">Kas &amp; bank</span><h1>Impor buku kas</h1>
+    <p>Catatan uang masuk dan keluar dari aplikasi pencatatan sederhana atau Excel. Setiap baris menjadi Terima uang atau Kirim uang dengan jurnalnya; setiap kategori dipetakan sekali ke akun dan diingat.</p></div>
+</div>
+
+{% if can_edit %}
+<form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <header><div><h2>File atau tempel</h2><p>Kolom dikenali dari namanya: <b>Tanggal</b>, <b>Keterangan</b> / Catatan, <b>Masuk</b> / Pemasukan dan <b>Keluar</b> / Pengeluaran (atau <b>Jumlah</b> dengan <b>Jenis</b> masuk/keluar), <b>Kategori</b>, <b>Rekening</b>, <b>Kontak</b>. Tempel: tanggal; keterangan; masuk; keluar; kategori; rekening; kontak.</p></div></header>
+  <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+    <label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".xlsx,.csv"></label>
+    <label class="field"><span>Rekening bila kolom Rekening kosong</span><select name="bank">{% for b in banks %}<option value="{{ b.pk }}"{% if default and default.pk == b.pk %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+    <label class="field" style="grid-column:1/-1"><span>atau tempel baris</span><textarea name="rows" rows="6" placeholder="01/11/2026; Bayar listrik; ; 450000; Listrik; Kas utama&#10;02/11/2026; Setoran modal; 5000000; ; Modal; BCA">{{ text }}</textarea></label>
+  </div>
+
+  {% if categories %}
+  <section class="panel" style="margin:0 20px 16px">
+    <header><div><h2>Kategori → akun ({{ categories|length }})</h2><p>Pilih akun untuk setiap kategori. Saran sudah diisi; pilihan diingat untuk file berikutnya.</p></div></header>
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>Kategori</th><th>Arah</th><th class="num">Baris</th><th class="num">Total</th><th>Akun</th></tr></thead><tbody>
+    {% for c in categories %}<tr><td><b>{{ c.category }}</b></td><td>{% if c.direction == "in" %}<span class="pill pill-paid">masuk</span>{% else %}<span class="pill pill-warn">keluar</span>{% endif %}</td>
+      <td class="num">{{ c.rows }}</td><td class="num">{{ c.total|rp }}</td>
+      <td data-no-row><select name="cat_{{ c.key }}" aria-label="Akun untuk {{ c.category }}"><option value="">— pilih akun —</option>{% for code, label in choices %}<option value="{{ code }}"{% if c.suggested == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if c.suggested and not c.code %} <span class="pill pill-info">saran</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  {% endif %}
+
+  <footer><button class="btn" name="action" value="{% if categories %}categories{% else %}check{% endif %}">{% icon "search" %} {% if categories %}Simpan kategori dan periksa{% else %}Periksa{% endif %}</button>
+    {% if rows and not stop and new_count %}<button class="btn-primary" name="action" value="create" data-confirm="Catat {{ new_count }} transaksi kas: masuk {{ total_in|rp }}, keluar {{ total_out|rp }}?" data-confirm-ok="Catat" data-confirm-tone="neutral">{% icon "check" %} Catat {{ new_count }} transaksi</button>{% endif %}</footer>
+</form>
+{% endif %}
+
+{% if rows %}
+{% if sales %}<div class="notice">{% icon "alert" %}<span><b>Penjualan {{ sales|rp }} dicatat dari buku kas</b> tanpa invoice, tanpa stok keluar dan HPP. Bila penjualan yang sama juga diimpor sebagai invoice (Buat banyak invoice), pilih akun lain untuk kategori itu agar tidak terhitung dua kali.</span></div>{% endif %}
+<section class="panel">
+  <header><div><h2>Pratinjau</h2><p>{{ new_count }} baris baru · masuk {{ total_in|rp }} · keluar {{ total_out|rp }}{% if duplicates %} · {{ duplicates }} sudah pernah diimpor (dilewati){% endif %}{% if stop %} · <b>{{ stop|length }} baris perlu diperbaiki</b>{% endif %}</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Baris</th><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Rekening</th><th class="num">Masuk</th><th class="num">Keluar</th><th>Status</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.on|date:"d/m/Y"|default:"—" }}</td><td>{{ r.note|default:"—" }}{% if r.contact %}<br><small>{{ r.contact }}</small>{% endif %}</td><td>{{ r.category|default:"—" }}</td><td>{{ r.bank_account.name|default:"—" }}</td>
+    <td class="num">{% if r.direction == "in" and r.amount %}{{ r.amount|rp }}{% endif %}</td><td class="num">{% if r.direction == "out" and r.amount %}{{ r.amount|rp }}{% endif %}</td>
+    <td>{% if r.duplicate %}<span class="pill pill-draft">sudah ada</span>{% elif r.errors %}<span class="pill pill-overdue">perbaiki</span>{% for e in r.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% elif not r.code %}<span class="pill pill-warn">pilih akun kategori</span>{% else %}<span class="pill pill-paid">siap</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

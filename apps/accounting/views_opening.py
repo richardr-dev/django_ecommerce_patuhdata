@@ -148,9 +148,10 @@ def _migration_steps(store, imported):
     return [
         ("Pelanggan", f"{customers} pelanggan", customers > 0, reverse("merchant-customer-import")),
         ("Supplier", f"{suppliers} supplier", suppliers > 0, reverse("merchant-supplier-import")),
-        ("Produk, stok dan harga pokok per tanggal mulai",
-         f"{products} produk, {with_cost} dengan harga pokok", products > 0 and with_cost == products,
-         reverse("merchant-product-import")),
+        ("Produk dan harga pokok", f"{products} produk, {with_cost} dengan harga pokok",
+         products > 0 and with_cost == products, reverse("merchant-product-import")),
+        ("Stok per gudang per tanggal mulai", f"nilai stok {_stock_value(store)}", _stock_value(store) != "Rp0",
+         reverse("merchant-opening-stock")),
         ("Piutang per invoice yang belum lunas", f"{opening_ar} invoice", opening_ar > 0,
          reverse("merchant-opening-invoices")),
         ("Utang per tagihan yang belum lunas", f"{opening_ap} tagihan", opening_ap > 0,
@@ -160,6 +161,12 @@ def _migration_steps(store, imported):
         ("Aset tetap lama didaftarkan (penyusutan berlanjut)", _assets_detail(store), posted and not _assets_left(store),
          reverse("merchant-assets")),
     ]
+
+
+def _stock_value(store):
+    from .inventory import stock_valuation
+    value = stock_valuation(store)
+    return f"Rp{value['shelf_value'] + value['mitra_value']:,.0f}".replace(",", ".")
 
 
 def _assets_left(store):
@@ -196,6 +203,12 @@ def merchant_opening_trial_balance(request):
                     raise tb.TrialBalanceError("Pilih file neraca saldo (.xlsx atau .csv).")
                 imported = tb.upload(store, upload, date=day, actor=request.user)
                 messages.success(request, f"{imported.rows.count()} akun dibaca. Periksa tujuan tiap akun, lalu posting.")
+            elif action == "credits":
+                made = tb.add_opening_credits(store, request.POST.get("rows", ""), actor=request.user)
+                messages.success(request, f"{len(made)} uang muka pelanggan dicatat sebagai kredit pelanggan.")
+            elif action == "withholdings":
+                made = tb.add_opening_withholdings(store, request.POST.get("rows", ""), actor=request.user)
+                messages.success(request, f"{len(made)} PPh belum disetor dicatat; setor lewat PPh dipotong.")
             elif action in {"map", "post"} and imported:
                 tb.set_targets(imported, {int(key[2:]): value for key, value in request.POST.items()
                     if key.startswith("t_") and key[2:].isdigit()})
@@ -216,4 +229,37 @@ def merchant_opening_trial_balance(request):
     return render(request, "merchant/opening_trial_balance.html", _merchant_context(request, store,
         imported=imported, result=result, comparison=comparison, accounts=accounts,
         steps=_migration_steps(store, imported), can_edit=can(request.user, store, "books.edit"),
+        details=tb.details(store) if imported and imported.posted_at else [],
         documents=tb.DOCUMENT_ACCOUNTS))
+
+
+@login_required(login_url="/login/")
+def merchant_opening_stock(request):
+    """Saldo awal › Stok per gudang: paste or upload ``SKU; gudang; jumlah; harga pokok``; Periksa, then Simpan."""
+    from . import opening_stock as service
+    from .stock_adjustments import books_started
+
+    store = _staff_store(request)
+    _require_roles(request, store, roles("books.view"))
+    rows, text = None, request.POST.get("rows", "")
+    if request.method == "POST":
+        _require_roles(request, store, roles("books.edit"))
+        try:
+            upload = request.FILES.get("file")
+            raw = service.rows_from_file(upload) if upload else service.rows_from_text(text)
+            if upload:
+                text = "\n".join(";".join(str(c) for c in row[1:]) for row in raw)
+            rows = service.plan(store, raw)
+            if request.POST.get("action") == "save":
+                changed, made = service.apply(store, rows, actor=request.user)
+                from apps.shops.models import AuditLog
+                AuditLog.objects.create(store=store, actor=request.user, action="opening.stock_imported",
+                    object_type="Store", object_id=str(store.pk), details={"rows": len(rows), "changed": changed})
+                messages.success(request, f"Stok {changed} baris disimpan" + ("; gudang baru: "
+                    + ", ".join(w.name for w in made) if made else "") + ".")
+                return redirect("merchant-opening-stock")
+        except (service.OpeningStockError, ValueError) as error:
+            messages.error(request, str(error))
+    return render(request, "merchant/opening_stock.html", _merchant_context(request, store, rows=rows, text=text,
+        bad=sum(1 for r in rows or [] if r.error), value=service.total_value(rows) if rows else 0,
+        started=books_started(store), can_edit=can(request.user, store, "books.edit")))

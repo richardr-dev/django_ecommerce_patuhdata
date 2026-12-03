@@ -406,3 +406,109 @@ def compare(imported):
     out = [(accounts[pk], value, books.get(pk, ZERO), books.get(pk, ZERO) - value)
            for pk, value in sorted(old.items(), key=lambda item: accounts[item[0]].code)]
     return out, sum((abs(diff) for *_rest, diff in out), ZERO)
+
+
+# ── Details behind two migrated balances: customer deposits (2400) and PPh not yet deposited (2150) ──
+
+CUSTOMER_CREDIT, PPH_PAYABLE = "2400", "2150"
+PPH_WORDS = [("4(2)", "pph4_2_sewa"), ("42", "pph4_2_sewa"), ("sewa", "pph4_2_sewa"), ("konstruksi", "pph4_2_konstruksi"),
+             ("23", "pph23_jasa"), ("21", "pph21")]
+
+
+def _cells(raw):
+    return [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(";"))]
+
+
+def _opening_date(store):
+    from .opening import existing
+    entry = existing(store)
+    if entry is None:
+        raise TrialBalanceError("Posting saldo awal dulu; rinciannya dicatat per tanggal saldo awal.")
+    return entry.date
+
+
+@transaction.atomic
+def add_opening_credits(store, text, *, actor=None):
+    """Customer deposits (Uang muka pelanggan) the old books held: ``pelanggan; jumlah`` per row. Each becomes the
+    customer's credit, usable on their next invoice or refundable; the money is already in the Saldo awal (2400),
+    so nothing is booked. Every row or none; an unknown customer is added by name."""
+    from apps.shops.models import Customer
+    from apps.tax.invoice_batch import find_customer
+    from apps.tax.models import CustomerCredit
+
+    from .opening_paste import parse_amount
+    day = _opening_date(store)
+    rows = []
+    for number, raw in enumerate((text or "").splitlines(), start=1):
+        if not raw.strip():
+            continue
+        cells = _cells(raw) + [""] * 2
+        name, amount = cells[0], parse_amount(cells[1])
+        if number == 1 and name.lower() in {"pelanggan", "nama pelanggan", "customer"}:
+            continue
+        if not name or amount is None or amount <= 0:
+            raise TrialBalanceError(f"Baris {number}: isi nama pelanggan dan jumlah uang muka.")
+        rows.append((name, amount))
+    if not rows:
+        raise TrialBalanceError("Tempel minimal satu baris: pelanggan; jumlah.")
+    made = []
+    for name, amount in rows:
+        customer = find_customer(store, name) or Customer.objects.create(store=store, name=name[:120],
+            status=Customer.STATUS_ACTIVE)
+        made.append(CustomerCredit.objects.create(store=store, customer=customer, buyer_name=customer.name,
+            kind="deposit", date=day, amount=amount, note="Saldo awal uang muka"))
+    return made
+
+
+@transaction.atomic
+def add_opening_withholdings(store, text, *, actor=None):
+    """PPh the old books still owed the tax office (Utang PPh): ``jenis; jumlah; pihak; NPWP`` per row (jenis 21, 23,
+    4(2), or anything else). Each becomes a row of PPh dipotong not yet deposited, so it is paid through Setor PPh
+    like any other; the debt is already in the Saldo awal (2150), so nothing is booked."""
+    import uuid
+
+    from .models import WITHHOLDING_KINDS, Withholding
+    from .opening_paste import parse_amount
+    day = _opening_date(store)
+    rates = {code: rate for code, _l, _t, rate in WITHHOLDING_KINDS}
+    rows = []
+    for number, raw in enumerate((text or "").splitlines(), start=1):
+        if not raw.strip():
+            continue
+        cells = _cells(raw) + [""] * 4
+        kind_text, amount, party, npwp = cells[0].lower(), parse_amount(cells[1]), cells[2], cells[3]
+        if number == 1 and kind_text in {"jenis", "jenis pph"}:
+            continue
+        if amount is None or amount <= 0:
+            raise TrialBalanceError(f"Baris {number}: jumlah PPh tidak terbaca.")
+        kind = next((code for word, code in PPH_WORDS if word in kind_text.replace(" ", "")), "lainnya")
+        rows.append((kind, amount, party or "Saldo awal", npwp))
+    if not rows:
+        raise TrialBalanceError("Tempel minimal satu baris: jenis; jumlah; pihak; NPWP.")
+    made = []
+    for kind, amount, party, npwp in rows:
+        rate = rates[kind]
+        base = (amount * 100 / rate).quantize(Decimal("0.01")) if rate else amount
+        made.append(Withholding.objects.create(store=store, kind=kind, date=day, base=base, rate=rate, amount=amount,
+            payee_name=party[:160], payee_npwp=npwp[:20], source_type="opening", source_id=uuid.uuid4().hex))
+    return made
+
+
+def details(store):
+    """The two migrated balances that need their rows, as ``[{"code", "label", "book", "itemised"}]`` for each one
+    the books hold: Uang muka pelanggan against the customers' credit, Utang PPh against PPh not yet deposited."""
+    from apps.tax.models import CustomerCredit
+
+    from .ledger import account_balances
+    from .models import Withholding
+    balances = {a.code: a.balance for a in account_balances(store)}
+    out = []
+    if balances.get(CUSTOMER_CREDIT):
+        credit = CustomerCredit.objects.filter(store=store, voided=False).aggregate(t=Sum("amount", default=0),
+            v=Sum("vat", default=0))
+        out.append({"code": CUSTOMER_CREDIT, "label": "Uang muka pelanggan", "book": balances[CUSTOMER_CREDIT],
+            "itemised": credit["t"] - credit["v"]})
+    if balances.get(PPH_PAYABLE):
+        owed = Withholding.objects.filter(store=store, deposit__isnull=True).aggregate(t=Sum("amount", default=0))["t"]
+        out.append({"code": PPH_PAYABLE, "label": "Utang PPh", "book": balances[PPH_PAYABLE], "itemised": owed})
+    return out

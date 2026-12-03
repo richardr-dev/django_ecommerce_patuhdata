@@ -618,3 +618,104 @@ def _label(planned):
     where = f"ref {planned.reference}" if planned.reference else (
         f"baris {planned.rows[0]}" if planned.rows else planned.buyer_name)
     return f"Invoice {where} ({planned.buyer_name})" if planned.reference or planned.rows else planned.buyer_name
+
+
+# ── Large runs in the background (the web request has 60 seconds; an invoice takes ~0,2 s) ──
+
+DIRECT_LIMIT = 40        # made at once in the request
+CHUNK = 25               # invoices per transaction in the worker
+MAX_JOB = 5000
+STALE_AFTER = 120        # seconds without progress before another worker cycle takes a running job over
+
+
+def queue(store, text, plans, *, options, actor=None):
+    """Keep a large run for the worker. Every invoice needs its No. Pesanan / reference, so a run that stops can be
+    finished by uploading the same file again (orders already invoiced are skipped)."""
+    from .models import InvoiceBatchJob
+    new = [p for p in plans if not p.existing]
+    if len(plans) > MAX_JOB:
+        raise BatchError(f"Paling banyak {MAX_JOB} invoice sekali unggah; bagi filenya.")
+    if not new:
+        raise BatchError("Semua pesanan di daftar ini sudah punya invoice; tidak ada yang dibuat.")
+    if any(not p.reference for p in new):
+        raise BatchError(f"Lebih dari {DIRECT_LIMIT} invoice diproses bertahap di latar belakang: isi No. Pesanan di "
+            "setiap baris agar yang sudah dibuat bisa dilewati bila proses diulang.")
+    bad = [p for p in new if not p.ok]
+    if bad:
+        raise BatchError(f"{_label(bad[0])}: {bad[0].errors[0]}.")
+    return InvoiceBatchJob.objects.create(store=store, created_by=actor, rows=text, options=options,
+        total=len(plans), skipped=len(plans) - len(new))
+
+
+def _job_accounts(store, options):
+    from apps.accounting.models import BankAccount
+    from apps.catalog.models import Warehouse
+
+    def pick(model, key):
+        value = options.get(key)
+        return model.objects.filter(store=store, pk=value).first() if value else None
+    return {"warehouse": pick(Warehouse, "warehouse"), "cost_account": pick(BankAccount, "cost_account"),
+        "paid_account": pick(BankAccount, "paid_account")}
+
+
+def _run_job(job, deadline):
+    import time
+
+    from django.utils import timezone
+
+    from .models import InvoiceBatchJob
+    job.status = InvoiceBatchJob.RUNNING
+    job.save(update_fields=["status", "updated_at"])
+    options = job.options or {}
+    plans = parse_paste(job.store, job.rows, inclusive=bool(options.get("inclusive")),
+        status_map=options.get("status_map") or {})
+    pending = [p for p in plans if not p.existing]
+    accounts = _job_accounts(job.store, options)
+    while pending and time.monotonic() < deadline:
+        chunk, pending = pending[:CHUNK], pending[CHUNK:]
+        try:
+            made = create_all(job.store, chunk, actor=job.created_by, credit_check=options.get("credit_check", True),
+                **accounts)
+        except InvoiceError as error:
+            job.status, job.error, job.finished_at = InvoiceBatchJob.FAILED, str(error)[:2000], timezone.now()
+            job.save(update_fields=["status", "error", "finished_at", "updated_at"])
+            return job
+        job.made += len(made)
+        job.first_number = job.first_number or made[0].number
+        job.last_number = made[-1].number
+        job.save(update_fields=["made", "first_number", "last_number", "updated_at"])
+    if not pending:
+        job.status, job.finished_at = InvoiceBatchJob.DONE, timezone.now()
+        job.save(update_fields=["status", "finished_at", "updated_at"])
+        if job.created_by_id:
+            from apps.shops.models import AuditLog
+            AuditLog.objects.create(store=job.store, actor=job.created_by, action="invoice.batch_done",
+                object_type="InvoiceBatchJob", object_id=str(job.pk), details={"made": job.made, "mode": "batch"})
+    return job
+
+
+def run_jobs(*, seconds=45):
+    """Worker step: carry queued runs (and runs a stopped worker left behind) forward for about ``seconds``."""
+    import time
+    from datetime import timedelta
+
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from .models import InvoiceBatchJob
+    deadline = time.monotonic() + seconds
+    stale = timezone.now() - timedelta(seconds=STALE_AFTER)
+    done = 0
+    for job_id in InvoiceBatchJob.objects.filter(Q(status=InvoiceBatchJob.QUEUED)
+            | Q(status=InvoiceBatchJob.RUNNING, updated_at__lt=stale)).order_by("created_at").values_list("pk", flat=True):
+        if time.monotonic() >= deadline:
+            break
+        with transaction.atomic():
+            job = InvoiceBatchJob.objects.select_for_update(skip_locked=True).filter(pk=job_id).first()
+            if job is None or job.status in (InvoiceBatchJob.DONE, InvoiceBatchJob.FAILED):
+                continue
+            job.status = InvoiceBatchJob.RUNNING
+            job.save(update_fields=["status", "updated_at"])
+        _run_job(job, deadline)
+        done += 1
+    return done

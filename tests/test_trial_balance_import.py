@@ -122,3 +122,35 @@ class TrialBalanceImportTests(TestCase):
         self.assertContains(response, "Cocokkan dengan Accurate")
         laba.refresh_from_db()
         self.assertEqual(laba.account.code, "3300")
+
+
+class MigratedDetailsTests(TrialBalanceImportTests):
+    """Uang muka pelanggan, Utang PPh and Utang gaji come over with their details, so the checks stay clean."""
+
+    def status(self, key):
+        from apps.accounting import controls
+        return next(c.status for c in controls.run_checks(self.store, datetime.date(2027, 1, 5)) if c.key == key)
+
+    def test_deposits_pph_and_salaries_owed_at_the_cut_off(self):
+        from apps.accounting import bank
+        from apps.accounting.models import CashTransaction, Withholding
+        from apps.tax.receipts import credit_balance
+        rows = [["1-1001", "Kas Kecil", "Kas & Bank", "", 37000000],
+                ["2-1300", "Uang Muka Pelanggan", "Hutang Lancar Lainnya", "", -4000000],
+                ["2-1400", "Utang PPh 21", "Hutang Lancar Lainnya", "", -1000000],
+                ["2-1500", "Utang Gaji", "Hutang Lancar Lainnya", "", -2000000],
+                ["3-1000", "Modal Disetor", "Ekuitas", "", -30000000]]
+        tb.post(tb.upload(self.store, xlsx([HEAD, *rows]), date=DAY))
+        self.assertEqual((self.status("customer_credit"), self.status("withholding"), self.status("payroll")),
+            ("warn", "warn", "ok"))       # salaries owed at the cut-off count until paid
+        self.assertEqual([(d["label"], d["book"], d["itemised"]) for d in tb.details(self.store)],
+            [("Uang muka pelanggan", D(4000000), D(0)), ("Utang PPh", D(1000000), D(0))])
+        tb.add_opening_credits(self.store, "Toko Maju; 3.000.000\nSari; 1.000.000")
+        tb.add_opening_withholdings(self.store, "21; 1.000.000; Karyawan Desember")
+        self.assertEqual((self.status("customer_credit"), self.status("withholding")), ("ok", "ok"))
+        self.assertEqual(credit_balance(self.store, None, "Sari"), D(0))     # held by the customer record
+        self.assertEqual(Withholding.objects.get().kind, "pph21")
+        cash = BankAccount.objects.get(store=self.store, name="Kas Kecil")
+        bank.record_cash_transaction(self.store, kind=CashTransaction.SPEND, bank_account=cash,
+            date=datetime.date(2027, 1, 3), lines=[("2170", "Gaji Desember", D(2000000))], description="Gaji")
+        self.assertEqual(self.status("payroll"), "ok")
