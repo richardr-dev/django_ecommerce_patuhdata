@@ -11,7 +11,9 @@ NEW = reverse("merchant-invoice-new")
 DRAFTS = reverse("merchant-invoice-drafts")
 
 
-class DraftTests(Base):
+class DraftForm(Base):
+    """A signed-in owner and the invoice form's fields."""
+
     def setUp(self):
         super().setUp()
         self.client.force_login(self.owner)
@@ -22,6 +24,9 @@ class DraftTests(Base):
             "unit_price[]": ["100.000"], "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""],
             **extra}
 
+
+
+class DraftTests(DraftForm):
     def test_a_draft_takes_no_number_stock_or_journal(self):
         entries = JournalEntry.objects.count()
         response = self.client.post(NEW, self.form(next="draft"))
@@ -163,3 +168,42 @@ class MultiTests(Base):
         self.page(self.card(1, "Sari"), action="draft", idem="")
         draft = InvoiceDraft.objects.get()
         self.assertContains(self.client.get(NEW + f"?draft={draft.pk}"), 'value="Sari"')
+
+
+AUTOSAVE = reverse("merchant-invoice-draft-autosave")
+
+
+class AutosaveTests(DraftForm):
+    def test_autosave_keeps_one_draft_per_form(self):
+        first = self.client.post(AUTOSAVE, self.form(idem="f-1")).json()
+        self.assertTrue(first["id"] and first["saved"])
+        again = self.client.post(AUTOSAVE, self.form(qty="4", idem="f-1", draft_id=first["id"])).json()
+        self.assertEqual(again["id"], first["id"])
+        draft = InvoiceDraft.objects.get()
+        self.assertEqual((draft.subtotal, draft.form_key), (Decimal(400_000), "f-1"))
+
+    def test_an_empty_form_is_not_kept(self):
+        self.client.post(AUTOSAVE, {"idem": "f-2", "buyer_name": "", "product[]": [""], "description[]": [""]})
+        self.assertFalse(InvoiceDraft.objects.exists())
+
+    def test_the_invoice_removes_its_autosave_even_one_sent_without_the_draft_id(self):
+        self.client.post(AUTOSAVE, self.form(idem="f-3"))      # the answer never reached the page
+        self.client.post(NEW, self.form(idem="f-3"))
+        self.assertEqual(Invoice.objects.count(), 1)
+        self.assertFalse(InvoiceDraft.objects.exists())
+        late = self.client.post(AUTOSAVE, self.form(idem="f-3"))   # arrives after the invoice
+        self.assertEqual(late.status_code, 410)
+        self.assertFalse(InvoiceDraft.objects.exists())
+
+    def test_a_draft_issued_elsewhere_is_not_brought_back(self):
+        saved = self.client.post(AUTOSAVE, self.form(idem="f-4")).json()
+        InvoiceDraft.objects.all().delete()
+        self.assertEqual(self.client.post(AUTOSAVE, self.form(idem="f-4", draft_id=saved["id"])).status_code, 410)
+        self.assertFalse(InvoiceDraft.objects.exists())
+
+    def test_invoice_list_links_to_banyak_invoice_and_drafts(self):
+        page = self.client.get(reverse("merchant-sales-invoices"))
+        self.assertContains(page, "?banyak=1")
+        self.assertNotContains(page, "Draft invoice (")
+        self.client.post(NEW, self.form(next="draft"))
+        self.assertContains(self.client.get(reverse("merchant-sales-invoices")), "Draft invoice (1)")

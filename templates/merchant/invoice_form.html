@@ -187,6 +187,7 @@
         {% if mode != 'edit' %}<button type="submit" name="next" value="new" class="btn if-save">Simpan & buat lagi</button>
         <button type="submit" name="next" value="draft" formnovalidate class="btn if-save" title="Belum diterbitkan: tanpa nomor, stok, dan jurnal">{% icon "note" %}{% if draft %}Perbarui draft{% else %}Simpan draft & tambah invoice lain{% endif %}</button>{% endif %}
         <a href="{% if source and mode == 'edit' %}{% url 'merchant-invoice-detail' source.id %}{% else %}{% url 'merchant-sales-invoices' %}{% endif %}" class="if-cancel">Batal</a>
+        {% if mode != 'edit' %}<p id="autosave-note" class="text-center text-xs text-slate-400" aria-live="polite">{% if draft %}Draft tersimpan {{ draft.updated_at|date:"H:i" }}{% endif %}</p>{% endif %}
       </div>
     </section>
   </aside>
@@ -621,6 +622,47 @@
   });
 })();
 </script>
+{% if mode != 'edit' %}
+<script>
+/* Autosave: the form keeps itself as a draft while it is typed (tax/invoice_drafts.py). Saving the invoice
+   deletes that draft; once the form is submitted the autosave stops, so it never brings a draft back. */
+(function () {
+  var form = document.getElementById("inv-form"), note = document.getElementById("autosave-note");
+  if (!form || !note) return;
+  var url = "{% url 'merchant-invoice-draft-autosave' %}", timer = null, busy = false, again = false, stopped = false;
+  function idField() {
+    var el = form.querySelector("input[name='draft_id']");
+    if (!el) { el = document.createElement("input"); el.type = "hidden"; el.name = "draft_id"; form.appendChild(el); }
+    return el;
+  }
+  function save() {
+    if (stopped) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    var data = new FormData(form); data.delete("next");
+    fetch(url, {method: "POST", body: data, credentials: "same-origin", headers: {"X-Requested-With": "fetch"}})
+      .then(function (r) { return r.json().then(function (j) { return {status: r.status, json: j}; }); })
+      .then(function (res) {
+        if (res.status === 410) { stopped = true; note.textContent = "Draft ini sudah diterbitkan atau dihapus."; return; }
+        if (!res.json.id) return;
+        var field = idField(), first = !field.value;
+        field.value = res.json.id;
+        if (res.json.saved) note.textContent = "Draft tersimpan otomatis " + res.json.saved;
+        if (first && window.history.replaceState) {   // a reload opens the same draft
+          var u = new URL(window.location.href); u.searchParams.set("draft", res.json.id);
+          window.history.replaceState(window.history.state, "", u.toString());
+        }
+      })
+      .catch(function () { note.textContent = "Draft belum tersimpan (koneksi terputus); isian masih di halaman ini."; })
+      .then(function () { busy = false; if (again) { again = false; schedule(); } });
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(save, 3000); }
+  form.addEventListener("input", schedule);
+  form.addEventListener("change", schedule);
+  form.addEventListener("submit", function () { stopped = true; clearTimeout(timer); });
+})();
+</script>
+{% endif %}
 {% include "merchant/_dialog_js.html" %}
 <style>
 .if-total,.if-rail{background:#fff;border:1px solid var(--ds-line,#d6e6f0);border-radius:14px;padding:20px}

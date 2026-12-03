@@ -285,7 +285,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         else:
             idempotency.finish(store, "invoice", idem, invoice.pk)
             if not editing:
-                invoice_drafts.InvoiceDraft.objects.filter(store=store, pk=_draft_pk(post.get("draft_id"))).delete()
+                invoice_drafts.drop_for_form(store, _draft_pk(post.get("draft_id")), idem)
             if override and customer is not None:
                 credit_limit.log_override(store, request.user, invoice, customer)
             AuditLog.objects.create(store=store, actor=request.user,
@@ -464,6 +464,28 @@ def _multi(request, store):
         shared={name: shared.get(name, "") for name in invoice_drafts.SHARED},
         may_override_credit=can(request.user, store, "sales.credit"), max_cards=invoice_drafts.MAX_CARDS,
         drafts=invoice_drafts.InvoiceDraft.objects.filter(store=store).select_related("created_by")))
+
+
+@login_required(login_url=LOGIN)
+@require_POST
+def merchant_invoice_draft_autosave(request):
+    """The invoice form saving itself while it is typed: JSON ``{"id", "saved"}``. A form without a buyer or a
+    line is not kept; a draft that is gone (issued or deleted meanwhile) is never brought back."""
+    store = _staff_store(request)
+    _require_roles(request, store, EDIT_ROLES)
+    post = request.POST
+    if invoice_drafts.is_empty(post):
+        return JsonResponse({"id": post.get("draft_id", ""), "saved": ""})
+    idem = post.get("idem", "")
+    if idem and idempotency.IdempotencyKey.objects.filter(store=store, scope="invoice", key=idem[:64]).exists():
+        return JsonResponse({"gone": True}, status=410)   # this form is being saved as an invoice
+    draft = None
+    if post.get("draft_id"):
+        draft = _draft(store, post.get("draft_id"))
+        if draft is None:
+            return JsonResponse({"gone": True}, status=410)
+    draft = invoice_drafts.save(store, post, actor=request.user, draft=draft, form_key=idem)
+    return JsonResponse({"id": str(draft.pk), "saved": timezone.localtime(draft.updated_at).strftime("%H:%M")})
 
 
 @login_required(login_url=LOGIN)

@@ -17,7 +17,17 @@ from apps.accounting.ledger import LedgerError
 from .models import InvoiceDraft
 from .services import InvoiceError
 
-__all__ = ["InvoiceDraft", "as_post", "issue", "save"]
+__all__ = ["InvoiceDraft", "as_post", "drop_for_form", "issue", "save"]
+
+
+def drop_for_form(store, draft_id=None, form_key=""):
+    """The invoice was made: remove the draft it came from and any autosave of the same form."""
+    from django.db.models import Q
+    match = Q(pk=draft_id) if draft_id else Q()
+    if form_key:
+        match |= Q(form_key=form_key[:64])
+    if match:
+        InvoiceDraft.objects.filter(match, store=store).delete()
 
 # Form fields that belong to one page view, not to the invoice.
 SKIP = {"csrfmiddlewaretoken", "idem", "next", "draft_id", "credit_override"}
@@ -30,8 +40,9 @@ def _amount(text):
         return Decimal(0)
 
 
-def save(store, post, *, actor=None, draft=None):
-    """Keep the posted form as a draft (a new one, or ``draft`` updated). Nothing is checked."""
+def save(store, post, *, actor=None, draft=None, form_key=""):
+    """Keep the posted form as a draft (a new one, or ``draft`` updated). Nothing is checked. ``form_key`` is
+    the invoice form's idem key, so the invoice made from that form also removes a draft saved in flight."""
     data = {key: [str(v) for v in post.getlist(key)] for key in post if key not in SKIP}
     products, texts = post.getlist("product[]"), post.getlist("description[]")
     qtys, prices, discounts = post.getlist("qty[]"), post.getlist("unit_price[]"), post.getlist("line_discount[]")
@@ -49,6 +60,8 @@ def save(store, post, *, actor=None, draft=None):
     fields = {"data": data, "buyer_name": (post.get("buyer_name") or "").strip()[:160],
         "issued_on": parse_date(post.get("issued_on") or ""), "line_count": count, "subtotal": subtotal,
         "error": ""}
+    if form_key:
+        fields["form_key"] = form_key[:64]
     if draft is None:
         return InvoiceDraft.objects.create(store=store, created_by=actor, **fields)
     for name, value in fields.items():

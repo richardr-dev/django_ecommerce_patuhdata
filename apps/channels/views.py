@@ -596,6 +596,8 @@ def merchant_sales_invoices(request):
         orders=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,
         channel_filter=channel_filter, status_filter=status_filter, inv_filter=inv_filter,
         presets=PRESETS, sorts=SORTS, sort=params.get("sort", "newest"), crm=params.get("crm", ""),
+        draft_count=__import__("apps.tax.models", fromlist=["InvoiceDraft"]).InvoiceDraft.objects.filter(
+            store=store).count(),
         active_filters=active_filters, range_preset=params.get("range", ""),
         oob=bool(request.headers.get("HX-Request") and not request.headers.get("HX-History-Restore-Request")),
         date_from=params.get("date_from") or (start.isoformat() if start and not params.get("range") else ""),

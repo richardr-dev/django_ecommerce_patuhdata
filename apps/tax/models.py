@@ -911,6 +911,7 @@ class InvoiceDraft(models.Model):
     line_count = models.PositiveIntegerField(default=0)
     subtotal = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     error = models.TextField(blank=True)           # why the last "Terbitkan" refused it
+    form_key = models.CharField(max_length=64, blank=True, db_index=True)   # the form's idem key (autosave)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

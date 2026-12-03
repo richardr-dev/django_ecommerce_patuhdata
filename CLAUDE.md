@@ -108,6 +108,11 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `invoice_multi`; the refused card is named and outlined, every card kept). "Simpan sebagai draft" saves each card as an
   `InvoiceDraft` and reopens them at `?banyak=1&draft=1,2`; the draft list's "Buka di Banyak invoice" does the same.
   Cards take products, variants and services at base units (no Satuan, mitra or per-line notes: use Satu invoice).
+  **Autosave** (2026-12-04): the single form (new and duplicate, never edit) posts itself to
+  `merchant-invoice-draft-autosave` 3 s after typing stops; the draft keeps the form's idem key (`InvoiceDraft.form_key`),
+  the page's URL becomes `?draft=<id>` so a reload reopens it, and the invoice made from that form deletes every draft with
+  its key or id (`invoice_drafts.drop_for_form`). An autosave arriving once the idem key is claimed, or for a deleted draft,
+  answers 410 and never recreates the draft. The invoice list shows "Banyak invoice" and "Draft invoice (N)".
 - **Buat banyak invoice** (`tax/invoice_batch.py`, page `/books/sales/invoices/banyak/`, `tax/batch_views.py`,
   `templates/merchant/invoice_batch.html`; tests `tests/test_invoice_batch.py`; built 2026-11-22). Not a second invoice
   form: it has no pricing or posting of its own. Two ways in: paste from Excel (`No. ref; pelanggan; tanggal; jatuh tempo;
@@ -1035,7 +1040,9 @@ tetap and akumulasi, 2100 PPN keluaran, 2200 belum teridentifikasi, 2300 utang u
 
 ## UI conventions
 
-- Shell: `templates/merchant/base.html`; sidebar is defined once in
+- Shell: `templates/merchant/base.html` (`.pd-main` fills the width beside the sidebar, no max-width: decided 2026-12-04;
+  `.pd-main [hidden]` is `display:none !important`, so a Tailwind `grid`/`flex` class never shows a hidden element);
+  sidebar is defined once in
   `apps/orders/templatetags/merchant_nav.py` (also the "Buat baru" menu). Every sub page must
   light up its sidebar item: when you add a URL outside an existing link's prefix, add it to
   that link's `match=` (`SidebarStaysOnTheRightItemTests` pins this). The sidebar keeps its
