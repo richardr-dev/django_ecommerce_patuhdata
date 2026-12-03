@@ -178,3 +178,40 @@ class CategoryTests(OverviewTests):
         csv = self.client.get(url + "&format=csv&view=kategori").content.decode()
         self.assertIn("Sepatu,,2,2,400000", csv)
         self.assertIn("Sepatu,Sneakers,1,1,300000", csv)
+
+
+class AdSpendTests(OverviewTests):
+    """Ads booked to Iklan Shopee / Tokopedia / TikTok Shop / Lazada (6410-6440) are taken off that channel's margin;
+    Iklan & promosi (6400) is shown apart as ads not tied to a channel."""
+
+    def spend(self, code, amount):
+        from apps.accounting import bank
+        from apps.accounting.models import CashTransaction
+        main = bank.bank_accounts(self.store)[0]
+        bank.record_cash_transaction(self.store, kind=CashTransaction.RECEIVE, bank_account=main, date=self.today,
+            lines=[("3100", "Modal", Decimal(amount))], description="Modal")
+        bank.record_cash_transaction(self.store, kind=CashTransaction.SPEND, bank_account=main, date=self.today,
+            lines=[(code, "Iklan", Decimal(amount))], description="Iklan")
+
+    def test_margin_after_ads_per_channel(self):
+        self.order("shopee", quantity=4)          # 200.000 sales, 80.000 HPP: margin 120.000
+        self.spend("6410", 50000)
+        self.spend("6430", 30000)                 # TikTok ads with no TikTok sale this period
+        self.spend("6400", 10000)
+        report = self.report()
+        rows = self.by_channel(report)
+        self.assertEqual((rows["shopee"]["margin"], rows["shopee"]["ads"], rows["shopee"]["after_ads"]),
+            (Decimal(120000), Decimal(50000), Decimal(70000)))
+        self.assertEqual((rows["tiktok_shop"]["orders"], rows["tiktok_shop"]["after_ads"]), (0, Decimal(-30000)))
+        totals = report["totals"]
+        self.assertEqual((totals["ads"], totals["general_ads"], totals["after_all_ads"]),
+            (Decimal(80000), Decimal(10000), Decimal(30000)))
+        self.assertEqual(self.by_channel(self.report(channel="shopee"))["shopee"]["ads"], Decimal(50000))
+        self.assertEqual(self.report(jenis="mitra")["totals"]["ads"], Decimal(0))
+
+    def test_cash_book_suggests_the_channel_ad_account(self):
+        from apps.accounting.cash_import import suggest
+        from apps.accounting.ledger import chart_of_accounts
+        accounts = chart_of_accounts(self.store)
+        self.assertEqual([suggest(text, "", "out", accounts) for text in ("Iklan Shopee", "TopAds", "Iklan TikTok",
+            "Iklan Instagram")], ["6410", "6420", "6430", "6400"])

@@ -217,6 +217,23 @@ def merchant_faktur_xml(request):
 
 
 @login_required(login_url="/login/")
+def merchant_retur_masukan(request):
+    """The month's purchase returns in DJP's Retur Faktur PM Excel template, for the Coretax converter."""
+    from apps.accounting.exports import response as xlsx_response
+
+    from . import faktur
+
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    year, month = _month(request)
+    wb, count = faktur.retur_masukan_workbook(store, year, month)
+    if not count:
+        messages.info(request, "Tidak ada retur pembelian (nota debit) ber-PPN bulan ini.")
+        return redirect(f"{reverse('merchant-spt-ppn')}?month={year}-{month:02d}")
+    return xlsx_response(wb, f"retur-faktur-masukan-{year}-{month:02d}.xlsx")
+
+
+@login_required(login_url="/login/")
 def merchant_faktur_export(request):
     """Faktur Pajak Keluaran worksheet for a month (one row per line, problems flagged)."""
     from apps.accounting.exports import response as xlsx_response

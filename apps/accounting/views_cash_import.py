@@ -49,7 +49,7 @@ def merchant_cash_import(request):
                 idempotency.finish(store, SCOPE, idem, made[-1].pk if made else 0)
                 AuditLog.objects.create(store=store, actor=request.user, action="cash.imported",
                     object_type="CashTransaction", object_id="", details={"count": len(made)})
-                skipped = sum(1 for r in rows if r.duplicate)
+                skipped = sum(1 for r in rows if r.duplicate and not r.other_side)
                 messages.success(request, f"{len(made)} transaksi kas dicatat" + (f"; {skipped} baris sudah pernah "
                     "diimpor dan dilewati" if skipped else "") + ".")
                 return redirect("merchant-bank-accounts")
@@ -61,8 +61,8 @@ def merchant_cash_import(request):
     new = [r for r in rows or [] if not r.duplicate]
     return render(request, "merchant/cash_import.html", _merchant_context(request, store, rows=rows, text=text,
         categories=cats, choices=service.account_choices(store), banks=banks, default=default, stop=stop,
-        new_count=len(new), duplicates=sum(1 for r in rows or [] if r.duplicate),
-        total_in=sum((r.amount for r in new if r.direction == "in" and r.amount), 0),
-        total_out=sum((r.amount for r in new if r.direction == "out" and r.amount), 0),
+        new_count=len(new), duplicates=sum(1 for r in rows or [] if r.duplicate and not r.other_side),
+        total_in=sum((r.amount for r in new if r.direction == "in" and r.amount and not r.transfer_with), 0),
+        total_out=sum((r.amount for r in new if r.direction == "out" and r.amount and not r.transfer_with), 0),
         sales=service.sales_warning(rows) if rows else 0, idem_key=idempotency.new_key(),
         can_edit=can(request.user, store, "books.edit")))

@@ -68,3 +68,24 @@ class CashImportTests(Base):
         self.client.post(url, {"action": "create", "rows": text, "bank": self.main.pk, f"cat_{key}": "6600",
             "idem": "k1"})
         self.assertEqual(CashTransaction.objects.filter(store=self.store, kind="spend").count(), 1)
+
+
+class CashTransferTests(Base):
+    def test_a_transfer_written_on_both_accounts_is_one_transfer(self):
+        bca = bank.add_bank_account(self.store, name="BCA")
+        text = ("01/11/2026; Setor modal; 5000000; ; Modal; BCA\n"
+                "02/11/2026; Tarik tunai BCA; ; 1000000; Tarik tunai; BCA\n"
+                "02/11/2026; Tarik tunai BCA; 1000000; ; Tarik tunai; " + self.main.name)
+        rows = service.plan(self.store, service.rows_from_text(text), default_account=self.main)
+        cats = {c["key"]: c["suggested"] for c in service.categories(self.store, rows)}
+        self.assertEqual(cats["out:tarik tunai"], self.main.account.code)       # out of BCA → the main cash account
+        cats["in:tarik tunai"] = bca.account.code                               # into Kas ← from BCA
+        service.save_categories(self.store, cats)
+        rows = service.plan(self.store, service.rows_from_text(text), default_account=self.main)
+        self.assertEqual([(r.duplicate, r.other_side) for r in rows], [(False, False), (False, False), (True, True)])
+        made = service.create_all(self.store, rows)
+        self.assertEqual([t.kind for t in made], ["receive", "transfer"])
+        self.assertEqual((balance(self.store, bca.account.code), balance(self.store, self.main.account.code)),
+            (D(4000000), D(1000000)))
+        again = service.plan(self.store, service.rows_from_text(text), default_account=self.main)
+        self.assertTrue(all(r.duplicate for r in again))

@@ -146,9 +146,9 @@ def workbook(store, year, month):
 # third-party guide (Sipajak, updated 12 Nov 2026). The DJP sample and its XSD (TaxInvoice.xsd) were NOT
 # read from pajak.go.id, and an import into Coretax has NOT been tested: a person must upload the file
 # once on the Coretax import screen (or compare it with DJP's sample) before relying on it.
-XML_NOTE = ("File XML ini disusun mengikuti contoh template Faktur Pajak Keluaran DJP (v1.4) dan BELUM diuji "
-    "impor di Coretax. Coba impor satu bulan kecil dulu, atau bandingkan dengan sample resmi di pajak.go.id "
-    "(Coretax, Template XML dan Converter Excel ke XML). Nomor Faktur Pajak resmi tetap diterbitkan Coretax.")
+XML_NOTE = ("File XML ini mengikuti sample resmi DJP (Sample Faktur PK Template v1.4, template Excel v1.6.1, "
+    "dicek 3 Desember 2026) tetapi BELUM diuji impor di Coretax. Coba impor satu bulan kecil dulu. Nomor Faktur "
+    "Pajak resmi tetap diterbitkan Coretax.")
 UNIT_CODE = __import__("re").compile(r"^UM\.\d{4}$")
 TRX_DPP_LAIN, TRX_NORMAL = "04", "01"
 
@@ -240,3 +240,105 @@ def xml_document(store, year, month):
     ET.indent(root)
     return (b'<?xml version="1.0" encoding="utf-8" ?>\n' + ET.tostring(root, encoding="utf-8"),
         skipped, warnings, digunggung)
+
+
+
+# ── Retur Faktur Pajak Masukan: the month's purchase returns in DJP's Excel template (converter v1.6) ──
+#
+# DJP's "Sample Retur Faktur PM Template v.1.1.xlsx" (in ConverterEfakturCoretax v1.6 from pajak.go.id, read on
+# 2026-12-03): sheet Retur (row 1 "NPWP Pembeli", row 2 group labels, row 3 headers, data, END) and sheet DetailRetur
+# (headers, data, END). The person checks it, converts it with DJP's converter and imports the XML at e-Faktur ›
+# Retur Pajak Masukan. Each return line must repeat the supplier's faktur (name, unit, price, DPP Nilai Lain), which
+# these books do not all know (no Coretax unit on a bill line), so what needs checking is listed on sheet Periksa.
+
+RETUR_GROUPS = ["trancationdocdata"] * 7 + ["footer"] * 4   # as DJP spells it
+RETUR_HEAD = ["Baris", "Nomor Faktur", "NPWP Penjual", "Tanggal Retur", "DPP Retur", "DPP Lain Retur", "PPN Retur",
+              "PPnBM Retur", "Total DPP Retur", "Total DPP Lain Retur", "Total PPN Retur", "Total PPnBM Retur"]
+DETAIL_HEAD = ["Baris", "Jenis Barang Jasa", "Nama Barang Jasa", "Kode Barang Jasa", "Jumlah Barang Jasa",
+               "Satuan Ukur Barang Jasa", "Harga Satuan", "Jumlah Barang Retur", "Diskon Retur", "DPP Retur",
+               "Flag DPP Lain Retur", "DPP Lain Retur", "PPN Retur", "Tarif PPnBM", "PPNBM Retur"]
+DEFAULT_UNIT = "UM.0018"          # Unit; the supplier's faktur may use another unit code
+OTHER_BASE_FROM = datetime.date(2025, 1, 1)   # from 2025 ordinary goods carry PPN 12% on DPP Nilai Lain 11/12
+
+
+def _money2(value):
+    return Decimal(value).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def retur_masukan(store, year, month):
+    """``(returns, problems)``: per debit note of the month on a bill with PPN, its header and lines in DJP's terms.
+    ``problems`` is ``[(note number, what to check)]``."""
+    from apps.accounting.models import DebitNote
+    first, last = month_range(year, month)
+    notes = DebitNote.objects.filter(store=store, note_date__gte=first, note_date__lte=last, tax__gt=0).exclude(
+        status="void").select_related("bill", "supplier").prefetch_related("items__bill_item").order_by(
+        "note_date", "number")
+    out, problems = [], []
+    for note in notes:
+        bill = note.bill
+        other = bill.bill_date >= OTHER_BASE_FROM
+        number, seller = _digits(bill.number), _digits(note.supplier.npwp)
+        if len(number) != 17:
+            problems.append((note.number, (f"nomor faktur pajak penjual “{bill.number}” harus 17 digit (isi di kolom "
+                "Nomor Faktur)")))
+        if len(seller) not in (15, 16):
+            problems.append((note.number, f"NPWP {note.supplier.name} harus 16 digit"))
+        lines = []
+        for item in note.items.all():
+            dpp = _money2(item.line_total)
+            other_base = _money2(dpp * 11 / 12) if other else dpp
+            vat = _money2(other_base * (Decimal(12) if other else Decimal(11)) / 100)
+            source = item.bill_item
+            lines.append({"kind": "A" if source.product_id else "B", "name": source.description, "code": "000000",
+                "quantity": source.quantity, "unit": DEFAULT_UNIT, "price": _money2(source.unit_price),
+                "returned": item.quantity, "discount": ZERO, "dpp": dpp, "flag": "Yes" if other else "No",
+                "other_base": other_base, "vat": vat})
+        dpp, other_base, vat = (sum((line[key] for line in lines), ZERO) for key in ("dpp", "other_base", "vat"))
+        if abs(vat - note.tax) > 1:
+            problems.append((note.number, f"PPN retur dihitung {vat:,.0f}, nota debit mencatat {note.tax:,.0f}; "
+                "samakan dengan faktur penjual".replace(",", ".")))
+        problems.append((note.number, (f"satuan diisi {DEFAULT_UNIT} (Unit) dan flag DPP Nilai Lain "
+            f"“{'Yes' if other else 'No'}”: samakan dengan faktur penjual")))
+        out.append({"note": note, "number": number or bill.number, "seller": seller, "date": note.note_date,
+            "dpp": dpp, "other_base": other_base, "vat": vat, "lines": lines})
+    return out, problems
+
+
+def retur_masukan_workbook(store, year, month):
+    """DJP's retur template filled with the month's purchase returns, plus a Periksa sheet. ``(workbook, count)``."""
+    from openpyxl import Workbook
+
+    from apps.tax.services import tax_profile
+    returns, problems = retur_masukan(store, year, month)
+    book = Workbook()
+    head = book.active
+    head.title = "Retur"
+    head.append(["NPWP Pembeli", _digits(tax_profile(store).npwp)])
+    head.append(RETUR_GROUPS)
+    head.append(RETUR_HEAD)
+    detail = book.create_sheet("DetailRetur")
+    detail.append(DETAIL_HEAD)
+    for row, item in enumerate(returns, start=1):
+        on = datetime.datetime(item["date"].year, item["date"].month, item["date"].day)
+        head.append([str(row), item["number"], item["seller"], on, item["dpp"], item["other_base"], item["vat"], 0,
+            item["dpp"], item["other_base"], item["vat"], 0])
+        head.cell(head.max_row, 4).number_format = "DD/MM/YYYY"
+        for line in item["lines"]:
+            detail.append([row, line["kind"], line["name"], line["code"], line["quantity"], line["unit"],
+                line["price"], line["returned"], line["discount"], line["dpp"], line["flag"], line["other_base"],
+                line["vat"], 0, 0])
+    head.append(["END"])
+    detail.append(["END"])
+    check = book.create_sheet("Periksa")
+    check.append(["Nota debit", "Yang perlu dicek sebelum konversi"])
+    for number, text in problems:
+        check.append([number, text])
+    check.append([])
+    check.append(["", ("Buka file ini, periksa, lalu konversi dengan Converter e-Faktur Coretax dari pajak.go.id "
+        "(pilih Retur Faktur Masukan). Impor XML-nya di Coretax: e-Faktur › Retur Pajak Masukan. Lembar Periksa ini "
+        "boleh dihapus sebelum konversi.")])
+    for sheet, widths in ((head, [8, 22, 20, 14, 14, 14, 14, 12, 16, 18, 16, 16]),
+                          (detail, [8, 10, 30, 10, 12, 14, 14, 12, 10, 14, 12, 14, 14, 10, 10]), (check, [18, 110])):
+        for index, width in enumerate(widths, start=1):
+            sheet.column_dimensions[sheet.cell(1, index).column_letter].width = width
+    return book, len(returns)

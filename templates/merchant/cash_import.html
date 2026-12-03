@@ -37,9 +37,9 @@
 <section class="panel">
   <header><div><h2>Pratinjau</h2><p>{{ new_count }} baris baru · masuk {{ total_in|rp }} · keluar {{ total_out|rp }}{% if duplicates %} · {{ duplicates }} sudah pernah diimpor (dilewati){% endif %}{% if stop %} · <b>{{ stop|length }} baris perlu diperbaiki</b>{% endif %}</p></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Baris</th><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Rekening</th><th class="num">Masuk</th><th class="num">Keluar</th><th>Status</th></tr></thead><tbody>
-  {% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.on|date:"d/m/Y"|default:"—" }}</td><td>{{ r.note|default:"—" }}{% if r.contact %}<br><small>{{ r.contact }}</small>{% endif %}</td><td>{{ r.category|default:"—" }}</td><td>{{ r.bank_account.name|default:"—" }}</td>
+  {% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.on|date:"d/m/Y"|default:"—" }}</td><td>{{ r.note|default:"—" }}{% if r.contact %}<br><small>{{ r.contact }}</small>{% endif %}</td><td>{{ r.category|default:"—" }}{% if r.transfer_with %}<br><small>transfer {% if r.direction == "out" %}ke{% else %}dari{% endif %} {{ r.transfer_with.name }}</small>{% endif %}</td><td>{{ r.bank_account.name|default:"—" }}</td>
     <td class="num">{% if r.direction == "in" and r.amount %}{{ r.amount|rp }}{% endif %}</td><td class="num">{% if r.direction == "out" and r.amount %}{{ r.amount|rp }}{% endif %}</td>
-    <td>{% if r.duplicate %}<span class="pill pill-draft">sudah ada</span>{% elif r.errors %}<span class="pill pill-overdue">perbaiki</span>{% for e in r.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% elif not r.code %}<span class="pill pill-warn">pilih akun kategori</span>{% else %}<span class="pill pill-paid">siap</span>{% endif %}</td></tr>{% endfor %}
+    <td>{% if r.other_side %}<span class="pill pill-draft">sisi lain transfer</span>{% elif r.duplicate %}<span class="pill pill-draft">sudah ada</span>{% elif r.errors %}<span class="pill pill-overdue">perbaiki</span>{% for e in r.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% elif not r.code %}<span class="pill pill-warn">pilih akun kategori</span>{% else %}<span class="pill pill-paid">siap</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endif %}

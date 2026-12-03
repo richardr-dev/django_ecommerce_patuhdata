@@ -39,6 +39,10 @@ OUT_WORDS = ("keluar", "pengeluaran", "expense", "out", "debit")   # a Jenis cel
 KEYWORDS = [
     (("gaji", "upah", "lembur", "thr", "honor"), "6200", "out"),
     (("sewa",), "6300", "out"),
+    (("iklan shopee", "shopee ads", "ads shopee", "iklan toko shopee"), "6410", "out"),
+    (("iklan tokopedia", "topads", "top ads"), "6420", "out"),
+    (("iklan tiktok", "tiktok ads", "ads tiktok", "gmv max"), "6430", "out"),
+    (("iklan lazada", "sponsored solutions", "lazada ads"), "6440", "out"),
     (("iklan", "ads", "promosi", "endorse", "marketing"), "6400", "out"),
     (("kemasan", "packing", "plastik", "kardus", "lakban", "perlengkapan", "atk"), "6500", "out"),
     (("listrik", "pln", "air", "pdam", "internet", "wifi", "pulsa", "telepon"), "6600", "out"),
@@ -76,6 +80,8 @@ class Row:
     code: str = ""
     fingerprint: str = ""
     duplicate: bool = False
+    transfer_with: object = None     # the other money account when the category means a transfer
+    other_side: bool = False         # the second row of a transfer written on both accounts
     errors: list = field(default_factory=list)
 
     @property
@@ -181,8 +187,15 @@ def plan(store, raw_rows, *, default_account=None):
             if default_account is None:
                 row.errors.append("pilih rekening")
         row.code = saved.get(_key(row.category, direction), "")
+        if row.code and is_cash_code(row.code):
+            row.transfer_with = next((b for b in banks if b.account.code == row.code), None)
+            if row.transfer_with is None:
+                row.errors.append("rekening tujuan transfer tidak ada di Kas & bank")
+            elif row.bank_account is not None and row.transfer_with.pk == row.bank_account.pk:
+                row.errors.append("transfer ke rekening yang sama")
         if row.bank_account is not None and row.amount and row.on:
-            row.fingerprint = _fingerprint(store, row.bank_account, row)
+            row.fingerprint = (_transfer_fingerprint(store, row) if row.transfer_with is not None
+                else _fingerprint(store, row.bank_account, row))
         out.append(row)
     found = set(CashTransaction.objects.filter(store=store, voided=False, reference__in=[r.fingerprint for r in out
         if r.fingerprint]).values_list("reference", flat=True))
@@ -191,9 +204,19 @@ def plan(store, raw_rows, *, default_account=None):
         if row.fingerprint and (row.fingerprint in found or row.fingerprint in seen):
             row.duplicate = row.fingerprint in found
             if row.fingerprint in seen and not row.duplicate:
-                row.fingerprint = f"{row.fingerprint}-{row.number}"   # the same line twice in one file: both stand
+                if row.transfer_with is not None:
+                    row.duplicate = row.other_side = True    # the same transfer written on the other account
+                else:
+                    row.fingerprint = f"{row.fingerprint}-{row.number}"   # the same line twice in one file: both stand
         seen.add(row.fingerprint)
     return out
+
+
+def _transfer_fingerprint(store, row):
+    """The same for both rows of one transfer (out of A on one line, into B on another)."""
+    pair = sorted([row.bank_account.pk, row.transfer_with.pk])
+    raw = f"{store.pk}|transfer|{pair[0]}|{pair[1]}|{row.on}|{row.amount}"
+    return "bk-" + hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
 def categories(store, rows):
@@ -206,11 +229,14 @@ def categories(store, rows):
             continue
         key = _key(row.category, row.direction)
         item = found.setdefault(key, {"key": key, "direction": row.direction, "category": row.category or "(kosong)",
-            "rows": 0, "total": Decimal(0), "code": row.code, "note": row.note})
+            "rows": 0, "total": Decimal(0), "code": row.code, "note": row.note, "own": set()})
         item["rows"] += 1
+        if row.bank_account is not None:
+            item["own"].add(row.bank_account.pk)
         item["total"] += row.amount
     for item in found.values():
-        item["suggested"] = item["code"] or suggest(item["category"], item["note"], item["direction"], accounts)
+        item["suggested"] = (item["code"] or _transfer_suggestion(store, item["category"], item["note"], item["own"])
+            or suggest(item["category"], item["note"], item["direction"], accounts))
     return sorted(found.values(), key=lambda i: (i["direction"], -i["total"]))
 
 
@@ -221,8 +247,9 @@ def save_categories(store, choices):
     for key, code in choices.items():
         if not code:
             continue
-        if code not in accounts or is_cash_code(code):
-            raise CashImportError("Pilih akun lawan untuk setiap kategori (bukan rekening kas/bank).")
+        if code not in accounts or (is_cash_code(code) and not any(b.account.code == code
+                for b in bank.bank_accounts(store))):
+            raise CashImportError("Pilih akun lawan untuk setiap kategori.")
         direction, _sep, category = key.partition(":")
         CashCategory.objects.update_or_create(store=store, key=key, defaults={"account": accounts[code],
             "direction": direction, "category": category[:80]})
@@ -247,6 +274,13 @@ def create_all(store, rows, *, actor=None):
         if row.duplicate:
             continue
         try:
+            if row.transfer_with is not None:
+                source, target = ((row.bank_account, row.transfer_with) if row.direction == "out"
+                    else (row.transfer_with, row.bank_account))
+                made.append(bank.record_cash_transaction(store, kind=CashTransaction.TRANSFER, bank_account=source,
+                    to_bank_account=target, amount=row.amount, date=row.on, reference=row.fingerprint,
+                    description=(row.note or row.category)[:300], actor=actor))
+                continue
             made.append(bank.record_cash_transaction(store, kind=CashTransaction.RECEIVE if row.direction == "in"
                 else CashTransaction.SPEND, bank_account=row.bank_account, date=row.on,
                 lines=[(row.code, row.note or row.category, row.amount)], contact=row.contact,
@@ -263,8 +297,30 @@ def sales_warning(rows):
 
 
 def account_choices(store):
-    """``[(code, label)]`` a category may go to: every account except money accounts."""
-    return [(a.code, f"{a.code} {a.name}") for a in Account.objects.filter(store=store).order_by("code")
+    """``[(code, label)]`` a category may go to: a transfer with another money account, or any other account."""
+    transfers = [(b.account.code, f"Transfer ↔ {b.name}") for b in bank.bank_accounts(store)]
+    return transfers + [(a.code, f"{a.code} {a.name}") for a in Account.objects.filter(store=store).order_by("code")
             if not is_cash_code(a.code)]
+
+
+TRANSFER_WORDS = ("transfer", "tarik tunai", "setor tunai", "setor ke", "pindah dana", "pindah saldo", "top up",
+                  "topup", "isi saldo")
+
+
+def _transfer_suggestion(store, category, note, own=()):
+    """A transfer category points at another money account: the one its words name ("Setor ke BCA"), else for
+    "tarik tunai" the only cash account and for "setor" the only bank account. Never the rows' own account."""
+    text = f"{category} {note}".lower()
+    if not any(word in text for word in TRANSFER_WORDS):
+        return ""
+    others = [b for b in bank.bank_accounts(store) if b.pk not in own]
+    named = [b for b in others if b.name.lower() in text]
+    if len(named) == 1:
+        return named[0].account.code
+    kind = "cash" if "tarik" in text else "bank" if "setor" in text else ""
+    fitting = [b for b in others if b.kind == kind]
+    if kind and len(fitting) == 1:
+        return fitting[0].account.code
+    return others[0].account.code if len(others) == 1 else ""     # only one other money account: that one
 
 

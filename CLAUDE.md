@@ -408,6 +408,11 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   is mapped once to a non-cash account (`suggest` by code, name, then `KEYWORDS`) and remembered; nothing is made while a
   category has no account. A row already imported (same account, date, direction, amount, note, contact:
   `CashTransaction.reference` = `bk-<hash>`) is skipped. Money in mapped to 4100 is warned (no invoice, stock or HPP).
+  **Transfers** (`CashTransferTests`): a category may point at another money account ("Transfer ↔ BCA", choices from
+  `account_choices`; suggested by `_transfer_suggestion` from words like tarik tunai / setor / top up, never the rows'
+  own account). Such a row is a Kas & bank Transfer (out: from its account; in: into it), fingerprinted by the pair of
+  accounts, date and amount, so the same transfer written on both accounts is one transfer and the second row shows
+  "sisi lain transfer".
 - **Impor data and Bulan marketplace** (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
   `channels/hub_views.py`, pages `/books/impor/` and `/books/marketplace/bulan/`; tests `tests/test_marketplace_month.py`).
   Impor data lists every import as a card (what it does, files accepted incl. Accurate, template, last run from
@@ -533,6 +538,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
 - **Charts are drawn in HTML/CSS with one hue** (blue = magnitude; identity by label, not colour) and
   a hover tooltip (`data-tip`). Never put a Django float in `style="width:{{ x }}%"`: the Indonesian
   locale prints a decimal comma and the bar loses its width; use `|stringformat:"s"`.
+- **Ad spend per marketplace** (2026-12-03, `tests/test_sales_overview.py` `AdSpendTests`): expense categories 6410 Iklan
+  Shopee, 6420 Iklan Tokopedia, 6430 Iklan TikTok Shop, 6440 Iklan Lazada (in every chart through `EXPENSE_CATEGORIES`;
+  6400 Iklan & promosi stays for ads not tied to a channel). `reporting.ad_spend` reads them from the ledger for the
+  period (closing entries left out); `sales_report` adds `ads`, `after_ads`, `after_ads_pct` per channel (a channel with
+  ads and no sales gets a row) and `totals["general_ads"]` / `after_all_ads`; Laporan semua channel shows Iklan and
+  Setelah iklan, the CSV too. Under the Ke mitra filter own ads are left out. The cash book import suggests them
+  ("iklan shopee", "topads", "tiktok ads", "lazada ads").
 - **Mitra vs bukan mitra** (2026-12-01, `tests/test_mitra_split.py`): the invoice filter takes `jenis=mitra|non`
   (`invoice_filters.MITRA_KINDS`: order has / has no `consignment_partner`), combined with `channel` ("Shopee + Ke mitra"),
   shown as the "Penjualan" chip row on Invoice penjualan (counts follow the chosen channels; exports and Pesanan share
@@ -574,11 +586,20 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   over a range must do the same. `controls.year_close_tie` fails when a closed year's profit changes.
 - **Excel exports** (`accounting/exports.py`): a workbook uses the same service as its screen (never a
   second query) and writes real numbers with a rupiah format. A new report gets an entry in `REPORTS`.
-- **Coretax XML** (`tax/faktur.py:xml_document`, button "XML Coretax (uji dulu)" on SPT Masa PPN): `TaxInvoiceBulk` with the
-  elements of DJP's Sample Faktur PK Template v1.4 as described by a third-party guide; **not import-tested** and the DJP
-  sample/XSD were not read. 11% is written as TrxCode 04 (12% on 11/12 of the base), buyer NPWP/NIK 16 digits, NITKU = id +
-  `000000`, line unit must be a Coretax `UM.xxxx` code; invoices that fail are listed, never dropped silently. Retur
-  (nota retur) XML is not built.
+- **Coretax XML** (`tax/faktur.py:xml_document`, button "XML Coretax (uji dulu)" on SPT Masa PPN): `TaxInvoiceBulk`;
+  **checked 2026-12-03 against DJP's own files** (ConverterEfakturCoretax v1.6 from pajak.go.id "Kenali Coretax" › XML
+  template page, `/media/converterefakturcoretax-v1-6-…`: Sample Faktur PK Template v1.4 XML and Excel template v1.6.1,
+  whose Keterangan sheet gives the rules): element names and order, `IDN` (DJP's country list; the sample XML's `IND`
+  is a typo), "-" as buyer document number for TIN, 22-digit NITKU, UM.0001–UM.0039, code 04 DPP Nilai Lain 11/12 at
+  12% all match. Still **not import-tested in Coretax**. The old pajak.go.id/reformdjp/coretax/… addresses are gone (404).
+  **Retur Faktur Pajak Masukan** (`faktur.retur_masukan` / `retur_masukan_workbook`, button "Retur masukan (Excel
+  Coretax)", route `merchant-retur-masukan`; tests `tests/test_retur_masukan.py`): the month's debit notes on bills with
+  PPN written in DJP's "Sample Retur Faktur PM Template v1.1" layout (sheets Retur with DJP's group-label row
+  "trancationdocdata"/"footer", DetailRetur, END rows), for DJP's converter → e-Faktur › Retur Pajak Masukan. In
+  Coretax the **buyer** enters a return, so a seller's sales returns are not exported here. Bills have no Coretax unit or
+  DPP-Nilai-Lain flag, so lines use `UM.0018` and flag Yes from 2025 (`OTHER_BASE_FROM`), and a Periksa sheet lists
+  what to match with the supplier's faktur (17-digit faktur number in `Bill.number`, 16-digit supplier NPWP, PPN). 11% is written as TrxCode 04 (12% on 11/12 of the base), buyer NPWP/NIK 16 digits, NITKU = id +
+  `000000`, line unit must be a Coretax `UM.xxxx` code; invoices that fail are listed, never dropped silently.
 - **Coretax** (older note): the official import is a DJP Excel template converted to XML by DJP's converter, and its
   field layout is not confirmed in this repo. `tax/faktur.py` therefore produces a checked worksheet (per
   line, buyer NPWP/NIK flagged) and says so; do not claim it is an importable XML until the current DJP
@@ -995,7 +1016,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
 tetap and akumulasi, 2100 PPN keluaran, 2200 belum teridentifikasi, 2300 utang usaha,
 2400 kredit pelanggan, 2500 pinjaman, 3100 modal, 3200 prive, 4100 penjualan, 4200 ongkir,
 4800 retur, 4900 potongan, 4950 pembulatan kasir, 5100 HPP, 6100 biaya gateway, 6155 MDR EDC/QRIS,
-62xx–69xx biaya operasional, 6250 sampel & promosi barang, 6950 penyusutan, 6960 selisih persediaan, 6965 persediaan rusak, 6990 beban PPh final, 6980 selisih kas kasir, 7100/7200 pendapatan lain,
+62xx–69xx biaya operasional, 6410–6440 iklan per marketplace, 6250 sampel & promosi barang, 6950 penyusutan, 6960 selisih persediaan, 6965 persediaan rusak, 6990 beban PPh final, 6980 selisih kas kasir, 7100/7200 pendapatan lain,
 7250 lebih kas kasir, 8100 biaya bank, 2160 utang BPJS, 2170 utang gaji, 6200 gaji, 6210 beban BPJS perusahaan, 1210 piutang EDC/QRIS (POS, `docs/pos-architecture.md`).
 
 ## UI conventions

@@ -40,7 +40,7 @@
     <thead><tr>
       <th class="text-left">Channel</th><th class="num">Pesanan</th><th class="num">Kotor</th><th class="num">Diskon</th>
       <th class="num">Bersih</th><th class="num">Retur</th><th class="num">Batal</th><th class="num">HPP</th>
-      <th class="num">Biaya</th><th class="num">Margin</th></tr></thead>
+      <th class="num">Biaya</th><th class="num">Margin</th><th class="num">Iklan</th><th class="num">Setelah iklan</th></tr></thead>
     <tbody>
     {% for row in report.channels %}
       <tr>
@@ -54,12 +54,15 @@
         <td class="num">{{ row.cogs|rp }}</td>
         <td class="num">{{ row.fees|rp }}{% if row.orders and not row.fees_known and row.channel != 'web' and row.channel != 'manual' %}<small class="!text-amber-600" title="Impor laporan penghasilan marketplace untuk biaya yang akurat">{{ row.fee_orders }}/{{ row.orders }} pesanan</small>{% endif %}</td>
         <td class="num"><b class="{% if row.margin < 0 %}neg{% else %}text-slate-900{% endif %}">{{ row.margin|rp }}</b> <small class="!inline">{{ row.margin_pct }}%</small></td>
+        <td class="num muted">{% if row.ads %}{{ row.ads|rp }}{% else %}—{% endif %}</td>
+        <td class="num"><b class="{% if row.after_ads < 0 %}neg{% else %}text-slate-900{% endif %}">{{ row.after_ads|rp }}</b>{% if row.net_sales %} <small class="!inline">{{ row.after_ads_pct }}%</small>{% endif %}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="10" class="!py-10 text-center text-slate-400">Belum ada penjualan pada periode ini.</td></tr>
+      <tr><td colspan="12" class="!py-10 text-center text-slate-400">Belum ada penjualan pada periode ini.</td></tr>
     {% endfor %}
     </tbody>
   </table>
+  <p class="dp-help" style="padding:8px 18px 14px">Iklan per channel dibaca dari akun Iklan Shopee / Tokopedia / TikTok Shop / Lazada (6410–6440): pilih akun itu saat mencatat biaya iklan, atau di Impor buku kas.{% if report.totals.general_ads %} Iklan umum (6400, tidak per channel) {{ report.totals.general_ads|rp }}; setelah semua iklan {{ report.totals.after_all_ads|rp }}.{% endif %}</p>
   </div>
 </section>
 

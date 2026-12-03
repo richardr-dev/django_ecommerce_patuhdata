@@ -36,11 +36,30 @@ def _mitra_price(prefix=""):
         F(f"{prefix}product__ab_shop_price"), F(f"{prefix}unit_price"), output_field=MONEY)
 
 
+# Ad spend booked per marketplace (expense categories 6410-6440); 6400 Iklan & promosi is ads not tied to a channel.
+ADS_ACCOUNTS = {"shopee": "6410", "tokopedia": "6420", "tiktok_shop": "6430", "lazada": "6440"}
+GENERAL_ADS = "6400"
+
+
+def ad_spend(store, start, end):
+    """``({channel: amount}, general amount)`` from the ledger for the period, year-end closing left out."""
+    from django.db.models import Sum
+
+    from apps.accounting.ledger import YEAR_CLOSE
+    from apps.accounting.models import JournalLine
+    lines = JournalLine.objects.filter(entry__store=store, entry__date__range=(start, end),
+        account__code__in=[*ADS_ACCOUNTS.values(), GENERAL_ADS]).exclude(entry__source_type=YEAR_CLOSE).exclude(
+        entry__reverses__source_type=YEAR_CLOSE).values("account__code").annotate(d=Sum("debit"), c=Sum("credit"))
+    by_code = {row["account__code"]: _money(row["d"]) - _money(row["c"]) for row in lines}
+    return ({channel: by_code[code] for channel, code in ADS_ACCOUNTS.items() if by_code.get(code)},
+        by_code.get(GENERAL_ADS, ZERO))
+
+
 def _blank(channel):
     return {"channel": channel, "label": dict(Order.CHANNELS).get(channel, channel), "orders": 0,
         "gross": ZERO, "discount": ZERO, "net_sales": ZERO, "shipping": ZERO, "returns": ZERO,
         "return_count": 0, "cancelled_count": 0, "cancelled_value": ZERO, "cogs": ZERO,
-        "fees": ZERO, "fee_orders": 0}
+        "fees": ZERO, "fee_orders": 0, "ads": ZERO}
 
 
 def sales_report(store, start, end, *, channel=None, jenis=""):
@@ -94,11 +113,18 @@ def sales_report(store, start, end, *, channel=None, jenis=""):
         item = row(r["channel_order__order__channel"])
         item["fees"] += _money(r["fees"])
         item["fee_orders"] += r["n"]
+    ads, general_ads = ad_spend(store, start, end)
+    for code, amount in ads.items():
+        if jenis != "mitra" and (not channel or channel == code):   # own ads are not a mitra's sale
+            row(code)["ads"] += amount
     table = sorted(rows.values(), key=lambda item: -item["gross"])
     for item in table:
         item["net_sales"] = item["gross"] - item["discount"]
         item["margin"] = item["net_sales"] - item["cogs"] - item["fees"]
         item["margin_pct"] = (item["margin"] * 100 / item["net_sales"]).quantize(Decimal("0.1")
+            ) if item["net_sales"] else ZERO
+        item["after_ads"] = item["margin"] - item["ads"]
+        item["after_ads_pct"] = (item["after_ads"] * 100 / item["net_sales"]).quantize(Decimal("0.1")
             ) if item["net_sales"] else ZERO
         seen = item["orders"] + item["return_count"] + item["cancelled_count"]
         item["cancel_pct"] = (Decimal(item["cancelled_count"] + item["return_count"]) * 100
@@ -106,9 +132,11 @@ def sales_report(store, start, end, *, channel=None, jenis=""):
         item["fees_known"] = item["fee_orders"] == item["orders"] and item["orders"] > 0
     totals = {key: sum((item[key] for item in table), ZERO) for key in (
         "orders", "gross", "discount", "net_sales", "shipping", "returns", "return_count",
-        "cancelled_count", "cancelled_value", "cogs", "fees", "margin")}
+        "cancelled_count", "cancelled_value", "cogs", "fees", "margin", "ads", "after_ads")}
     totals["margin_pct"] = (totals["margin"] * 100 / totals["net_sales"]).quantize(
         Decimal("0.1")) if totals["net_sales"] else ZERO
+    totals["general_ads"] = ZERO if channel or jenis == "mitra" else general_ads   # ads not tied to a channel
+    totals["after_all_ads"] = totals["after_ads"] - totals["general_ads"]
     return {"channels": table, "totals": totals, "products": _products(selling),
         "customers": _customers(selling), "categories": _categories(store, selling, totals["gross"])}
 

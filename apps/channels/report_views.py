@@ -70,11 +70,12 @@ def merchant_sales_overview(request):
         response["Content-Disposition"] = f'attachment; filename="penjualan-{start}-{end}.csv"'
         writer = csv.writer(response)
         writer.writerow(["Channel", "Pesanan", "Penjualan kotor", "Diskon", "Penjualan bersih",
-            "Ongkir", "Retur", "Batal", "HPP", "Biaya marketplace", "Margin", "Margin %"])
+            "Ongkir", "Retur", "Batal", "HPP", "Biaya marketplace", "Margin", "Margin %", "Iklan",
+            "Margin setelah iklan"])
         for row in report["channels"]:
             writer.writerow([row["label"], row["orders"], row["gross"], row["discount"],
                 row["net_sales"], row["shipping"], row["returns"], row["cancelled_count"],
-                row["cogs"], row["fees"], row["margin"], row["margin_pct"]])
+                row["cogs"], row["fees"], row["margin"], row["margin_pct"], row["ads"], row["after_ads"]])
         return response
     return render(request, "merchant/sales_overview.html", _merchant_context(request, store,
         report=report, start=start, end=end, channel=channel, channels=Order.CHANNELS,
