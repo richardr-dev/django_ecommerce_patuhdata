@@ -2,7 +2,12 @@ from django.conf import settings
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from apps.catalog import unit_views, variant_group_views, variant_merge_views
+from apps.catalog import (
+    marketplace_product_views,
+    unit_views,
+    variant_group_views,
+    variant_merge_views,
+)
 from apps.integrations import whatsapp_views
 from apps.shops import segment_views
 from apps.shops.auth import CustomerLoginView, MerchantLoginView, customer_logout, merchant_logout
@@ -28,6 +33,8 @@ login_limit = rate_limit("login", limit=10, window=900, field="username")
 urlpatterns = [
     path("books/quick-defaults/", setup_views.merchant_quick_defaults, name="merchant-quick-defaults"),
     path("books/products/import/", setup_views.merchant_product_import, name="merchant-product-import"),
+    path("books/products/import/marketplace/", marketplace_product_views.merchant_marketplace_product_import,
+        name="merchant-product-import-marketplace"),
     path("books/products/import/template/", setup_views.merchant_product_import_template, name="merchant-product-import-template"),
     path("account/login/", login_limit(CustomerLoginView.as_view(authentication_form=CustomerLoginForm)),
         name="login"),

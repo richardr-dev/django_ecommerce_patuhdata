@@ -32,7 +32,7 @@ ORDER_COLUMNS = ["Tanggal", "Jam", "Channel", "Tipe pesanan", "No. pesanan", "No
     "Penyedia pembayaran", "Refund", "No. invoice", "Tanggal invoice", "Jatuh tempo",
     "Status invoice", "Total invoice", "Nota kredit", "Dibayar", "Sisa tagihan", "HPP",
     "Komisi", "Biaya layanan", "Biaya admin", "Ongkir marketplace", "Voucher", "Afiliasi",
-    "Biaya lain", "Total biaya marketplace", "Dana cair bersih", "Tanggal cair", "Ref. pencairan",
+    "Iklan dipotong", "Biaya lain", "Total biaya marketplace", "Dana cair bersih", "Tanggal cair", "Ref. pencairan",
     "Margin setelah biaya", "Pengiriman", "No. resi"]
 PAYMENT_COLUMNS = ["Tanggal", "Jenis", "Penyedia / metode", "No. pesanan", "No. pesanan marketplace",
     "Channel", "No. invoice", "Referensi", "Status", "Jumlah", "Cocok dengan pesanan",

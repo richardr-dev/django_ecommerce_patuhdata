@@ -32,15 +32,18 @@ def pph22_account(store):
     return PPH_FINAL_EXPENSE if tax_profile(store).pph_regime == "umkm_final" else MARKETPLACE_PPH22
 
 
-def _fee_breakdown(incomes, tax_code):
-    """What the marketplace kept from a set of orders, by ledger account: each fee, and the PPh 22."""
+def _fee_breakdown(incomes, tax_code, platform=""):
+    """What the marketplace kept from a set of orders, by ledger account: each fee, ads on the marketplace's
+    Iklan account, and the PPh 22."""
     from apps.accounting.ledger import FEE_ACCOUNTS
+
+    from .reporting import ADS_ACCOUNTS, GENERAL_ADS
     split = {}
     for income in incomes:
         for name in ChannelOrderIncome.FEE_FIELDS:
             value = getattr(income, name) or Decimal(0)
             if value:
-                code = FEE_ACCOUNTS[name]
+                code = ADS_ACCOUNTS.get(platform, GENERAL_ADS) if name == "ads" else FEE_ACCOUNTS[name]
                 split[code] = split.get(code, Decimal(0)) + value
         if income.pph22:
             split[tax_code] = split.get(tax_code, Decimal(0)) + income.pph22
@@ -101,7 +104,8 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
             with transaction.atomic():
                 payout, created = import_payout(channel.store, channel.platform, reference, data,
                     actor=actor, bank_account=bank_account,
-                    fee_breakdown=_fee_breakdown([income for income, *_ in items], tax_code))
+                    fee_breakdown=_fee_breakdown([income for income, *_ in items], tax_code,
+                        channel.platform))
                 ChannelOrderIncome.objects.filter(pk__in=[income.pk for income, *_ in items]
                     ).update(payout_reference=reference)
         except PayoutImportError as error:

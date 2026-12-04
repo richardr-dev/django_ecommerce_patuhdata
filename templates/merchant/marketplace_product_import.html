@@ -1,0 +1,34 @@
+{% extends "merchant/base.html" %}{% load icons %}{% block title %}Impor produk dari Shopee / TikTok Shop{% endblock %}{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-entity-list' 'products' %}">Produk</a> › <a href="{% url 'merchant-product-import' %}">Impor produk</a> › <span>Dari Shopee / TikTok Shop</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Stok &amp; Produk</span><h1>Impor produk dari Shopee / TikTok Shop</h1>
+  <p>Ambil katalog dari Seller Center lengkap dengan varian dan ukurannya. SKU di file tetap dipakai, jadi file pesanan marketplace langsung cocok.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-product-import' %}">Impor dari Excel / Accurate</a></div></div>
+<div class="dp-grid">
+<form method="post" enctype="multipart/form-data" class="panel" data-unsaved id="mp-form">{% csrf_token %}
+  <header><div><h2>File produk</h2><p>.xlsx atau .csv, maksimal 10 MB.</p></div></header>
+  <div class="dp-card-body" style="display:grid;gap:14px">
+    <label class="field"><span>File dari Seller Center</span><input type="file" name="file" accept=".xlsx,.csv" required></label>
+    <ul class="pi-help">
+      <li>Baris dengan variasi seperti <b>“Hitam,41”</b> menjadi varian <b>Hitam</b> ukuran <b>41</b>. Variasi satu bagian: angka atau S–XXL menjadi ukuran, selain itu menjadi varian.</li>
+      <li>Produk dicocokkan dengan SKU Induk, SKU ukuran, lalu nama. Yang cocok diperbarui harganya dan ditambah ukuran barunya; stok barang yang sudah ada <b>tidak</b> diubah.</li>
+      <li>Stok diisi untuk barang baru. Setelah pembukuan berjalan, stok baru butuh harga pokok, jadi isi lewat Terima barang.</li>
+      <li>Baris tanpa SKU dibuatkan SKU, dan penjualannya di file pesanan tetap dikenali.</li>
+    </ul>
+  </div>
+  <footer style="display:flex;gap:10px;flex-wrap:wrap">
+    <button type="button" class="btn" hx-post="{% url 'merchant-product-import-marketplace' %}" hx-encoding="multipart/form-data" hx-vals='{"action": "preview"}' hx-target="#mp-preview" hx-swap="innerHTML" hx-include="closest form" data-no-loading>{% icon "search" %} Periksa dulu</button>
+    <button class="btn-primary" name="action" value="import" data-confirm="Impor produk dari file ini? Semua tersimpan, atau tidak sama sekali bila ada yang salah." data-confirm-ok="Impor" data-confirm-tone="neutral">{% icon "upload" %} Impor produk</button>
+  </footer>
+</form>
+<section class="panel"><header><h2>Cara mengunduh file</h2></header><div class="dp-card-body" style="display:grid;gap:12px">
+  <div><b>Shopee</b><ol class="pi-steps"><li>Seller Center → Produk → Produk Saya</li><li>Ubah Massal (Mass Update) → pilih <b>Informasi Penjualan</b> → Buat lalu Unduh</li><li>Unggah file .xlsx itu di sini tanpa diubah</li></ol></div>
+  <div><b>TikTok Shop / Tokopedia</b><ol class="pi-steps"><li>Seller Center → Produk → Kelola produk</li><li>Edit massal / Ekspor produk → unduh file harga &amp; stok</li><li>Unggah file .xlsx atau .csv itu di sini</li></ol></div>
+  <p class="dp-help" style="margin:0">Kolom yang dibaca: Nama Produk, Kode/ID Produk, SKU Induk, Nama Variasi (atau Variasi 1 dan 2), SKU / Seller SKU / Nomor Referensi SKU, Harga, Stok, Berat. Baris petunjuk di file dilewati.</p>
+</div></section>
+</div>
+<div id="mp-preview" aria-live="polite"></div>
+<style>
+.pi-help{margin:0;padding-left:18px;color:var(--ds-muted,#5b7186);font-size:13px;display:grid;gap:4px}
+.pi-steps{margin:6px 0 0;padding-left:20px;list-style:decimal;display:grid;gap:4px;font-size:13.5px}
+</style>
+{% endblock %}

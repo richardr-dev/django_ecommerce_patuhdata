@@ -428,6 +428,19 @@ def marketplace_income(store, today, ledger):
         action="Impor penghasilan")
 
 
+def marketplace_unreleased(store, today, ledger):
+    """Marketplace sales whose money was never released, long after the order (``channels/recon.py``)."""
+    from apps.channels.recon import LATE_DAYS, late_releases
+    count, total = late_releases(store, today)
+    if not count:
+        return Check("mp_unreleased", "Dana marketplace cair tepat waktu", OK,
+            f"Tidak ada penjualan marketplace yang belum cair lebih dari {LATE_DAYS} hari.")
+    return Check("mp_unreleased", "Dana marketplace belum cair", WARN,
+        f"{count} pesanan marketplace terjual lebih dari {LATE_DAYS} hari lalu belum ada dana cairnya. Impor "
+        "laporan penghasilan atau riwayat saldo, atau ajukan klaim ke marketplace.", total, ZERO, "Seharusnya",
+        reverse("merchant-marketplace-recon"), "Rekonsiliasi marketplace")
+
+
 def period_lock(store, today, ledger):
     locked = locked_through(store)
     if locked:
@@ -866,7 +879,7 @@ def fixed_assets_tie(store, today, ledger):
 CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable,
     inventory_value, negative_inventory, stock_movements, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
-    marketplace_income, period_lock, budget_control, duplicate_bills, unusual_expenses,
+    marketplace_income, marketplace_unreleased, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
     pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]

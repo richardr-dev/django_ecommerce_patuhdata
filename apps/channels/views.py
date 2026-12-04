@@ -222,14 +222,14 @@ def merchant_import(request):
             "label": "Shopee", "icon": "🟠", "file_type": "xlsx", "mark": "S",
             "color": "#EE4D2D", "text_color": "#fff",
             "tagline": "Ekspor langsung dari Seller Center",
-            "badge": ".xlsx",
+            "badge": ".xlsx / .csv",
             "instructions": [
                 "Buka Shopee Seller Center → Pesanan Saya",
                 "Pilih rentang tanggal, klik Ekspor Pesanan (semua status juga boleh: yang belum selesai dilewati)",
                 "Unduh file .xlsx yang dikirim ke email",
                 "Upload file tersebut di sini — tidak perlu reformatting",
             ],
-            "accept": ".xlsx",
+            "accept": ".xlsx,.csv",
         },
         "tokopedia": {
             "label": "Tokopedia / TikTok Shop", "icon": "🟢", "file_type": "xlsx", "mark": "T",
@@ -285,6 +285,11 @@ def merchant_import(request):
             show_in_orders=request.POST.get("show_in_orders", "1") == "1")
         pref = import_prefs.get(request.user, store)
 
+    if request.method == "POST" and selected and any(request.POST.getlist("match_to")):
+        try:
+            _save_sku_matches(request, store)
+        except ValueError as error:
+            messages.error(request, str(error))
     if request.method == "POST" and selected:
         form = OrdersImportForm(request.POST, request.FILES)
         uploads = request.FILES.getlist("file")
@@ -310,19 +315,16 @@ def merchant_import(request):
 
             from .parsers import parse_order_file
             summary = None
+            # Read every file first: a large upload goes to the worker in parts (``order_jobs``), a small one is
+            # imported now.
+            from . import order_jobs
+            parsed = []
             for upload in uploads:
                 try:
                     problem = OrdersImportForm.check_upload(upload)
                     if problem:
                         raise ChannelImportError(problem)
                     orders, skipped = parse_order_file(platform, upload)
-                    channel = get_or_create_channel(store, platform,
-                        name=f"Toko {selected['label']}")
-                    one = import_orders(channel, orders, soft=soft,
-                        file_name=upload.name, imported_by=request.user, skipped=skipped,
-                        category=category, finished_only=platform != "manual",
-                        include_cancelled=True, states=states, show_in_orders=show_in_orders,
-                        status_map=status_map)
                 except (ChannelImportError, UnicodeDecodeError, _csv.Error) as error:
                     if len(uploads) == 1:
                         form.add_error("file", f"File tidak dapat dibaca: {error}")
@@ -330,6 +332,24 @@ def merchant_import(request):
                         summary = summary or {"errors": [], "soft": soft}
                         summary.setdefault("errors", []).append(f"{upload.name}: file tidak dapat dibaca: {error}")
                     continue
+                parsed.append((upload, orders, skipped))
+            if sum(len(orders) for _u, orders, _s in parsed) > order_jobs.DIRECT_LIMIT:
+                channel = get_or_create_channel(store, platform, name=f"Toko {selected['label']}")
+                options = {"soft": soft, "category": category, "finished_only": platform != "manual",
+                    "include_cancelled": True, "states": sorted(states) if states is not None else None,
+                    "show_in_orders": show_in_orders, "status_map": status_map}
+                jobs = [order_jobs.queue(channel, orders, file_name=upload.name, actor=request.user,
+                    options={**options, "skipped": skipped}) for upload, orders, skipped in parsed]
+                for error in (summary or {}).get("errors", []):
+                    messages.error(request, error)
+                return redirect(reverse("merchant-import-jobs") + "?" + "&".join(f"id={job.pk}" for job in jobs))
+            for upload, orders, skipped in parsed:
+                channel = get_or_create_channel(store, platform, name=f"Toko {selected['label']}")
+                one = import_orders(channel, orders, soft=soft,
+                    file_name=upload.name, imported_by=request.user, skipped=skipped,
+                    category=category, finished_only=platform != "manual",
+                    include_cancelled=True, states=states, show_in_orders=show_in_orders,
+                    status_map=status_map)
                 one["skipped"] = skipped
                 one["platform_label"] = selected["label"]
                 AuditLog.objects.create(store=store, actor=request.user,
@@ -389,35 +409,82 @@ def merchant_import(request):
 
 
 @login_required(login_url="/login/")
+def merchant_import_jobs(request):
+    """Progress of large order files the worker imports in parts; the page refreshes itself until they end."""
+    from .models import OrderImportJob
+    store = _staff_store(request)
+    _require_roles(request, store, CHANNEL_ROLES)
+    ids = [value for value in request.GET.getlist("id") if value.isdigit()][:20]
+    jobs = list(OrderImportJob.objects.filter(store=store, pk__in=ids).select_related("channel", "batch")) if ids else \
+        list(OrderImportJob.objects.filter(store=store).select_related("channel", "batch").order_by("-created_at")[:10])
+    running = any(job.running for job in jobs)
+    template = "merchant/_import_jobs.html" if request.headers.get("HX-Request") else "merchant/import_jobs.html"
+    return render(request, template, _merchant_context(request, store, jobs=jobs, running=running,
+        query=request.GET.urlencode()))
+
+
+@login_required(login_url="/login/")
 def merchant_import_statuses(request):
-    """"Periksa status file": read the chosen files and list every status in them with what it will become.
-    Writes nothing; the table's choices travel with the import form."""
+    """"Periksa dulu": read the chosen files and show what the import will do (``import_check``): every status
+    in them with what it will become, the orders that become sales, SKUs to match and stock that is short.
+    Writes nothing, except the SKU matches the person confirms with "Simpan pencocokan" (``?match=1``)."""
     if request.method != "POST":
         raise Http404
     store = _staff_store(request)
     _require_roles(request, store, CHANNEL_ROLES)
     import csv as _csv
 
-    from . import status_choice
+    from . import import_check, status_choice
     from .parsers import parse_order_file
     platform = request.POST.get("platform", "")
     if platform == "tiktok_shop":
         platform = "tokopedia"
-    texts, problems = [], []
+    saved, match_error = 0, ""
+    if request.GET.get("match") == "1":
+        try:
+            saved = _save_sku_matches(request, store)
+        except ValueError as error:
+            match_error = str(error)
+    texts, problems, orders, skipped = [], [], [], 0
     for upload in request.FILES.getlist("file")[:20]:
         try:
             problem = OrdersImportForm.check_upload(upload)
             if problem:
                 raise ChannelImportError(problem)
-            orders, _skipped = parse_order_file(platform, upload)
+            found, unpaid = parse_order_file(platform, upload)
         except (ChannelImportError, UnicodeDecodeError, _csv.Error) as error:
             problems.append(f"{upload.name}: {error}")
             continue
-        texts += [order.status_text for order in orders]
+        texts += [order.status_text for order in found]
+        orders += found
+        skipped += unpaid
     mapping = {**status_choice.saved(request.user, store, platform), **status_choice.from_post(request.POST, platform)}
+    report = None
+    if orders:
+        states = None
+        if platform != "manual":
+            chosen = set(request.POST.getlist("states"))
+            states = {st for st in IMPORT_STATES if st in chosen}
+        report = import_check.check(store, platform, orders, states=states,
+            status_map=mapping if platform != "manual" else None, soft=request.POST.get("soft") == "1",
+            skipped=skipped)
+    from apps.tax.invoice_batch import catalog_codes
     return render(request, "merchant/_import_status_map.html", {
-        "rows": status_choice.table(platform, texts, mapping), "choices": status_choice.MARKETPLACE,
-        "problems": problems, "picked": bool(request.FILES.getlist("file")), "kind": "marketplace"})
+        "rows": status_choice.table(platform, texts, mapping) if platform != "manual" else [],
+        "choices": status_choice.MARKETPLACE, "problems": problems, "picked": bool(request.FILES.getlist("file")),
+        "kind": "marketplace", "report": report, "saved_matches": saved, "match_error": match_error,
+        "catalog_codes": catalog_codes(store) if report and report["unknown"] else []})
+
+
+def _save_sku_matches(request, store):
+    """Save the "Samakan dengan" pairs of the check (``match_from`` / ``match_to``) as SKU aliases. Returns how
+    many were saved; raises ValueError naming a SKU that is not in the catalog."""
+    from apps.tax.invoice_batch import BatchError, save_aliases
+    pairs = list(zip(request.POST.getlist("match_from"), request.POST.getlist("match_to"), strict=False))
+    try:
+        return save_aliases(store, pairs, actor=request.user)
+    except BatchError as error:
+        raise ValueError(str(error)) from error
 
 
 @login_required(login_url="/login/")

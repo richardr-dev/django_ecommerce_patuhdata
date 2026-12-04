@@ -1,6 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Bulan marketplace{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Bulan marketplace</h1><p>Ikuti lima langkah per toko sampai semua ✓: pesanan, invoice, penghasilan, cek selisih, tutup bulan. Angkanya sama dengan pembukuan dan Pajak marketplace.</p></div>
   <div class="dp-actions"><form method="get"><label class="field" style="margin:0"><span class="sr-only">Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Bulan"></label></form>
+    <a class="btn" href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi</a>
     {% if everything %}<a class="btn" href="{% url 'merchant-marketplace-tax' %}?month={{ month }}">{% icon "percent" %} Pajak marketplace</a>{% endif %}</div></div>
 
 {% for shop in shops %}

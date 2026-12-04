@@ -106,7 +106,8 @@ def sales_report(store, start, end, *, channel=None, jenis=""):
     for r in OrderItem.objects.filter(order__in=selling).values("order__channel").annotate(
             cogs=Sum(ExpressionWrapper(_cost() * F("quantity"), output_field=MONEY))):
         row(r["order__channel"])["cogs"] += _money(r["cogs"])
-    fees = sum((F(name) for name in ChannelOrderIncome.FEE_FIELDS[1:]), F("commission"))
+    # Ads taken out of a release are on the ledger's Iklan account and counted in ``ads`` below, not as a fee.
+    fees = sum((F(name) for name in ChannelOrderIncome.FEES_WITHOUT_ADS[1:]), F("commission"))
     for r in ChannelOrderIncome.objects.filter(channel_order__order__in=selling).values(
             "channel_order__order__channel").annotate(
             fees=Sum(ExpressionWrapper(fees, output_field=MONEY)), n=Count("id")):

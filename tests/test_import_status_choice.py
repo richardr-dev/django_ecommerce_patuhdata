@@ -79,7 +79,7 @@ class MarketplaceStatusTests(TestCase):
         client = Client()
         client.force_login(self.owner)
         page = client.get(reverse("merchant-import") + "?platform=shopee")
-        self.assertContains(page, "Periksa status file")
+        self.assertContains(page, "Periksa dulu")
         self.assertContains(page, 'value="returned"')
         status_choice.remember(self.owner, self.store, "shopee", {"dibatalkan": "skip"})
         self.assertEqual(status_choice.saved(self.owner, self.store, "shopee"), {"dibatalkan": "skip"})

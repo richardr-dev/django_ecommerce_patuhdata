@@ -379,6 +379,43 @@ def suggestions(statement_line, *, days=7, limit=3):
     return found[:limit]
 
 
+AUTO_DAYS = 3
+
+
+def auto_match(bank_account, *, actor=None, days=AUTO_DAYS, journal_lines=None):
+    """Match every unmatched statement line that has exactly one open ledger line of the same amount within
+    ``days``, when that ledger line is wanted by no other statement line either: a pair nobody has to choose
+    between (a marketplace withdrawal booked from the wallet history and the bank's own line). Anything with two
+    possibilities is left for a person. ``journal_lines`` limits it to those ledger lines. Returns the count."""
+    statement = list(BankStatementLine.objects.filter(bank_account=bank_account,
+        status=BankStatementLine.UNMATCHED).order_by("date", "id"))
+    if not statement:
+        return 0
+    open_lines = open_ledger_lines(bank_account)
+    if journal_lines is not None:
+        open_lines = open_lines.filter(pk__in=[line.pk for line in journal_lines])
+    start = min(s.date for s in statement) - timedelta(days=days)
+    end = max(s.date for s in statement) + timedelta(days=days)
+    ledger = list(open_lines.filter(entry__date__range=(start, end)))
+    wants, wanted_by = {}, {}
+    for line in statement:
+        found = [j for j in ledger if j.debit - j.credit == line.amount
+            and abs((j.entry.date - line.date).days) <= days]
+        wants[line.pk] = found
+        for j in found:
+            wanted_by.setdefault(j.pk, []).append(line)
+    matched = 0
+    for line in statement:
+        found = wants[line.pk]
+        if len(found) == 1 and len(wanted_by[found[0].pk]) == 1:
+            try:
+                match_line(line, found[0], actor=actor)
+            except BankError:
+                continue
+            matched += 1
+    return matched
+
+
 @transaction.atomic
 def match_line(statement_line, journal_line, *, actor=None):
     statement_line = BankStatementLine.objects.select_for_update().get(pk=statement_line.pk)

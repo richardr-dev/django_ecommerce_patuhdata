@@ -157,6 +157,8 @@ def run_cycle(batch_size):
     _run_task("invoicing", lambda: issue_pending_invoices(limit=batch_size), errors)
     from apps.tax.invoice_batch import run_jobs
     _run_task("invoice_batches", lambda: run_jobs(seconds=45), errors)   # large Buat banyak invoice runs
+    from apps.channels.order_jobs import run_jobs as run_order_imports
+    _run_task("order_imports", lambda: run_order_imports(seconds=45), errors)   # large marketplace order files
     if _due("ledger_backlog", 3600):
         _run_task("ledger_backlog", post_backlog, errors)
     if _due("renewals", 3600):

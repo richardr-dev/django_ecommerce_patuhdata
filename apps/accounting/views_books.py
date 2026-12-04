@@ -180,14 +180,26 @@ def _reconcile_action(request, store, bank):
             messages.error(request, str(error))
             return back
         added, duplicates = bank_service.import_statement(bank, rows)
+        auto = bank_service.auto_match(bank, actor=request.user)
         _audit(request, store, "bank_statement.imported", bank, added=added,
-            duplicates=duplicates)
+            duplicates=duplicates, auto_matched=auto)
         note = f"{added} mutasi baru diimpor"
+        if auto:
+            note += f", {auto} langsung cocok"
         if duplicates:
             note += f", {duplicates} sudah ada sebelumnya"
         if skipped:
             note += f", {skipped} baris dilewati (saldo/pending)"
         messages.success(request, note + ".")
+        return back
+    if action == "auto":
+        auto = bank_service.auto_match(bank, actor=request.user)
+        _audit(request, store, "bank_statement.auto_matched", bank, matched=auto)
+        if auto:
+            messages.success(request, f"{auto} mutasi dicocokkan otomatis (jumlah sama, tanggal berdekatan, "
+                "hanya satu pasangan).")
+        else:
+            messages.info(request, "Tidak ada mutasi dengan satu pasangan pasti. Cocokkan sisanya satu per satu.")
         return back
     statement = get_object_or_404(BankStatementLine, pk=request.POST.get("line"),
         bank_account=bank)

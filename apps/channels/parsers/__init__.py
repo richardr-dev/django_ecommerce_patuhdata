@@ -19,14 +19,27 @@ def parse_order_file(platform, upload):
                 raise
             upload.seek(0)  # a CSV may be the Lakuin template instead
             return parse_orders_csv(upload), 0
+    if platform in {"shopee", "tokopedia", "tiktok_shop"} and name.endswith((".xlsx", ".csv")):
+        # The marketplace's own export, as Excel or CSV (TikTok Shop offers both). A CSV that is not one is
+        # read as the Patuhdata template instead.
+        if platform == "shopee":
+            from .shopee import parse_shopee_xlsx as parse
+        else:
+            from .tokopedia import parse_tokopedia_xlsx as parse
+        try:
+            return parse(upload)
+        except ChannelImportError:
+            if not name.endswith(".csv"):
+                raise
+            upload.seek(0)
+            try:
+                return parse_orders_csv(upload), 0
+            except ChannelImportError:
+                raise ChannelImportError("File CSV ini bukan ekspor pesanan "
+                    + ("Shopee" if platform == "shopee" else "TikTok Shop / Tokopedia")
+                    + " dan bukan template Patuhdata. Unggah file ekspor dari Seller Center.") from None
     if not name.endswith(".xlsx"):
         return parse_orders_csv(upload), 0
-    if platform == "shopee":
-        from .shopee import parse_shopee_xlsx
-        return parse_shopee_xlsx(upload)
-    if platform in {"tokopedia", "tiktok_shop"}:
-        from .tokopedia import parse_tokopedia_xlsx
-        return parse_tokopedia_xlsx(upload)
     # Unknown platform: try the formats we know.
     for parser in ("shopee.parse_shopee_xlsx", "tokopedia.parse_tokopedia_xlsx",
             "lazada.parse_lazada"):

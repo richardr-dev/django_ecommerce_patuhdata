@@ -48,6 +48,11 @@ SHOPS_BY_PARTNER_PATH = "/api/v2/public/get_shops_by_partner"
 UPDATE_STOCK_PATH = "/api/v2/product/update_stock"
 ESCROW_LIST_PATH = "/api/v2/payment/get_escrow_list"
 ESCROW_DETAIL_PATH = "/api/v2/payment/get_escrow_detail"
+WALLET_PATH = "/api/v2/payment/get_wallet_transaction_list"
+# Words for Shopee's wallet transaction types, so ``wallet.classify`` reads them like a downloaded history.
+WALLET_TYPES = (("WITHDRAWAL", "Penarikan dana"), ("ADS", "Iklan"), ("ESCROW", "Penghasilan pesanan"),
+    ("ADJUSTMENT", "Penyesuaian"), ("FINE", "Denda"), ("PENALTY", "Denda"), ("COMPENSATION", "Kompensasi"),
+    ("REFUND", "Pengembalian dana"))
 
 # What Shopee kept from an order (get_escrow_detail → order_income), by our fee field. Whatever is not named here
 # lands in "other_fee" (payment total less what was released), so nothing goes missing if a name differs.
@@ -232,7 +237,56 @@ def income_from_escrow(order_sn, released_at, payout_amount, detail):
         released_on=timezone.localdate(released_at) if released_at else None)
 
 
+def wallet_transactions(rows):
+    """``get_wallet_transaction_list`` rows → ``[(day, text, amount, order_sn, balance, transaction id)]`` of the
+    completed transactions. A withdrawal that was created and then cancelled leaves out both rows."""
+    cancelled = {str(row.get("withdrawal_id")) for row in rows
+        if "WITHDRAWAL" in str(row.get("transaction_type", "")).upper()
+        and "CANCEL" in str(row.get("transaction_type", "")).upper() and row.get("withdrawal_id")}
+    out = []
+    for row in rows:
+        kind = str(row.get("transaction_type") or "").upper()
+        if str(row.get("status") or "COMPLETED").upper() not in {"COMPLETED", "SUCCESS", "SUCCEEDED"}:
+            continue
+        if "WITHDRAWAL" in kind and str(row.get("withdrawal_id") or "") in cancelled:
+            continue
+        amount = _money(row.get("amount"))
+        when = _moment(row.get("create_time"))
+        if not amount or when is None:
+            continue
+        word = next((text for key, text in WALLET_TYPES if key in kind), kind.replace("_", " ").title())
+        text = " · ".join(part for part in (word, str(row.get("description") or "").strip()) if part)
+        balance = row.get("current_balance")
+        out.append((timezone.localdate(when), text, amount, str(row.get("order_sn") or ""),
+            _money(balance) if balance is not None else None, str(row.get("transaction_id") or "")))
+    return out
+
+
 class ShopeeAdapter(ChannelAdapter):
+    def fetch_wallet(self, start, end):
+        """The shop's wallet (Saldo Penjual) transactions from ``start`` to ``end`` (dates), in 15-day windows."""
+        begin = timezone.make_aware(datetime.combine(start, datetime.min.time()))
+        finish = timezone.make_aware(datetime.combine(end, datetime.max.time()))
+        rows = []
+        while begin < finish:
+            stop = min(begin + WINDOW, finish)
+            page_no = 1
+            while True:
+                page = call(self.channel, WALLET_PATH, params={"create_time_from": int(begin.timestamp()),
+                    "create_time_to": int(stop.timestamp()), "page_size": 100, "page_no": page_no})
+                rows += page.get("transaction_list") or []
+                if not page.get("more"):
+                    break
+                page_no += 1
+            begin = stop
+        seen, unique = set(), []
+        for row in rows:      # a window edge can list a transaction twice
+            key = row.get("transaction_id") or id(row)
+            if key not in seen:
+                seen.add(key)
+                unique.append(row)
+        return wallet_transactions(unique)
+
     def fetch_income(self, since):
         """Orders whose money Shopee released since ``since``, as income rows (fees, PPh 22, net)."""
         end = timezone.now()

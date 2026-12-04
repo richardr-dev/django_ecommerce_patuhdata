@@ -1,0 +1,26 @@
+{% load books %}<section class="panel">
+{% if error %}
+  <header><div><h2>Periksa file</h2></div></header>
+  <div class="dp-card-body"><div class="notice warn" role="alert">{{ error }}</div></div>
+{% else %}
+  <header><div><h2>Hasil pemeriksaan</h2><p>Belum ada yang disimpan.{% if summary.error %} Perbaiki produk yang ditandai lalu periksa lagi: file ditolak seluruhnya bila ada yang salah.{% else %} Tekan “Impor produk” untuk menyimpan.{% endif %}{% if skipped %} {{ skipped }} baris judul/petunjuk dilewati.{% endif %}</p></div></header>
+  <div class="tiles" style="padding:0 20px">
+    <div class="tile accent"><small>Produk baru</small><strong>{{ summary.create }}</strong></div>
+    <div class="tile"><small>Diperbarui</small><strong>{{ summary.update }}</strong></div>
+    <div class="tile"><small>Ukuran baru</small><strong>{{ summary.sizes }}</strong></div>
+    <div class="tile"><small>Perlu diperbaiki</small><strong{% if summary.error %} style="color:var(--ds-bad)"{% endif %}>{{ summary.error }}</strong></div>
+  </div>
+  <div class="scroll-x"><table class="tbl" data-no-row-link>
+    <thead><tr><th>Baris</th><th>Produk</th><th>SKU</th><th>Varian &amp; ukuran</th><th class="num">Harga</th><th>Tindakan</th><th>Keterangan</th></tr></thead>
+    <tbody>{% for p in plans %}<tr>
+      <td>{{ p.number }}</td><td><b>{{ p.name }}</b></td><td>{{ p.sku|default:"dibuatkan" }}</td>
+      <td>{% if p.sizes %}{% for s in p.sizes %}<span class="mp-chip{% if not s.variant %} is-new{% endif %}" title="{{ s.sku|default:'SKU dibuatkan' }}{% if s.stock is not None %} · stok {{ s.stock }}{% endif %}">{{ s.varian }} / {{ s.size }}</span>{% endfor %}{% else %}tanpa variasi{% if p.stock is not None %} · stok {{ p.stock }}{% endif %}{% endif %}</td>
+      <td class="num">{{ p.price|rp }}</td>
+      <td>{% if p.action == "create" %}<span class="pill pill-info">baru</span>{% elif p.action == "update" %}<span class="pill pill-paid">perbarui</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% endif %}</td>
+      <td>{% for e in p.errors %}<div style="color:var(--ds-bad)">{{ e }}</div>{% endfor %}{% for n in p.notes %}<div class="dp-help" style="margin:0">{{ n }}</div>{% endfor %}{% if p.action == "update" %}<div class="dp-help" style="margin:0">Cocok dengan {{ p.product.name }}{% if p.new_sizes %} · {{ p.new_sizes|length }} ukuran baru{% endif %}</div>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% if more %}<p class="dp-help" style="padding:0 20px 16px">Dan {{ more }} produk lagi.</p>{% endif %}
+  <style>.mp-chip{display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:99px;background:#f4f8fb;border:1px solid var(--ds-line,#d6e6f0);font-size:12px}.mp-chip.is-new{background:#eaf7fe;border-color:#bfe8fb;color:#0b6fb8}</style>
+{% endif %}
+</section>

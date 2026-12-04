@@ -1,0 +1,28 @@
+{% load icons books %}<div id="import-jobs" class="ij-list"{% if running %} hx-get="{% url 'merchant-import-jobs' %}?{{ query }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+{% for job in jobs %}
+<section class="panel">
+  <header><div><h2>{{ job.file_name|default:"File pesanan" }}</h2>
+    <p>{{ job.channel.name }} · {% if job.status == "done" %}selesai{% elif job.status == "failed" %}berhenti{% elif job.status == "running" %}sedang diimpor…{% else %}menunggu giliran…{% endif %}
+      · {{ job.position }} dari {{ job.total }} pesanan</p></div>
+    <span class="pill {% if job.status == 'done' %}pill-paid{% elif job.status == 'failed' %}pill-overdue{% else %}pill-info{% endif %}">{{ job.percent }}%</span></header>
+  <div class="dp-card-body">
+    <div style="height:10px;border-radius:99px;background:#eaf7fe;overflow:hidden"><div style="height:100%;width:{{ job.percent|stringformat:'s' }}%;background:#0b6fb8"></div></div>
+    <div class="tiles ij-tiles">
+      <div class="tile accent"><small>Pesanan baru</small><strong>{{ job.summary.created|default:0 }}</strong><span>penjualan</span></div>
+      <div class="tile"><small>Diperbarui</small><strong>{{ job.summary.updated|default:0 }}</strong><span>status / resi / retur</span></div>
+      <div class="tile"><small>Sudah ada</small><strong>{{ job.summary.duplicates|default:0 }}</strong><span>tidak dobel</span></div>
+      {% if job.summary.new_products %}<div class="tile"><small>SKU belum cocok</small><strong style="color:var(--ds-warn)">{{ job.summary.new_products }}</strong><span>produk sementara dibuat</span></div>{% endif %}
+      {% if job.summary.no_stock %}<div class="tile"><small>Stok belum dikurangi</small><strong style="color:var(--ds-warn)">{{ job.summary.no_stock }}</strong><span>stok kurang</span></div>{% endif %}
+      {% if job.summary.errors %}<div class="tile"><small>Gagal</small><strong style="color:var(--ds-bad)">{{ job.summary.errors|length }}</strong><span>lihat rincian</span></div>{% endif %}
+    </div>
+    {% if job.status == "failed" %}<div class="notice bad">{% icon "alert" %}<span><b>{{ job.error }}</b><br>Pesanan yang sudah masuk tetap tersimpan. Unggah file yang sama lagi untuk melanjutkan: pesanan yang sudah ada dilewati.</span></div>{% endif %}
+    {% if job.summary.errors and not job.running %}<details><summary>Pesanan yang gagal ({{ job.summary.errors|length }})</summary>
+      <ul style="margin:8px 0 0;padding-left:18px;color:var(--ds-bad)">{% for err in job.summary.errors|slice:":200" %}<li>{{ err }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+</section>
+{% empty %}
+<div class="panel"><div class="dp-card-body"><p class="dp-help">Tidak ada impor yang sedang berjalan.</p></div></div>
+{% endfor %}
+{% if running %}<p class="dp-help">Halaman ini diperbarui sendiri. Boleh ditinggal; impor tetap berjalan.</p>{% endif %}
+<div class="toolbar"><a class="btn" href="{% url 'merchant-sales-invoices' %}">Lihat invoice penjualan</a>{% if not running %}<a class="btn" href="{% url 'merchant-import' %}">Impor lagi</a>{% endif %}</div>
+</div>

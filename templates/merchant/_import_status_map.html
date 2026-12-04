@@ -1,6 +1,6 @@
 {# The status table of an import: every status found in the file, how many rows/orders carry it, and what it becomes. Its fields (status_key / status_cat pairs) are posted with the import form. #}
-<div id="status-map" class="sm-wrap">
-{% for p in problems %}<div class="notice">{% load icons %}{% icon "alert" %}<span>{{ p }}</span></div>{% endfor %}
+{% load icons %}<div id="status-map" class="sm-wrap">
+{% for p in problems %}<div class="notice">{% icon "alert" %}<span>{{ p }}</span></div>{% endfor %}
 {% if rows %}
   <div class="scroll-x"><table class="tbl sm-table" data-no-row-link>
     <thead><tr><th>Status di file</th><th class="num">{% if kind == "sheet" %}Baris{% else %}Pesanan{% endif %}</th><th style="width:290px">Dicatat sebagai</th></tr></thead>
@@ -12,7 +12,63 @@
     </tr>{% endfor %}</tbody>
   </table></div>
   <p class="dp-help" style="margin:8px 0 0">Pilihan ini diingat untuk file berikutnya.{% if kind == "sheet" %} Tekan <b>Periksa</b> setelah mengubahnya.{% else %} Kategori yang tidak dicentang di “Status pesanan yang diimpor” tetap dilewati.{% endif %}</p>
-{% elif picked %}
+{% elif picked and not report %}
   <p class="dp-help" style="margin:0">Tidak ada status yang terbaca di file ini.</p>
+{% endif %}
+{% if report %}{% load books %}
+<div class="ic-report">
+  <h3 class="ic-title">Hasil periksa · {{ report.orders }} pesanan di file</h3>
+  <div class="tiles ic-tiles">
+    <div class="tile accent"><small>Jadi penjualan baru</small><strong>{{ report.counts.new }}</strong><span>{{ report.value|rp }}</span></div>
+    <div class="tile"><small>Diperbarui</small><strong>{{ report.counts.update }}</strong><span>sudah pernah diimpor</span></div>
+    <div class="tile"><small>Dilewati</small><strong>{{ report.counts.not_finished|add:report.counts.cancelled_skipped|add:report.counts.status_skipped|add:report.counts.unpaid }}</strong><span>belum selesai, belum dibayar, atau sesuai pilihan</span></div>
+    {% if report.counts.cancelled %}<div class="tile"><small>Batal / retur</small><strong>{{ report.counts.cancelled }}</strong><span>dicatat, bukan penjualan</span></div>{% endif %}
+  </div>
+  {% if report.returned_units %}<div class="notice info">{% icon "check-circle" %}<span><b>{{ report.returned_units }} barang diretur sebagian</b> pada {{ report.returned_orders }} pesanan. Penjualannya tetap, barang yang kembali dibuatkan nota kredit (dipotong dari pencairan) dan stoknya dikembalikan.</span></div>{% endif %}
+
+  {% if match_error %}<div class="notice">{% icon "alert" %}<span>{{ match_error }}</span></div>{% endif %}
+  {% if saved_matches %}<div class="notice info">{% icon "check-circle" %}<span>{{ saved_matches }} pencocokan SKU disimpan. Berlaku juga untuk impor berikutnya dan Buat banyak invoice.</span></div>{% endif %}
+
+  {% if report.unknown %}
+  <section class="ic-block">
+    <h4>SKU belum dikenal ({{ report.unknown|length }})</h4>
+    <p class="dp-help">Kode ini tidak ada di katalog. Samakan dengan SKU katalog lalu tekan <b>Simpan pencocokan</b>; pilihan diingat untuk file berikutnya. Yang tidak disamakan tetap diimpor dengan produk sementara, tanpa potong stok dan tanpa harga pokok.</p>
+    <div class="scroll-x"><table class="tbl" data-no-row-link>
+      <thead><tr><th>SKU di file</th><th>Nama di marketplace</th><th class="num">Pesanan</th><th style="min-width:220px">Samakan dengan SKU katalog</th></tr></thead>
+      <tbody>{% for u in report.unknown %}<tr>
+        <td>{% if u.no_sku %}<span class="pill pill-overdue">SKU kosong</span>{% else %}<b>{{ u.code }}</b>{% endif %}<input type="hidden" name="match_from" value="{{ u.code }}"></td>
+        <td>{{ u.name }}</td><td class="num">{{ u.orders }}</td>
+        <td data-no-row><label class="sr-only" for="ic-m-{{ forloop.counter }}">Samakan {{ u.code }} dengan</label>
+          <input id="ic-m-{{ forloop.counter }}" name="match_to" list="ic-catalog" value="{{ u.suggested }}" placeholder="Ketik SKU katalog" autocomplete="off">
+          {% if u.suggested %}<small class="sm-note">saran sistem, periksa dulu</small>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <datalist id="ic-catalog">{% for sku, label in catalog_codes %}<option value="{{ sku }}">{{ label }}</option>{% endfor %}</datalist>
+    <div style="margin-top:10px"><button type="button" class="btn" hx-post="{% url 'merchant-import-statuses' %}?match=1" hx-encoding="multipart/form-data"
+      hx-include="closest form" hx-target="#status-map" hx-swap="outerHTML">{% icon "check" %} Simpan pencocokan &amp; periksa lagi</button></div>
+  </section>
+  {% endif %}
+
+  {% if report.has_sizes %}
+  <section class="ic-block">
+    <h4>SKU induk yang punya ukuran ({{ report.has_sizes|length }})</h4>
+    <p class="dp-help">File memakai SKU produk induk, padahal produk ini dijual per ukuran/varian. Isi SKU per variasi di marketplace (Nomor Referensi SKU / Seller SKU), atau samakan di <a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>.</p>
+    <ul class="ic-list">{% for h in report.has_sizes %}<li><b>{{ h.code }}</b> · {{ h.name }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if report.short %}
+  <section class="ic-block">
+    <h4>Stok kurang ({{ report.short|length }} barang)</h4>
+    <p class="dp-help">{% if report.allow_minus %}Stok minus aktif: penjualannya tetap dicatat dan kekurangannya menjadi stok minus, ditutup oleh penerimaan barang berikutnya.{% else %}Penjualan selesai tetap dicatat, tetapi stok barang ini <b>tidak dikurangi</b> sampai stoknya ditambah. Tambahkan stok dulu (Terima barang) agar stok dan persediaan cocok.{% endif %}</p>
+    <div class="scroll-x"><table class="tbl" data-no-row-link>
+      <thead><tr><th>Barang</th><th>SKU</th><th class="num">Terjual di file</th><th class="num">Stok tersedia</th></tr></thead>
+      <tbody>{% for r in report.short %}<tr><td>{{ r.name }}{% if r.no_cost and report.allow_minus %} <span class="pill pill-overdue">harga pokok kosong</span>{% endif %}</td><td>{{ r.sku }}</td><td class="num">{{ r.wanted }}</td><td class="num"><span class="stock-minus">{{ r.available }}</span></td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  {% if not report.unknown and not report.short and not report.has_sizes %}<div class="notice info">{% icon "check-circle" %}<span>Semua SKU dikenali dan stok cukup. File siap diimpor.</span></div>{% endif %}
+</div>
 {% endif %}
 </div>

@@ -2,7 +2,7 @@ from django.urls import path
 
 from apps.tax import batch_views, exchange_views, invoice_form_views
 
-from . import hub_views, income_views, mapping_views, report_views, views
+from . import hub_views, income_views, mapping_views, recon_views, report_views, views
 
 urlpatterns = [
     path("books/marketplace/", views.merchant_channels, name="merchant-channels"),
@@ -10,6 +10,15 @@ urlpatterns = [
     path("books/sales/stats/", views.merchant_sales_stats, name="merchant-sales-stats"),
     path("books/marketplace/import/", views.merchant_import, name="merchant-import"),
     path("books/marketplace/import/status/", views.merchant_import_statuses, name="merchant-import-statuses"),
+    path("books/marketplace/rekonsiliasi/", recon_views.merchant_marketplace_recon,
+        name="merchant-marketplace-recon"),
+    path("books/marketplace/rekonsiliasi/<int:channel_id>/saldo/", recon_views.merchant_wallet_import,
+        name="merchant-wallet-import"),
+    path("books/marketplace/rekonsiliasi/<int:channel_id>/saldo/buat/", recon_views.merchant_wallet_setup,
+        name="merchant-wallet-setup"),
+    path("books/marketplace/rekonsiliasi/<int:channel_id>/iklan/", recon_views.merchant_marketplace_ads,
+        name="merchant-marketplace-ads"),
+    path("books/marketplace/import/proses/", views.merchant_import_jobs, name="merchant-import-jobs"),
     path("books/marketplace/bulan/", hub_views.merchant_marketplace_month, name="merchant-marketplace-month"),
     path("books/impor/", hub_views.merchant_import_hub, name="merchant-import-hub"),
     path("books/marketplace/invoices/", views.merchant_sales_invoices, name="merchant-sales-invoices"),

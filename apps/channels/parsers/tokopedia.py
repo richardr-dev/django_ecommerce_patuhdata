@@ -1,15 +1,13 @@
 """
-Parse Tokopedia Seller Center XLSX exports into MarketplaceOrder objects.
+Parse Tokopedia / TikTok Shop Seller Center order exports (.xlsx or .csv) into MarketplaceOrder objects.
 
-Tokopedia exports have two header rows: row 1 is column names, row 2 is
-descriptions. Data starts at row 3. Phone numbers, names, and addresses are
+The export usually has two header rows: row 1 is column names, row 2 is descriptions ("Platform unique
+order ID."). Row 2 is skipped only when it is such a description, so a file without it keeps its first order. Phone numbers, names, and addresses are
 masked by Tokopedia. Buyer Username (also partially masked) is used as the
 ChannelBuyer external_id. Unpaid orders are skipped; cancelled and returned ones are imported so their state is tracked.
 """
 from collections import OrderedDict
 from decimal import Decimal
-
-import openpyxl
 
 from apps.channels.adapters import (
     STATE_CANCELLED,
@@ -20,6 +18,9 @@ from apps.channels.adapters import (
     parse_marketplace_time,
 )
 from apps.channels.services import ChannelImportError, parse_amount
+
+from ._sheet import get as _cell
+from ._sheet import rows_of
 
 _COLS = {
     "order_id":        "Order ID",
@@ -54,8 +55,8 @@ _REQUIRED_KEYS = {"order_id", "product_name", "quantity", "unit_price"}
 
 
 def _build_col_index(header_row):
-    name_to_idx = {str(v or "").strip(): i for i, v in enumerate(header_row)}
-    index = {key: name_to_idx[col] for key, col in _COLS.items() if col in name_to_idx}
+    name_to_idx = {str(v or "").strip().lower(): i for i, v in enumerate(header_row)}
+    index = {key: name_to_idx[col.lower()] for key, col in _COLS.items() if col.lower() in name_to_idx}
     missing = _REQUIRED_KEYS - set(index)
     if missing:
         col_names = ", ".join(_COLS[k] for k in missing)
@@ -66,13 +67,14 @@ def _build_col_index(header_row):
 
 
 def _get(row, index, key, default=""):
-    idx = index.get(key)
-    if idx is None:
-        return default
-    val = row[idx]
-    if val is None:
-        return default
-    return str(val).strip()
+    value = _cell(row, index, key, default)
+    return value if isinstance(value, str) else str(value)
+
+
+def _is_description(row, index):
+    """The second header row: Order ID holds a sentence ("Platform unique order ID."), never a number."""
+    order_id = _get(row, index, "order_id")
+    return bool(order_id) and not any(ch.isdigit() for ch in order_id)
 
 
 def _sku(row, index):
@@ -108,31 +110,26 @@ def _address(row, index):
 
 
 def parse_tokopedia_xlsx(upload):
-    """Parse a Tokopedia Seller Center XLSX export.
+    """Parse a Tokopedia / TikTok Shop Seller Center export (.xlsx or .csv).
 
     Returns (list[MarketplaceOrder], skipped_count).
     """
-    try:
-        wb = openpyxl.load_workbook(upload, data_only=True)
-    except Exception as exc:
-        raise ChannelImportError(f"File tidak dapat dibaca sebagai Excel: {exc}") from exc
-
-    ws = wb.active
-    rows = list(ws.iter_rows(values_only=True))
+    rows = rows_of(upload)
     if not rows:
         raise ChannelImportError("File Excel kosong.")
 
     index = _build_col_index(rows[0])
 
-    # Row 1 (index 0) = column names, row 2 (index 1) = description — skip both.
-    data_rows = rows[2:] if len(rows) > 2 else []
+    # Row 1 = column names; row 2 = descriptions in most exports (skipped only when it is one).
+    first = 2 if len(rows) > 1 and _is_description(rows[1], index) else 1
+    data_rows = rows[first:]
     if not data_rows:
         raise ChannelImportError("File Excel kosong (tidak ada data pesanan).")
 
     grouped: OrderedDict = OrderedDict()
     skipped_ids: set = set()
 
-    for row_num, row in enumerate(data_rows, start=3):
+    for row_num, row in enumerate(data_rows, start=first + 1):
         order_id = _get(row, index, "order_id")
         if not order_id:
             continue
@@ -148,6 +145,7 @@ def parse_tokopedia_xlsx(upload):
             if quantity <= 0:
                 raise ChannelImportError("jumlah harus lebih dari 0")
             unit_price = parse_amount(_get(row, index, "unit_price"))
+            returned = int(parse_amount(_get(row, index, "return_qty") or "0"))
         except ChannelImportError as exc:
             raise ChannelImportError(f"Baris {row_num}: {exc}") from exc
 
@@ -156,6 +154,7 @@ def parse_tokopedia_xlsx(upload):
             quantity=quantity,
             unit_price=unit_price,
             name=_get(row, index, "product_name"),
+            returned=max(0, min(returned, quantity)),
         )
 
         head = grouped.setdefault(order_id, {
@@ -168,25 +167,23 @@ def parse_tokopedia_xlsx(upload):
         head["lines"].append(line)
         head["sold"] += quantity
         head["return_type"] = head["return_type"] or _get(row, index, "return_type")
-        try:
-            head["returned"] += int(parse_amount(_get(row, index, "return_qty") or "0"))
-        except ChannelImportError:
-            pass
+        head["returned"] += line.returned
 
         # Accumulate per-line seller discounts into order-level total
         raw_discount = _get(row, index, "seller_discount") or "0"
         try:
-            head["seller_discount"] += parse_amount(raw_discount)
-        except Exception:
-            pass
+            head["seller_discount"] += abs(parse_amount(raw_discount))
+        except ChannelImportError as exc:
+            raise ChannelImportError(f"Baris {row_num}: {exc}") from exc
 
     skipped = len(skipped_ids - set(grouped))
 
     orders = []
     for order_id, head in grouped.items():
         row = head["row"]
-        # A finished order whose every unit came back is a return; a part-return stays a sale.
-        if ("return" in head["return_type"].lower() and head["returned"] >= head["sold"] > 0
+        # A finished order whose every unit came back is a return; a part-return stays a sale and the units
+        # that came back are credited (``lifecycle.apply_partial_returns``).
+        if (head["returned"] >= head["sold"] > 0
                 and normalize_state(head["status"]) not in {STATE_CANCELLED, STATE_UNPAID}):
             head["status"] = "Pengembalian"
         orders.append(MarketplaceOrder(
@@ -200,8 +197,8 @@ def parse_tokopedia_xlsx(upload):
             courier=_get(row, index, "courier"),
             tracking_number=_get(row, index, "tracking"),
             status_text=head["status"],
-            placed_at=parse_marketplace_time(row[index["created"]]) if "created" in index else None,
-            paid_at=parse_marketplace_time(row[index["paid"]]) if "paid" in index else None,
+            placed_at=parse_marketplace_time(_cell(row, index, "created", None)),
+            paid_at=parse_marketplace_time(_cell(row, index, "paid", None)),
             raw={
                 "tokopedia_status": head["status"],
                 "tokopedia_username": _get(row, index, "buyer_username"),

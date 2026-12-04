@@ -1,15 +1,21 @@
 """
-Parse Shopee Seller Center XLSX exports into MarketplaceOrder objects.
+Parse Shopee Seller Center order exports (.xlsx, or the same columns as .csv) into MarketplaceOrder objects.
 
 Shopee's native export masks phone numbers, partial names, and partial addresses.
 We use Username (Pembeli) as the buyer identifier since it is always unmasked.
 Unpaid orders are skipped; cancelled and returned ones are imported so their state is tracked.
+
+Prices: the sale is booked at **Harga Awal** (the list price) less the discount the seller paid for
+(**Diskon Dari Penjual**, a line total). What Shopee paid for (Diskon Dari Shopee, flash-sale subsidies) stays in
+the sale, because Shopee pays it to the seller with the payout; this is the same rule as the TikTok Shop parser
+(original price less seller discount). "Harga Setelah Diskon" already has both discounts taken off, so it is
+used only when the file has no Harga Awal. Discounts are summed over every row of an order.
 """
 from collections import OrderedDict
-
-import openpyxl
+from decimal import Decimal
 
 from apps.channels.adapters import (
+    STATE_CANCELLED,
     STATE_UNPAID,
     MarketplaceOrder,
     OrderLine,
@@ -17,6 +23,9 @@ from apps.channels.adapters import (
     parse_marketplace_time,
 )
 from apps.channels.services import ChannelImportError, parse_amount
+
+from ._sheet import get as _cell
+from ._sheet import rows_of
 
 # Map internal keys → Shopee column header text.
 # Shopee may add or reorder columns between exports; we match by name, not position.
@@ -29,9 +38,12 @@ _COLS = {
     "product_name":    "Nama Produk",
     "sku_ref":         "Nomor Referensi SKU",
     "variation":       "Nama Variasi",
+    "list_price":      "Harga Awal",
     "unit_price":      "Harga Setelah Diskon",
     "quantity":        "Jumlah",
+    "returned":        "Returned quantity",
     "seller_discount": "Diskon Dari Penjual",
+    "shopee_discount": "Diskon Dari Shopee",
     "shipping_cost":   "Ongkos Kirim Dibayar oleh Pembeli",
     "total":           "Total Pembayaran",
     "username":        "Username (Pembeli)",
@@ -43,8 +55,9 @@ _COLS = {
     "created":         "Waktu Pesanan Dibuat",
     "paid":            "Waktu Pembayaran Dilakukan",
 }
+# Other names a column has carried in Shopee's exports.
+_ALSO = {"returned": ("Jumlah Dikembalikan", "Jumlah Retur")}
 
-# These statuses are never imported — Shopee shows them in all-order exports.
 # Orders nobody paid for are not sales, so they are not imported. Cancelled and returned
 # orders are imported: they show the cancellation rate and take back a sale already booked.
 def _is_unpaid(status):
@@ -55,11 +68,18 @@ _REQUIRED_KEYS = {"order_id", "product_name", "unit_price", "quantity"}
 
 def _build_col_index(header_row):
     """Return {internal_key: col_index} resolved from the header row."""
-    name_to_idx = {str(v or "").strip(): i for i, v in enumerate(header_row)}
-    index = {key: name_to_idx[col] for key, col in _COLS.items() if col in name_to_idx}
+    name_to_idx = {str(v or "").strip().lower(): i for i, v in enumerate(header_row)}
+    index = {}
+    for key, col in _COLS.items():
+        for name in (col, *_ALSO.get(key, ())):
+            if name.lower() in name_to_idx:
+                index[key] = name_to_idx[name.lower()]
+                break
+    if "unit_price" not in index and "list_price" in index:
+        index["unit_price"] = index["list_price"]
     missing = _REQUIRED_KEYS - set(index)
     if missing:
-        col_names = ", ".join(_COLS[k] for k in missing)
+        col_names = ", ".join(_COLS[k] for k in sorted(missing))
         raise ChannelImportError(
             f"File bukan format ekspor Shopee. Kolom wajib tidak ditemukan: {col_names}"
         )
@@ -67,8 +87,13 @@ def _build_col_index(header_row):
 
 
 def _get(row, index, key, default=""):
-    idx = index.get(key)
-    return str(row[idx] or "").strip() if idx is not None else default
+    value = _cell(row, index, key, default)
+    return value if isinstance(value, str) else str(value)
+
+
+def _money(row, index, key):
+    value = _get(row, index, key)
+    return abs(parse_amount(value)) if value else Decimal(0)
 
 
 def _extract_courier(courier_str):
@@ -115,21 +140,28 @@ def _address(row, index):
     return ", ".join(parts) or "-"
 
 
+def _price_and_discount(row, index, quantity):
+    """``(unit price booked, seller discount of this line)``: Harga Awal less Diskon Dari Penjual (see the module
+    note). A file whose discount columns are empty while Harga Awal is above Harga Setelah Diskon counts the gap
+    as the seller's discount, so a sale is never booked above what the seller agreed to."""
+    after = _money(row, index, "unit_price")
+    if "list_price" not in index:
+        return after, Decimal(0)
+    listed = _money(row, index, "list_price") or after
+    seller = _money(row, index, "seller_discount")
+    shopee = _money(row, index, "shopee_discount")
+    if not seller and not shopee and listed > after:
+        seller = (listed - after) * quantity
+    return listed, seller
+
+
 def parse_shopee_xlsx(upload):
-    """Parse a Shopee Seller Center XLSX export.
+    """Parse a Shopee Seller Center export (.xlsx or .csv).
 
-    Returns a list of MarketplaceOrder objects ready for import_orders().
-    Also returns skipped_count (cancelled orders).
-
-    upload may be a Django InMemoryUploadedFile, TemporaryUploadedFile, or file path.
+    Returns ``(list[MarketplaceOrder], skipped_count)``: skipped are orders nobody paid for.
+    upload may be a Django uploaded file or a file path/file object.
     """
-    try:
-        wb = openpyxl.load_workbook(upload, data_only=True)
-    except Exception as exc:
-        raise ChannelImportError(f"File tidak dapat dibaca sebagai Excel: {exc}") from exc
-
-    ws = wb.active
-    rows = list(ws.iter_rows(values_only=True))
+    rows = rows_of(upload)
     if not rows:
         raise ChannelImportError("File Excel kosong.")
 
@@ -156,7 +188,8 @@ def parse_shopee_xlsx(upload):
             quantity = int(parse_amount(_get(row, index, "quantity") or "0"))
             if quantity <= 0:
                 raise ChannelImportError("jumlah harus lebih dari 0")
-            unit_price = parse_amount(_get(row, index, "unit_price"))
+            unit_price, seller_discount = _price_and_discount(row, index, quantity)
+            returned = int(parse_amount(_get(row, index, "returned") or "0"))
         except ChannelImportError as exc:
             raise ChannelImportError(f"Baris {row_num}: {exc}") from exc
 
@@ -165,9 +198,12 @@ def parse_shopee_xlsx(upload):
             quantity=quantity,
             unit_price=unit_price,
             name=_get(row, index, "product_name"),
+            returned=max(0, min(returned, quantity)),
         )
-        head = grouped.setdefault(order_id, {"row": row, "lines": [], "status": status})
+        head = grouped.setdefault(order_id, {"row": row, "lines": [], "status": status,
+            "discount": Decimal(0)})
         head["lines"].append(line)
+        head["discount"] += seller_discount
 
     # Cancelled orders that also appear as completed (re-ordered) shouldn't be counted twice.
     skipped = len(skipped_ids - set(grouped))
@@ -175,19 +211,26 @@ def parse_shopee_xlsx(upload):
     orders = []
     for order_id, head in grouped.items():
         row = head["row"]
+        lines = head["lines"]
+        status = head["status"]
+        # Every unit came back: the whole sale is a return. Some units: the sale stands and those units are
+        # credited (``lifecycle.apply_partial_returns``).
+        if (sum(line.returned for line in lines) >= sum(line.quantity for line in lines) > 0
+                and normalize_state(status) not in {STATE_CANCELLED, STATE_UNPAID}):
+            status = "Pengembalian"
         orders.append(MarketplaceOrder(
             external_id=order_id[:80],
             buyer_name=_buyer_name(row, index),
             phone=_phone(row, index),
             address=_address(row, index),
-            lines=head["lines"],
-            shipping_cost=parse_amount(_get(row, index, "shipping_cost")),
-            discount=parse_amount(_get(row, index, "seller_discount")),
+            lines=lines,
+            shipping_cost=_money(row, index, "shipping_cost"),
+            discount=head["discount"],
             courier=_extract_courier(_get(row, index, "courier")),
             tracking_number=_get(row, index, "tracking"),
-            status_text=head["status"],
-            placed_at=parse_marketplace_time(row[index["created"]]) if "created" in index else None,
-            paid_at=parse_marketplace_time(row[index["paid"]]) if "paid" in index else None,
+            status_text=status,
+            placed_at=parse_marketplace_time(_cell(row, index, "created", None)),
+            paid_at=parse_marketplace_time(_cell(row, index, "paid", None)),
             raw={
                 "shopee_status": head["status"],
                 "shopee_username": _get(row, index, "username"),

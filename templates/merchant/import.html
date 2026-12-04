@@ -41,12 +41,12 @@
         {% for code, label, help in import_states %}<div class="ds-check-wrap" style="margin-bottom:8px"><label class="ds-check"><input type="checkbox" name="states" value="{{ code }}"{% if code in default_states %} checked{% endif %}> {{ label }}</label> <small>{{ help }}</small></div>{% endfor %}
         <small style="color:var(--ds-muted)">Pesanan dengan status lain dilewati dan masuk saat file berikutnya diimpor. Pesanan yang sudah pernah diimpor selalu diperbarui statusnya; bila kemudian dibatalkan atau diretur, penjualannya ditarik kembali.</small></fieldset>{% endif %}
 
-      {% if platform != "manual" %}<fieldset class="field" style="margin-top:18px;border:0;padding:0"><legend style="font-weight:600;margin-bottom:6px">Status di file</legend>
-        <small style="color:var(--ds-muted);display:block;margin-bottom:8px">Setiap status di file (mis. “Dibatalkan”, “Pengembalian Dana”, “Selesai”) dicatat menurut pilihan di sini. Pilih file, lalu periksa.</small>
+      <fieldset class="field" style="margin-top:18px;border:0;padding:0"><legend style="font-weight:600;margin-bottom:6px">Periksa dulu</legend>
+        <small style="color:var(--ds-muted);display:block;margin-bottom:8px">Lihat dulu apa yang akan terjadi, tanpa menyimpan apa pun: berapa pesanan jadi penjualan, {% if platform != "manual" %}status di file (mis. “Dibatalkan”, “Pengembalian Dana”, “Selesai”) dicatat sebagai apa, {% endif %}SKU yang belum dikenal, dan stok yang kurang.</small>
         <div><button type="button" class="btn" hx-post="{% url 'merchant-import-statuses' %}" hx-encoding="multipart/form-data"
-          hx-include="closest form" hx-target="#status-map" hx-swap="outerHTML" hx-trigger="click, change from:#id_file">{% icon "search" %} Periksa status file</button></div>
+          hx-include="closest form" hx-target="#status-map" hx-swap="outerHTML" hx-trigger="click, change from:#id_file">{% icon "search" %} Periksa dulu</button></div>
         <div id="status-map" class="sm-wrap"></div>
-      </fieldset>{% endif %}
+      </fieldset>
 
       <label class="field" style="margin-top:18px"><span>Tampil di Pesanan</span>
         <select name="show_in_orders"><option value="1"{% if chosen_show %} selected{% endif %}>Ya, tampilkan juga di Pesanan</option><option value="0"{% if not chosen_show %} selected{% endif %}>Tidak, cukup di Invoice penjualan</option></select>
@@ -73,7 +73,7 @@
         {% if platform == "shopee" %}<li>Di <b>Shopee Seller Center → Produk</b>, isi kolom <b>Nomor Referensi SKU</b> tiap produk.</li>
         {% elif platform == "tokopedia" %}<li>Di <b>Seller Center → Produk</b>, isi kolom <b>SKU</b> tiap produk.</li>
         {% else %}<li>Isi kolom <b>sku</b> di file dengan SKU yang ada di katalog.</li>{% endif %}
-        <li>SKU harus sama persis dengan <a href="{% url 'merchant-entity-list' 'products' %}">katalog {{ platform_name }}</a>.</li>
+        <li>SKU dicocokkan dengan <a href="{% url 'merchant-entity-list' 'products' %}">katalog {{ platform_name }}</a> tanpa memedulikan huruf besar/kecil dan spasi. Kode yang berbeda bisa disamakan sekali di <b>Periksa dulu</b>.</li>
         <li>Bila SKU belum diisi, centang "Impor data historis".</li></ol></div></section>
   </div>
 </div>

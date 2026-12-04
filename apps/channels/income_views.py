@@ -23,7 +23,8 @@ class IncomeUploadForm(forms.Form):
     release_date = forms.DateField(required=False, label="Tanggal pencairan (jika tidak ada di file)",
         widget=forms.DateInput(attrs={"type": "date"}))
     bank_account = forms.ModelChoiceField(BankAccount.objects.none(), required=False,
-        empty_label="Kas utama", label="Dana masuk ke rekening")
+        empty_label="Rekening pencairan toko (bawaan)", label="Dana masuk ke rekening",
+        help_text="Kosongkan: masuk ke saldo penjual toko itu bila sudah dibuat di Rekonsiliasi marketplace.")
 
     def __init__(self, *args, store, **kwargs):
         super().__init__(*args, **kwargs)
@@ -54,7 +55,7 @@ def merchant_income_import(request):
             rows = parse_income(upload, upload.name)
             summary = import_income(channel, rows, actor=request.user,
                 default_release=form.cleaned_data["release_date"],
-                bank_account=form.cleaned_data["bank_account"])
+                bank_account=form.cleaned_data["bank_account"] or channel.payout_bank_account)
             AuditLog.objects.create(store=store, actor=request.user, action="channel.income_imported",
                 object_type="SalesChannel", object_id=str(channel.id),
                 details={"orders": summary["orders"], "payouts": summary["payouts"],

@@ -357,6 +357,87 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   Modal pemilik / Utang usaha on the Saldo awal date; no purchase, stock or PPN masukan; paid and aged like any bill; debit
   note refused; same supplier + number refused unless voided. Both pastes share `accounting/opening_paste.py`, and
   `controls.backdated_entries` ignores both kinds of opening document.
+- **Marketplace order files, 2026-12-04 round** (tests `tests/test_marketplace_import_fixes.py`):
+  - **Shopee prices**: a line is booked at **Harga Awal** and the order's discount is the sum of **Diskon Dari Penjual**
+    over every row (it was the first row only, and Harga Setelah Diskon counted the seller's discount twice and dropped
+    Shopee's subsidy). Without discount columns, Harga Awal − Harga Setelah Diskon is the seller's. Same rule as TikTok
+    (original price − SKU Seller Discount). Not yet checked against a real Shopee file with discounts.
+  - **Partial returns** (`OrderLine.returned`: Shopee "Returned quantity", TikTok "Sku Quantity of return";
+    `lifecycle.apply_partial_returns`, run on every import of the order): units back on an order that stands become one
+    credit note `EXCESS_PLATFORM` at what the buyer paid per unit (line discount and its share of the order discount off),
+    restocked when the sale took stock; units already credited are never credited again; every unit back = returned
+    order. Bundle lines are flagged on `ChannelOrder.attention` instead.
+  - Files: both parsers read .xlsx or .csv through `parsers/_sheet.rows_of` (a whole number stays whole; Excel itself
+    holds only 15 digits, TikTok writes IDs as text); TikTok's description row is skipped only when it is one
+    (`_is_description`). A CSV that is neither is read as the Patuhdata template.
+  - **SKU matching** (`services._catalog_item`): exact SKU, then case/space-insensitive, then barcode, then `SkuAlias`;
+    `find_mapping` is case-insensitive too. `mapping.map_sku` (Pemetaan SKU) also saves a store-wide `SkuAlias`
+    (`remember_alias`), so one match serves every shop and Buat banyak invoice.
+  - **Periksa dulu** (`channels/import_check.check`, the old "Periksa status file" endpoint
+    `merchant-import-statuses`, partial `_import_status_map.html`): writes nothing; uses `services.decide` /
+    `import_rule` (the same filter `import_orders` applies) and reports new / updated / skipped / cancelled, value,
+    partial returns, unknown SKUs with a suggestion (`invoice_batch.suggest_sku`, or the one product of that name for a
+    `[Tanpa SKU: …]` line), SKUs of parents with sizes, and items short. "Simpan pencocokan" (`?match=1`) saves
+    `match_from`/`match_to` through `invoice_batch.save_aliases`; the import form saves them too.
+  - **Large files in the background** (`channels/order_jobs.py`, `OrderImportJob`, migration `channels/0015`, page
+    `merchant-import-jobs` `/books/marketplace/import/proses/?id=…`, htmx every 3 s): above `DIRECT_LIMIT` (150) orders
+    the upload is queued per file; worker step `order_imports` in `process_outbox` imports `CHUNK` (50) at a time into
+    one `ImportBatch` (`import_orders(batch=, summary=)`), a running job idle `STALE_AFTER` (180 s) is taken over, and
+    re-uploading the file finishes a stopped one (orders import once).
+- **Impor produk dari Shopee / TikTok Shop** (`catalog/marketplace_products.py`, `marketplace_product_views.py`, page
+  `/books/products/import/marketplace/` `merchant-product-import-marketplace`, Impor data card `marketplace_products`,
+  permission `catalog.edit`, audit `products.marketplace_imported`): the Seller Center product file (header row found
+  among the first 15 rows, Indonesian/English `HEADERS`, instruction rows skipped) → products; a variation "Hitam,41"
+  (or Variasi 1 / 2 columns) is varian + size (`split_variation`: one part = size when it looks like one, else a varian
+  in "All Size"), made through `variant_groups` and keeping the file's SKU. Matched by SKU Induk, a size's SKU, then name;
+  a match gets prices and new sizes, never a stock change. Stock is set for new items only (`set_quantity` "opening"
+  before the books start; after, no cost price → no stock, said in the plan). A row without SKU gets one, and its order
+  code `[Tanpa SKU: …]` is saved as `SkuAlias`. `plan` writes nothing; `apply` is all or nothing. Not yet checked against
+  a real downloaded product file.
+- **Rekonsiliasi marketplace and Saldo penjual** (2026-12-04; `channels/recon.py`, `channels/wallet.py`,
+  `channels/recon_views.py`, pages Marketplace › Rekonsiliasi marketplace `/books/marketplace/rekonsiliasi/` (`?toko=`,
+  `?month=`) and `.../rekonsiliasi/<channel>/saldo/` (wallet history import; `.../saldo/buat/` makes the account);
+  permission `channels.income` to change, `books.view` to read; audit `channel.wallet_set` / `channel.wallet_imported`;
+  Impor data card `wallet`; tests `tests/test_marketplace_recon.py` with the worked example). A marketplace releases an
+  order's money into the seller wallet, not the bank, so each shop gets its own e-wallet money account "Saldo <platform> ·
+  <shop>" (`wallet.ensure_wallet`, set as `SalesChannel.payout_bank_account`; the income import now defaults to that
+  account when none is chosen). The wallet history file (keyword headers, Indonesian/English; failed/pending rows
+  skipped) is planned without writing (`plan`) then booked (`apply`, all or nothing): order income → `import_income` into
+  the wallet (fees = paid − released; "sudah" when the income report already booked it), withdrawal → Kas & bank
+  **transfer** wallet → chosen bank (what bank reconciliation matches 1:1), ads → 6410–6440, fee/penalty → 6130,
+  compensation → 7200, anything else waits for a chosen account. Each non-income row is booked once
+  (`CashTransaction.reference` `mw-<hash>`). The file's last balance is compared with the wallet's book balance. The
+  recon page shows per shop Terjual → Dana dilepas → Belum cair → Saldo penjual → Ditarik ke bank (with "cocok di
+  mutasi bank"), Dana belum cair (days waited to today), withdrawals and fees above 30% of the order.
+  `controls.marketplace_unreleased` warns about orders sold `LATE_DAYS` (14) ago with no release. **Not yet checked
+  against a real Shopee or TikTok wallet export.**
+  **Ads** (2026-12-04, `AdsTests`): an income-file column with "iklan" / ads / GMV Max is the deduction
+  `ChannelOrderIncome.ads` (migration `channels/0016`; in `FEE_FIELDS`, so gross released, the tax pack and the sales
+  export stay whole) and is booked to the marketplace's Iklan account 6410–6440 (`income._fee_breakdown(platform)`),
+  never to a fee account. `sales_report` sums `FEES_WITHOUT_ADS` because its `ads` comes from the ledger (never twice);
+  the "biaya tidak wajar" list uses `fees_without_ads`. The recon page's Iklan panel (`recon.shop_ads`, `_ads_panel`):
+  ads taken out of releases + paid from the shop's wallet + the rest of the Iklan account (bank, card; the shop's when it
+  is the marketplace's only shop, else shown as shared), % of sales, ROAS, dana dilepas setelah iklan.
+  With one shop chosen (`?toko=`) the panel adds "Iklan 6 bulan terakhir" (`recon.ads_trend`, `build` per month).
+  **Cocokkan otomatis** (`bank.auto_match`, `AutoMatchTests`): a statement line is matched only when it has exactly
+  one open ledger line of the same amount within `AUTO_DAYS` (3) and that ledger line has no other candidate; anything
+  ambiguous stays for a person. Run by the bank page button (action `auto`, audit `bank_statement.auto_matched`), after
+  every statement import, and by `wallet.apply` for the withdrawals it books (`done["matched"]`).
+  **For UMKM on Starter** (2026-12-04, `StarterTests`): every page of the flow is in the Marketplace group, so Starter
+  opens it; the pages link to no locked page (`full_books` hides the Kas & bank links; the withdrawal list then says
+  matching is in Akuntansi lengkap), and a test scans the Marketplace pages' links with `path_open`. "Cara pakai"
+  (`recon.guide`: pesanan → penghasilan → akun saldo → riwayat saldo, ticked from data, gone when all done) heads the
+  page. "Catat iklan yang dibayar sendiri" (dialog, `merchant-marketplace-ads`, `recon.record_ads`: Kirim uang from the
+  chosen account to the marketplace's Iklan account, idem scope `marketplace_ads`, audit `channel.ads_recorded`) replaces
+  any trip to Biaya operasional. The wallet import offers "+ Rekening bank baru…" (made on booking) and asks for it at
+  once when the company has no bank but "Kas & bank utama" (1100).
+  **Saldo from the Shopee API** (2026-12-04, `ShopeeWalletApiTests`; **not yet run against Shopee**): a connected Shopee
+  shop (`wallet.api_ready`) gets "Ambil dari Shopee" (dates, max 90 days) on the wallet import:
+  `ShopeeAdapter.fetch_wallet` reads `get_wallet_transaction_list` in 15-day windows, `shopee_api.wallet_transactions`
+  keeps completed rows, drops a withdrawal created and cancelled, and words the type (`WALLET_TYPES`) so
+  `wallet.classify` reads it like a file; then the same `plan` / `apply`. Rows carry Shopee's transaction id
+  (`extra["txid"]` → the `mw-` key), so the API never books one twice; mixing API and file for the same days could,
+  so use one source per shop.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

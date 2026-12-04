@@ -14,6 +14,7 @@
   <div class="dp-actions">
     {% if can_edit %}
     <button type="button" class="btn-primary" data-open="import-dialog">{% icon "upload" %} Impor mutasi</button>
+    {% if summary.unmatched_count %}<form method="post" style="display:contents">{% csrf_token %}<input type="hidden" name="action" value="auto"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn" title="Cocokkan mutasi yang hanya punya satu pasangan di buku: jumlah sama, tanggal selisih paling lama 3 hari">{% icon "check" %} Cocokkan otomatis</button></form>{% endif %}
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=spend&bank={{ bank.id }}">{% icon "arrow-out" %} Kirim uang</a>
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=receive&bank={{ bank.id }}">{% icon "arrow-in" %} Terima uang</a>
     {% endif %}

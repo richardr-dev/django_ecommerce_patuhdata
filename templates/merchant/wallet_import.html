@@ -1,0 +1,38 @@
+{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Riwayat saldo {{ channel.name }}{% endblock %}{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-marketplace-recon' %}?toko={{ channel.pk }}">Rekonsiliasi marketplace</a> › <span>Riwayat saldo {{ channel.name }}</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Impor riwayat saldo penjual</h1>
+  <p>Riwayat transaksi Saldo Penjual {{ channel.get_platform_display }} menjadi pembukuan: dana cair pesanan, penarikan ke bank (transfer), iklan dan biaya yang dibayar dari saldo. Setiap baris hanya dicatat sekali.</p></div></div>
+{% if not wallet %}
+<section class="panel"><div class="dp-card-body"><div class="notice info">{% icon "info" %}<span>Toko ini belum punya akun saldo penjual.</span></div>
+  <form method="post" action="{% url 'merchant-wallet-setup' channel.pk %}">{% csrf_token %}<button class="btn-primary">{% icon "plus" %} Buat akun saldo penjual</button></form></div></section>
+{% else %}
+<form method="post" enctype="multipart/form-data" class="panel" id="wl-form" data-unsaved>{% csrf_token %}
+  <header><div><h2>File riwayat saldo</h2><p>Masuk ke akun <b>{{ wallet.name }}</b>.</p></div></header>
+  <div class="dp-card-body wl-grid">
+    {% if api_ready %}<div class="field wl-api"><span>Langsung dari Shopee <span class="pill pill-paid">Terhubung</span></span>
+      <div class="wl-api-row"><label><span class="sr-only">Dari</span>Dari <input type="date" name="api_from" value="{{ api_from|date:'Y-m-d' }}"></label>
+        <label><span class="sr-only">Sampai</span>sampai <input type="date" name="api_to" value="{{ api_to|date:'Y-m-d' }}"></label>
+        <button type="button" class="btn" hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"source": "api"}' hx-target="#wl-plan">{% icon "download" %} Ambil dari Shopee</button></div>
+      <small>Tanpa unduh file. Atau unggah file di bawah.</small></div>{% endif %}
+    <label class="field"><span>File (.xlsx atau .csv)</span><input type="file" name="file" accept=".xlsx,.csv"
+      hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"source": "file"}' hx-target="#wl-plan" hx-trigger="change"></label>
+    <label class="field"><span>Penarikan masuk ke rekening</span><select name="bank" onchange="this.form.querySelector('[data-new-bank]').hidden = this.value !== 'new'">{% for b in banks %}<option value="{{ b.pk }}"{% if chosen_bank and chosen_bank.pk == b.pk %} selected{% elif not chosen_bank and not ask_new_bank and forloop.first %} selected{% endif %}>{{ b.name }}</option>{% endfor %}<option value="new"{% if ask_new_bank %} selected{% endif %}>+ Rekening bank baru…</option></select>
+      <small>Rekening bank yang menerima penarikan dana dari marketplace.</small></label>
+    <label class="field" data-new-bank{% if not ask_new_bank %} hidden{% endif %}><span>Nama rekening bank baru</span><input name="new_bank" value="{{ new_bank|default:'' }}" placeholder="mis. BCA 1234" maxlength="120"><small>Dibuat saat transaksi dicatat.</small></label>
+    <ul class="wl-help">
+      <li><b>Shopee</b>: Seller Center → Keuangan → Saldo Penjual → Riwayat transaksi → Unduh (pilih periode).</li>
+      <li><b>TikTok Shop / Tokopedia</b>: Seller Center → Keuangan → Laporan / Penarikan → Ekspor.</li>
+    </ul>
+  </div>
+  <div id="wl-plan">{% include "merchant/_wallet_plan.html" %}</div>
+</form>
+{% endif %}
+<style>
+.wl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start}
+.wl-api-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.wl-api-row input{height:38px}
+.wl-help{margin:0;padding-left:18px;color:var(--ds-muted,#5b7186);font-size:13px;display:grid;gap:4px}
+.wl-rows td select{min-width:200px;width:100%}
+.wl-rows tr.st-done td,.wl-rows tr.st-skip td{color:var(--ds-muted,#5b7186)}
+</style>
+{% endblock %}

@@ -28,7 +28,7 @@ from .adapters import (
     OrderLine,
     adapter_for,
 )
-from .lifecycle import ORDER_STATUS, REVERSING, _note, sync_order_state
+from .lifecycle import ORDER_STATUS, REVERSING, _note, apply_partial_returns, sync_order_state
 from .mapping import MappingError, expand_bundle, find_mapping, note_unmapped
 from .models import ChannelBuyer, ChannelListing, ChannelOrder, ImportBatch, SalesChannel
 
@@ -51,17 +51,39 @@ class UnknownSku(ChannelImportError):
     """A marketplace line whose SKU matches nothing in the catalog (or has no SKU at all)."""
 
 
+def _catalog_item(store, sku):
+    """The active size or product a marketplace SKU names, as ``(product, variant)`` or None. The code is read
+    without minding spaces around it or upper/lower case (``m3601-blk-41 `` is ``M3601-BLK-41``); an exact SKU
+    wins, then a barcode, then a ``SkuAlias`` the company saved ("Samakan dengan"), the same list Buat banyak
+    invoice reads."""
+    from apps.catalog.models import SkuAlias
+    code = (sku or "").strip()
+    if not code:
+        return None
+    variants = ProductVariant.objects.select_related("product").filter(product__store=store, is_active=True)
+    products = Product.objects.filter(store=store)
+    for lookup in ({"sku": code}, {"sku__iexact": code}, {"barcode__iexact": code}):
+        variant = variants.filter(**lookup).first()
+        if variant:
+            return variant.product, variant
+        product = products.filter(**lookup).order_by("-is_active").first()
+        if product:
+            return product, None
+    alias = SkuAlias.objects.select_related("product", "variant").filter(store=store,
+        alias=code.lower()).first()
+    if alias:
+        return alias.product, alias.variant
+    return None
+
+
 def _resolve_sku(store, sku):
-    variant = ProductVariant.objects.select_related("product").filter(product__store=store,
-        sku=sku, is_active=True).first()
-    if variant:
-        return variant.product, variant
-    product = Product.objects.filter(store=store, sku=sku).first()
-    if not product:
+    found = _catalog_item(store, sku)
+    if not found:
         raise UnknownSku(f"SKU {sku} tidak ada di katalog Patuhdata.")
-    if product.variants.filter(is_active=True).exists():
+    product, variant = found
+    if variant is None and product.variants.filter(is_active=True).exists():
         raise ChannelImportError(f"SKU {sku} punya varian: gunakan SKU varian di marketplace.")
-    return product, None
+    return product, variant
 
 
 def import_order(channel, data: MarketplaceOrder, soft: bool = False, batch=None):
@@ -85,7 +107,8 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
     if existing:
         changed = sync_order_state(channel, existing.order, data)
         redated = apply_marketplace_dates(existing.order, data)
-        return existing.order, "updated" if changed or redated else "duplicate"
+        credited = apply_partial_returns(channel, existing.order, data)
+        return existing.order, "updated" if changed or redated or credited else "duplicate"
     if not data.lines:
         raise ChannelImportError("Pesanan tanpa produk.")
     store = channel.store
@@ -144,15 +167,16 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
     try:
         issue_invoice_for_order(order, notes=event_note,
             issued_on=timezone.localdate(data.placed_at) if data.placed_at else None)
-    except Exception:  # noqa: BLE001 - see above
+    except Exception:
         logger.exception("invoice for marketplace order %s could not be issued", order.pk)
     if not soft:
         try:
             commit_order_inventory(order)
-        except Exception:
-            pass  # low stock is non-fatal; stock was already reserved
+        except Exception:  # the stock stays reserved; the order is kept and the log says why
+            logger.exception("stock of marketplace order %s could not be committed", order.pk)
     if data.state in {STATE_SHIPPED, STATE_COMPLETED}:
         sync_order_state(channel, order, data)
+    apply_partial_returns(channel, order, data)
     return order, "created"
 
 
@@ -464,10 +488,50 @@ def parse_orders_csv(upload):
 IMPORT_FINISHED = {STATE_COMPLETED} | REVERSING
 
 
+def import_rule(states, finished_only=False, include_cancelled=True):
+    """``(finished_only, include_cancelled, wanted states)`` for the person's choice of statuses."""
+    if states is not None:
+        states = set(states)
+        return True, bool(states & REVERSING), states
+    return finished_only, include_cancelled, IMPORT_FINISHED
+
+
+def decide(data, known, *, wanted, finished_only, include_cancelled, status_map=None):
+    """What an import does with one order of the file: ``(order, None)`` to import it (with the status the
+    person chose applied), or ``(order, summary key)`` naming why it is left out. ``known`` holds the order IDs
+    already imported for the shop: those are always brought up to date. Shared by ``import_orders`` and the
+    check before import (``import_check``), so both apply one rule."""
+    from dataclasses import replace
+
+    from .status_choice import SKIP
+    from .status_choice import key as status_key
+    chosen = (status_map or {}).get(status_key(data.status_text))
+    if chosen == SKIP:
+        return data, "status_skipped"
+    if chosen:
+        data = replace(data, state_override=chosen)
+    if (data.state in REVERSING and data.external_id not in known
+            and (not include_cancelled or data.state not in wanted)):
+        return data, "cancelled_skipped"
+    if finished_only and data.state not in wanted and data.external_id not in known:
+        return data, "not_finished"
+    return data, None
+
+
+def known_orders(channel, ids):
+    """The order IDs among ``ids`` already imported for ``channel``."""
+    known = set()
+    ids = list(ids)
+    for start in range(0, len(ids), 500):
+        known.update(ChannelOrder.objects.filter(channel=channel,
+            external_order_id__in=ids[start:start + 500]).values_list("external_order_id", flat=True))
+    return known
+
+
 def import_orders(channel, orders, soft: bool = False,
                   file_name: str = "", imported_by=None, skipped: int = 0,
                   category: str = "regular", finished_only: bool = False, include_cancelled: bool = True,
-                  states=None, show_in_orders: bool = True, status_map=None):
+                  states=None, show_in_orders: bool = True, status_map=None, batch=None, summary=None):
     """Import each order, create an ImportBatch record, return summary.
 
     ``finished_only``: a marketplace file lists orders at every stage. An order the marketplace calls
@@ -485,52 +549,39 @@ def import_orders(channel, orders, soft: bool = False,
     one already imported is still brought up to date. Dibatalkan (cancelled) and Retur (returned) are chosen
     separately.
 
+    ``batch`` / ``summary``: carry on an import made in parts (``order_jobs``): the orders join that batch and
+    the counts add to that summary.
+
     ``status_map``: ``{status text (lower-cased): category}`` the person chose on the import page
     (``status_choice.MARKETPLACE``). It overrides the guess from the words; "skip" leaves the order out entirely,
     even one imported before (counted in ``status_skipped``)."""
-    from dataclasses import replace
     from decimal import Decimal
 
-    from .status_choice import SKIP
-    from .status_choice import key as status_key
-    if states is not None:
-        states = set(states)
-        finished_only = True
-        include_cancelled = bool(states & REVERSING)
-        wanted = states
-    else:
-        wanted = IMPORT_FINISHED
-    batch = ImportBatch.objects.create(
-        store=channel.store, channel=channel, imported_by=imported_by,
-        file_name=file_name[:255], is_soft=soft,
-        category=category if category in {c for c, _ in ImportBatch.CAT_CHOICES} else "regular",
-        show_in_orders=show_in_orders,
-    )
-
-    summary = {"created": 0, "duplicates": 0, "updated": 0, "cancelled": 0, "errors": [],
-               "soft": soft, "not_finished": 0, "no_stock": 0, "new_products": 0, "cancelled_skipped": 0,
-               "status_skipped": 0, "batch_id": str(batch.id)}
-    total_amount = Decimal(0)
+    finished_only, include_cancelled, wanted = import_rule(states, finished_only, include_cancelled)
+    if batch is None:
+        batch = ImportBatch.objects.create(
+            store=channel.store, channel=channel, imported_by=imported_by,
+            file_name=file_name[:255], is_soft=soft,
+            category=category if category in {c for c, _ in ImportBatch.CAT_CHOICES} else "regular",
+            show_in_orders=show_in_orders,
+        )
+    if summary is None:
+        summary = {}
+    for key in ("created", "duplicates", "updated", "cancelled", "not_finished", "no_stock", "new_products",
+            "cancelled_skipped", "status_skipped", "partial_returns"):
+        summary.setdefault(key, 0)
+    summary.setdefault("errors", [])
+    summary["soft"], summary["batch_id"] = soft, str(batch.id)
+    total_amount = Decimal(str(summary.get("amount") or 0))
     known = set()
     if finished_only or not include_cancelled:
-        ids = [data.external_id for data in orders]
-        for start in range(0, len(ids), 500):
-            known.update(ChannelOrder.objects.filter(channel=channel,
-                external_order_id__in=ids[start:start + 500]).values_list("external_order_id", flat=True))
+        known = known_orders(channel, (data.external_id for data in orders))
 
     for data in orders:
-        chosen = (status_map or {}).get(status_key(data.status_text))
-        if chosen == SKIP:
-            summary["status_skipped"] += 1
-            continue
-        if chosen:
-            data = replace(data, state_override=chosen)
-        if (data.state in REVERSING and data.external_id not in known
-                and (not include_cancelled or data.state not in wanted)):
-            summary["cancelled_skipped"] += 1
-            continue
-        if finished_only and data.state not in wanted and data.external_id not in known:
-            summary["not_finished"] += 1
+        data, skip = decide(data, known, wanted=wanted, finished_only=finished_only,
+            include_cancelled=include_cancelled, status_map=status_map)
+        if skip:
+            summary[skip] += 1
             continue
         try:
             order, outcome = import_order_outcome(channel, data, soft=soft, batch=batch)
@@ -567,6 +618,8 @@ def import_orders(channel, orders, soft: bool = False,
             summary["duplicates"] += 1
         if data.state in REVERSING and outcome == "updated":
             summary["cancelled"] += 1
+        if data.state not in REVERSING and any(line.returned for line in data.lines):
+            summary["partial_returns"] += 1
 
     # Update batch totals now that we know them
     batch.order_count = summary["created"]
@@ -577,6 +630,7 @@ def import_orders(channel, orders, soft: bool = False,
         + summary["status_skipped"])
     batch.error_count = len(summary["errors"])
     batch.total_amount = total_amount
+    summary["amount"] = str(total_amount)
     batch.save(update_fields=["order_count", "duplicate_count", "updated_count", "cancelled_count",
                                "skipped_count",
                                "error_count", "total_amount"])

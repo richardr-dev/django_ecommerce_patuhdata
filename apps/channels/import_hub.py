@@ -26,12 +26,19 @@ CARDS = [
     ("income", "Penghasilan marketplace", ("Laporan penghasilan / settlement: dana cair ke rekening, biaya per jenis, "
      "PPh 22."), "Shopee · TikTok Shop / Tokopedia · Lazada", "merchant-income-import", "", "channels.income",
      "Marketplace"),
+    ("wallet", "Riwayat saldo penjual", ("Saldo Penjual Shopee / TikTok Shop: dana cair pesanan, penarikan ke bank "
+     "(transfer), iklan dan biaya dari saldo; saldo akhir dicocokkan."), "Riwayat transaksi saldo (.xlsx / .csv)",
+     "merchant-marketplace-recon", "", "channels.income", "Marketplace"),
     ("receipts", "Penerimaan pembayaran", ("Pembayaran pelanggan melunasi invoice (dicocokkan dengan nomor invoice atau "
      "Referensi)."), "Template Patuhdata · penerimaan penjualan Accurate", "merchant-receipt-import",
      "merchant-receipt-import-template", "sales.edit", "Penjualan"),
     ("products", "Produk", ("Produk, SKU, harga, harga pokok, dan stok. Kunci SKU atau nama produk; periksa dulu sebelum "
      "simpan."), "Template Patuhdata · daftar barang Accurate", "merchant-product-import",
      "merchant-product-import-template", "catalog.edit", "Stok"),
+    ("marketplace_products", "Produk dari Shopee / TikTok Shop", ("File produk Seller Center menjadi produk "
+     "dengan varian dan ukuran; SKU marketplace dipakai apa adanya agar file pesanan langsung cocok."),
+     "Ubah massal Shopee · edit massal TikTok Shop (.xlsx / .csv)", "merchant-product-import-marketplace", "",
+     "catalog.edit", "Stok"),
     ("customers", "Pelanggan", "Nama, kode pelanggan, kontak, alamat, NPWP, termin.", ("Template Patuhdata · pelanggan "
      "Accurate (isi ID Pelanggan sama dengan Customer No. di faktur)"), "merchant-customer-import",
      "merchant-customer-import-template", "customers.edit", "Pelanggan"),
@@ -58,6 +65,8 @@ CARDS = [
 ]
 LAST_ACTION = {"sales": ("invoice.created", {"details__mode": "batch"}), "income": ("channel.income_imported", {}),
     "receipts": ("receipts.imported", {}), "products": ("products.csv_imported", {}),
+    "marketplace_products": ("products.marketplace_imported", {}),
+    "wallet": ("channel.wallet_imported", {}),
     "customers": ("customers.imported", {}), "suppliers": ("suppliers.imported", {}), "bills": ("bills.imported", {})}
 
 

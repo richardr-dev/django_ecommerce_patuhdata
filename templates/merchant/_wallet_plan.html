@@ -1,0 +1,28 @@
+{% load icons books %}{% if error %}<div class="dp-card-body"><div class="notice warn" role="alert">{% icon "alert" %}<span>{{ error }}</span></div></div>
+{% elif rows %}
+<div class="dp-card-body" style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px"><input type="hidden" name="source" value="{{ source|default:'file' }}">
+  <div class="tiles">
+    <div class="tile accent"><small>Akan dicatat</small><strong>{{ summary.counts.new }}</strong><span>baris baru</span></div>
+    <div class="tile"><small>Sudah tercatat</small><strong>{{ summary.counts.done }}</strong><span>tidak dicatat dua kali</span></div>
+    <div class="tile"><small>Perlu tindakan</small><strong{% if summary.counts.wait %} style="color:var(--ds-warn)"{% endif %}>{{ summary.counts.wait }}</strong><span>pilih akun / impor pesanan</span></div>
+    {% if summary.file_balance is not None %}<div class="tile"><small>Saldo di file {{ summary.balance_on|date:"d M" }}</small><strong>{{ summary.file_balance|rp }}</strong><span>di buku {{ summary.book_balance|rp }}{% if summary.balance_gap %} · selisih {{ summary.balance_gap|rp }}{% endif %}</span></div>{% endif %}
+  </div>
+  {% if summary.balance_gap %}<div class="notice info">{% icon "info" %}<span>Saldo buku dihitung sebelum file ini dicatat. Setelah dicatat, selisihnya biasanya hilang; sisanya berasal dari transaksi sebelum {{ summary.first|date:"d M Y" }} yang belum dicatat.</span></div>{% endif %}
+  <div class="scroll-x" style="position:relative"><table class="tbl wl-rows" data-no-row-link>
+    <thead><tr><th>Tanggal</th><th>Transaksi</th><th>Jenis</th><th class="num">Jumlah</th><th>Dicatat ke</th><th>Keterangan</th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="st-{{ r.status }}">
+      <td>{{ r.on|date:"d M Y" }}</td><td>{{ r.text|default:"—" }}{% if r.order_id %}<br><small>Pesanan {{ r.order_id }}</small>{% endif %}</td>
+      <td>{% for code, label in kinds.items %}{% if code == r.kind %}{{ label }}{% endif %}{% endfor %}</td>
+      <td class="num">{{ r.amount|signed_rp }}</td>
+      <td data-no-row>{% if r.kind == "income" %}dana cair pesanan{% elif r.kind == "withdrawal" %}transfer ke bank{% elif r.status == "done" %}—{% else %}
+        <label class="sr-only" for="acc-{{ forloop.counter }}">Akun untuk {{ r.text }}</label>
+        <select id="acc-{{ forloop.counter }}" name="acc_{{ r.key }}"><option value="">— pilih akun —</option>{% for code, label in account_choices %}<option value="{{ code }}"{% if code == r.account %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}</td>
+      <td>{% if r.status == "new" %}<span class="pill pill-info">dicatat</span>{% elif r.status == "done" %}<span class="pill pill-paid">sudah</span>{% elif r.status == "wait" %}<span class="pill pill-overdue">tunggu</span>{% else %}<span class="pill">lewati</span>{% endif %} <small>{{ r.note }}</small></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="toolbar">
+    <button type="button" class="btn" hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-target="#wl-plan">{% icon "search" %} Periksa lagi</button>
+    <button class="btn-primary" name="action" value="book" data-confirm="Catat {{ summary.counts.new }} baris dari {{ file_name }}? Baris yang perlu tindakan dilewati." data-confirm-ok="Catat" data-confirm-tone="neutral"{% if not summary.counts.new %} disabled{% endif %}>{% icon "check" %} Catat ke pembukuan</button>
+  </div>
+</div>
+{% else %}<div class="dp-card-body"><p class="dp-help" style="margin:0">Pilih file: isinya diperiksa dulu, belum ada yang dicatat.</p></div>{% endif %}

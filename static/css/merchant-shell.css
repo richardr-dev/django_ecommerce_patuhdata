@@ -1635,6 +1635,18 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #ffffff; }
 .sm-wrap { display: grid; gap: 8px; }
 .sm-table td small.sm-note { display: block; color: var(--ds-muted, #5b7186); font-size: 11.5px; font-weight: 400; }
 .sm-select { width: 100%; }
+/* Periksa dulu on Impor pesanan (templates/merchant/_import_status_map.html) */
+.ic-report { display: grid; gap: 12px; margin-top: 6px; }
+.ic-title { font-size: 15px; font-weight: 600; margin: 0; }
+.ic-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.ic-block { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--ds-line, #d6e6f0); }
+.ic-block h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.ic-block .dp-help { margin: 0; }
+.ic-block td small.sm-note { display: block; color: var(--ds-muted, #5b7186); font-size: 11.5px; }
+.ic-block input[name="match_to"] { width: 100%; }
+.ic-list { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.ij-list { display: grid; gap: 16px; }
+.ij-tiles { margin-top: 14px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .sm-select.sm-skip, .sm-select.sm-cancelled { color: #b85d00; }
 .sm-select.sm-returned, .sm-select.sm-return { color: #c92a2a; }
 

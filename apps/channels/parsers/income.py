@@ -25,6 +25,7 @@ DATE_WORDS = ("tanggal dana dilepaskan", "dana dilepaskan", "release date", "set
 TAX_WORDS = ("pph 22", "pph pasal 22", "pph22", "pajak penghasilan", "withholding tax", "income tax")
 FEE_WORDS = [
     ("pph22", TAX_WORDS),
+    ("ads", ("biaya iklan", "iklan", "ads fee", "ads payment", "advertis", "gmv max", "promosi berbayar")),
     ("affiliate", ("afiliasi", "affiliate", "ams")),
     ("voucher", ("voucher", "diskon ditanggung penjual", "seller discount", "seller coupon")),
     ("commission", ("komisi", "commission")),

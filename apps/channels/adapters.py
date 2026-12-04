@@ -44,6 +44,7 @@ class OrderLine:
     name: str = ""
     line_total: Decimal | None = None  # exact total when unit_price x quantity would round
     bundle: str = ""  # SKU of the bundle this line is a component of
+    returned: int = 0  # units of this line the buyer sent back on an order that otherwise stands (partial return)
 
 
 # Where an order stands on the marketplace, whatever the marketplace calls it. Only ``active``,

@@ -1,0 +1,8 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Proses impor pesanan{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-import' %}">Impor pesanan</a> › <span>Proses</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Proses impor pesanan</h1>
+  <p>File besar diimpor bertahap di latar belakang, 50 pesanan per langkah. Pesanan yang sudah masuk tetap tersimpan.</p></div></div>
+{% include "merchant/_import_jobs.html" %}
+{% endblock %}

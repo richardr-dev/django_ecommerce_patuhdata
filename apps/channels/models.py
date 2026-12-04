@@ -240,7 +240,10 @@ class ChannelOrderIncome(models.Model):
     service and admin fees, shipping, vouchers and affiliate commission. Built from the
     marketplace's income report, so each order has a real net revenue and margin."""
     FEE_FIELDS = ["commission", "service_fee", "admin_fee", "shipping_fee", "voucher",
-        "affiliate", "other_fee"]
+        "affiliate", "ads", "other_fee"]
+    # Ads the marketplace took out of the release (TikTok GMV Max, Shopee "biaya iklan"): booked to the
+    # marketplace's Iklan account (6410–6440), so reports reading ads from the ledger leave it out of the fees.
+    FEES_WITHOUT_ADS = [name for name in FEE_FIELDS if name != "ads"]
     channel_order = models.OneToOneField(ChannelOrder, on_delete=models.CASCADE,
         related_name="income")
     commission = models.DecimalField(max_digits=14, decimal_places=2, default=0)
@@ -249,6 +252,7 @@ class ChannelOrderIncome(models.Model):
     shipping_fee = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     voucher = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     affiliate = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    ads = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     # Whatever the marketplace deducted that its report does not itemise.
     other_fee = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     # PPh 22 the marketplace collected (PMK 37/2025). Tax, not a fee: never part of FEE_FIELDS or total_fees.
@@ -261,6 +265,10 @@ class ChannelOrderIncome(models.Model):
     @property
     def total_fees(self):
         return sum((getattr(self, name) for name in self.FEE_FIELDS), 0)
+
+    @property
+    def fees_without_ads(self):
+        return self.total_fees - self.ads
 
 
 class ImportPreference(models.Model):
@@ -300,3 +308,37 @@ class MarketplaceHold(models.Model):
     class Meta:
         ordering = ["id"]
         indexes = [models.Index(fields=["channel", "external_order_id"])]
+
+
+class OrderImportJob(models.Model):
+    """A large order file imported by the worker in parts (``order_jobs.run_jobs``): the orders as read from the
+    file and the page's choices are kept, and each part joins one ``ImportBatch``. Every order is imported once
+    (``ChannelOrder`` is unique), so a job that stopped is finished by uploading the same file again."""
+    QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
+    STATUSES = [(QUEUED, "Menunggu"), (RUNNING, "Diproses"), (DONE, "Selesai"), (FAILED, "Berhenti")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="order_import_jobs")
+    channel = models.ForeignKey(SalesChannel, on_delete=models.CASCADE, related_name="import_jobs")
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, related_name="+")
+    file_name = models.CharField(max_length=255, blank=True)
+    orders = models.JSONField(default=list)
+    options = models.JSONField(default=dict)
+    batch = models.ForeignKey(ImportBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    status = models.CharField(max_length=10, choices=STATUSES, default=QUEUED)
+    total = models.PositiveIntegerField(default=0)
+    position = models.PositiveIntegerField(default=0)
+    summary = models.JSONField(default=dict)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    @property
+    def percent(self):
+        return int(self.position * 100 / self.total) if self.total else 0
+
+    @property
+    def running(self):
+        return self.status in (self.QUEUED, self.RUNNING)

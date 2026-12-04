@@ -48,11 +48,13 @@ def expand_bundle(bundle, line):
 def find_mapping(channel, sku):
     """The channel's SKU map entry, or the bundle sold under that SKU, as ``(product, variant,
     bundle)`` (all None when neither exists)."""
-    entry = ChannelSku.objects.select_related("product", "variant", "bundle").filter(
-        channel=channel, external_sku=sku).first()
+    code = (sku or "").strip()
+    entries = ChannelSku.objects.select_related("product", "variant", "bundle").filter(channel=channel)
+    entry = entries.filter(external_sku=code).first() or entries.filter(external_sku__iexact=code).first()
     if entry:
         return entry.product, entry.variant, entry.bundle
-    bundle = Bundle.objects.filter(store=channel.store, sku=sku, is_active=True).first()
+    bundles = Bundle.objects.filter(store=channel.store, is_active=True)
+    bundle = bundles.filter(sku=code).first() or bundles.filter(sku__iexact=code).first()
     return None, None, bundle
 
 
@@ -73,7 +75,22 @@ def map_sku(channel, external_sku, *, product=None, variant=None, bundle=None):
         raise MappingError("Pilih produk atau paket.")
     entry, _ = ChannelSku.objects.update_or_create(channel=channel, external_sku=external_sku,
         defaults={"product": product, "variant": variant, "bundle": bundle})
+    if product and not bundle:
+        remember_alias(channel.store, external_sku, product=product, variant=variant)
     return entry
+
+
+def remember_alias(store, code, *, product, variant=None):
+    """Keep a code matched to an item as a store-wide ``SkuAlias`` too, so Buat banyak invoice, the sales sheet
+    and every marketplace shop know it (one list of "this code means that item"). A real SKU is never an alias."""
+    from apps.catalog.models import Product, ProductVariant, SkuAlias
+    code = (code or "").strip()
+    if not code or Product.objects.filter(store=store, sku__iexact=code).exists() or \
+            ProductVariant.objects.filter(product__store=store, sku__iexact=code).exists():
+        return None
+    alias, _ = SkuAlias.objects.update_or_create(store=store, alias=code.lower(),
+        defaults={"product": product, "variant": variant})
+    return alias
 
 
 @transaction.atomic

@@ -103,3 +103,86 @@ def _rank(status):
     if status == "completed":
         return STATE_RANK[STATE_COMPLETED]
     return STATE_RANK["active"]
+
+
+def apply_partial_returns(channel, order, data):
+    """Credit the units the marketplace file says came back on an order that otherwise stands (Shopee "Returned
+    quantity", TikTok "Sku Quantity of return"). One credit note per import that finds new returned units, at what
+    the buyer paid per unit (the line's own discount and its share of the order's seller discount taken off),
+    settled against the payout (``EXCESS_PLATFORM``: the marketplace refunds the buyer and pays the seller less).
+    Units whose stock was taken go back on the shelf. Safe to repeat: units already credited on the invoice are
+    never credited again. Returns the credit note made, or None."""
+    from decimal import ROUND_DOWN, Decimal
+
+    from django.utils import timezone
+
+    from apps.orders.models import InventoryMovement
+    from apps.tax.credit_notes import CreditNoteError, create_credit_note, credited_quantity
+    from apps.tax.invoice_drafts import unit_credit
+    from apps.tax.returns import _invoice_items
+
+    from .models import ChannelOrder
+
+    wanted = {}
+    for line in data.lines:
+        if line.returned > 0:
+            key = line.sku.strip().lower()
+            wanted[key] = wanted.get(key, 0) + line.returned
+    if not wanted or data.state in REVERSING:
+        return None
+    order = Order.objects.get(pk=order.pk)
+    if order.status in TERMINAL:
+        return None
+    invoice = Invoice.objects.filter(order=order).exclude(status__in=[Invoice.STATUS_VOID,
+        Invoice.STATUS_DRAFT]).first()
+    if invoice is None:
+        return None   # the worker issues it later; the next import of the file credits the return
+    scale = ((invoice.subtotal - invoice.discount) / invoice.subtotal) if invoice.subtotal else Decimal(1)
+    groups, bundles = {}, []
+    for order_line in order.items.all():
+        key = order_line.sku.strip().lower()
+        if order_line.bundle_sku and order_line.bundle_sku.strip().lower() in wanted:
+            bundles.append(order_line.bundle_sku)
+            continue
+        if key in wanted and not order_line.bundle_sku:
+            groups.setdefault(key, []).append(order_line)
+    rows = []
+    for key, order_lines in groups.items():
+        items, seen = [], set()
+        for order_line in order_lines:
+            for item in _invoice_items(invoice, order_line):
+                if item.pk not in seen:
+                    seen.add(item.pk)
+                    items.append(item)
+        restock = InventoryMovement.objects.filter(order_item__in=order_lines,
+            kind__in=["commit", "deficit"]).exists()
+        todo = Decimal(wanted[key]) - sum((credited_quantity(item) for item in items), Decimal(0))
+        for item in items:
+            if todo <= 0:
+                break
+            take = min(todo, item.quantity - credited_quantity(item))
+            if take <= 0:
+                continue
+            price = (unit_credit(item) * scale).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            rows.append({"item": item, "description": item.description, "quantity": take,
+                "unit_price": price, "restock": restock})
+            todo -= take
+    attention = ""
+    if bundles:
+        attention = (f"Retur sebagian untuk paket {', '.join(sorted(set(bundles)))}: buat nota kredit dari "
+            "invoice secara manual.")
+    note = None
+    if rows:
+        label = PLATFORMS[channel.platform].label
+        try:
+            with transaction.atomic():
+                note = create_credit_note(invoice, lines=rows, issued_on=timezone.localdate(), reason="return",
+                    notes=f"Retur sebagian dari {label}, pesanan {data.external_id}",
+                    excess_action=CreditNote.EXCESS_PLATFORM)
+                OrderStatusEvent.objects.create(order=order, status=order.status,
+                    note=f"{label}: {sum(int(r['quantity']) for r in rows)} barang diretur · nota kredit {note.number}")
+        except CreditNoteError as error:
+            attention = f"Retur sebagian belum tercatat: {error}"
+    if attention:
+        ChannelOrder.objects.filter(order=order).update(attention=attention[:300])
+    return note
