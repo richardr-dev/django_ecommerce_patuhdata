@@ -45,8 +45,9 @@ def order(order_id, status="COMPLETED", units=2, shipping=9000):
 class FakeTikTok:
     """Answers like the TikTok Shop Partner API: routes on the path, records every call."""
 
-    def __init__(self, orders=(), products=(), statements=()):
+    def __init__(self, orders=(), products=(), statements=(), returns=()):
         self.orders, self.products, self.statements, self.calls = list(orders), list(products), list(statements), []
+        self.returns = list(returns)
 
     def __call__(self, url, *, method="GET", encoded_payload=None, payload=None, headers=None, **kwargs):
         parsed = urlparse(url)
@@ -72,6 +73,8 @@ class FakeTikTok:
             return {**ok, "data": {"statement_transactions": [{"type": "ORDER", "order_id": "TT1",
                 "settlement_amount": "25000", "platform_commission_amount": "-2500", "transaction_fee_amount": "-600",
                 "affiliate_commission_amount": "-1000", "withholding_tax_amount": "-150"}], "next_page_token": ""}}
+        if path == tiktok_api.RETURNS_SEARCH_PATH:
+            return {**ok, "data": {"return_orders": self.returns, "next_page_token": ""}}
         if path == tiktok_api.WITHDRAWALS_PATH:
             now = int(timezone.now().timestamp()) - 60
             return {**ok, "data": {"withdrawals": [
@@ -241,3 +244,27 @@ class TikTokApiTests(TestCase):
         client.force_login(self.owner)
         self.assertContains(client.get(reverse("merchant-wallet-import", args=[self.channel.pk])),
             "Ambil dari TikTok Shop")
+
+    def test_returns_the_marketplace_finished_are_credited_once(self):
+        from apps.tax.models import CreditNote
+        self.connected()
+        back = [{"return_id": "r1", "order_id": "TT1", "return_status": "RETURN_OR_REFUND_REQUEST_COMPLETE",
+                "return_line_items": [{"seller_sku": "KOPI"}]},
+            {"return_id": "r2", "order_id": "TT1", "return_status": "RETURN_OR_REFUND_REQUEST_PENDING",
+                "return_line_items": [{"seller_sku": "KOPI"}]},       # still argued: not counted
+            {"return_id": "r3", "order_id": "TT9", "return_status": "RETURN_OR_REFUND_REQUEST_COMPLETE",
+                "return_line_items": [{"seller_sku": "KOPI"}]}]       # never imported: waits
+        fake = FakeTikTok(orders=[order("TT1")], returns=back)
+        with patch.object(tiktok_api, "request_json", fake):
+            summary = pull_one_channel(self.channel, imported_by=self.owner)
+            self.assertEqual((summary["returns"]["orders"], summary["returns"]["credited"]), (2, 1))
+            pull_one_channel(self.channel, imported_by=self.owner)   # the same return seen again
+        note = CreditNote.objects.get()
+        self.assertEqual((note.excess_action, note.items.get().quantity), (CreditNote.EXCESS_PLATFORM, 1))
+        self.assertEqual(note.items.get().unit_price, D(14000))   # what the buyer paid for the unit
+        self.level.refresh_from_db()
+        self.assertEqual(self.level.on_hand, 9)                  # 2 sold, 1 back on the shelf
+        self.channel.refresh_from_db()
+        self.assertIsNotNone(self.channel.last_return_sync_at)
+        with patch.object(tiktok_api, "request_json", fake):
+            self.assertIsNone(pull_one_channel(self.channel)["returns"])   # the worker waits an hour

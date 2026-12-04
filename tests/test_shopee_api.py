@@ -39,7 +39,7 @@ class FakeShopee:
 
     def __init__(self, orders=(), items=()):
         self.orders, self.items, self.calls = list(orders), list(items), []
-        self.escrows = []
+        self.escrows, self.returns = [], []
 
     def __call__(self, url, *, method="GET", payload=None, **kwargs):
         parsed = urlparse(url)
@@ -65,6 +65,8 @@ class FakeShopee:
             return {"response": {"order_sn": query["order_sn"], "order_income": {"escrow_amount": 36500,
                 "commission_fee": 2400, "service_fee": 1500, "seller_transaction_fee": 1400,
                 "withholding_tax": 200}}}
+        if path == shopee_api.RETURN_LIST_PATH:
+            return {"response": {"return": self.returns, "more": False}}   # every window answers the same rows
         if path == shopee_api.UPDATE_STOCK_PATH:
             return {"response": {"failure_list": [], "success_list": [{"model_id": 0}]}}
         return {"error": "error_not_found", "message": path}
@@ -140,6 +142,20 @@ class ShopeeApiTests(TestCase):
         self.assertIsNotNone(self.channel.last_order_sync_at)
         detail_call = next(c for c in fake.calls if c[0] == shopee_api.ORDER_DETAIL_PATH)
         self.assertEqual((detail_call[2]["access_token"], detail_call[2]["shop_id"]), ("acc", "555"))
+
+    def test_accepted_returns_are_credited_once(self):
+        from apps.tax.models import CreditNote
+        self.connected()
+        fake = FakeShopee(orders=[detail("DONE")])
+        fake.returns = [{"return_sn": "R1", "order_sn": "DONE", "status": "ACCEPTED",
+            "item": [{"item_sku": "KOPI", "amount": 1}]}]
+        with patch.object(shopee_api, "request_json", fake):
+            summary = pull_one_channel(self.channel, imported_by=self.owner)
+            pull_one_channel(self.channel, imported_by=self.owner)
+        self.assertEqual(summary["returns"], {"orders": 1, "credited": 1, "errors": []})
+        self.assertEqual(CreditNote.objects.get().items.get().quantity, 1)   # windows overlap; counted once
+        self.level.refresh_from_db()
+        self.assertEqual(self.level.on_hand, 9)
 
     def test_products_are_matched_and_stock_is_pushed(self):
         from apps.channels.services import match_listings, push_stock_updates
@@ -240,3 +256,13 @@ class ShopeeApiTests(TestCase):
             pull_one_channel(self.channel)
         self.level.refresh_from_db()
         self.assertEqual((self.level.on_hand, self.level.reserved), (7, 0))
+
+
+class ShopeeReturnListTests(TestCase):
+    def test_only_accepted_returns_count_per_order_and_sku(self):
+        rows = [{"return_sn": "R1", "order_sn": "A1", "status": "ACCEPTED",
+                "item": [{"variation_sku": "KOPI-01", "item_sku": "KOPI", "amount": 2}]},
+            {"return_sn": "R2", "order_sn": "A1", "status": "COMPLETED", "item": [{"item_sku": "TEH", "amount": 1}]},
+            {"return_sn": "R3", "order_sn": "A2", "status": "REQUESTED", "item": [{"item_sku": "TEH", "amount": 1}]},
+            {"return_sn": "R4", "order_sn": "A3", "status": "CANCELLED", "item": [{"item_sku": "TEH", "amount": 1}]}]
+        self.assertEqual(shopee_api.returned_units(rows), {"A1": {"KOPI-01": 2, "TEH": 1}})

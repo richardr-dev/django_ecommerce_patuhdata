@@ -560,8 +560,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   per order). **Holding stock for orders in progress** (`channels/holds.py`, `MarketplaceHold`, migration
   `channels/0014`): a paid, unfinished order seen through the API reserves its free units (`reserve` movements,
   source `marketplace_hold`; no money, no on-hand change); finishing (the import then takes the stock), cancelling or
-  returning releases them, and any import of the order (file too) releases first. Not built yet: returns API,
-  webhooks (push).
+  returning releases them, and any import of the order (file too) releases first.
+  **Returns from the API** (2026-12-04, `services.pull_returns`, `SalesChannel.last_return_sync_at`, migration
+  `channels/0017`; tests `test_accepted_returns_are_credited_once` (Shopee) and
+  `test_returns_the_marketplace_finished_are_credited_once` (TikTok); **not yet run against either**): hourly from the
+  worker, at once on "Sinkron sekarang", the last 30 days of returns are read (`ShopeeAdapter.fetch_returns`:
+  `get_return_list`, statuses ACCEPTED / COMPLETED / REFUND_PAID; `TikTokAdapter.fetch_returns`: `returns/search`,
+  finished statuses, one line item per unit) as `{order: {sku: units}}` and each imported order goes through
+  `lifecycle.apply_partial_returns`, the file's rule: one `EXCESS_PLATFORM` credit note at what the buyer paid,
+  restocked when the sale took stock, units already credited never again. An order not imported yet waits; if the
+  order later turns "returned", `take_back_sale` voids the note before the invoice. Not built yet: webhooks (push).
   **TikTok Shop API connector, also for Tokopedia** (2026-12-04, `channels/tiktok_api.py`, `channels/connectors.py`,
   tests `tests/test_tiktok_api.py`; **not yet run against TikTok Shop**: needs the app's keys). Partner API 202309:
   sign = HMAC-SHA256(secret, secret + path + sorted params (no sign/access_token) + JSON body + secret), the exact

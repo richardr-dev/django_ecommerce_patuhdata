@@ -718,6 +718,48 @@ def pull_one_channel(channel, *, imported_by=None):
     channel.save(update_fields=["last_error", "last_order_sync_at"])
     summary["held"], summary["released"] = summary_holds
     summary["income"] = pull_income(channel, actor=imported_by, force=imported_by is not None)
+    summary["returns"] = pull_returns(channel, force=imported_by is not None)
+    return summary
+
+
+RETURNS_BACK = timedelta(days=30)   # a return is looked for this long after it was opened
+
+
+def pull_returns(channel, *, force=False):
+    """Returns the marketplace accepted, read from its API: each order's returned units credited through the same
+    ``lifecycle.apply_partial_returns`` as a file's returned quantity (one credit note at what the buyer paid,
+    restocked when the sale took stock, never credited twice). Hourly from the worker, at once on "Sinkron
+    sekarang". Returns ``{"orders": n, "credited": n, "errors": [...]}`` or None when not due."""
+    adapter = adapter_for(channel)
+    if not hasattr(adapter, "fetch_returns"):
+        return None
+    if not force and channel.last_return_sync_at and timezone.now() - channel.last_return_sync_at < INCOME_EVERY:
+        return None
+    end = timezone.now()
+    try:
+        found = adapter.fetch_returns(end - RETURNS_BACK, end)
+    except (ChannelNotReady, ProviderError) as error:
+        return {"orders": 0, "credited": 0, "errors": [str(error)[:300]]}
+    summary = {"orders": len(found), "credited": 0, "errors": []}
+    known = {co.external_order_id: co for co in ChannelOrder.objects.filter(channel=channel,
+        external_order_id__in=list(found)).select_related("order")}
+    for order_id, units in found.items():
+        channel_order = known.get(order_id)
+        if channel_order is None:
+            continue      # not imported yet: its next import reads the return from the file or the next pull
+        data = MarketplaceOrder(external_id=order_id, buyer_name="", phone="", address="",
+            lines=[OrderLine(sku=sku, quantity=0, unit_price=Decimal(0), returned=count)
+                for sku, count in units.items()], state_override="completed")
+        try:
+            with transaction.atomic():
+                note = apply_partial_returns(channel, channel_order.order, data)
+        except Exception as error:   # one order's refusal must not stop the others; it is reported
+            logger.exception("return of %s could not be credited", order_id)
+            summary["errors"].append(f"{order_id}: {error}"[:300])
+            continue
+        summary["credited"] += note is not None
+    channel.last_return_sync_at = end
+    channel.save(update_fields=["last_return_sync_at"])
     return summary
 
 

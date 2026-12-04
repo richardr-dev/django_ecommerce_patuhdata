@@ -170,8 +170,11 @@ def _api_action(request, store, channel, connector, action):
                 elif "orders" in income:
                     text += (f" Dana cair: {income['orders']} pesanan, {income['payouts']} pencairan dicatat"
                         f" (biaya {rp(income['fees'])}, PPh 22 {rp(income['pph22'])}).")
+                returns = summary.get("returns") or {}
+                if returns.get("credited"):
+                    text += f" Retur: {returns['credited']} pesanan dibuatkan nota kredit."
                 messages.success(request, text)
-                for problem in (income.get("errors") or [])[:3]:
+                for problem in ((income.get("errors") or []) + (returns.get("errors") or []))[:3]:
                     messages.warning(request, problem)
         elif action == "payout_bank":
             from apps.accounting.bank import bank_accounts

@@ -49,6 +49,9 @@ UPDATE_STOCK_PATH = "/api/v2/product/update_stock"
 ESCROW_LIST_PATH = "/api/v2/payment/get_escrow_list"
 ESCROW_DETAIL_PATH = "/api/v2/payment/get_escrow_detail"
 WALLET_PATH = "/api/v2/payment/get_wallet_transaction_list"
+RETURN_LIST_PATH = "/api/v2/returns/get_return_list"
+# Return statuses whose units really came back and were refunded (others are still argued or were refused).
+RETURNED = {"ACCEPTED", "COMPLETED", "REFUND_PAID"}
 # Words for Shopee's wallet transaction types, so ``wallet.classify`` reads them like a downloaded history.
 WALLET_TYPES = (("WITHDRAWAL", "Penarikan dana"), ("ADS", "Iklan"), ("ESCROW", "Penghasilan pesanan"),
     ("ADJUSTMENT", "Penyesuaian"), ("FINE", "Denda"), ("PENALTY", "Denda"), ("COMPENSATION", "Kompensasi"),
@@ -262,7 +265,43 @@ def wallet_transactions(rows):
     return out
 
 
+def returned_units(returns):
+    """``get_return_list`` rows → ``{order_sn: {sku: units}}`` of the returns Shopee accepted."""
+    out = {}
+    for row in returns:
+        if str(row.get("status", "")).upper() not in RETURNED or not row.get("order_sn"):
+            continue
+        units = out.setdefault(str(row["order_sn"]), {})
+        for item in row.get("item") or []:
+            sku = (item.get("variation_sku") or item.get("model_sku") or item.get("item_sku") or "").strip()
+            count = int(item.get("amount") or item.get("quantity") or 0)
+            if sku and count > 0:
+                units[sku] = units.get(sku, 0) + count
+    return {order: units for order, units in out.items() if units}
+
+
 class ShopeeAdapter(ChannelAdapter):
+    def fetch_returns(self, start, end):
+        """Accepted returns created between two moments, as ``{order_sn: {sku: units}}``."""
+        rows = []
+        while start < end:
+            stop = min(start + WINDOW, end)
+            page_no = 0
+            while True:
+                page = call(self.channel, RETURN_LIST_PATH, params={"create_time_from": int(start.timestamp()),
+                    "create_time_to": int(stop.timestamp()), "page_size": 100, "page_no": page_no})
+                rows += page.get("return") or []
+                if not page.get("more"):
+                    break
+                page_no += 1
+            start = stop
+        seen, unique = set(), []
+        for row in rows:
+            if row.get("return_sn") not in seen:
+                seen.add(row.get("return_sn"))
+                unique.append(row)
+        return returned_units(unique)
+
     def fetch_wallet(self, start, end):
         """The shop's wallet (Saldo Penjual) transactions from ``start`` to ``end`` (dates), in 15-day windows."""
         begin = timezone.make_aware(datetime.combine(start, datetime.min.time()))

@@ -28,6 +28,7 @@ class SalesChannel(models.Model):
     payout_bank_account = models.ForeignKey("accounting.BankAccount", on_delete=models.SET_NULL, null=True,
         blank=True, related_name="+")
     last_income_sync_at = models.DateTimeField(null=True, blank=True)
+    last_return_sync_at = models.DateTimeField(null=True, blank=True)   # returns read from the API
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

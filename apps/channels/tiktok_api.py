@@ -51,6 +51,9 @@ INVENTORY_PATH = "/product/202309/products/{product_id}/inventory/update"
 STATEMENTS_PATH = "/finance/202309/statements"
 STATEMENT_ORDERS_PATH = "/finance/202309/statements/{statement_id}/statement_transactions"
 WITHDRAWALS_PATH = "/finance/202309/withdrawals"
+RETURNS_SEARCH_PATH = "/return_refund/202309/returns/search"
+# Return statuses whose units really came back and were refunded.
+RETURNED = {"RETURN_OR_REFUND_REQUEST_COMPLETE", "REFUND_COMPLETED", "COMPLETED"}
 
 WINDOW = timedelta(days=15)
 FIRST_SYNC = timedelta(days=30)
@@ -247,6 +250,20 @@ def income_from_statement(row, released_on):
         released_on=released_on, fees=fees, line=0)
 
 
+def returned_units(returns):
+    """``returns/search`` rows → ``{order_id: {sku: units}}`` of the finished returns (one line item per unit)."""
+    out = {}
+    for row in returns:
+        if str(row.get("return_status", "")).upper() not in RETURNED or not row.get("order_id"):
+            continue
+        units = out.setdefault(str(row["order_id"]), {})
+        for item in row.get("return_line_items") or []:
+            sku = (item.get("seller_sku") or "").strip()
+            if sku:
+                units[sku] = units.get(sku, 0) + int(item.get("quantity") or 1)
+    return {order: units for order, units in out.items() if units}
+
+
 def _windows(start, end):
     while start < end:
         stop = min(start + WINDOW, end)
@@ -310,6 +327,25 @@ class TikTokAdapter(ChannelAdapter):
             token = page.get("next_page_token") or ""
             if not token:
                 return rows
+
+    def fetch_returns(self, start, end):
+        """Finished returns created between two moments, as ``{order_id: {sku: units}}``."""
+        rows, seen = [], set()
+        for begin, stop in _windows(start, end):
+            token = ""
+            while True:
+                page = call(self.channel, RETURNS_SEARCH_PATH, method="POST",
+                    params={"page_size": PAGE, "page_token": token},
+                    payload={"create_time_ge": int(begin.timestamp()), "create_time_lt": int(stop.timestamp())})
+                for row in page.get("return_orders") or page.get("returns") or []:
+                    key = row.get("return_id")
+                    if key not in seen:
+                        seen.add(key)
+                        rows.append(row)
+                token = page.get("next_page_token") or ""
+                if not token:
+                    break
+        return returned_units(rows)
 
     def fetch_wallet(self, start, end):
         """Withdrawals from the shop's TikTok balance to the bank between two dates, as wallet rows
