@@ -437,7 +437,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   keeps completed rows, drops a withdrawal created and cancelled, and words the type (`WALLET_TYPES`) so
   `wallet.classify` reads it like a file; then the same `plan` / `apply`. Rows carry Shopee's transaction id
   (`extra["txid"]` → the `mw-` key), so the API never books one twice; mixing API and file for the same days could,
-  so use one source per shop.
+  so use one source per shop. A connected TikTok Shop / Tokopedia shop gets the same button
+  (`TikTokAdapter.fetch_wallet`: `/finance/202309/withdrawals`, successful WITHDRAW rows only, id `tw-<id>`; its
+  settled orders reach the balance through the income sync). `wallet.api_ready` / `api_label` go through
+  `connectors.for_channel`.
+  **Beranda** (`recon.todo_items`, added to "Perlu tindakan" for anyone with `channels.income`, Starter too): marketplace
+  orders not released after `LATE_DAYS`, and (full books only, since matching needs Kas & bank) withdrawals not on
+  the bank statement after `LATE_TRANSFER` days, both linking Rekonsiliasi marketplace.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

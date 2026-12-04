@@ -251,11 +251,16 @@ def parse(rows):
 
 
 def api_ready(channel):
-    """True when the shop's wallet can be read from the marketplace API (Shopee, connected)."""
-    if channel.platform != "shopee" or not channel.encrypted_credentials:
-        return False
-    from . import shopee_api
-    return shopee_api.configured()
+    """True when the shop's wallet can be read from the marketplace API (Shopee or TikTok Shop, connected)."""
+    from .connectors import for_channel
+    connector = for_channel(channel)
+    return bool(connector and channel.connection == "api" and channel.encrypted_credentials and connector.ready)
+
+
+def api_label(channel):
+    from .connectors import for_channel
+    connector = for_channel(channel)
+    return connector.label if connector else ""
 
 
 def from_api(channel, start, end):
@@ -267,12 +272,12 @@ def from_api(channel, start, end):
     try:
         found = adapter_for(channel).fetch_wallet(start, end)
     except (ChannelNotReady, ProviderError) as error:
-        raise WalletError(f"Shopee: {error}"[:300]) from error
+        raise WalletError(f"{api_label(channel)}: {error}"[:300]) from error
     rows = [WalletRow(line=number, on=on, text=text[:300], amount=amount, order_id=order[:80], balance=balance,
         extra={"txid": txid} if txid else {}) for number, (on, text, amount, order, balance, txid)
         in enumerate(found, start=1)]
     if not rows:
-        raise WalletError("Tidak ada transaksi saldo selesai di Shopee pada periode ini.")
+        raise WalletError(f"Tidak ada transaksi saldo selesai di {api_label(channel)} pada periode ini.")
     rows.sort(key=lambda r: (r.on, r.line))
     return rows
 

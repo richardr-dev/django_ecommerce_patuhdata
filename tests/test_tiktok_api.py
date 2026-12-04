@@ -72,6 +72,13 @@ class FakeTikTok:
             return {**ok, "data": {"statement_transactions": [{"type": "ORDER", "order_id": "TT1",
                 "settlement_amount": "25000", "platform_commission_amount": "-2500", "transaction_fee_amount": "-600",
                 "affiliate_commission_amount": "-1000", "withholding_tax_amount": "-150"}], "next_page_token": ""}}
+        if path == tiktok_api.WITHDRAWALS_PATH:
+            now = int(timezone.now().timestamp()) - 60
+            return {**ok, "data": {"withdrawals": [
+                {"id": "w1", "type": "WITHDRAW", "amount": "50000", "status": "SUCCESS", "create_time": now},
+                {"id": "w2", "type": "WITHDRAW", "amount": "9000", "status": "FAILED", "create_time": now},
+                {"id": "w3", "type": "SETTLE", "amount": "25000", "status": "SUCCESS", "create_time": now}],
+                "next_page_token": ""}}
         if path.startswith("/product/202309/products/") and path.endswith("/inventory/update"):
             return {**ok, "data": {}}
         return {"code": 40006, "message": f"not found {path}"}
@@ -212,3 +219,25 @@ class TikTokApiTests(TestCase):
         self.assertEqual(client.get(reverse("merchant-tiktok-callback"), {"code": "c1", "state": "bad"}).status_code,
             404)
         self.assertContains(client.get(url), "Sinkron pesanan sekarang")
+
+    def test_withdrawals_from_the_balance_become_transfers_once(self):
+        from apps.accounting import bank
+        from apps.accounting.models import CashTransaction
+        from apps.channels import wallet
+        self.connected()
+        account = wallet.ensure_wallet(self.channel)
+        bca = bank.add_bank_account(self.store, name="BCA", kind="bank")
+        self.assertTrue(wallet.api_ready(self.channel))
+        today = timezone.localdate()
+        with patch.object(tiktok_api, "request_json", FakeTikTok()):
+            rows = wallet.plan(self.channel, wallet.from_api(self.channel, today, today))
+            self.assertEqual([(r.kind, r.amount, r.status) for r in rows], [("withdrawal", D(-50000), "new")])
+            wallet.apply(self.channel, rows, bank_account=bca)
+            again = wallet.plan(self.channel, wallet.from_api(self.channel, today, today))
+        self.assertEqual([r.status for r in again], ["done"])
+        transfer = CashTransaction.objects.get()
+        self.assertEqual((transfer.bank_account, transfer.to_bank_account, transfer.total), (account, bca, D(50000)))
+        client = Client()
+        client.force_login(self.owner)
+        self.assertContains(client.get(reverse("merchant-wallet-import", args=[self.channel.pk])),
+            "Ambil dari TikTok Shop")

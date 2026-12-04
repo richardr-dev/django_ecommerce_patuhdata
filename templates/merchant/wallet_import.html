@@ -9,11 +9,11 @@
 <form method="post" enctype="multipart/form-data" class="panel" id="wl-form" data-unsaved>{% csrf_token %}
   <header><div><h2>File riwayat saldo</h2><p>Masuk ke akun <b>{{ wallet.name }}</b>.</p></div></header>
   <div class="dp-card-body wl-grid">
-    {% if api_ready %}<div class="field wl-api"><span>Langsung dari Shopee <span class="pill pill-paid">Terhubung</span></span>
+    {% if api_ready %}<div class="field wl-api"><span>Langsung dari {{ api_label }} <span class="pill pill-paid">Terhubung</span></span>
       <div class="wl-api-row"><label><span class="sr-only">Dari</span>Dari <input type="date" name="api_from" value="{{ api_from|date:'Y-m-d' }}"></label>
         <label><span class="sr-only">Sampai</span>sampai <input type="date" name="api_to" value="{{ api_to|date:'Y-m-d' }}"></label>
-        <button type="button" class="btn" hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"source": "api"}' hx-target="#wl-plan">{% icon "download" %} Ambil dari Shopee</button></div>
-      <small>Tanpa unduh file. Atau unggah file di bawah.</small></div>{% endif %}
+        <button type="button" class="btn" hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"source": "api"}' hx-target="#wl-plan">{% icon "download" %} Ambil dari {{ api_label }}</button></div>
+      <small>Tanpa unduh file.{% if api_label == "TikTok Shop" %} Dana cair pesanan masuk lewat sinkron penghasilan; di sini penarikan ke bank.{% endif %} Atau unggah file di bawah.</small></div>{% endif %}
     <label class="field"><span>File (.xlsx atau .csv)</span><input type="file" name="file" accept=".xlsx,.csv"
       hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"source": "file"}' hx-target="#wl-plan" hx-trigger="change"></label>
     <label class="field"><span>Penarikan masuk ke rekening</span><select name="bank" onchange="this.form.querySelector('[data-new-bank]').hidden = this.value !== 'new'">{% for b in banks %}<option value="{{ b.pk }}"{% if chosen_bank and chosen_bank.pk == b.pk %} selected{% elif not chosen_bank and not ask_new_bank and forloop.first %} selected{% endif %}>{{ b.name }}</option>{% endfor %}<option value="new"{% if ask_new_bank %} selected{% endif %}>+ Rekening bank baru…</option></select>

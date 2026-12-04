@@ -478,3 +478,26 @@ class ShopeeWalletApiTests(Base):
             self.client.post(url, {"source": "api", "bank": self.bca.pk, "action": "book"})
         self.assertEqual(CashTransaction.objects.count(), 2)          # the withdrawal and the ads
         self.assertTrue(ChannelOrderIncome.objects.filter(channel_order__external_order_id="S1").exists())
+
+
+class BerandaTests(Base):
+    def test_late_money_and_unmatched_withdrawals_are_on_beranda(self):
+        later = self.today + timedelta(days=recon.LATE_DAYS)
+        rows = recon.todo_items(self.store, later)
+        self.assertEqual([r["count"] for r in rows], [2])
+        self.assertIn("belum cair", rows[0]["label"])
+        wallet.ensure_wallet(self.channel)
+        wallet.apply(self.channel, wallet.plan(self.channel, self.parsed()), bank_account=self.bca)
+        rows = recon.todo_items(self.store, self.today + timedelta(days=recon.LATE_TRANSFER))
+        self.assertIn("penarikan saldo marketplace belum ada di mutasi bank", [r["label"] for r in rows])
+        self.assertEqual(len(recon.todo_items(self.store, self.today + timedelta(days=recon.LATE_TRANSFER),
+            full_books=False)), 0)       # Starter cannot match bank lines: no row it cannot act on
+
+    def test_the_rows_show_on_beranda(self):
+        from unittest import mock
+        self.client.force_login(self.owner)
+        row = {"count": 2, "label": "pesanan marketplace belum cair lewat 14 hari (Rp200.000)",
+            "url": reverse("merchant-marketplace-recon"), "action": "Periksa →", "icon": "alert", "tone": "warn"}
+        with mock.patch("apps.channels.recon.todo_items", return_value=[row]):
+            page = self.client.get(reverse("merchant-dashboard"))
+        self.assertContains(page, "pesanan marketplace belum cair")

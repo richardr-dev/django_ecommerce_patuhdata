@@ -50,6 +50,7 @@ PRODUCT_SEARCH_PATH = "/product/202309/products/search"
 INVENTORY_PATH = "/product/202309/products/{product_id}/inventory/update"
 STATEMENTS_PATH = "/finance/202309/statements"
 STATEMENT_ORDERS_PATH = "/finance/202309/statements/{statement_id}/statement_transactions"
+WITHDRAWALS_PATH = "/finance/202309/withdrawals"
 
 WINDOW = timedelta(days=15)
 FIRST_SYNC = timedelta(days=30)
@@ -309,6 +310,36 @@ class TikTokAdapter(ChannelAdapter):
             token = page.get("next_page_token") or ""
             if not token:
                 return rows
+
+    def fetch_wallet(self, start, end):
+        """Withdrawals from the shop's TikTok balance to the bank between two dates, as wallet rows
+        ``(day, text, amount, order, balance, transaction id)``. Settled orders reach the balance through
+        ``fetch_income`` (the statements), so only what left it is read here."""
+        begin = timezone.make_aware(datetime.combine(start, datetime.min.time()))
+        finish = timezone.make_aware(datetime.combine(end, datetime.max.time()))
+        rows, seen = [], set()
+        for low, high in _windows(begin, finish):
+            token = ""
+            while True:
+                page = call(self.channel, WITHDRAWALS_PATH, params={"create_time_ge": int(low.timestamp()),
+                    "create_time_lt": int(high.timestamp()), "types": "WITHDRAW", "page_size": PAGE,
+                    "page_token": token})
+                for row in page.get("withdrawals") or []:
+                    key = str(row.get("id") or "")
+                    if key in seen or str(row.get("status", "")).upper() not in {"SUCCESS", "SUCCEEDED", "COMPLETED"}:
+                        continue
+                    if str(row.get("type", "WITHDRAW")).upper() != "WITHDRAW":
+                        continue
+                    seen.add(key)
+                    amount = -abs(_money(row.get("amount")))
+                    when = _moment(row.get("create_time"))
+                    if amount and when:
+                        rows.append((timezone.localdate(when), "Penarikan dana ke rekening", amount, "", None,
+                            f"tw-{key}"))
+                token = page.get("next_page_token") or ""
+                if not token:
+                    break
+        return rows
 
     def push_stock(self, listing, quantity):
         _require_config()

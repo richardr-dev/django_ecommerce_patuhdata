@@ -237,6 +237,29 @@ def record_ads(channel, *, on, amount, paid_from, note="", actor=None):
         description=f"{text} · {channel.name}"[:300], actor=actor)
 
 
+def todo_items(store, today=None, *, full_books=True):
+    """Beranda's "Perlu tindakan" rows for marketplace money (both packages): sales not released after
+    ``LATE_DAYS``, and (with the books) withdrawals the bank statement has not shown after ``LATE_TRANSFER`` days."""
+    from django.urls import reverse
+    today = today or timezone.localdate()
+    url = reverse("merchant-marketplace-recon")
+    items = []
+    count, total = late_releases(store, today)
+    if count:
+        items.append({"count": count, "label": f"pesanan marketplace belum cair lewat {LATE_DAYS} hari "
+            f"({_rp(total)})", "url": url, "action": "Periksa →", "icon": "alert", "tone": "warn"})
+    if full_books:
+        late = 0
+        for channel in shops(store):
+            account = wallet_of(channel)
+            if account is not None:
+                late += sum(1 for w in withdrawals(account, today - timedelta(days=60), today, today) if w["late"])
+        if late:
+            items.append({"count": late, "label": "penarikan saldo marketplace belum ada di mutasi bank",
+                "url": url, "action": "Cocokkan →", "icon": "cash", "tone": "warn"})
+    return items
+
+
 def build(store, start, end, channel=None):
     pack = marketplace_tax.build(store, start, end)
     rows = {row["channel"].pk: row for row in pack["shops"]}

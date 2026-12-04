@@ -154,6 +154,7 @@ def merchant_wallet_import(request, channel_id):
     banks.sort(key=lambda b: not real_bank(b))
     context = {"channel": channel, "wallet": account, "banks": banks, "kinds": wallet.KINDS,
         "ask_new_bank": not any(real_bank(b) for b in banks), "api_ready": wallet.api_ready(channel),
+        "api_label": wallet.api_label(channel),
         "api_from": timezone.localdate() - timedelta(days=30), "api_to": timezone.localdate(),
         "account_choices": _accounts(store)}
     if request.method == "POST" and account is not None:
@@ -175,7 +176,7 @@ def merchant_wallet_import(request, channel_id):
             if source == "api":
                 start, end = _api_period(request.POST, context)
                 found = wallet.from_api(channel, start, end)
-                name = f"Shopee {start:%d/%m/%Y}–{end:%d/%m/%Y}"
+                name = f"{wallet.api_label(channel)} {start:%d/%m/%Y}–{end:%d/%m/%Y}"
             else:
                 if upload is None:
                     raise wallet.WalletError("Pilih file riwayat saldo.")
