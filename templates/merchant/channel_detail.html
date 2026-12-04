@@ -11,34 +11,34 @@
     <div class="dp-card-body" style="display:grid;gap:10px"><a class="btn" href="{% url 'merchant-channel-stock' channel.id %}" data-no-soft>{% icon "download" %} Unduh stok CSV</a>
       {% if merchant_role != "viewer" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="match"><button class="btn btn-block">Cocokkan SKU baru dari katalog</button></form>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button class="btn btn-block" data-confirm="{% if channel.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %} toko ini?" data-confirm-ok="Ya" data-confirm-tone="neutral">{% if channel.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %} toko ini</button></form>{% endif %}
-      {% if channel.platform != "shopee" %}<p class="dp-help" style="margin:0">Sinkronisasi API otomatis: menunggu persetujuan {{ platform.partner_program }}.</p>{% endif %}</div></section></div>
-{% if channel.platform == "shopee" %}
+      {% if not api %}<p class="dp-help" style="margin:0">Sinkronisasi API otomatis: menunggu persetujuan {{ platform.partner_program }}.</p>{% endif %}</div></section></div>
+{% if api %}
 <section class="panel api-card" id="api">
-  <header><div><h2>Koneksi API Shopee</h2>
-    <p>{% if channel.connection == "api" %}Terhubung ke toko Shopee <b>{{ channel.external_shop_id }}</b>. Pesanan yang <b>Selesai</b> masuk sebagai penjualan, yang batal mengembalikannya; stok dikirim ke Shopee setiap ada perubahan.{% elif shopee_ready %}Hubungkan toko ini agar pesanan masuk sendiri dan stok di Shopee ikut {{ platform_name }}, tanpa ekspor-impor file.{% else %}Belum tersedia: kunci partner Shopee Open Platform belum dipasang oleh pengelola platform (Platform › Integrasi). Sementara itu, pakai impor file di atas.{% endif %}</p></div>
+  <header><div><h2>Koneksi API {{ api.label }}</h2>
+    <p>{% if channel.connection == "api" %}Terhubung ke toko {{ api.label }} <b>{{ channel.external_shop_id }}</b>. Pesanan yang <b>Selesai</b> masuk sebagai penjualan, yang batal mengembalikannya; stok dikirim ke {{ api.label }} setiap ada perubahan.{% elif api_ready %}Hubungkan toko ini agar pesanan masuk sendiri dan stok di {{ api.label }} ikut {{ platform_name }}, tanpa ekspor-impor file.{% else %}Belum tersedia: kunci aplikasi {{ api.label }} belum dipasang oleh pengelola platform (Platform › Integrasi). Sementara itu, pakai impor file di atas.{% endif %}</p></div>
     {% if channel.connection == "api" %}<span class="pill pill-completed">Terhubung</span>{% else %}<span class="pill pill-draft">Belum terhubung</span>{% endif %}</header>
   {% if channel.connection == "api" %}
   <dl class="kv dp-card-body">
     <div><span>Sinkron pesanan terakhir</span><span>{% if channel.last_order_sync_at %}{{ channel.last_order_sync_at|date:"d M Y H:i" }}{% else %}belum pernah{% endif %}</span></div>
-    <div><span>SKU yang stoknya dikirim ke Shopee</span><span><b>{{ api_listings }}</b> dari {{ listings|length }}</span></div>
+    <div><span>SKU yang stoknya dikirim ke {{ api.label }}</span><span><b>{{ api_listings }}</b> dari {{ listings|length }}</span></div>
     <div><span>Stok ditahan untuk pesanan dalam proses</span><span>{% if holds.orders %}<b>{{ holds.units }}</b> unit · {{ holds.orders }} pesanan{% else %}—{% endif %}</span></div>
     <div><span>Biaya &amp; dana cair terakhir dibaca</span><span>{% if channel.last_income_sync_at %}{{ channel.last_income_sync_at|date:"d M Y H:i" }}{% elif channel.payout_bank_account %}belum pernah{% else %}menunggu rekening pencairan{% endif %}</span></div>
   </dl>
-  {% if merchant_role != "viewer" %}<form method="post" class="api-bank dp-card-body">{% csrf_token %}<input type="hidden" name="action" value="shopee_payout_bank">
-    <label class="field"><span>Dana cair Shopee masuk ke</span><select name="bank_account"><option value="">— pilih rekening —</option>{% for b in banks %}<option value="{{ b.pk }}"{% if b.pk == channel.payout_bank_account_id %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
+  {% if merchant_role != "viewer" %}<form method="post" class="api-bank dp-card-body">{% csrf_token %}<input type="hidden" name="action" value="api_payout_bank">
+    <label class="field"><span>Dana cair {{ api.label }} masuk ke</span><select name="bank_account"><option value="">— pilih rekening —</option>{% for b in banks %}<option value="{{ b.pk }}"{% if b.pk == channel.payout_bank_account_id %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>
     <button class="btn">Simpan</button>
-    <p class="dp-help">Komisi, biaya layanan, PPh 22 dan dana yang cair dicatat otomatis ke rekening ini, sama seperti mengunggah file Penghasilan.</p>
+    <p class="dp-help">Komisi, biaya layanan, PPh 22 dan dana yang cair dicatat otomatis ke rekening ini, sama seperti mengunggah file Penghasilan. Pilih akun "Saldo {{ api.label }}" (Rekonsiliasi marketplace) agar penarikan ke bank bisa dicocokkan.</p>
   </form>{% endif %}
   {% endif %}
-  {% if merchant_role != "viewer" and shopee_ready or merchant_role != "viewer" and channel.connection == "api" %}
+  {% if merchant_role != "viewer" and api_ready or merchant_role != "viewer" and channel.connection == "api" %}
   <footer class="api-actions">
     {% if channel.connection == "api" %}
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="shopee_sync"><button class="btn-primary">{% icon "swap" %} Sinkron pesanan sekarang</button></form>
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="shopee_items"><button class="btn">{% icon "box" %} Ambil produk Shopee</button></form>
-      <form method="post" data-confirm="Putuskan koneksi Shopee? Pesanan dan stok tidak lagi disinkronkan; toko kembali memakai impor file." data-confirm-ok="Putuskan">{% csrf_token %}<input type="hidden" name="action" value="shopee_disconnect"><button class="btn btn-danger">Putuskan</button></form>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="api_sync"><button class="btn-primary">{% icon "swap" %} Sinkron pesanan sekarang</button></form>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="api_items"><button class="btn">{% icon "box" %} Ambil produk {{ api.label }}</button></form>
+      <form method="post" data-confirm="Putuskan koneksi {{ api.label }}? Pesanan dan stok tidak lagi disinkronkan; toko kembali memakai impor file." data-confirm-ok="Putuskan">{% csrf_token %}<input type="hidden" name="action" value="api_disconnect"><button class="btn btn-danger">Putuskan</button></form>
     {% else %}
-      <form method="post" data-no-soft>{% csrf_token %}<input type="hidden" name="action" value="shopee_connect"><button class="btn-primary">{% icon "link" %} Hubungkan Shopee</button></form>
-      <span class="dp-help">Anda akan diarahkan ke Shopee untuk masuk dan menyetujui akses, lalu kembali ke sini.</span>
+      <form method="post" data-no-soft>{% csrf_token %}<input type="hidden" name="action" value="api_connect"><button class="btn-primary">{% icon "link" %} Hubungkan {{ api.label }}</button></form>
+      <span class="dp-help">Anda akan diarahkan ke {{ api.label }} untuk masuk dan menyetujui akses, lalu kembali ke sini.</span>
     {% endif %}
   </footer>{% endif %}
 </section>

@@ -711,7 +711,7 @@ def pull_one_channel(channel, *, imported_by=None):
     from . import holds
     summary_holds = holds.follow(channel, orders)   # in progress: hold the stock; finished or gone: give it back
     summary = import_orders(channel, orders, states=IMPORT_FINISHED, imported_by=imported_by,
-        file_name="API Shopee" if channel.platform == "shopee" else "API")
+        file_name="API Shopee" if channel.platform == "shopee" else "API TikTok Shop")
     channel.last_error = "; ".join(summary["errors"])[:300]
     if not summary["errors"]:
         channel.last_order_sync_at = started

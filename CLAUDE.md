@@ -555,7 +555,20 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `channels/0014`): a paid, unfinished order seen through the API reserves its free units (`reserve` movements,
   source `marketplace_hold`; no money, no on-hand change); finishing (the import then takes the stock), cancelling or
   returning releases them, and any import of the order (file too) releases first. Not built yet: returns API,
-  webhooks (push), TikTok Shop (incl. Tokopedia).
+  webhooks (push).
+  **TikTok Shop API connector, also for Tokopedia** (2026-12-04, `channels/tiktok_api.py`, `channels/connectors.py`,
+  tests `tests/test_tiktok_api.py`; **not yet run against TikTok Shop**: needs the app's keys). Partner API 202309:
+  sign = HMAC-SHA256(secret, secret + path + sorted params (no sign/access_token) + JSON body + secret), the exact
+  signed body is sent (`encoded_payload`), token in header `x-tts-access-token`, `shop_cipher` on every shop call.
+  "Hubungkan TikTok Shop" → `services.tiktokshop.com/open/authorize?service_id=&state=` (signed state, salt
+  `tiktok-connect`) → the app's fixed Redirect URL `merchant-tiktok-callback` (`/books/marketplace/tiktok/callback/`,
+  shown on Platform › Integrasi) → `connect` trades the code and takes the ID-region shop's id and cipher. Orders:
+  `orders/search` by update time (`order_from_api`: one line per SKU from TikTok's per-unit line items, original price,
+  seller discount = order discount, buyer shipping after discount: the file import's rule); income: statements →
+  statement transactions (`STATEMENT_FEES` → the income fields incl. ads and PPh 22) into `payout_bank_account`;
+  stock: `products/{id}/inventory/update`; "Ambil produk TikTok Shop" (`match_items`). `adapter_for` gives
+  `TikTokAdapter` to tiktok_shop and tokopedia shops; the channel page's API card and actions (`api_*`, old `shopee_*`
+  still accepted) serve both through `connectors.for_channel`.
 - **Tukar barang on an invoice** (`tax/exchanges.py:exchange_line`, `InvoiceExchange`, button and dialog on the invoice page,
   `tax/exchange_views.py`, route `merchant-invoice-exchange`, permission `sales.edit`, idem scope `invoice_exchange`;
   tests `tests/test_invoice_exchange.py`; built 2026-11-26). Works with sizes kept as separate SKUs (any SKU, variant SKU

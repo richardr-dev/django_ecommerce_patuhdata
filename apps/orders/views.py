@@ -2935,17 +2935,16 @@ def merchant_integrations(request):
 def _marketplace_connections(store):
     """Each marketplace shop of the company and whether it runs on the API, can be connected now (the
     platform's partner keys are in), or still waits for the connector."""
-    from apps.channels import partner_keys
+    from apps.channels.connectors import for_platform
     from apps.channels.models import SalesChannel
 
-    ready = {"shopee": partner_keys.shopee().ready}
     rows = []
     for channel in SalesChannel.objects.filter(store=store, is_active=True).order_by("platform", "name"):
         if channel.connection == "api":
             state, label = "ok", "Terhubung lewat API"
-        elif ready.get(channel.platform):
+        elif (connector := for_platform(channel.platform)) and connector.ready:
             state, label = "ready", "Siap dihubungkan"
-        elif channel.platform == "shopee":
+        elif connector:
             state, label = "wait", "Menunggu kunci partner platform"
         else:
             state, label = "file", "Impor file (API belum tersedia)"

@@ -43,9 +43,11 @@
       <span class="pi-state{% if tiktok.ready %} ok{% endif %}">{% if tiktok.ready %}Kunci tersimpan{% if tiktok.source == "server" %} · dari server{% endif %}{% else %}Belum dipasang{% endif %}</span></div>
     <ol class="pi-steps">
       <li>Daftar di <a href="https://partner.tiktokshop.com" target="_blank" rel="noopener">partner.tiktokshop.com</a> sebagai developer (ISV), buat aplikasi untuk pasar Indonesia.</li>
-      <li>Salin App key, App secret dan Service ID ke sini.</li>
+      <li>Isi <b>Redirect URL</b> aplikasi dengan alamat di bawah, minta izin API Order, Product, Finance dan Authorization.</li>
+      <li>Salin App key, App secret dan Service ID ke sini. Setelah itu tiap perusahaan menekan "Hubungkan TikTok Shop" di halaman tokonya (TikTok Shop atau Tokopedia).</li>
     </ol>
-    <p class="ln-msg bad" style="margin-top:12px">Konektor TikTok Shop belum dibuat. Kunci bisa disimpan sekarang; tombol "Hubungkan" di halaman toko muncul setelah konektornya selesai. Sementara itu pakai impor file.</p>
+    <label class="ln-field" style="margin-top:14px"><span>Redirect URL untuk TikTok Shop</span><input class="ln-copy" readonly value="{{ tiktok_callback }}" onclick="this.select()" aria-label="Redirect URL TikTok Shop"></label>
+    <p class="ln-msg" style="margin-top:12px">Konektor belum diuji dengan aplikasi TikTok Shop sungguhan. Uji dulu dengan satu toko, lalu periksa pesanan, biaya dan stoknya.</p>
     <form method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="section" value="tiktok">
       <div class="ln-grid">
         <label class="ln-field"><span>App key</span><span class="ln-input"><input name="tiktok_app_key" autocomplete="off" value="{% if post %}{{ post.tiktok_app_key }}{% else %}{{ conf.tiktok_app_key }}{% endif %}"></span></label>

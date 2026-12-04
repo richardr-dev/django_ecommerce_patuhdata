@@ -484,4 +484,5 @@ def platform_integrations(request):
         "shopee_key_shown": _masked(conf.shopee_partner_key),
         "tiktok_secret_shown": _masked(conf.tiktok_app_secret),
         "shopee_callback": settings.PUBLIC_BASE_URL + reverse("merchant-shopee-callback"),
+        "tiktok_callback": settings.PUBLIC_BASE_URL + reverse("merchant-tiktok-callback"),
         "connected": connected, "post": request.POST if error else None})

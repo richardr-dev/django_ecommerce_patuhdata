@@ -117,6 +117,7 @@ class CompanyIntegrationPageTests(TestCase):
         self.client.force_login(self.owner)
         self.shopee = SalesChannel.objects.create(store=self.store, platform="shopee", name="Toko Shopee")
         SalesChannel.objects.create(store=self.store, platform="tiktok_shop", name="Toko TikTok")
+        SalesChannel.objects.create(store=self.store, platform="lazada", name="Toko Lazada")   # no connector yet
 
     def test_shops_and_their_connection(self):
         page = self.client.get(reverse("merchant-integrations"))
@@ -132,3 +133,8 @@ class CompanyIntegrationPageTests(TestCase):
         self.shopee.connection = "api"
         self.shopee.save()
         self.assertContains(self.client.get(reverse("merchant-integrations")), "Terhubung lewat API")
+        conf.tiktok_app_key, conf.tiktok_app_secret = "6abc", "tt-secret-1234"     # TikTok Shop has a connector too
+        conf.save()
+        rows = {row["channel"].platform: row["state"] for row in
+            self.client.get(reverse("merchant-integrations")).context["marketplace_rows"]}
+        self.assertEqual((rows["tiktok_shop"], rows["lazada"]), ("ready", "file"))

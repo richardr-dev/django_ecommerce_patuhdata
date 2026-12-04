@@ -30,6 +30,7 @@ urlpatterns = [
         name="merchant-income-import"),
     path("books/paket/", mapping_views.merchant_bundles, name="merchant-bundles"),
     path("books/marketplace/shopee/callback/", views.merchant_shopee_callback, name="merchant-shopee-callback"),
+    path("books/marketplace/tiktok/callback/", views.merchant_tiktok_callback, name="merchant-tiktok-callback"),
     path("books/marketplace/<int:channel_id>/", views.merchant_channel_detail,
         name="merchant-channel-detail"),
     path("books/marketplace/<int:channel_id>/stock.csv", views.channel_stock_csv,

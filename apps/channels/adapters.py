@@ -144,4 +144,8 @@ def adapter_for(channel):
     if channel.platform == "shopee" and adapter is ChannelAdapter:   # the live connector (imports this module)
         from .shopee_api import ShopeeAdapter
         adapter = ShopeeAdapter
+    elif channel.platform in ("tiktok_shop", "tokopedia") and adapter is ChannelAdapter:
+        # Tokopedia sellers are on the TikTok Shop Partner API
+        from .tiktok_api import TikTokAdapter
+        adapter = TikTokAdapter
     return adapter(channel)

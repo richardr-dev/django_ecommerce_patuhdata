@@ -20,6 +20,7 @@ from apps.shops.permissions import roles
 
 from . import shopee_api
 from .adapters import PLATFORMS
+from .connectors import for_channel
 from .forms import OrdersImportForm, SalesChannelForm
 from .import_prefs import (
     STATES as IMPORT_STATES,  # marketplace statuses a person can choose to import
@@ -40,6 +41,7 @@ OrdersCsvForm = OrdersImportForm
 
 CHANNEL_ROLES = roles("channels.manage")
 SHOPEE_SALT = "shopee-connect"
+TIKTOK_SALT = "tiktok-connect"
 
 
 @login_required(login_url="/login/")
@@ -83,8 +85,9 @@ def merchant_channel_detail(request, channel_id):
             added = match_listings(channel)
             messages.success(request, f"{added} SKU baru dicocokkan.")
             return redirect("merchant-channel-detail", channel_id=channel.id)
-        if action.startswith("shopee_") and channel.platform == "shopee":
-            return _shopee_action(request, store, channel, action)
+        connector = for_channel(channel)
+        if connector and action.startswith(("shopee_", "api_")):
+            return _api_action(request, store, channel, connector, action.split("_", 1)[1])
         if action == "toggle":
             channel.is_active = not channel.is_active
             channel.save(update_fields=["is_active"])
@@ -116,8 +119,8 @@ def merchant_channel_detail(request, channel_id):
         csv_form=import_form,  # template still uses csv_form variable name
         import_form=import_form,
         summary=summary, platform=PLATFORMS[channel.platform],
-        shopee_ready=channel.platform == "shopee" and shopee_api.configured(),
-        banks=_banks(store) if channel.platform == "shopee" else [],
+        api=for_channel(channel), api_ready=bool(for_channel(channel) and for_channel(channel).ready),
+        banks=_banks(store) if for_channel(channel) else [],
         holds=channel.holds.aggregate(orders=Count("external_order_id", distinct=True), units=Sum("quantity")),
         api_listings=channel.listings.exclude(external_item_id="").count() if channel.connection == "api" else 0))
 
@@ -133,27 +136,35 @@ def _shopee_redirect(store, channel):
     return f"{settings.PUBLIC_BASE_URL}{reverse('merchant-shopee-callback')}?state={state}"
 
 
-def _shopee_action(request, store, channel, action):
+def _tiktok_state(store, channel):
+    return signing.dumps({"c": channel.id, "s": store.id}, salt=TIKTOK_SALT)
+
+
+def _api_action(request, store, channel, connector, action):
+    """Connect, sync, match products, payout account and disconnect, for Shopee and TikTok Shop alike."""
     from apps.integrations.http import ProviderError
 
     from .adapters import ChannelNotReady
     from .services import pull_one_channel
     back = redirect("merchant-channel-detail", channel_id=channel.id)
+    label = connector.label
     try:
-        if action == "shopee_connect":
-            return redirect(shopee_api.auth_url(_shopee_redirect(store, channel)))
-        if action == "shopee_disconnect":
-            shopee_api.disconnect(channel)
+        if action == "connect":
+            if connector.key == "shopee":
+                return redirect(shopee_api.auth_url(_shopee_redirect(store, channel)))
+            return redirect(connector.module.authorize_url(_tiktok_state(store, channel)))
+        if action == "disconnect":
+            connector.module.disconnect(channel)
             AuditLog.objects.create(store=store, actor=request.user, action="channel.api_disconnected",
                 object_type="SalesChannel", object_id=str(channel.id), details={})
-            messages.success(request, "Koneksi API Shopee diputus. Toko ini kembali memakai impor file.")
-        elif action == "shopee_sync":
+            messages.success(request, f"Koneksi API {label} diputus. Toko ini kembali memakai impor file.")
+        elif action == "sync":
             summary = pull_one_channel(channel, imported_by=request.user)
             if summary["errors"]:
-                messages.error(request, f"Sinkron Shopee belum berhasil: {summary['errors'][0]}")
+                messages.error(request, f"Sinkron {label} belum berhasil: {summary['errors'][0]}")
             else:
                 income = summary.get("income") or {}
-                text = f"Sinkron Shopee: {summary['created']} pesanan baru, {summary.get('updated', 0)} diperbarui."
+                text = f"Sinkron {label}: {summary['created']} pesanan baru, {summary.get('updated', 0)} diperbarui."
                 if income.get("waiting"):
                     text += " " + income["waiting"]
                 elif "orders" in income:
@@ -162,21 +173,53 @@ def _shopee_action(request, store, channel, action):
                 messages.success(request, text)
                 for problem in (income.get("errors") or [])[:3]:
                     messages.warning(request, problem)
-        elif action == "shopee_payout_bank":
+        elif action == "payout_bank":
             from apps.accounting.bank import bank_accounts
             channel.payout_bank_account = next((b for b in bank_accounts(store)
                 if str(b.pk) == request.POST.get("bank_account")), None)
             channel.save(update_fields=["payout_bank_account"])
-            messages.success(request, "Rekening pencairan Shopee disimpan." if channel.payout_bank_account
+            messages.success(request, f"Rekening pencairan {label} disimpan." if channel.payout_bank_account
                 else "Rekening pencairan dikosongkan: biaya dan dana cair tidak ditarik otomatis.")
-        elif action == "shopee_items":
+        elif action == "items":
             match_listings(channel)
-            matched, unknown = shopee_api.match_items(channel)
-            messages.success(request, f"{matched} SKU cocok dengan produk Shopee."
-                + (f" {len(unknown)} SKU Shopee belum ada di katalog: {', '.join(unknown[:5])}." if unknown else ""))
+            matched, unknown = connector.module.match_items(channel)
+            messages.success(request, f"{matched} SKU cocok dengan produk {label}."
+                + (f" {len(unknown)} SKU {label} belum ada di katalog: {', '.join(unknown[:5])}." if unknown else ""))
+        else:
+            raise Http404
     except (ChannelNotReady, ProviderError) as error:
         messages.error(request, str(error))
     return back
+
+
+@login_required(login_url="/login/")
+def merchant_tiktok_callback(request):
+    """TikTok Shop sends the seller back here (the redirect URL set on the app in Partner Center) with ``code``
+    and our signed ``state`` after they approve the app."""
+    from apps.integrations.http import ProviderError
+
+    from . import tiktok_api
+    from .adapters import ChannelNotReady
+    try:
+        state = signing.loads(request.GET.get("state", ""), salt=TIKTOK_SALT, max_age=3600)
+    except signing.BadSignature as error:
+        raise Http404 from error
+    channel = get_object_or_404(SalesChannel, id=state["c"], store_id=state["s"],
+        platform__in=("tiktok_shop", "tokopedia"))
+    _require_roles(request, channel.store, CHANNEL_ROLES)
+    code = request.GET.get("code", "")
+    if not code:
+        messages.error(request, "TikTok Shop tidak mengirim izin. Coba Hubungkan TikTok Shop lagi.")
+    else:
+        try:
+            tiktok_api.connect(channel, code)
+        except (ChannelNotReady, ProviderError, KeyError) as error:
+            messages.error(request, f"Gagal menghubungkan TikTok Shop: {error}")
+        else:
+            AuditLog.objects.create(store=channel.store, actor=request.user, action="channel.api_connected",
+                object_type="SalesChannel", object_id=str(channel.id), details={"shop_id": channel.external_shop_id})
+            messages.success(request, "Toko TikTok Shop terhubung. Pesanan dan stok kini disinkronkan otomatis.")
+    return redirect(reverse("merchant-channel-detail", args=[channel.id]) + f"?store={channel.store_id}")
 
 
 @login_required(login_url="/login/")
