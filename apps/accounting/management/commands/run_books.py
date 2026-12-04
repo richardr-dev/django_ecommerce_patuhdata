@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.accounting import adjustments
+from apps.accounting import adjustments, period_accruals
 from apps.accounting.assets import depreciate
 from apps.accounting.ledger import post_everything
 from apps.accounting.models import FixedAsset
@@ -31,6 +31,7 @@ class Command(BaseCommand):
         for store in Store.objects.all():
             adjusted += len(adjustments.amortize(store, through=last_month_end))
             adjusted += len(adjustments.run_templates(store, today=today))
+            adjusted += len(period_accruals.run(store, through=last_month_end))
         overdue = mark_overdue(today=today)  # before reminders, which read the status
         self.stdout.write(f"{overdue} invoice lewat jatuh tempo.")
         reminded = reminders.run_all(today)

@@ -49,6 +49,7 @@
     <label class="field"><span>Tahun</span><select name="year" id="pack-year">{% for y in years %}<option value="{{ y.year }}"{% if y.year == month_label.year %} selected{% endif %}>{{ y.year }}</option>{% endfor %}</select></label>
     <button class="btn" formaction="{% url 'merchant-emkm-pack' %}">{% icon "file" %} Laporan SAK EMKM</button>
     <button class="btn" formaction="{% url 'merchant-emkm-pack' %}" name="format" value="pdf">{% icon "download" %} PDF SAK EMKM</button>
+    <button class="btn" formaction="{% url 'merchant-full-statements' %}">{% icon "file" %} Laporan keuangan lengkap</button>
     <button class="btn-primary" formaction="{% url 'merchant-audit-pack' %}">{% icon "download" %} Paket audit (Excel)</button>
   </form>
 </section>

@@ -37,6 +37,9 @@ HEADERS = {
 OUT_WORDS = ("keluar", "pengeluaran", "expense", "out", "debit")   # a Jenis cell meaning money out
 # (words in the category or note, account code, direction or "" for both); first match wins
 KEYWORDS = [
+    (("pph 25", "pph25", "angsuran pph"), "1530", "out"),
+    (("pph 29", "pph29"), "2157", "out"),
+    (("pph final", "pph umkm", "pajak umkm", "pp 55", "pp 23", "pph 0,5", "pph 0.5"), "2155", "out"),
     (("gaji", "upah", "lembur", "thr", "honor"), "6200", "out"),
     (("sewa",), "6300", "out"),
     (("iklan shopee", "shopee ads", "ads shopee", "iklan toko shopee"), "6410", "out"),

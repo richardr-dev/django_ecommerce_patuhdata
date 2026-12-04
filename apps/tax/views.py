@@ -1,4 +1,5 @@
 import csv
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,6 +11,7 @@ from django.utils import timezone
 
 from apps.orders.access import get_customer_order_or_404
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import permissions
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 
@@ -153,6 +155,10 @@ def merchant_spt_ppn(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
     year, month = _month(request)
+    if request.method == "POST":
+        _require_roles(request, store, EDIT_ROLES)
+        _spt_settle_action(request, store, year, month)
+        return redirect(f"{reverse('merchant-spt-ppn')}?month={year}-{month:02d}")
     data = spt.worksheet(store, year, month)
     profile = tax_profile(store)
     if request.GET.get("format") == "csv":
@@ -184,8 +190,42 @@ def merchant_spt_ppn(request):
             writer.writerow(["", "", expense.date.isoformat(), expense.vendor or expense.description, "",
                 expense.amount - expense.input_vat, expense.input_vat])
         return response
+    from apps.accounting.bank import bank_accounts
+    from apps.accounting.models import JournalEntry
+    settled = spt.settlement(store, year, month)
+    if settled is not None:
+        settled = JournalEntry.objects.prefetch_related("lines__account").get(pk=settled.pk)
     return render(request, "merchant/spt_ppn.html", _merchant_context(request, store, w=data, profile=profile,
-        month=f"{year}-{month:02d}", month_label=data["start"]))
+        month=f"{year}-{month:02d}", month_label=data["start"], settled=settled, banks=bank_accounts(store),
+        can_settle=permissions.can(request.user, store, "tax.edit"),
+        settle_default=min(data["deadline"], max(timezone.localdate(), data["end"] + timedelta(days=1)))))
+
+
+def _spt_settle_action(request, store, year, month):
+    """Setor PPN: record the masa in the books, or take a wrong record back."""
+    from apps.accounting.models import BankAccount
+    from apps.shops import audit
+
+    from . import spt
+    try:
+        if request.POST.get("action") == "unsettle":
+            reversal = spt.unsettle(store, year, month, actor=request.user)
+            if reversal is not None:
+                audit.log(store, request.user, "tax.ppn_unsettled", reversal, masa=f"{year}-{month:02d}")
+            messages.success(request, f"Catatan setor PPN masa {month:02d}/{year} dibatalkan.")
+            return
+        try:
+            paid_on = date.fromisoformat(request.POST.get("date", ""))
+        except ValueError:
+            messages.error(request, "Tanggal setor tidak valid.")
+            return
+        bank = BankAccount.objects.filter(store=store, pk=request.POST.get("bank") or 0).first()
+        entry = spt.settle(store, year, month, date=paid_on, bank_account=bank,
+            reference=request.POST.get("reference", "").strip()[:80], actor=request.user)
+        audit.log(store, request.user, "tax.ppn_settled", entry, masa=f"{year}-{month:02d}")
+        messages.success(request, f"Setor PPN masa {month:02d}/{year} dicatat di pembukuan.")
+    except spt.SettlementError as error:
+        messages.error(request, str(error))
 
 
 @login_required(login_url="/login/")

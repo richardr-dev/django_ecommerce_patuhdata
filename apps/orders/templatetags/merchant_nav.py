@@ -140,6 +140,7 @@ NAV = [
             Link("Neraca saldo", "merchant-trial-balance"),
             Link("Buku besar & neraca saldo", "merchant-finance"),
             Link("Laporan kuartal", "merchant-quarter-report"),
+            Link("Laporan keuangan lengkap", "merchant-full-statements"),
             Link("Rekap invoice per channel", "merchant-channel-recap"),
             Link("Ekspor data penjualan", "merchant-sales-export"),
             Link("Penjualan semua channel", "merchant-sales-overview"),

@@ -716,6 +716,48 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `idem` key, and takes one optional attachment that is validated before anything is booked.
 - **Budgets and cost centres** (`accounting/budgets.py`): actuals are read from the ledger, cost-centre
   actuals from `JournalEntry.cost_center`, so a posting that should count for a centre must pass it.
+- **Accrual basis, month-end accruals** (`accounting/period_accruals.py`, run daily by `run_books`; tests
+  `tests/test_period_accruals.py` with both worked examples; 2026-12-04, user asked "make sure this is accrual"). Two
+  costs that were only booked when paid are accrued at each open month end from `ACCRUE_FROM` (Nov 2026; earlier months
+  were paid the old way and would count twice): **PPh Final UMKM** `("pph_final_accrual", "YYYY-MM")` 6990 / **2155
+  Utang PPh final** for `monthly_tax(...).pph_to_deposit` (trued up, reverse + post, while the month is open; the deposit
+  is a Kas & bank payment on 2155, the cash import suggests it; `controls.pph_final_payable` warns after the 15th), and
+  **loan interest** run but unpaid `("loan_interest_accrual", "<loan>:YYYY-MM")` 8200 / 2310, reversed the next day
+  (`loan_interest_reversal`), the installment payment books the whole interest as before. Known accrual gaps (not
+  built): deferred tax (PPh badan itself is booked, see Bukukan PPh badan), marketplace fees from
+  the income report/API are booked on the release date rather than the sale date (the sales-sheet path books them at
+  sale), and goods on a surat jalan are revenue only when invoiced (their cost waits in 1410, so the margin matches).
+- **Bukukan PPh badan** (2026-12-04, `tax/income_tax.py`, panel "Bukukan PPh badan" on SPT Tahunan, permission `tax.edit`,
+  audit `tax.income_tax_booked` / `tax.income_tax_unbooked`; tests `tests/test_income_tax.py` with the worked example): companies
+  on the general rates book the worksheet as `("pph_badan", year)` on 31 Dec: Dr 9100 Beban pajak penghasilan (PPh
+  terutang), Cr 1520 (buyer-withheld), 1525 (marketplace PPh 22), 1530 PPh 25 dibayar di muka (the typed credits; PPh 25
+  is paid through Kas & bank on 1530, the cash import suggests it), Cr 2157 Utang PPh 29 or Dr 1540 Klaim lebih bayar.
+  `fiscal.worksheet` adds 9100 back, so its commercial profit is before tax and booking never moves its own base. A
+  changed worksheet → "Bukukan ulang" (reverse + post, strict; refused in a closed year: book before Tutup tahun).
+  `controls.income_tax_booked` (last year: INFO until 30 April, then WARN; WARN when stale or 1530 negative). The full
+  statements show it as Beban pajak penghasilan. Deferred tax is not computed.
+- **Setor PPN** (`tax/spt.settle` / `unsettle`, panel "Setor PPN di pembukuan" on SPT Masa PPN, permission `tax.edit`,
+  audit `tax.ppn_settled`; tests `tests/test_ppn_settlement.py`; 2026-12-04, found by keeping FY2025 like an accountant):
+  `("ppn_settlement", "YYYY-MM")` debits 2100 by the masa's keluaran, credits 1500 by masukan + kompensasi used (never
+  above keluaran) and the bank by the kurang bayar; a lebih bayar stays in 1500. `spt.keluaran` / `masukan` leave these
+  entries and their reversals out (before, booking January's deposit in February made SPT Februari wrong).
+  `controls.ppn_settled` warns (PKP only) for a masa past its lapor deadline without one. The year-end reports also
+  changed: `closing.first_year` skips a year holding only a Saldo awal without revenue/expense lines (a 31 Dec cut-off
+  no longer asks to close the year before), `reports.balance_sheet` lists accounts by code (bank first), the quarter
+  workbook's Neraca compares with the previous quarter end and the audit pack's with the previous year end
+  (`exports.balance_sheet(compare=)`), and Excel headers print `TaxProfile.legal_name`.
+- **Laporan keuangan lengkap** (2026-12-04, user asked for "the full report like the IPO company"; `accounting/full_statements.py`,
+  page Laporan Keuangan › Laporan keuangan lengkap `/books/accounting/laporan-keuangan-lengkap/` (`?year=`, `?kerangka=sakep|sak`,
+  `?format=pdf`), `views_books.merchant_full_statements`, `templates/merchant/full_statements.html`, button on Tutup buku;
+  audit `report.full_statements_exported`; tests `tests/test_full_statements.py`). Listed-company layout (PSAK 201 captions):
+  cover, surat pernyataan direksi (blank), laporan posisi keuangan current / non-current (loan split into the principal due
+  within 12 months), laba rugi by function with PPh final apart and OCI, perubahan ekuitas, arus kas **direct** (loans
+  gross in / out), numbered catatan (only notes with content: aging, inventory roll-forward by source document, fixed-asset
+  movement, loans, tax), and a Lampiran "Tinjauan internal" (ties ledger vs registers, `controls` results, ratios, swings
+  > 25%, manual journals, what is still missing). Every page says **DRAFT · BELUM DIAUDIT**: it never shows an auditor's
+  opinion (only a KAP gives one). Two years only when the earlier year has entries other than the Saldo awal (`has_prev`),
+  else the prior column is the saldo awal. Amounts on statements use `|acct` (negatives in parentheses). Not computed:
+  employee benefit liability (PP 35/2021), PPh badan / deferred tax, related parties (placeholders in the notes).
 - **Year-end closing** (`accounting/closing.py`): `close_year` posts one `("year_close", year)` entry on
   31 Dec that zeroes revenue and expense into Laba ditahan 3300 and locks the books through that day;
   years close in order, never the current year, and only an admin reopens the newest one (the entry is
@@ -1151,7 +1193,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
 
 1100–1199 cash and bank (one per `BankAccount`), 1200 gateway, 1250 piutang usaha,
 1300 marketplace, 1400 persediaan, 1450 persediaan di mitra, 1500 PPN masukan, 1520 PPh dibayar di muka, 1525 PPh 22 dipungut marketplace, 1600/1690 aset
-tetap and akumulasi, 2100 PPN keluaran, 2200 belum teridentifikasi, 2300 utang usaha,
+tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh badan (PPh 29), 1530 PPh 25 dibayar di muka, 1540 klaim lebih bayar PPh badan, 9100 beban pajak penghasilan, 2310 utang biaya (akrual), 2200 belum teridentifikasi, 2300 utang usaha,
 2400 kredit pelanggan, 2500 pinjaman, 3100 modal, 3200 prive, 4100 penjualan, 4200 ongkir,
 4800 retur, 4900 potongan, 4950 pembulatan kasir, 5100 HPP, 6100 biaya gateway, 6155 MDR EDC/QRIS,
 62xx–69xx biaya operasional, 6410–6440 iklan per marketplace, 6250 sampel & promosi barang, 6950 penyusutan, 6960 selisih persediaan, 6965 persediaan rusak, 6990 beban PPh final, 6980 selisih kas kasir, 7100/7200 pendapatan lain,

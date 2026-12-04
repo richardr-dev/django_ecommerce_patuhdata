@@ -56,6 +56,8 @@ OTHER_RECEIVABLE, OTHER_PAYABLE = "1290", "2390"  # Piutang lainnya / Utang lain
 # it is prepaid tax, credited in the SPT Tahunan (1525); under PPh Final UMKM it is part of the month's final tax
 # itself, so it is an expense (6990) and only the rest of the 0,5% is deposited.
 MARKETPLACE_PPH22, PPH_FINAL_EXPENSE = "1525", "6990"
+# PPh Final UMKM accrued at each month end (accounting/period_accruals.py), paid off by the deposit by the 15th.
+PPH_FINAL_PAYABLE = "2155"
 PPH_PREPAID = "1520"  # PPh dibayar di muka: tax a buyer withheld from a payment to us (bukti potong), a credit on our own PPh
 ROUNDING = "4950"  # Pembulatan penjualan: rounding given or taken at the register
 MDR_FEES = "6155"  # Biaya MDR EDC / QRIS found at settlement
@@ -84,10 +86,14 @@ CHART = [
     (INPUT_VAT, "PPN masukan", "asset"),
     (PPH_PREPAID, "PPh dibayar di muka (dipotong pembeli)", "asset"),
     (MARKETPLACE_PPH22, "PPh 22 dipungut marketplace", "asset"),
+    ("1530", "PPh 25 dibayar di muka", "asset"),
+    ("1540", "Klaim lebih bayar PPh badan", "asset"),
     (FIXED_ASSETS, "Aset tetap", "asset"),
     (ACCUMULATED_DEPRECIATION, "Akumulasi penyusutan", "asset"),
     (VAT, "Utang PPN keluaran", "liability"),
     (WITHHELD, "Utang PPh dipotong (21/23/4(2))", "liability"),
+    (PPH_FINAL_PAYABLE, "Utang PPh final", "liability"),
+    ("2157", "Utang PPh badan (PPh 29)", "liability"),
     (BPJS_PAYABLE, "Utang BPJS", "liability"),
     (WAGES_PAYABLE, "Utang gaji", "liability"),
     (UNIDENTIFIED, "Pembayaran belum teridentifikasi", "liability"),
@@ -126,6 +132,7 @@ CHART = [
     (BAD_DEBT, "Beban piutang tak tertagih", "expense"),
     (PPH_FINAL_EXPENSE, "Beban PPh final", "expense"),
     (INTEREST, "Beban bunga", "expense"),
+    ("9100", "Beban pajak penghasilan", "expense"),
     (OTHER_INCOME, "Pendapatan lain-lain (bunga, dll.)", "revenue"),
     (ASSET_GAIN, "Laba (rugi) pelepasan aset", "revenue"),
     (CASH_OVER, "Lebih kas kasir", "revenue"),

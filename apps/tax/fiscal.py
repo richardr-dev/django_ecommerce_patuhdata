@@ -62,6 +62,11 @@ def worksheet(store, year):
     profile = tax_profile(store)
     pl = reports.profit_and_loss(store, date(year, 1, 1), date(year, 12, 31), compare=False)
     commercial, turnover = pl["totals"]["net"]["amount"], pl["totals"]["revenue"]["amount"]
+    # Profit before income tax: the PPh badan this worksheet booked (income_tax.book, 9100) is added back.
+    from apps.accounting.ledger import account_balances
+    booked_tax = next((a.balance for a in account_balances(store, start=date(year, 1, 1), end=date(year, 12, 31),
+        exclude_closing=True) if a.code == "9100"), ZERO)
+    commercial += booked_tax
     rows = list(FiscalAdjustment.objects.filter(store=store, year=year))
     positive = sum((r.amount for r in rows if r.kind == FiscalAdjustment.POSITIVE), ZERO)
     negative = sum((r.amount for r in rows if r.kind == FiscalAdjustment.NEGATIVE), ZERO)

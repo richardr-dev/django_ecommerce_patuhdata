@@ -43,7 +43,8 @@ class Sheet:
         self.widths = {}
         self.ws.sheet_view.showGridLines = False
         if store is not None:
-            self.line(store.name, bold=True, size=14)
+            profile = getattr(store, "tax_profile", None)
+            self.line((profile.legal_name if profile and profile.legal_name else store.name), bold=True, size=14)
             self.line(f"{title}" + (f" · {subtitle}" if subtitle else ""), color="526685")
             self.row += 1
 
@@ -130,8 +131,10 @@ def profit_loss(wb, store, start, end, *, first=False):
     return sheet
 
 
-def balance_sheet(wb, store, as_of, *, first=False):
-    compare = reports._shift_months(as_of, -1)
+def balance_sheet(wb, store, as_of, *, first=False, compare=None):
+    """``compare`` is the column beside it: a month earlier unless given (a quarter compares with the quarter before,
+    a year with the year before)."""
+    compare = compare or reports._shift_months(as_of, -1)
     sheet_data = reports.balance_sheet(store, as_of, compare_to=compare)
     sheet = Sheet(wb, "Neraca", store, f"per {as_of:%d/%m/%Y}", first=first)
     sheet.header("Kode", "Akun", f"{as_of:%d/%m/%Y}", f"{compare:%d/%m/%Y}")
@@ -285,7 +288,7 @@ def audit_workbook(store, year, *, with_activity=True):
 
     trial_balance(wb, store, through=end)
     profit_loss(wb, store, start, end)
-    balance_sheet(wb, store, end)
+    balance_sheet(wb, store, end, compare=datetime.date(year - 1, 12, 31))
 
     journal = Sheet(wb, "Jurnal", store, f"tahun {year}")
     journal.header("Tanggal", "No. jurnal", "Sumber", "Keterangan", "Kode akun", "Akun", "Debit", "Kredit",
@@ -384,7 +387,7 @@ def quarter_workbook(store, year, quarter):
     sheet.add("Margin bersih %", *[q["net_margin"] if q["net_margin"] is not None else "" for q in table["quarters"]], "", fmt="0.0")
     sheet.finish("A5")
     profit_loss(wb, store, start, end)
-    balance_sheet(wb, store, end)
+    balance_sheet(wb, store, end, compare=start - datetime.timedelta(days=1))
     flow = reports.cash_flow_indirect(store, start, end)
     cf = Sheet(wb, "Arus kas (tidak langsung)", store, f"{start:%d/%m/%Y} s.d. {end:%d/%m/%Y}")
     cf.header("Keterangan", "Jumlah")

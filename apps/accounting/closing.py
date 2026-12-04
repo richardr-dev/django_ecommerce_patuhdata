@@ -41,6 +41,22 @@ def profit_of(store, year):
         - sum((a.balance for a in accounts if a.type == "expense"), ZERO))
 
 
+def first_year(store, default):
+    """The first year that needs closing: the year of the first entry, except that a Saldo awal dated on the last day
+    of the year before the books start (the usual cut-off, 31 December) holds no year's trading when it has no revenue
+    or expense lines, so that year has nothing to close."""
+    entries = JournalEntry.objects.filter(store=store).order_by("date")
+    first = entries.values_list("date", flat=True).first()
+    if first is None:
+        return default
+    trading = entries.exclude(source_type="opening", source_id="balance").values_list("date", flat=True).first()
+    if trading is None or trading.year == first.year:
+        return first.year
+    opening_pl = JournalEntry.objects.filter(store=store, source_type="opening", source_id="balance",
+        lines__account__type__in=("revenue", "expense")).exists()
+    return first.year if opening_pl else trading.year
+
+
 def closed_years(store):
     """Years with a standing closing entry, oldest first."""
     entries = JournalEntry.objects.filter(store=store, source_type=YEAR_CLOSE, superseded=False)
@@ -50,10 +66,9 @@ def closed_years(store):
 def years(store, today):
     """Rows for the closing page: every year with postings up to this one, with its profit and
     whether it is closed. Only the oldest open year can be closed, so years close in order."""
-    first = JournalEntry.objects.filter(store=store).order_by("date").values_list("date", flat=True).first()
     done = set(closed_years(store))
     rows, blocked = [], False
-    for year in range(first.year if first else today.year, today.year + 1):
+    for year in range(first_year(store, today.year), today.year + 1):
         closed = year in done
         rows.append({"year": year, "profit": profit_of(store, year), "closed": closed,
             "can_close": not closed and not blocked and year < today.year,
@@ -70,9 +85,8 @@ def close_year(store, year, *, today, actor=None):
         raise ClosingError("Tahun berjalan belum bisa ditutup. Tutup setelah tahun berakhir.")
     if live_entry(store, YEAR_CLOSE, year):
         raise ClosingError(f"Tahun {year} sudah ditutup.")
-    first = JournalEntry.objects.filter(store=store).order_by("date").values_list("date", flat=True).first()
     done = set(closed_years(store))
-    for before in range(first.year if first else year, year):
+    for before in range(first_year(store, year), year):
         if before not in done:
             raise ClosingError(f"Tutup tahun {before} terlebih dahulu.")
     lock = LedgerLock.objects.filter(store=store).first()

@@ -23,6 +23,25 @@
   <tr><td><b>{% if w.overpaid %}PPN lebih bayar, dibawa ke masa berikutnya{% else %}PPN kurang bayar, disetor{% endif %}</b></td><td class="num"><b>{% if w.overpaid %}{{ w.overpaid|rp }}{% else %}{{ w.to_pay|rp }}{% endif %}</b></td></tr>
 </tbody></table></div></section>
 
+<section class="panel" id="setor"><header><div><h2>Setor PPN di pembukuan</h2><p>Setelah SPT dilaporkan, catat masa ini: PPN keluaran ditutup dengan PPN masukan{% if w.carry_in %} dan kompensasi{% endif %}, kurang bayar keluar dari rekening, lebih bayar tetap di PPN masukan sebagai kompensasi masa berikutnya. Angka lembar kerja ini tidak berubah.</p></div></header>
+{% if settled %}
+  <p>Dicatat {{ settled.date|date:"d M Y" }} · {{ settled.memo }}</p>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th></tr></thead><tbody>
+  {% for line in settled.lines.all %}<tr><td>{{ line.account.code }} {{ line.account.name }}</td><td class="num">{% if line.debit %}{{ line.debit|rp }}{% endif %}</td><td class="num">{% if line.credit %}{{ line.credit|rp }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if can_settle %}<form method="post" action="?month={{ month }}" data-confirm="Batalkan catatan setor PPN masa ini? Jurnalnya dibalik." data-confirm-ok="Batalkan">{% csrf_token %}<input type="hidden" name="action" value="unsettle"><button class="btn">Batalkan catatan</button></form>{% endif %}
+{% elif not w.out and not w.in %}
+  <p class="muted">Tidak ada PPN pada masa ini.</p>
+{% elif can_settle %}
+  <form method="post" action="?month={{ month }}" class="toolbar">{% csrf_token %}<input type="hidden" name="action" value="settle">
+    <label class="field"><span>Tanggal setor</span><input type="date" name="date" value="{{ settle_default|date:'Y-m-d' }}" required></label>
+    {% if w.to_pay %}<label class="field"><span>Disetor dari</span><select name="bank" required>{% for b in banks %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="field"><span>NTPN / referensi</span><input name="reference" maxlength="80"></label>
+    <button class="btn btn-primary">{% if w.to_pay %}Catat setor {{ w.to_pay|rp }}{% else %}Catat kompensasi{% endif %}</button>
+  </form>
+{% endif %}
+</section>
+
 <div class="notice">Lembar Faktur keluaran membantu mengisi template Coretax dari DJP dan menandai pembeli tanpa NPWP/NIK. Ini bukan file XML siap impor; nomor Faktur Pajak diterbitkan Coretax.</div>
 {% if w.missing_npwp %}<div class="notice">{{ w.missing_npwp }} invoice bulan ini belum punya NPWP pembeli. Lengkapi bila faktur pajak harus diterbitkan atas nama pembeli.</div>{% endif %}
 {% if w.digunggung.count %}<div class="notice">{{ w.digunggung.count }} struk kasir tanpa NPWP/NIK pembeli (DPP {{ w.digunggung.dpp|rp }}, PPN {{ w.digunggung.tax|rp }}) dilaporkan digunggung: satu angka, bukan faktur per struk.</div>{% endif %}

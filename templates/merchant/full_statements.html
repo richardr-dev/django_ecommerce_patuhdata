@@ -1,0 +1,339 @@
+{% load books %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Laporan keuangan {{ p.year }} · {{ p.entity }}</title>
+<style>
+@page{size:A4;margin:20mm 16mm 18mm;@top-left{content:"{{ p.entity|escapejs }}";font:9px Arial;color:#5b7186}
+  @top-right{content:"DRAFT · BELUM DIAUDIT";font:bold 9px Arial;color:#b85d00}
+  @bottom-center{content:"Halaman " counter(page) " dari " counter(pages);font:9px Arial;color:#5b7186}}
+@page:first{@top-left{content:none}@top-right{content:none}}
+*{box-sizing:border-box}
+body{margin:0;font:11.5px/1.5 "Plus Jakarta Sans",Inter,Arial,sans-serif;color:#012441;background:#f2f4f7}
+.sheet{max-width:860px;margin:20px auto;background:#fff;border:1px solid #d6e6f0;border-radius:14px;padding:36px 44px}
+.cover{min-height:900px;display:flex;flex-direction:column;justify-content:center;text-align:center}
+.cover .kick{letter-spacing:.18em;color:#5b7186;font-size:11px}
+.cover h1{font-size:26px;margin:10px 0 4px;letter-spacing:-.01em}.cover h2{font-size:15px;font-weight:600;margin:0 0 28px}
+.cover .draft{display:inline-block;margin:28px auto 0;border:2px solid #b85d00;color:#b85d00;font-weight:700;padding:8px 18px;border-radius:8px}
+h2.t{margin:0;font-size:15px;text-align:center}.t-sub{margin:2px 0 14px;text-align:center;color:#5b7186}
+h3{font-size:12.5px;margin:18px 0 6px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:4px 0 10px}
+td,th{padding:4px 6px;text-align:left;vertical-align:top}th{border-bottom:1px solid #012441;font-size:10.5px}
+td.n,th.n{text-align:right;white-space:nowrap}td.c,th.c{text-align:center;width:52px}
+tr.h td{font-weight:700;padding-top:10px}tr.s td{padding-left:18px}
+tr.tot td{border-top:1px solid #012441;font-weight:700}tr.gt td{border-top:1px solid #012441;border-bottom:3px double #012441;font-weight:700}
+.page{page-break-before:always}
+.bar{display:flex;gap:8px;justify-content:center;margin:16px;flex-wrap:wrap}
+.bar a{padding:8px 18px;border-radius:8px;background:#0b6fb8;color:#fff;text-decoration:none;font-weight:600}
+.bar a.soft{background:#fff;color:#0b6fb8;border:1px solid #0b6fb8}
+.banner{background:#fff4e5;color:#b85d00;border-radius:8px;padding:8px 12px;margin:0 0 14px;font-weight:600}
+.ok{color:#0d7a3e;font-weight:700}.bad{color:#c92a2a;font-weight:700}.muted{color:#5b7186}
+.sign{display:flex;justify-content:space-between;margin-top:56px}.sign div{width:42%;text-align:center}
+.sign span{display:block;margin-top:64px;border-top:1px solid #012441;padding-top:4px}
+p{margin:4px 0 8px;text-align:justify}
+ol.todo li{margin-bottom:4px}
+@media print{body{background:#fff}.sheet{border:0;margin:0;padding:0}.bar,.screen{display:none}}
+</style></head><body>
+{% if not pdf %}<div class="bar"><a href="?year={{ p.year }}&kerangka={{ p.framework }}&format=pdf">Unduh PDF</a><a class="soft" href="?year={{ p.year|add:'-1' }}&kerangka={{ p.framework }}">Tahun {{ p.year|add:"-1" }}</a><a class="soft" href="?year={{ p.year|add:'1' }}&kerangka={{ p.framework }}">Tahun {{ p.year|add:"1" }}</a>{% if p.framework == "sakep" %}<a class="soft" href="?year={{ p.year }}&kerangka=sak">Kerangka SAK (perusahaan terbuka)</a>{% else %}<a class="soft" href="?year={{ p.year }}&kerangka=sakep">Kerangka SAK EP</a>{% endif %}<a class="soft" href="{% url 'merchant-year-close' %}">Kembali</a></div>{% endif %}
+<div class="sheet">
+
+<div class="cover">
+  <div class="kick">LAPORAN KEUANGAN</div>
+  <h1>{{ p.entity }}</h1>
+  <h2>Untuk tahun yang berakhir pada tanggal 31 Desember {{ p.year }}{% if p.has_prev %} dan {{ p.year|add:"-1" }}{% endif %}</h2>
+  <div class="muted">{% if p.npwp %}NPWP {{ p.npwp }}<br>{% endif %}{% if p.address %}{{ p.address }}<br>{% endif %}Disusun berdasarkan {{ p.framework_name }}</div>
+  <div><span class="draft">DRAFT · BELUM DIAUDIT</span></div>
+  <p class="muted" style="text-align:center;margin-top:18px">Disusun dari pembukuan {{ platform_name|default:"aplikasi" }}. Opini atas laporan keuangan hanya dapat diberikan oleh Kantor Akuntan Publik terdaftar.</p>
+</div>
+
+<div class="page">
+  <h2 class="t">Daftar isi</h2><p class="t-sub">&nbsp;</p>
+  <table><tbody>
+    <tr><td>Surat pernyataan direksi tentang tanggung jawab atas laporan keuangan</td></tr>
+    <tr><td>Laporan posisi keuangan</td></tr>
+    <tr><td>Laporan laba rugi dan penghasilan komprehensif lain</td></tr>
+    <tr><td>Laporan perubahan ekuitas</td></tr>
+    <tr><td>Laporan arus kas</td></tr>
+    <tr><td>Catatan atas laporan keuangan</td></tr>
+    <tr><td>Lampiran: Hasil tinjauan internal pembukuan (bukan opini auditor)</td></tr>
+  </tbody></table>
+  {% if not p.balanced %}<div class="banner">Neraca belum seimbang (selisih {{ p.difference|rp }}). Laporan ini belum boleh dipakai.</div>{% endif %}
+  {% if p.review.bad %}<div class="banner">{{ p.review.bad|length }} pemeriksaan pembukuan belum bersih. Lihat lampiran sebelum laporan diterbitkan.</div>{% endif %}
+</div>
+
+<div class="page">
+  <h2 class="t">SURAT PERNYATAAN DIREKSI</h2>
+  <p class="t-sub">tentang tanggung jawab atas laporan keuangan untuk tahun yang berakhir 31 Desember {{ p.year }}<br>{{ p.entity }}</p>
+  <p>Kami yang bertanda tangan di bawah ini menyatakan bahwa:</p>
+  <ol>
+    <li>Kami bertanggung jawab atas penyusunan dan penyajian laporan keuangan {{ p.entity }};</li>
+    <li>Laporan keuangan telah disusun dan disajikan sesuai dengan {{ p.framework_name }};</li>
+    <li>Semua informasi dalam laporan keuangan telah dimuat secara lengkap dan benar, dan laporan keuangan tidak mengandung informasi atau fakta material yang tidak benar, serta tidak menghilangkan informasi atau fakta material;</li>
+    <li>Kami bertanggung jawab atas sistem pengendalian internal perusahaan.</li>
+  </ol>
+  <p>Demikian pernyataan ini dibuat dengan sebenarnya.</p>
+  <div class="sign"><div>Direktur Utama<span>(nama)</span></div><div>Direktur<span>(nama)</span></div></div>
+</div>
+
+{% with f=p.now.figures b=p.before.figures n=p.notes %}
+<div class="page">
+  <h2 class="t">LAPORAN POSISI KEUANGAN</h2><p class="t-sub">31 Desember {{ p.year }} dan {{ p.year|add:"-1" }}<br>(Disajikan dalam Rupiah)</p>
+  <table><thead><tr><th></th><th class="c">Catatan</th><th class="n">31 Des {{ p.year }}</th><th class="n">31 Des {{ p.year|add:"-1" }}</th></tr></thead><tbody>
+    <tr class="h"><td colspan="4">ASET</td></tr>
+    <tr class="h"><td colspan="4">Aset lancar</td></tr>
+    {% for key, label in p.captions.current_assets %}{% if f|get:key or b|get:key %}<tr class="s"><td>{{ label }}</td><td class="c">{% if key == "cash" %}{{ n.cash }}{% elif key == "receivables" %}{{ n.receivables }}{% elif key == "inventory" %}{{ n.inventory }}{% elif key == "prepaid_tax" %}{{ n.taxes }}{% elif key == "prepaid" %}{{ n.prepaid }}{% endif %}</td><td class="n">{{ f|get:key|rp }}</td><td class="n">{{ b|get:key|rp }}</td></tr>{% endif %}{% endfor %}
+    <tr class="tot"><td>Jumlah aset lancar</td><td></td><td class="n">{{ p.now.total.current_assets|rp }}</td><td class="n">{{ p.before.total.current_assets|rp }}</td></tr>
+    <tr class="h"><td colspan="4">Aset tidak lancar</td></tr>
+    {% for key, label in p.captions.noncurrent_assets %}{% if f|get:key or b|get:key %}<tr class="s"><td>{{ label }}</td><td class="c">{% if key == "fixed" %}{{ n.fixed }}{% endif %}</td><td class="n">{{ f|get:key|rp }}</td><td class="n">{{ b|get:key|rp }}</td></tr>{% endif %}{% endfor %}
+    <tr class="tot"><td>Jumlah aset tidak lancar</td><td></td><td class="n">{{ p.now.total.noncurrent_assets|rp }}</td><td class="n">{{ p.before.total.noncurrent_assets|rp }}</td></tr>
+    <tr class="gt"><td>JUMLAH ASET</td><td></td><td class="n">{{ p.now.total.assets|rp }}</td><td class="n">{{ p.before.total.assets|rp }}</td></tr>
+    <tr class="h"><td colspan="4">LIABILITAS DAN EKUITAS</td></tr>
+    <tr class="h"><td colspan="4">Liabilitas jangka pendek</td></tr>
+    {% for key, label in p.captions.current_liabilities %}{% if f|get:key or b|get:key %}<tr class="s"><td>{{ label }}</td><td class="c">{% if key == "payables" %}{{ n.payables }}{% elif key == "taxes" %}{{ n.taxes }}{% elif key == "accrued" or key == "advances" or key == "other_payables" %}{{ n.accrued }}{% elif key == "loans_current" %}{{ n.loans }}{% endif %}</td><td class="n">{{ f|get:key|rp }}</td><td class="n">{{ b|get:key|rp }}</td></tr>{% endif %}{% endfor %}
+    <tr class="tot"><td>Jumlah liabilitas jangka pendek</td><td></td><td class="n">{{ p.now.total.current_liabilities|rp }}</td><td class="n">{{ p.before.total.current_liabilities|rp }}</td></tr>
+    {% if p.now.total.noncurrent_liabilities or p.before.total.noncurrent_liabilities %}
+    <tr class="h"><td colspan="4">Liabilitas jangka panjang</td></tr>
+    {% for key, label in p.captions.noncurrent_liabilities %}<tr class="s"><td>{{ label }}</td><td class="c">{{ n.loans }}</td><td class="n">{{ f|get:key|rp }}</td><td class="n">{{ b|get:key|rp }}</td></tr>{% endfor %}
+    <tr class="tot"><td>Jumlah liabilitas jangka panjang</td><td></td><td class="n">{{ p.now.total.noncurrent_liabilities|rp }}</td><td class="n">{{ p.before.total.noncurrent_liabilities|rp }}</td></tr>{% endif %}
+    <tr class="tot"><td>JUMLAH LIABILITAS</td><td></td><td class="n">{{ p.now.total.liabilities|rp }}</td><td class="n">{{ p.before.total.liabilities|rp }}</td></tr>
+    <tr class="h"><td colspan="4">Ekuitas</td></tr>
+    <tr class="s"><td>Modal disetor</td><td class="c">{{ n.equity }}</td><td class="n">{{ f.capital|rp }}</td><td class="n">{{ b.capital|rp }}</td></tr>
+    {% if f.drawings or b.drawings %}<tr class="s"><td>Prive / pembagian kepada pemilik</td><td class="c">{{ n.equity }}</td><td class="n">{{ f.drawings|rp }}</td><td class="n">{{ b.drawings|rp }}</td></tr>{% endif %}
+    <tr class="s"><td>Saldo laba</td><td class="c">{{ n.equity }}</td><td class="n">{{ f.retained|rp }}</td><td class="n">{{ b.retained|rp }}</td></tr>
+    <tr class="tot"><td>JUMLAH EKUITAS</td><td></td><td class="n">{{ p.now.total.equity|rp }}</td><td class="n">{{ p.before.total.equity|rp }}</td></tr>
+    <tr class="gt"><td>JUMLAH LIABILITAS DAN EKUITAS</td><td></td><td class="n">{{ p.now.total.liabilities_equity|rp }}</td><td class="n">{{ p.before.total.liabilities_equity|rp }}</td></tr>
+  </tbody></table>
+  <p class="muted">Catatan atas laporan keuangan merupakan bagian yang tidak terpisahkan dari laporan keuangan secara keseluruhan.</p>
+</div>
+
+{% with a=p.pl.figures c=p.pl_prev.figures %}
+<div class="page">
+  <h2 class="t">LAPORAN LABA RUGI DAN PENGHASILAN KOMPREHENSIF LAIN</h2><p class="t-sub">Untuk tahun yang berakhir 31 Desember {{ p.year }}{% if p.has_prev %} dan {{ p.year|add:"-1" }}{% endif %}<br>(Disajikan dalam Rupiah)</p>
+  <table><thead><tr><th></th><th class="c">Catatan</th><th class="n">{{ p.year }}</th><th class="n">{% if p.has_prev %}{{ p.year|add:"-1" }}{% endif %}</th></tr></thead><tbody>
+    <tr><td>Pendapatan</td><td class="c">{{ n.revenue }}</td><td class="n">{{ a.revenue|rp }}</td><td class="n">{% if p.has_prev %}{{ c.revenue|rp }}{% endif %}</td></tr>
+    <tr><td>Beban pokok pendapatan</td><td class="c">{{ n.cogs }}</td><td class="n">({{ a.cogs|rp }})</td><td class="n">{% if p.has_prev %}({{ c.cogs|rp }}){% endif %}</td></tr>
+    <tr class="tot"><td>LABA BRUTO</td><td></td><td class="n">{{ p.pl.gross|rp }}</td><td class="n">{% if p.has_prev %}{{ p.pl_prev.gross|rp }}{% endif %}</td></tr>
+    <tr><td>Beban penjualan</td><td class="c">{{ n.expenses }}</td><td class="n">({{ a.selling|rp }})</td><td class="n">{% if p.has_prev %}({{ c.selling|rp }}){% endif %}</td></tr>
+    <tr><td>Beban umum dan administrasi</td><td class="c">{{ n.expenses }}</td><td class="n">({{ a.admin|rp }})</td><td class="n">{% if p.has_prev %}({{ c.admin|rp }}){% endif %}</td></tr>
+    <tr class="tot"><td>LABA USAHA</td><td></td><td class="n">{{ p.pl.operating|rp }}</td><td class="n">{% if p.has_prev %}{{ p.pl_prev.operating|rp }}{% endif %}</td></tr>
+    {% if a.other_income or c.other_income %}<tr><td>Pendapatan lain-lain</td><td class="c">{{ n.finance }}</td><td class="n">{{ a.other_income|rp }}</td><td class="n">{% if p.has_prev %}{{ c.other_income|rp }}{% endif %}</td></tr>{% endif %}
+    {% if a.other_expense or c.other_expense %}<tr><td>Beban lain-lain</td><td class="c">{{ n.finance }}</td><td class="n">({{ a.other_expense|rp }})</td><td class="n">{% if p.has_prev %}({{ c.other_expense|rp }}){% endif %}</td></tr>{% endif %}
+    <tr><td>Beban keuangan</td><td class="c">{{ n.finance }}</td><td class="n">({{ a.finance_cost|rp }})</td><td class="n">{% if p.has_prev %}({{ c.finance_cost|rp }}){% endif %}</td></tr>
+    {% if a.final_tax or c.final_tax %}
+    <tr class="tot"><td>LABA SEBELUM PAJAK FINAL DAN PAJAK PENGHASILAN</td><td></td><td class="n">{{ p.pl.before_final|rp }}</td><td class="n">{% if p.has_prev %}{{ p.pl_prev.before_final|rp }}{% endif %}</td></tr>
+    <tr><td>Beban pajak final</td><td class="c">{{ n.income_tax }}</td><td class="n">({{ a.final_tax|rp }})</td><td class="n">{% if p.has_prev %}({{ c.final_tax|rp }}){% endif %}</td></tr>{% endif %}
+    <tr class="tot"><td>LABA SEBELUM PAJAK PENGHASILAN</td><td></td><td class="n">{{ p.pl.before_tax|rp }}</td><td class="n">{% if p.has_prev %}{{ p.pl_prev.before_tax|rp }}{% endif %}</td></tr>
+    <tr><td>Beban pajak penghasilan</td><td class="c">{{ n.income_tax }}</td><td class="n">{% if p.pl.income_tax %}({{ p.pl.income_tax|rp }}){% else %}-{% endif %}</td><td class="n">{% if p.has_prev %}{% if p.pl_prev.income_tax %}({{ p.pl_prev.income_tax|rp }}){% else %}-{% endif %}{% endif %}</td></tr>
+    <tr class="tot"><td>LABA TAHUN BERJALAN</td><td></td><td class="n">{{ p.pl.net|rp }}</td><td class="n">{% if p.has_prev %}{{ p.pl_prev.net|rp }}{% endif %}</td></tr>
+    <tr><td>Penghasilan komprehensif lain</td><td></td><td class="n">-</td><td class="n">{% if p.has_prev %}-{% endif %}</td></tr>
+    <tr class="gt"><td>JUMLAH PENGHASILAN KOMPREHENSIF TAHUN BERJALAN</td><td></td><td class="n">{{ p.pl.comprehensive|rp }}</td><td class="n">{% if p.has_prev %}{{ p.pl_prev.comprehensive|rp }}{% endif %}</td></tr>
+  </tbody></table>
+</div>
+{% endwith %}
+
+{% with e=p.equity %}
+<div class="page">
+  <h2 class="t">LAPORAN PERUBAHAN EKUITAS</h2><p class="t-sub">Untuk tahun yang berakhir 31 Desember {{ p.year }}{% if p.has_prev %} dan {{ p.year|add:"-1" }}{% endif %}<br>(Disajikan dalam Rupiah)</p>
+  <table><thead><tr><th></th><th class="n">Modal disetor</th><th class="n">Prive</th><th class="n">Saldo laba</th><th class="n">Jumlah ekuitas</th></tr></thead><tbody>
+    {% if p.has_prev %}
+    <tr class="h"><td>Saldo 1 Januari {{ p.year|add:"-1" }}</td><td class="n">{{ e.opening.capital|rp }}</td><td class="n">{{ e.opening.drawings|rp }}</td><td class="n">{{ e.opening.retained|rp }}</td><td class="n">{{ e.opening.total|rp }}</td></tr>
+    {% if e.prev.capital %}<tr class="s"><td>Setoran modal</td><td class="n">{{ e.prev.capital|rp }}</td><td></td><td></td><td class="n">{{ e.prev.capital|rp }}</td></tr>{% endif %}
+    {% if e.prev.drawings %}<tr class="s"><td>Prive</td><td></td><td class="n">{{ e.prev.drawings|rp }}</td><td></td><td class="n">{{ e.prev.drawings|rp }}</td></tr>{% endif %}
+    <tr class="s"><td>Laba tahun berjalan</td><td></td><td></td><td class="n">{{ e.prev.profit|rp }}</td><td class="n">{{ e.prev.profit|rp }}</td></tr>
+    {% if e.prev.other %}<tr class="s"><td>Penyesuaian lain</td><td></td><td></td><td class="n">{{ e.prev.other|rp }}</td><td class="n">{{ e.prev.other|rp }}</td></tr>{% endif %}
+    {% endif %}
+    <tr class="tot"><td>Saldo 31 Desember {{ p.year|add:"-1" }}{% if not p.has_prev %} (saldo awal pembukuan){% endif %}</td><td class="n">{{ e.prev_end.capital|rp }}</td><td class="n">{{ e.prev_end.drawings|rp }}</td><td class="n">{{ e.prev_end.retained|rp }}</td><td class="n">{{ e.prev_end.total|rp }}</td></tr>
+    {% if e.now.capital %}<tr class="s"><td>Setoran modal</td><td class="n">{{ e.now.capital|rp }}</td><td></td><td></td><td class="n">{{ e.now.capital|rp }}</td></tr>{% endif %}
+    {% if e.now.drawings %}<tr class="s"><td>Prive</td><td></td><td class="n">{{ e.now.drawings|rp }}</td><td></td><td class="n">{{ e.now.drawings|rp }}</td></tr>{% endif %}
+    <tr class="s"><td>Laba tahun berjalan</td><td></td><td></td><td class="n">{{ e.now.profit|rp }}</td><td class="n">{{ e.now.profit|rp }}</td></tr>
+    {% if e.now.other %}<tr class="s"><td>Penyesuaian lain</td><td></td><td></td><td class="n">{{ e.now.other|rp }}</td><td class="n">{{ e.now.other|rp }}</td></tr>{% endif %}
+    <tr class="gt"><td>Saldo 31 Desember {{ p.year }}</td><td class="n">{{ e.end.capital|rp }}</td><td class="n">{{ e.end.drawings|rp }}</td><td class="n">{{ e.end.retained|rp }}</td><td class="n">{{ e.end.total|rp }}</td></tr>
+  </tbody></table>
+</div>
+{% endwith %}
+
+<div class="page">
+  <h2 class="t">LAPORAN ARUS KAS</h2><p class="t-sub">Untuk tahun yang berakhir 31 Desember {{ p.year }}{% if p.has_prev %} dan {{ p.year|add:"-1" }}{% endif %} (metode langsung)<br>(Disajikan dalam Rupiah)</p>
+  <table><thead><tr><th></th><th class="n">{{ p.year }}</th><th class="n">{% if p.has_prev %}{{ p.year|add:"-1" }}{% endif %}</th></tr></thead><tbody>
+    {% for s in p.cash.sections %}{% with prev=p.cash_prev.sections|index:forloop.counter0 %}
+    <tr class="h"><td colspan="3">{{ s.label }}</td></tr>
+    {% for key, label, amount in s.rows %}{% with pa=p.cash_prev.groups|get:key %}{% if amount or pa %}<tr class="s"><td>{{ label }}</td><td class="n">{{ amount|acct }}</td><td class="n">{% if p.has_prev %}{{ pa|acct }}{% endif %}</td></tr>{% endif %}{% endwith %}{% endfor %}
+    <tr class="tot"><td>Kas bersih {% if s.key == "operating" %}diperoleh dari (digunakan untuk) aktivitas operasi{% elif s.key == "investing" %}digunakan untuk aktivitas investasi{% else %}diperoleh dari (digunakan untuk) aktivitas pendanaan{% endif %}</td><td class="n">{{ s.net|acct }}</td><td class="n">{% if p.has_prev %}{{ prev.net|acct }}{% endif %}</td></tr>
+    {% endwith %}{% endfor %}
+    <tr class="tot"><td>KENAIKAN (PENURUNAN) BERSIH KAS DAN SETARA KAS</td><td class="n">{{ p.cash.net|acct }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.net|acct }}{% endif %}</td></tr>
+    <tr><td>Kas dan setara kas awal tahun</td><td class="n">{{ p.cash.opening|acct }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.opening|acct }}{% endif %}</td></tr>
+    <tr class="gt"><td>KAS DAN SETARA KAS AKHIR TAHUN</td><td class="n">{{ p.cash.closing|acct }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.closing|acct }}{% endif %}</td></tr>
+  </tbody></table>
+</div>
+
+<div class="page">
+  <h2 class="t">CATATAN ATAS LAPORAN KEUANGAN</h2><p class="t-sub">Untuk tahun yang berakhir 31 Desember {{ p.year }}<br>(Disajikan dalam Rupiah, kecuali dinyatakan lain)</p>
+
+  <h3>{{ n.general }}. UMUM</h3>
+  <p>{{ p.entity }} ("Perusahaan"){% if p.npwp %}, NPWP {{ p.npwp }},{% endif %} {% if p.address %}berkedudukan di {{ p.address }}. {% endif %}Perusahaan {% if p.pkp %}terdaftar sebagai Pengusaha Kena Pajak{% else %}belum terdaftar sebagai Pengusaha Kena Pajak{% endif %}. [Akta pendirian, maksud dan tujuan usaha, susunan pengurus, dan jumlah karyawan diisi oleh manajemen.] Jumlah karyawan tetap pada 31 Desember {{ p.year }}: {{ p.employees }} orang.</p>
+
+  <h3>{{ n.policies }}. IKHTISAR KEBIJAKAN AKUNTANSI MATERIAL</h3>
+  <p><b>a. Dasar penyusunan.</b> {{ p.framework_text }} Laporan keuangan disusun dengan dasar akrual dan konsep biaya historis. Laporan arus kas disusun dengan metode langsung. Mata uang penyajian adalah Rupiah.</p>
+  <p><b>b. Kas dan setara kas.</b> Kas dan saldo bank yang tidak dibatasi penggunaannya.</p>
+  <p><b>c. Piutang usaha.</b> Diakui sebesar nilai tagihan, dikurangi cadangan kerugian piutang berdasarkan penelaahan umur piutang.</p>
+  <p><b>d. Persediaan.</b> Diukur pada nilai yang lebih rendah antara biaya perolehan dan nilai realisasi neto. Biaya perolehan ditentukan dengan metode rata-rata tertimbang bergerak dan mencakup biaya pengangkutan dan bea yang dialokasikan.</p>
+  <p><b>e. Aset tetap.</b> Dicatat sebesar biaya perolehan dikurangi akumulasi penyusutan. Penyusutan dihitung dengan metode garis lurus selama umur manfaat.</p>
+  <p><b>f. Pengakuan pendapatan dan beban.</b> Pendapatan diakui pada saat pengendalian atas barang beralih kepada pelanggan, yaitu saat barang diserahkan dan faktur diterbitkan, sebesar imbalan yang berhak diterima setelah dikurangi potongan dan retur. Beban diakui pada saat terjadinya (dasar akrual).</p>
+  <p><b>g. Perpajakan.</b> {% if p.regime == "umkm_final" %}Perusahaan dikenakan Pajak Penghasilan final sebesar 0,5% dari peredaran bruto (PP 55/2022), disajikan sebagai beban pajak final.{% else %}Beban pajak penghasilan terdiri atas pajak kini dan pajak tangguhan.{% endif %}{% if p.pkp %} PPN keluaran dan PPN masukan disajikan terpisah dari pendapatan dan beban.{% endif %}</p>
+  <p><b>h. Imbalan kerja.</b> Gaji, tunjangan, dan iuran BPJS diakui sebagai beban pada periode jasa diberikan.</p>
+
+  <h3>{{ n.cash }}. KAS DAN SETARA KAS</h3>
+  <table><thead><tr><th></th><th class="n">{{ p.year }}</th><th class="n">{{ p.year|add:"-1" }}</th></tr></thead><tbody>
+  {% for r in p.now.detail.cash %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td><td class="n"></td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td class="n">{{ f.cash|rp }}</td><td class="n">{{ b.cash|rp }}</td></tr></tbody></table>
+
+  <h3>{{ n.receivables }}. PIUTANG USAHA</h3>
+  <table><thead><tr><th>Pelanggan</th><th class="n">Jumlah</th></tr></thead><tbody>
+  {% for r in p.receivables.rows %}<tr><td>{{ r.name }}</td><td class="n">{{ r.total|rp }}</td></tr>{% empty %}<tr><td class="muted" colspan="2">Tidak ada piutang usaha.</td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td class="n">{{ p.receivables.totals.total|rp }}</td></tr></tbody></table>
+  <p>Umur piutang usaha berdasarkan tanggal jatuh tempo:</p>
+  <table><tbody>
+  <tr><td>Belum jatuh tempo</td><td class="n">{{ p.receivables.totals.current|rp }}</td></tr><tr><td>1-30 hari</td><td class="n">{{ p.receivables.totals.d30|rp }}</td></tr>
+  <tr><td>31-60 hari</td><td class="n">{{ p.receivables.totals.d60|rp }}</td></tr><tr><td>61-90 hari</td><td class="n">{{ p.receivables.totals.d90|rp }}</td></tr>
+  <tr><td>Lebih dari 90 hari</td><td class="n">{{ p.receivables.totals.over|rp }}</td></tr></tbody></table>
+  <p>Manajemen berpendapat cadangan kerugian piutang {% if f.receivables != p.receivables.totals.total %}yang dibentuk {% endif %}memadai untuk menutup kemungkinan kerugian atas tidak tertagihnya piutang usaha.</p>
+
+  <h3>{{ n.inventory }}. PERSEDIAAN</h3>
+  <table><tbody>
+  <tr><td>Saldo awal tahun</td><td class="n">{{ p.inventory.opening|acct }}</td></tr>
+  <tr><td>Pembelian dan penerimaan barang</td><td class="n">{{ p.inventory.purchases|acct }}</td></tr>
+  {% if p.inventory.returns_in %}<tr><td>Retur penjualan</td><td class="n">{{ p.inventory.returns_in|acct }}</td></tr>{% endif %}
+  {% if p.inventory.returns_out %}<tr><td>Retur pembelian</td><td class="n">{{ p.inventory.returns_out|acct }}</td></tr>{% endif %}
+  <tr><td>Dibebankan ke beban pokok pendapatan</td><td class="n">{{ p.inventory.cost_of_sales|acct }}</td></tr>
+  {% if p.inventory.adjustments %}<tr><td>Penyesuaian dan stok opname</td><td class="n">{{ p.inventory.adjustments|acct }}</td></tr>{% endif %}
+  {% if p.inventory.other %}<tr><td>Mutasi lainnya</td><td class="n">{{ p.inventory.other|acct }}</td></tr>{% endif %}
+  <tr class="tot"><td>Persediaan barang dagang akhir tahun</td><td class="n">{{ p.inventory.closing|acct }}</td></tr>
+  {% for r in p.now.detail.inventory %}{% if r.code != "1400" %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|acct }}</td></tr>{% endif %}{% endfor %}
+  <tr class="gt"><td>Jumlah persediaan</td><td class="n">{{ f.inventory|acct }}</td></tr></tbody></table>
+
+  {% if n.prepaid %}<h3>{{ n.prepaid }}. BIAYA DIBAYAR DI MUKA</h3>
+  <table><thead><tr><th>Keterangan</th><th class="n">Nilai kontrak</th><th class="n">Sisa 31 Des {{ p.year }}</th></tr></thead><tbody>
+  {% for r in p.prepaid %}<tr><td>{{ r.name }} ({{ r.months }} bulan sejak {{ r.start|date:"d/m/Y" }})</td><td class="n">{{ r.total|acct }}</td><td class="n">{{ r.left|acct }}</td></tr>{% empty %}<tr><td class="muted" colspan="3">Seluruhnya telah dibebankan.</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+
+  <h3>{{ n.taxes }}. PERPAJAKAN</h3>
+  <p><b>a. Pajak dibayar di muka</b></p>
+  <table><tbody>{% for r in p.now.detail.prepaid_tax %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% empty %}<tr><td class="muted">Nihil</td><td></td></tr>{% endfor %}</tbody></table>
+  <p><b>b. Utang pajak</b></p>
+  <table><tbody>{% for r in p.now.detail.taxes %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% empty %}<tr><td class="muted">Nihil</td><td></td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td class="n">{{ f.taxes|rp }}</td></tr></tbody></table>
+  <p><b>c. Pajak penghasilan.</b> {% if p.regime == "umkm_final" %}Beban pajak final tahun {{ p.year }} sebesar {{ p.pl.figures.final_tax|rp }} adalah PPh final 0,5% atas peredaran bruto, termasuk PPh 22 yang dipungut marketplace. Karena dikenakan pajak final, Perusahaan tidak mengakui pajak kini dan pajak tangguhan atas laba.{% elif p.fiscal %}Rekonsiliasi laba komersial dengan penghasilan kena pajak: laba sebelum pajak {{ p.fiscal.commercial|rp }}, koreksi fiskal positif {{ p.fiscal.positive|rp }}, koreksi fiskal negatif {{ p.fiscal.negative|rp }}, penghasilan kena pajak {{ p.fiscal.pkp|rp }}, pajak penghasilan terutang {{ p.fiscal.tax|rp }}, kredit pajak {{ p.fiscal.credits_total|rp }}, kurang (lebih) bayar PPh 29 {{ p.fiscal.pph29|rp }}. {% if p.pl.income_tax %}Beban pajak kini {{ p.pl.income_tax|rp }} telah dibukukan; pajak tangguhan dihitung oleh akuntan.{% else %}[Beban pajak kini belum dibukukan; pajak tangguhan dihitung oleh akuntan.]{% endif %}{% endif %}</p>
+
+  {% if n.fixed %}<h3>{{ n.fixed }}. ASET TETAP</h3>
+  <table><thead><tr><th></th><th class="n">1 Jan {{ p.year }}</th><th class="n">Penambahan</th><th class="n">Pengurangan</th><th class="n">31 Des {{ p.year }}</th></tr></thead><tbody>
+    <tr class="h"><td colspan="5">Harga perolehan</td></tr>
+    {% for r in p.assets.rows %}<tr class="s"><td>{{ r.name }}</td><td class="n">{{ r.cost_start|rp }}</td><td class="n">{{ r.additions|rp }}</td><td class="n">{{ r.disposals|rp }}</td><td class="n">{{ r.cost_end|rp }}</td></tr>{% endfor %}
+    <tr class="tot"><td>Jumlah</td><td class="n">{{ p.assets.totals.cost_start|rp }}</td><td class="n">{{ p.assets.totals.additions|rp }}</td><td class="n">{{ p.assets.totals.disposals|rp }}</td><td class="n">{{ p.assets.totals.cost_end|rp }}</td></tr>
+    <tr class="h"><td colspan="5">Akumulasi penyusutan</td></tr>
+    {% for r in p.assets.rows %}<tr class="s"><td>{{ r.name }}</td><td class="n">{{ r.acc_start|rp }}</td><td class="n">{{ r.charge|rp }}</td><td class="n">{{ r.acc_disposals|rp }}</td><td class="n">{{ r.acc_end|rp }}</td></tr>{% endfor %}
+    <tr class="tot"><td>Jumlah</td><td class="n">{{ p.assets.totals.acc_start|rp }}</td><td class="n">{{ p.assets.totals.charge|rp }}</td><td class="n">{{ p.assets.totals.acc_disposals|rp }}</td><td class="n">{{ p.assets.totals.acc_end|rp }}</td></tr>
+    <tr class="gt"><td>Nilai tercatat</td><td class="n">{{ p.assets.totals.cost_start|sub:p.assets.totals.acc_start|rp }}</td><td></td><td></td><td class="n">{{ p.assets.totals.book_end|rp }}</td></tr>
+  </tbody></table>
+  <p>Beban penyusutan tahun {{ p.year }} sebesar {{ p.assets.totals.charge|rp }} dibebankan pada beban umum dan administrasi.{% for r in p.assets.rows %} {{ r.name }}: umur manfaat {{ r.life }} bulan.{% endfor %}</p>{% endif %}
+
+  <h3>{{ n.payables }}. UTANG USAHA</h3>
+  <table><thead><tr><th>Pemasok</th><th class="n">Jumlah</th></tr></thead><tbody>
+  {% for r in p.payables.rows %}<tr><td>{{ r.name }}</td><td class="n">{{ r.total|rp }}</td></tr>{% empty %}<tr><td class="muted" colspan="2">Tidak ada utang usaha kepada pemasok pada akhir tahun.</td></tr>{% endfor %}
+  {% for r in p.now.detail.payables %}{% if r.code == "2350" %}<tr><td>Barang diterima belum ditagih</td><td class="n">{{ r.amount|rp }}</td></tr>{% endif %}{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td class="n">{{ f.payables|rp }}</td></tr></tbody></table>
+
+  <h3>{{ n.accrued }}. BEBAN MASIH HARUS DIBAYAR DAN LIABILITAS LAIN</h3>
+  <table><tbody>
+  {% for key in "accrued advances other_payables"|split %}{% for r in p.now.detail|get:key %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% endfor %}{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td class="n">{{ f.accrued|add_money:f.advances|add_money:f.other_payables|rp }}</td></tr></tbody></table>
+
+  {% if n.loans %}<h3>{{ n.loans }}. PINJAMAN BANK</h3>
+  <table><thead><tr><th>Kreditur</th><th class="n">Bunga/tahun</th><th>Jatuh tempo</th><th class="n">Jangka pendek</th><th class="n">Jangka panjang</th><th class="n">Jumlah</th></tr></thead><tbody>
+  {% for l in p.now.loans %}<tr><td>{{ l.lender }}<br><span class="muted">{{ l.term }} bulan, angsuran {{ l.method }}, sejak {{ l.start|date:"d/m/Y" }}</span></td><td class="n">{{ l.rate|floatformat:2 }}%</td><td>{{ l.maturity|date:"d/m/Y" }}</td><td class="n">{{ l.current|rp }}</td><td class="n">{{ l.noncurrent|rp }}</td><td class="n">{{ l.total|rp }}</td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td></td><td></td><td class="n">{{ f.loans_current|rp }}</td><td class="n">{{ f.loans_noncurrent|rp }}</td><td class="n">{{ p.now.loans_booked|rp }}</td></tr></tbody></table>
+  <p>Bagian jangka pendek adalah pokok angsuran yang jatuh tempo dalam dua belas bulan setelah tanggal pelaporan. [Jaminan dan persyaratan pinjaman (covenant) diisi oleh manajemen.]</p>{% endif %}
+
+  <h3>{{ n.equity }}. MODAL DAN SALDO LABA</h3>
+  <p>Modal disetor pada 31 Desember {{ p.year }} sebesar {{ f.capital|rp }}. [Susunan pemegang saham, jumlah saham, dan nilai nominal diisi oleh manajemen.] Saldo laba pada 31 Desember {{ p.year }} sebesar {{ f.retained|rp }}{% if p.review.stats.closed %}; laba tahun {{ p.year }} telah ditutup ke saldo laba{% endif %}.</p>
+
+  <h3>{{ n.revenue }}. PENDAPATAN</h3>
+  <table><tbody>{% for r in p.pl.detail.revenue %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah</td><td class="n">{{ p.pl.figures.revenue|rp }}</td></tr></tbody></table>
+  {% if p.channels %}<p>Rincian penjualan (DPP faktur) menurut saluran penjualan:</p>
+  <table><tbody>{% for r in p.channels %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+
+  <h3>{{ n.cogs }}. BEBAN POKOK PENDAPATAN</h3>
+  <table><tbody>
+  <tr><td>Persediaan awal</td><td class="n">{{ p.inventory.opening|rp }}</td></tr>
+  <tr><td>Pembelian neto</td><td class="n">{{ p.inventory.purchases|add_money:p.inventory.returns_out|rp }}</td></tr>
+  <tr class="tot"><td>Barang tersedia untuk dijual</td><td class="n">{{ p.inventory.opening|add_money:p.inventory.purchases|add_money:p.inventory.returns_out|rp }}</td></tr>
+  <tr><td>Persediaan akhir</td><td class="n">({{ p.inventory.closing|rp }})</td></tr>
+  {% if p.inventory.adjustments or p.inventory.returns_in or p.inventory.other %}<tr><td>Penyesuaian persediaan, retur, dan lainnya</td><td class="n">{{ p.inventory.adjustments|add_money:p.inventory.returns_in|add_money:p.inventory.other|rp }}</td></tr>{% endif %}
+  {% for r in p.pl.detail.cogs %}{% if r.code != "5100" %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% endif %}{% endfor %}
+  <tr class="gt"><td>Beban pokok pendapatan</td><td class="n">{{ p.pl.figures.cogs|rp }}</td></tr></tbody></table>
+
+  <h3>{{ n.expenses }}. BEBAN PENJUALAN, UMUM DAN ADMINISTRASI</h3>
+  <table><tbody>
+  <tr class="h"><td colspan="2">Beban penjualan</td></tr>{% for r in p.pl.detail.selling %}<tr class="s"><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% empty %}<tr class="s"><td class="muted">Nihil</td><td></td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah beban penjualan</td><td class="n">{{ p.pl.figures.selling|rp }}</td></tr>
+  <tr class="h"><td colspan="2">Beban umum dan administrasi</td></tr>{% for r in p.pl.detail.admin %}<tr class="s"><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% endfor %}
+  <tr class="tot"><td>Jumlah beban umum dan administrasi</td><td class="n">{{ p.pl.figures.admin|rp }}</td></tr></tbody></table>
+
+  <h3>{{ n.finance }}. BEBAN KEUANGAN, PENDAPATAN DAN BEBAN LAIN-LAIN</h3>
+  <table><tbody>{% for key in "finance_cost other_income other_expense"|split %}{% for r in p.pl.detail|get:key %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|rp }}</td></tr>{% endfor %}{% endfor %}
+  {% if not p.pl.figures.finance_cost and not p.pl.figures.other_income and not p.pl.figures.other_expense %}<tr><td class="muted">Nihil</td><td></td></tr>{% endif %}</tbody></table>
+  {% if p.pl.figures.finance_cost %}<p>Beban bunga pinjaman bank diakui secara akrual sampai akhir periode.</p>{% endif %}
+
+  <h3>{{ n.income_tax }}. PAJAK PENGHASILAN</h3>
+  <p>{% if p.regime == "umkm_final" %}Lihat Catatan {{ n.taxes }}c. Beban pajak final {{ p.pl.figures.final_tax|rp }}.{% else %}Lihat Catatan {{ n.taxes }}c.{% endif %}</p>
+
+  {% if n.employees %}<h3>{{ n.employees }}. IMBALAN KERJA</h3>
+  <p>Perusahaan mempekerjakan {{ p.employees }} karyawan tetap pada 31 Desember {{ p.year }}. Gaji, tunjangan, dan iuran BPJS perusahaan dibebankan dalam beban umum dan administrasi (Catatan {{ n.expenses }}). [Liabilitas imbalan pascakerja dihitung dan disajikan oleh akuntan.]</p>{% endif %}
+
+  <h3>{{ n.related }}. SIFAT DAN TRANSAKSI PIHAK BERELASI</h3>
+  <p>[Diisi oleh manajemen: pihak berelasi, sifat hubungan, transaksi dan saldonya.]{% if f.drawings %} Pengambilan oleh pemilik selama tahun berjalan disajikan sebagai prive.{% endif %}</p>
+
+  <h3>{{ n.subsequent }}. PERISTIWA SETELAH PERIODE PELAPORAN</h3>
+  <p>[Diisi oleh manajemen sampai tanggal laporan keuangan diotorisasi.]</p>
+
+  <h3>{{ n.approval }}. TANGGUNG JAWAB DAN PERSETUJUAN ATAS LAPORAN KEUANGAN</h3>
+  <p>Manajemen bertanggung jawab atas penyusunan dan penyajian laporan keuangan ini, yang diotorisasi untuk terbit oleh Direksi pada tanggal [__________].</p>
+</div>
+{% endwith %}
+
+{% with r=p.review %}
+<div class="page">
+  <h2 class="t">LAMPIRAN · HASIL TINJAUAN INTERNAL PEMBUKUAN</h2><p class="t-sub">31 Desember {{ p.year }} · disusun otomatis dari buku besar<br><b>Bukan opini auditor.</b> Lampiran ini membantu akuntan dan auditor memulai pemeriksaan.</p>
+
+  <h3>A. Kecocokan saldo (ties)</h3>
+  <table><thead><tr><th>Pengujian</th><th class="n">Buku besar</th><th class="n">Rincian</th><th class="n">Selisih</th><th></th></tr></thead><tbody>
+  {% for t in r.ties %}<tr><td>{{ t.label }}</td><td class="n">{{ t.book|rp }}</td><td class="n">{{ t.register|rp }}</td><td class="n">{{ t.difference|rp }}</td><td class="{% if t.ok %}ok{% else %}bad{% endif %}">{% if t.ok %}Cocok{% else %}Selisih{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+
+  <h3>B. Pemeriksaan pembukuan</h3>
+  <table><thead><tr><th>Pemeriksaan</th><th>Hasil</th><th>Keterangan</th></tr></thead><tbody>
+  {% for c in r.checks %}{% if c.status != "ok" %}<tr><td>{{ c.title }}</td><td class="{% if c.status == 'info' %}muted{% else %}bad{% endif %}">{{ c.status|upper }}</td><td>{{ c.summary }}</td></tr>{% endif %}{% endfor %}
+  <tr><td colspan="3" class="muted">{{ r.checks|length }} pemeriksaan dijalankan; yang tidak tercantum di atas berstatus OK.</td></tr>
+  </tbody></table>
+
+  <h3>C. Rasio keuangan</h3>
+  <table><tbody>{% for label, value, unit in r.ratios %}<tr><td>{{ label }}</td><td class="n">{% if value is None %}-{% else %}{{ value }} {{ unit }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+
+  {% if r.swings %}<h3>D. Perubahan signifikan dibanding tahun lalu (lebih dari 25%)</h3>
+  <table><thead><tr><th></th><th class="n">{{ p.year }}</th><th class="n">{{ p.year|add:"-1" }}</th><th class="n">Perubahan</th></tr></thead><tbody>
+  {% for s in r.swings %}<tr><td>{{ s.label }}</td><td class="n">{{ s.now|rp }}</td><td class="n">{{ s.before|rp }}</td><td class="n">{{ s.change }}%</td></tr>{% endfor %}</tbody></table>{% endif %}
+
+  <h3>E. Jurnal</h3>
+  <table><tbody>
+  <tr><td>Jurnal tahun {{ p.year }}</td><td class="n">{{ r.stats.entries }}</td></tr>
+  <tr><td>Jurnal umum (manual)</td><td class="n">{{ r.stats.manual }}</td></tr>
+  <tr><td>Jurnal pembalik</td><td class="n">{{ r.stats.reversals }}</td></tr>
+  <tr><td>Dicatat lebih dari 31 hari setelah tanggalnya</td><td class="n">{{ r.stats.backdated }}</td></tr>
+  <tr><td>Tahun {{ p.year }} sudah ditutup</td><td class="n">{% if r.stats.closed %}Ya{% else %}Belum{% endif %}</td></tr>
+  <tr><td>Pembukuan dikunci sampai</td><td class="n">{% if r.stats.locked %}{{ r.stats.locked|date:"d/m/Y" }}{% else %}Belum dikunci{% endif %}</td></tr>
+  </tbody></table>
+  {% if r.manual %}<p>Jurnal umum terbesar:</p><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="n">Jumlah</th></tr></thead><tbody>
+  {% for m in r.manual %}<tr><td>{{ m.date|date:"d/m/Y" }}</td><td>{{ m.memo }}</td><td class="n">{{ m.amount|rp }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+
+  <h3>F. Yang harus dilengkapi sebelum laporan diterbitkan</h3>
+  <ol class="todo">{% for t in r.todo %}<li>{{ t }}</li>{% endfor %}</ol>
+</div>
+{% endwith %}
+</div></body></html>

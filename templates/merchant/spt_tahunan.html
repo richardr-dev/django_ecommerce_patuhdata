@@ -30,6 +30,18 @@
   {% if w.loss %} Rugi fiskal {{ w.loss|rp }} dapat dikompensasikan sampai lima tahun berikutnya; catat sebagai koreksi negatif pada tahun yang memakainya.{% endif %}
   PPh 25 bulanan tahun depan (perkiraan, sebelum kredit PPh 22/23): <b>{{ w.pph25_monthly|rp }}</b>.</p></div></section>
 
+{% if not w.not_applicable %}<section class="panel" id="bukukan"><header><div><h2>Bukukan PPh badan</h2>
+  <p>Satu jurnal per 31 Desember {{ year }}: beban pajak penghasilan (9100) sebesar PPh terutang, kredit pajak dari akun 1520, 1525, dan 1530 (PPh 25 yang disetor lewat Kas &amp; bank), sisanya Utang PPh 29 (2157) atau Klaim lebih bayar (1540). Bukukan sebelum tutup tahun; ubah lembar kerja lalu bukukan ulang bila ada koreksi. Pajak tangguhan tidak dihitung di sini.</p></div>
+  {% if can_edit and book_lines %}<form method="post" style="display:flex;gap:8px">{% csrf_token %}<input type="hidden" name="year" value="{{ year }}">
+    {% if booked %}<button class="btn" name="action" value="unbook" data-confirm="Batalkan jurnal PPh badan {{ year }}?" data-confirm-ok="Batalkan">Batalkan</button>{% endif %}
+    {% if not booked or not booked_current %}<button class="btn-primary" name="action" value="book">{% if booked %}Bukukan ulang{% else %}Bukukan PPh badan{% endif %}</button>{% endif %}</form>{% endif %}</header>
+  {% if booked and not booked_current %}<div class="notice">{% icon "alert" %}<span>Lembar kerja berubah setelah dibukukan. Bukukan ulang supaya buku besar mengikuti perhitungan terakhir.</span></div>{% endif %}
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th></tr></thead><tbody>
+  {% for code, amount in book_lines.items %}<tr><td>{{ code }} {% if code == "9100" %}Beban pajak penghasilan{% elif code == "1520" %}PPh dibayar di muka (dipotong pembeli){% elif code == "1525" %}PPh 22 dipungut marketplace{% elif code == "1530" %}PPh 25 dibayar di muka{% elif code == "2157" %}Utang PPh badan (PPh 29){% else %}Klaim lebih bayar PPh badan{% endif %}</td><td class="num">{% if amount > 0 %}{{ amount|rp }}{% endif %}</td><td class="num">{% if amount < 0 %}{{ amount|abs|rp }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="3" class="!py-8 text-center text-slate-400">Tidak ada PPh terutang atau kredit pajak untuk {{ year }}.</td></tr>{% endfor %}</tbody></table></div>
+  {% if booked %}<div class="dp-card-body"><p class="dp-help" style="margin:0">{% if booked_current %}Sudah dibukukan{% else %}Dibukukan sebelumnya{% endif %}: jurnal {{ booked.date|date:"d/m/Y" }} · {{ booked.memo }}.</p></div>{% endif %}
+</section>{% endif %}
+
 <section class="panel"><header><div><h2>Koreksi fiskal dan kredit pajak</h2><p>Contoh koreksi positif: biaya representasi tanpa daftar nominatif, sumbangan, denda pajak. Negatif: penghasilan yang sudah kena PPh final, kompensasi rugi. Kredit: PPh 25 yang disetor dan PPh 22 yang dipungut. PPh 23 yang dipotong pembeli saat membayar invoice sudah dihitung otomatis; jangan dimasukkan lagi di sini.</p></div>
   {% if can_edit %}<button type="button" class="btn-primary" data-open="adj-dialog">{% icon "plus" %} Tambah baris</button>{% endif %}</header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Jenis</th><th>Keterangan</th><th class="num">Jumlah</th><th></th></tr></thead><tbody>

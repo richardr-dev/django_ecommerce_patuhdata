@@ -4,19 +4,37 @@ months carried forward (kompensasi).
 The amounts are the ledger's own: PPN keluaran is what Utang PPN moved by in the month (invoices,
 less credit notes), PPN masukan is what PPN masukan moved by (supplier bills and expenses of a PKP).
 So the worksheet always agrees with the books. A month that ends below zero is a lebih bayar: it is
-carried to the next month, which owes only what is left after using it."""
+carried to the next month, which owes only what is left after using it.
+
+**Setor PPN** (``settle``, ``("ppn_settlement", "YYYY-MM")``) closes a masa in the books: PPN keluaran is debited, PPN
+masukan credited as far as the masa and the kompensasi brought in cover it, and the kurang bayar leaves the bank; a
+lebih bayar stays in PPN masukan as next month's kompensasi. These entries (and their reversals) are left out of
+``keluaran`` / ``masukan``, so recording a deposit never changes the month it is recorded in."""
 import datetime
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db import transaction
+from django.db.models import Q, Sum
 
-from apps.accounting.ledger import INPUT_VAT, VAT
+from apps.accounting.ledger import (
+    INPUT_VAT,
+    VAT,
+    LedgerError,
+    live_entry,
+    post_entry,
+    reverse_source,
+)
 from apps.accounting.models import Bill, Expense, JournalLine
 
 from .models import CreditNote, CustomerReceipt, Invoice, InvoicePayment
 
 ZERO = Decimal(0)
 LOOKBACK_MONTHS = 24
+SETTLEMENT = "ppn_settlement"
+
+
+class SettlementError(ValueError):
+    pass
 
 
 def month_bounds(year, month):
@@ -30,7 +48,8 @@ def _previous(year, month):
 
 def _ledger(store, code, first, last):
     row = JournalLine.objects.filter(entry__store=store, account__code=code, entry__date__gte=first,
-        entry__date__lte=last).aggregate(d=Sum("debit"), c=Sum("credit"))
+        entry__date__lte=last).exclude(Q(entry__source_type=SETTLEMENT)
+        | Q(entry__reverses__source_type=SETTLEMENT)).aggregate(d=Sum("debit"), c=Sum("credit"))
     return (row["d"] or ZERO), (row["c"] or ZERO)
 
 
@@ -103,3 +122,65 @@ def worksheet(store, year, month):
         "sales": itemised, "digunggung": digunggung, "credits": credits, "purchases": purchases,
         "expenses": expenses, "deadline": deadline, "advances": advances, "advances_used": advances_used,
         "missing_npwp": sum(1 for invoice in itemised if not invoice.buyer_npwp)}
+
+
+def settlement(store, year, month):
+    """The Setor PPN entry of a masa, or None."""
+    return live_entry(store, SETTLEMENT, f"{year}-{month:02d}")
+
+
+@transaction.atomic
+def settle(store, year, month, *, date, bank_account=None, reference="", actor=None):
+    """Record a masa's PPN in the books once it is reported: keluaran against masukan and kompensasi, the kurang bayar
+    paid from ``bank_account``. One per masa; ``unsettle`` reverses it. Returns the entry."""
+    key = f"{year}-{month:02d}"
+    if live_entry(store, SETTLEMENT, key):
+        raise SettlementError(f"Setor PPN masa {month:02d}/{year} sudah dicatat.")
+    last = month_bounds(year, month)[1]
+    if date <= last:
+        raise SettlementError("Tanggal setor harus setelah akhir masa pajak.")
+    data = worksheet(store, year, month)
+    if not data["out"] and not data["in"]:
+        raise SettlementError("Tidak ada PPN pada masa ini.")
+    if data["to_pay"] and bank_account is None:
+        raise SettlementError("Pilih rekening untuk menyetor PPN kurang bayar.")
+    credit_used = min(data["out"], data["in"] + data["carry_in"])
+    amounts = {VAT: data["out"], INPUT_VAT: -credit_used}
+    if data["to_pay"]:
+        amounts[bank_account.account.code] = amounts.get(bank_account.account.code, ZERO) - data["to_pay"]
+    amounts = {code: value for code, value in amounts.items() if value}
+    if not amounts:
+        raise SettlementError("Tidak ada yang perlu dicatat: PPN keluaran masa ini nol, lebih bayar tetap dikompensasikan.")
+    memo = f"Setor PPN masa {month:02d}/{year}" + (f" · {reference}" if reference else "")
+    try:
+        return post_entry(store, date=date, strict=True, actor=actor, source=(SETTLEMENT, key), memo=memo[:300],
+            amounts=amounts)
+    except LedgerError as error:
+        raise SettlementError(str(error)) from error
+
+
+def unsettle(store, year, month, *, actor=None):
+    try:
+        return reverse_source(store, SETTLEMENT, f"{year}-{month:02d}", strict=True, actor=actor)
+    except LedgerError as error:
+        raise SettlementError(str(error)) from error
+
+
+def unsettled_months(store, today):
+    """Masa with PPN whose Setor PPN date (end of the next month) has passed without a settlement entry."""
+    from apps.accounting.models import JournalEntry
+    first = JournalLine.objects.filter(entry__store=store, account__code__in=[VAT, INPUT_VAT]).exclude(
+        entry__source_type=SETTLEMENT).order_by("entry__date").values_list("entry__date", flat=True).first()
+    if first is None:
+        return []
+    done = set(JournalEntry.objects.filter(store=store, source_type=SETTLEMENT, superseded=False).values_list(
+        "source_id", flat=True))
+    out, (y, m) = [], (first.year, first.month)
+    while True:
+        deadline = month_bounds(*((y + 1, 1) if m == 12 else (y, m + 1)))[1]
+        if deadline >= today:
+            break
+        if f"{y}-{m:02d}" not in done and keluaran(store, y, m):
+            out.append((y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out

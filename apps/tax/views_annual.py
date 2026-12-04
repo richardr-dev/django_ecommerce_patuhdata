@@ -11,7 +11,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions
 from apps.shops.audit import log as audit_log
 
-from . import fiscal, tax_calendar
+from . import fiscal, income_tax, tax_calendar
 from .models import FiscalAdjustment, TaxFiling
 
 LOGIN = "/login/"
@@ -33,6 +33,20 @@ def merchant_spt_tahunan(request):
         year = today.year - 1
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
+        action = request.POST.get("action")
+        if action in ("book", "unbook"):
+            try:
+                if action == "book":
+                    entry = income_tax.book(store, year, actor=request.user)
+                    audit_log(store, request.user, "tax.income_tax_booked", entry, year=year)
+                    messages.success(request, f"PPh badan {year} dibukukan per 31 Desember {year}.")
+                else:
+                    income_tax.unbook(store, year, actor=request.user)
+                    audit_log(store, request.user, "tax.income_tax_unbooked", store, year=year)
+                    messages.success(request, f"Jurnal PPh badan {year} dibatalkan.")
+            except income_tax.IncomeTaxError as error:
+                messages.error(request, str(error))
+            return redirect(f"{request.path}?year={year}#bukukan")
         try:
             if request.POST.get("action") == "delete":
                 item = get_object_or_404(FiscalAdjustment, pk=request.POST.get("id"), store=store, year=year)
@@ -52,8 +66,9 @@ def merchant_spt_tahunan(request):
         except (ValueError, InvalidOperation) as error:
             messages.error(request, f"Gagal: {error}")
         return redirect(f"{request.path}?year={year}")
-    sheet = fiscal.worksheet(store, year)
+    entry, sheet, current = income_tax.status(store, year)
     return render(request, "merchant/spt_tahunan.html", _merchant_context(request, store, w=sheet, year=year,
+        booked=entry, booked_current=current, book_lines=income_tax.amounts(sheet),
         years=range(today.year - 4, today.year + 1), kinds=FiscalAdjustment.KINDS, can_edit=permissions.can(request.user, store, "tax.edit"),
         facility_note=fiscal.DISCOUNT_BASE))
 

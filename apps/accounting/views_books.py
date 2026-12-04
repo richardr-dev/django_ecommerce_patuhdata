@@ -1127,3 +1127,32 @@ def merchant_emkm_pack(request):
         out["Content-Disposition"] = f'attachment; filename="laporan-sak-emkm-{year}-{store.slug}.pdf"'
         return out
     return render(request, "merchant/emkm_pack.html", {"p": pack, "pdf": False})
+
+
+@login_required(login_url=LOGIN)
+def merchant_full_statements(request):
+    """Laporan keuangan lengkap (listed-company layout): statements, notes and the internal review. A draft for the
+    accountant and the KAP; it never claims an audit opinion."""
+    from django.template.loader import render_to_string
+
+    from apps.shops import audit
+
+    from . import full_statements
+    store = _store(request, REPORT_ROLES)
+    try:
+        year = int(request.GET.get("year", ""))
+    except ValueError:
+        year = timezone.localdate().year - 1
+    framework = request.GET.get("kerangka", "sakep")
+    if framework not in full_statements.FRAMEWORKS:
+        framework = "sakep"
+    pack = full_statements.build(store, year, framework=framework)
+    if request.GET.get("format") == "pdf":
+        from weasyprint import HTML
+        html = render_to_string("merchant/full_statements.html", {"p": pack, "pdf": True}, request=request)
+        out = HttpResponse(HTML(string=html, base_url=request.build_absolute_uri("/")).write_pdf(),
+            content_type="application/pdf")
+        out["Content-Disposition"] = f'attachment; filename="laporan-keuangan-{year}-{store.slug}.pdf"'
+        audit.log(store, request.user, "report.full_statements_exported", store, year=year, framework=framework)
+        return out
+    return render(request, "merchant/full_statements.html", {"p": pack, "pdf": False})

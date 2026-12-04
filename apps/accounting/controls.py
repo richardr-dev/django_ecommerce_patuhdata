@@ -6,7 +6,7 @@ fail with the two figures and the difference. Nothing here writes; a failing che
 where it is fixed. A check that itself breaks reports "error" and never hides the others."""
 import logging
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, F, Sum
@@ -439,6 +439,72 @@ def marketplace_unreleased(store, today, ledger):
         f"{count} pesanan marketplace terjual lebih dari {LATE_DAYS} hari lalu belum ada dana cairnya. Impor "
         "laporan penghasilan atau riwayat saldo, atau ajukan klaim ke marketplace.", total, ZERO, "Seharusnya",
         reverse("merchant-marketplace-recon"), "Rekonsiliasi marketplace")
+
+
+def pph_final_payable(store, today, ledger):
+    """PPh Final UMKM accrued at month end (``period_accruals``) and not deposited by the 15th of the next month."""
+    from .period_accruals import pph_final_overdue
+    if not ledger.get("2155"):
+        return []
+    late = pph_final_overdue(store, today)
+    if not late:
+        return Check("pph_final", "PPh Final disetor tepat waktu", OK,
+            "Utang PPh final hanya berisi bulan yang belum jatuh tempo setor.")
+    return Check("pph_final", "Utang PPh final lewat batas setor", WARN,
+        "PPh Final UMKM bulan lalu sudah lewat tanggal 15 tetapi Utang PPh final (2155) belum dilunasi. Setor lewat "
+        "Kas & bank › Kirim uang dengan akun 2155 Utang PPh final.", ledger.get("2155"), ZERO, "Belum disetor",
+        reverse("merchant-tax"), "Buka pajak")
+
+
+def income_tax_booked(store, today, ledger):
+    """Companies on the general rates: last year's PPh badan is booked from the SPT Tahunan worksheet
+    (``tax/income_tax.book``) and still matches it. Warn once the SPT is due (30 April)."""
+    from apps.tax import fiscal, income_tax
+    from apps.tax.services import tax_profile
+    if fiscal.applicable(tax_profile(store)):
+        return []
+    year = today.year - 1
+    entry, sheet, current = income_tax.status(store, year)
+    if not income_tax.amounts(sheet):
+        return []
+    url = f"{reverse('merchant-spt-tahunan')}?year={year}"
+    if entry is None:
+        late = today > date(today.year, 4, 30)
+        return Check("income_tax", f"PPh badan {year} belum dibukukan", WARN if late else INFO,
+            f"Lembar kerja SPT Tahunan {year} menghitung PPh terutang, tetapi bebannya belum ada di buku besar. "
+            "Lengkapi koreksi fiskal dan kredit pajak, lalu Bukukan PPh badan.", sheet["tax"], ZERO, "Dibukukan",
+            url, "Buka SPT Tahunan")
+    if not current:
+        return Check("income_tax", f"PPh badan {year} berbeda dengan lembar kerja", WARN,
+            "Lembar kerja SPT Tahunan berubah setelah PPh badan dibukukan. Bukukan ulang supaya laba rugi dan utang "
+            "PPh 29 mengikuti perhitungan terakhir.", sheet["tax"], ZERO, "Dibukukan", url, "Bukukan ulang")
+    prepaid = ledger.get("1530") or ZERO
+    if prepaid < 0:
+        return Check("income_tax", "PPh 25 dibayar di muka minus", WARN,
+            "Kredit pajak di lembar kerja SPT Tahunan lebih besar dari PPh 25 yang disetor ke akun 1530. Catat setoran "
+            "PPh 25 lewat Kas & bank › Kirim uang dengan akun 1530, atau perbaiki baris kredit pajak.", prepaid, ZERO,
+            "Setoran di 1530", url, "Buka SPT Tahunan")
+    return Check("income_tax", f"PPh badan {year} dibukukan", OK,
+        "Beban pajak penghasilan dan utang PPh 29 sama dengan lembar kerja SPT Tahunan.")
+
+
+def ppn_settled(store, today, ledger):
+    """Every reported PPN masa is closed in the books with Setor PPN (``tax/spt.settle``), else Utang PPN keluaran and
+    PPN masukan keep growing and the balance sheet shows PPN already paid as still owed."""
+    from apps.tax.services import tax_profile
+    from apps.tax.spt import unsettled_months
+    if not tax_profile(store).is_pkp:
+        return []
+    months = unsettled_months(store, today)
+    if not months:
+        return Check("ppn_settled", "Setor PPN tercatat", OK, "Setiap masa PPN yang sudah lewat batas lapor "
+            "sudah dicatat setor/kompensasinya di pembukuan.")
+    y, m = months[0]
+    names = ", ".join(f"{mm:02d}/{yy}" for yy, mm in months[:6])
+    return Check("ppn_settled", "Setor PPN belum dicatat", WARN,
+        f"Masa {names} sudah lewat batas lapor tetapi setor PPN-nya belum dicatat, sehingga Utang PPN keluaran "
+        "di neraca masih memuat PPN yang sudah disetor. Catat di SPT Masa PPN › Setor PPN di pembukuan.",
+        url=f"{reverse('merchant-spt-ppn')}?month={y}-{m:02d}", action="Buka SPT Masa PPN")
 
 
 def period_lock(store, today, ledger):
@@ -879,7 +945,7 @@ def fixed_assets_tie(store, today, ledger):
 CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable,
     inventory_value, negative_inventory, stock_movements, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
-    marketplace_income, marketplace_unreleased, period_lock, budget_control, duplicate_bills, unusual_expenses,
+    marketplace_income, marketplace_unreleased, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
     pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]

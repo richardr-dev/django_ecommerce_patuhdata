@@ -49,3 +49,40 @@ def get(container, key):
         return container[key]
     except (KeyError, TypeError, IndexError):
         return ""
+
+
+@register.filter
+def index(sequence, position):
+    """{{ list|index:forloop.counter0 }}: the item at a position, else empty."""
+    try:
+        return sequence[int(position)]
+    except (IndexError, TypeError, ValueError, KeyError):
+        return ""
+
+
+@register.filter
+def add_money(value, other):
+    """Decimal sum for amounts (Django's ``add`` turns Decimals into int or '')."""
+    a, b = _number(value), _number(other)
+    return (a or Decimal(0)) + (b or Decimal(0))
+
+
+@register.filter
+def sub(value, other):
+    a, b = _number(value), _number(other)
+    return (a or Decimal(0)) - (b or Decimal(0))
+
+
+@register.filter
+def split(value, sep=" "):
+    return str(value).split(sep)
+
+
+@register.filter
+def acct(value):
+    """Accounting style for statements: a negative amount prints in parentheses, (Rp1.250.000)."""
+    number = _number(value)
+    if number is None:
+        return ""
+    shown = currency.current().format(abs(number))
+    return f"({shown})" if number < 0 else shown

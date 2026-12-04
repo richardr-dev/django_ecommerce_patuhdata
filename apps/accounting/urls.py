@@ -119,6 +119,8 @@ urlpatterns = [
     path("books/accounting/ekspor/<slug:kind>.xlsx", views_books.merchant_report_xlsx, name="merchant-report-xlsx"),
     path("books/accounting/paket-audit/", views_books.merchant_audit_pack, name="merchant-audit-pack"),
     path("books/accounting/sak-emkm/", views_books.merchant_emkm_pack, name="merchant-emkm-pack"),
+    path("books/accounting/laporan-keuangan-lengkap/", views_books.merchant_full_statements,
+        name="merchant-full-statements"),
     path("books/accounting/tutup-buku/", views_books.merchant_year_close, name="merchant-year-close"),
     path("books/accounting/", views.merchant_accounting, name="merchant-accounting"),
     path("books/accounting/lock/", views.merchant_ledger_lock, name="merchant-ledger-lock"),

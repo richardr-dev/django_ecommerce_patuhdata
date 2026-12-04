@@ -338,7 +338,7 @@ def balance_sheet(store, as_of, *, compare_to=None):
         return {"amount": sum((r["amount"] for r in section), ZERO),
             "previous": sum((r["previous"] for r in section), ZERO)}
 
-    accounts = list(now.values())
+    accounts = sorted(now.values(), key=lambda a: a.code)   # cash and bank first, whenever the account was made
     current_assets = rows(a for a in accounts if a.type == "asset" and a.code < FIXED_ASSETS)
     fixed_assets = rows(a for a in accounts if a.type == "asset" and a.code >= FIXED_ASSETS)
     current_liabilities = rows(a for a in accounts if a.type == "liability" and a.code < LOANS)
