@@ -63,3 +63,83 @@ def update_company(store, *, name, support_email="", support_phone="", legal_nam
     AuditLog.objects.create(store=store, actor=actor, action="store.edited_by_partner", object_type="Store",
         object_id=str(store.pk), details={"name": store.name})
     return store
+
+
+# ---------------------------------------------------------------------------
+# Status, switch off / on, delete
+# ---------------------------------------------------------------------------
+
+STATUSES = [("trial", "Uji coba"), ("paid", "Berlangganan"), ("full", "Akses penuh"), ("locked", "Terkunci"),
+    ("inactive", "Nonaktif")]
+
+
+def status(store, trial=None):
+    """``(key, label)`` of what the company can do now: nonaktif (switched off by the partner), terkunci (trial or
+    paid period ended), uji coba, berlangganan, or akses penuh (no lock date)."""
+    from .trial import trial_state
+    if not store.is_active:
+        return "inactive", "Nonaktif"
+    trial = trial if trial is not None else trial_state(store)
+    if trial is None:
+        return "full", "Akses penuh"
+    if trial["expired"]:
+        return "locked", "Terkunci"
+    if trial["paid"]:
+        return "paid", "Berlangganan"
+    return "trial", f"Uji coba · {trial['days_left']} hari"
+
+
+def set_active(store, active, actor=None, reason=""):
+    """Switch a company off (nobody but the partner reaches its back office, cash register or storefront) or on.
+    Nothing is deleted; switching on again restores everything."""
+    if store.is_active == bool(active):
+        return store
+    store.is_active = bool(active)
+    store.save(update_fields=["is_active"])
+    action = "company.activated" if active else "company.deactivated"
+    changes = {"status": ["nonaktif" if active else "aktif", "aktif" if active else "nonaktif"]}
+    if reason:
+        changes["alasan"] = ["", reason[:200]]
+    platform_log.log(actor, action, "Store", store.name, changes, store=store)
+    AuditLog.objects.create(store=store, actor=actor, action=action, object_type="Store", object_id=str(store.pk),
+        details={"reason": reason[:200]})
+    return store
+
+
+def records(store):
+    """What the company has already recorded. A company with any of these is never deleted (switch it off)."""
+    from apps.accounting.models import JournalEntry
+    from apps.orders.models import Order
+    from apps.tax.models import Invoice
+    found = []
+    for label, count in (("jurnal", JournalEntry.objects.filter(store=store).count()),
+            ("invoice", Invoice.objects.filter(store=store).count()),
+            ("pesanan", Order.objects.filter(store=store).count())):
+        if count:
+            found.append(f"{count} {label}")
+    return found
+
+
+@transaction.atomic
+def delete_company(store, *, confirm, actor=None):
+    """Delete a company installed by mistake: no journal, invoice or order yet, and the partner typed its code.
+    Its organization goes too when it holds no other company; the owner account stays (it may own others)."""
+    from django.db.models import ProtectedError
+    if (confirm or "").strip() != store.slug:
+        raise CompanyError(f"Ketik kode perusahaan “{store.slug}” untuk menghapus.")
+    found = records(store)
+    if found:
+        raise CompanyError(f"{store.name} sudah punya {', '.join(found)}. Perusahaan dengan transaksi tidak "
+            "dihapus: nonaktifkan saja.")
+    name, organization = store.name, store.organization
+    platform_log.log(actor, "company.deleted", "Store", name, {"kode": [store.slug, ""]})
+    try:
+        from apps.accounting.models import BankAccount
+        BankAccount.objects.filter(store=store).delete()   # they protect their ledger account, which goes with the store
+        store.delete()
+    except ProtectedError as problem:
+        raise CompanyError(f"{name} tidak bisa dihapus karena masih dipakai data lain. Nonaktifkan saja.") \
+            from problem
+    if organization is not None and not organization.stores.exists():
+        organization.delete()
+    return name

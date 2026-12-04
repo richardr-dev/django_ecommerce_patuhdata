@@ -1,0 +1,49 @@
+"""Ringkasan platform (/platform/): what the partner looks at first. Reads only."""
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+
+from . import platform_companies
+from .models import PlatformLog, Store
+from .trial import trial_state
+
+
+def build():
+    from apps.billing.models import Plan, Subscription
+    from apps.billing.plans import plan_amount
+
+    now = timezone.now()
+    stores = list(Store.objects.select_related("owner", "subscription__plan").order_by("-created_at"))
+    counts = {key: 0 for key, _ in platform_companies.STATUSES}
+    ending = []
+    for store in stores:
+        trial = trial_state(store)
+        store.status_key, store.status_label = platform_companies.status(store, trial)
+        counts[store.status_key] += 1
+        if store.status_key in ("trial", "paid") and trial and trial["ends_at"] <= now + datetime.timedelta(days=7):
+            store.ends_at = trial["ends_at"]
+            ending.append(store)
+    ending.sort(key=lambda s: s.ends_at)
+
+    mrr = Decimal(0)
+    for sub in Subscription.objects.select_related("plan", "store").filter(store__is_active=True):
+        if sub.plan.is_paid and not sub.plan.contact_sales and sub.current_period_end and sub.current_period_end > now:
+            mrr += plan_amount(sub.plan, sub.renew_months, sub.extra_outlets) / sub.renew_months
+    per_plan = {}
+    for store in stores:
+        sub = getattr(store, "subscription", None)
+        per_plan[sub.plan_id if sub else None] = per_plan.get(sub.plan_id if sub else None, 0) + 1
+    plans = [{"plan": plan, "count": per_plan.get(plan.id, 0)} for plan in Plan.objects.order_by("sort_order",
+        "price_monthly")]
+    plans.append({"plan": None, "count": per_plan.get(None, 0)})
+    top = max([row["count"] for row in plans] + [1])
+    for row in plans:
+        row["pct"] = round(row["count"] * 100 / top)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return {"total": len(stores), "counts": counts, "statuses": [(k, label, counts[k]) for k, label in platform_companies.STATUSES],
+        "new_this_month": sum(1 for s in stores if s.created_at >= month_start),
+        "users": get_user_model().objects.filter(is_active=True).count(),
+        "mrr": mrr.quantize(Decimal(1)), "plans": plans, "ending": ending[:8], "recent": stores[:6],
+        "log": list(PlatformLog.objects.select_related("store")[:10])}

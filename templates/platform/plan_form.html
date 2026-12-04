@@ -1,11 +1,7 @@
-{% load static %}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ubah paket · {{ platform_name }}</title><meta name="robots" content="noindex">
-<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{% static 'css/login.css' %}">
-<style>.pp-b{height:30px;padding:0 14px;border:0;border-radius:99px;background:#eaf7fe;color:#0b6fb8;font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.pp-b.bad{background:#ffebeb;color:#c92a2a}.pp-pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:#eaf7fe;color:#0b6fb8;margin-right:4px}.pp-pill.off{background:#f1f4f7;color:#5b7186}.pp-wrap{overflow-x:auto}.pp-add{display:inline-flex;margin-bottom:14px}.ln-ta{width:100%;min-height:96px;border:0;background:transparent;font:inherit;padding:10px 0;resize:vertical;outline:0}</style></head>
-<body class="ln ln-wide"><main class="ln-wrap">{% include "platform/_nav.html" with active="plans" %}
+{% extends "platform/admin.html" %}{% load static %}
+{% block title %}Ubah paket{% endblock %}
+{% block head %}<style>.pp-b{height:30px;padding:0 14px;border:0;border-radius:99px;background:#eaf7fe;color:#0b6fb8;font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.pp-b.bad{background:#ffebeb;color:#c92a2a}.pp-pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:#eaf7fe;color:#0b6fb8;margin-right:4px}.pp-pill.off{background:#f1f4f7;color:#5b7186}.pp-wrap{overflow-x:auto}.pp-add{display:inline-flex;margin-bottom:14px}.ln-ta{width:100%;min-height:96px;border:0;background:transparent;font:inherit;padding:10px 0;resize:vertical;outline:0}</style>{% endblock %}
+{% block content %}
   <div class="ln-card">
     <h1>{% if plan %}Ubah paket {{ plan.name }}{% else %}Tambah paket{% endif %}</h1>
     <p class="ln-sub">Kosongkan batas jumlah untuk tanpa batas. Harga dalam rupiah, tanpa titik.</p>
@@ -54,4 +50,5 @@
     list.addEventListener("input", show); fin.addEventListener("input", show); show();
   });
 })();
-</script></main></body></html>
+</script>
+{% endblock %}

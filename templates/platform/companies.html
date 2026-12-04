@@ -1,27 +1,50 @@
-{% load static %}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Perusahaan · {{ platform_name }}</title><meta name="robots" content="noindex">
-<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{% static 'css/login.css' %}">
-<style>.pc-b{height:30px;padding:0 12px;border:0;border-radius:99px;background:#eaf7fe;color:#0b6fb8;font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.pc-b.bad{background:#ffebeb;color:#c92a2a}.pc-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.pc-row input[type=date]{height:30px;border:1px solid #d6e6f0;border-radius:99px;padding:0 10px;font:inherit;font-size:12px}.pc-pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:#e6f7ee;color:#0d7a3e}.pc-pill.off{background:#ffebeb;color:#c92a2a}.pc-pill.wait{background:#fff4e5;color:#b85d00}.pc-wrap{overflow-x:auto}.pc-search{display:flex;gap:8px;margin-bottom:14px}.pc-search input{flex:1;height:40px;border:1px solid #d6e6f0;border-radius:99px;padding:0 16px;font:inherit}</style></head>
-<body class="ln ln-wide"><main class="ln-wrap">{% include "platform/_nav.html" with active="companies" %}
-  <div class="ln-card">
-    <h1>Perusahaan{% if plan %} di paket {{ plan }}{% endif %}</h1>{% if plan %}<p><a href="{% url 'platform-companies' %}">Tampilkan semua perusahaan</a></p>{% endif %}
-    <p class="ln-sub">Atur masa uji coba tiap perusahaan: pilih tanggal akhir, perpanjang, beri akses penuh, atau akhiri sekarang. Setelah uji coba berakhir, perusahaan terkunci sampai berlangganan.</p>
-    {% for m in messages %}<p class="ln-msg {% if m.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ m }}</p>{% endfor %}
-    <form class="pc-search" method="get">{% if plan %}<input type="hidden" name="plan" value="{{ plan }}">{% endif %}<input name="q" value="{{ q }}" placeholder="Cari nama atau kode perusahaan" aria-label="Cari perusahaan"><button class="pc-b">Cari</button></form>
-    <div class="pc-wrap"><table class="ln-table"><thead><tr><th>Perusahaan</th><th>Pemilik</th><th>Uji coba</th><th>Ubah masa uji coba</th></tr></thead><tbody>
-    {% for s in companies %}<tr>
-      <td><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.slug }}</small></td>
-      <td>{{ s.owner.username }}</td>
-      <td>{% if not s.trial %}<span class="pc-pill">Akses penuh</span>{% elif s.trial.expired %}<span class="pc-pill off">Terkunci</span><small>berakhir {{ s.trial.ends_at|date:"d M Y" }}</small>{% elif s.trial.paid %}<span class="pc-pill">Berlangganan</span><small>sampai {{ s.trial.ends_at|date:"d M Y" }}</small>{% else %}<span class="pc-pill wait">{{ s.trial.days_left }} hari lagi</span><small>sampai {{ s.trial.ends_at|date:"d M Y" }}</small>{% endif %}</td>
-      <td>
-        <form method="post" class="pc-row">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}"><input type="hidden" name="trial_action" value="set">
-          <input type="date" name="date" value="{{ s.trial.ends_at|date:'Y-m-d' }}" aria-label="Tanggal akhir uji coba {{ s.name }}" required><button class="pc-b">Atur tanggal</button></form>
-        <form method="post" class="pc-row">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}">
-          <button class="pc-b" name="trial_action" value="extend">+14 hari</button>{% if s.trial %}<button class="pc-b" name="trial_action" value="activate">Akses penuh</button>{% endif %}<button class="pc-b bad" name="trial_action" value="end">Akhiri sekarang</button><a class="pc-b" href="{% url 'platform-company' s.pk %}">Detail</a></form>
-      </td></tr>
-    {% empty %}<tr><td colspan="4">Belum ada perusahaan.</td></tr>{% endfor %}</tbody></table></div>
+{% extends "platform/admin.html" %}
+{% block title %}Perusahaan{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>Perusahaan{% if plan_name %} di paket {{ plan_name }}{% endif %}</h1>
+  <p>Setiap klien yang dipasang. Klik baris untuk detail: data, paket (naik / turun), uji coba, pengguna dan riwayat.</p></div>
   </div>
-</main></body></html>
+
+<section class="pa-card">
+  <form class="pa-filters" method="get">
+    <div class="pa-search"><input name="q" value="{{ q }}" placeholder="Cari nama, kode, pemilik atau nama badan" aria-label="Cari perusahaan"></div>
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}{% if plan %}<input type="hidden" name="plan" value="{{ plan }}">{% endif %}
+    <button class="pa-btn">Cari</button>{% if q or status or plan %}<a class="pa-btn ghost" href="{% url 'platform-companies' %}">Hapus filter</a>{% endif %}
+  </form>
+  <div class="pa-filters"><span class="pa-filter-label">Status</span><div class="pa-chips">
+    <a class="pa-chip{% if not status %} on{% endif %}" href="?{% if q %}q={{ q|urlencode }}&{% endif %}{% if plan %}plan={{ plan }}{% endif %}">Semua <em>{{ total }}</em></a>
+    {% for key, label, n in status_counts %}<a class="pa-chip{% if status == key %} on{% endif %}" href="?status={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if plan %}&plan={{ plan }}{% endif %}">{{ label }} <em>{{ n }}</em></a>{% endfor %}
+  </div></div>
+  <div class="pa-filters"><span class="pa-filter-label">Paket</span><div class="pa-chips">
+    <a class="pa-chip{% if not plan %} on{% endif %}" href="?{% if q %}q={{ q|urlencode }}&{% endif %}{% if status %}status={{ status }}{% endif %}">Semua</a>
+    {% for p in plans %}<a class="pa-chip{% if plan == p.code %} on{% endif %}" href="?plan={{ p.code }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if status %}&status={{ status }}{% endif %}">{{ p.name }}</a>{% endfor %}
+    <a class="pa-chip{% if plan == '-' %} on{% endif %}" href="?plan=-{% if q %}&q={{ q|urlencode }}{% endif %}{% if status %}&status={{ status }}{% endif %}">Tanpa paket</a>
+  </div></div>
+
+  <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Pemilik</th><th>Paket</th><th>Status</th><th>Berakhir</th><th class="actions">Tindakan</th></tr></thead><tbody>
+  {% for s in companies %}<tr data-href="{% url 'platform-company' s.pk %}">
+    <td><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.slug }}{% if s.legal %} · {{ s.legal }}{% endif %}</small></td>
+    <td>{{ s.owner.get_full_name|default:s.owner.username }}<small>{{ s.owner.email|default:s.owner.username }}</small></td>
+    <td>{% if s.subscription %}<b>{{ s.subscription.plan.name }}</b>{% if s.subscription.renew_months == 12 %}<small>tahunan</small>{% else %}<small>bulanan</small>{% endif %}{% else %}<span class="pa-pill plain off">Tanpa paket</span>{% endif %}</td>
+    <td><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span></td>
+    <td>{% if s.trial %}{{ s.trial.ends_at|date:"d M Y" }}{% else %}<small>—</small>{% endif %}</td>
+    <td class="actions">
+      <a class="pa-btn sm" href="{% url 'platform-company' s.pk %}#paket">Ubah paket</a>
+      <details class="pa-menu"><summary class="pa-btn sm" aria-label="Tindakan lain untuk {{ s.name }}">⋯</summary><div class="pa-menu-pop">
+        <a href="{% url 'platform-company' s.pk %}">Buka detail</a>
+        <div class="pa-menu-label">Masa uji coba</div>
+        <form method="post" class="pa-inline">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}"><input type="hidden" name="trial_action" value="set">
+          <input type="date" name="date" value="{{ s.trial.ends_at|date:'Y-m-d' }}" aria-label="Tanggal akhir uji coba {{ s.name }}" required><button>Atur tanggal</button></form>
+        <form method="post">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}">
+          <button name="trial_action" value="extend">+14 hari</button>{% if s.trial %}<button name="trial_action" value="activate">Akses penuh</button>{% endif %}
+          <button class="bad" name="trial_action" value="end" data-confirm="Uji coba {{ s.name }} diakhiri sekarang dan perusahaan langsung terkunci sampai berlangganan." data-confirm-ok="Akhiri sekarang">Akhiri sekarang</button></form>
+        <hr>
+        <form method="post">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}">{% if s.is_active %}
+          <button class="bad" name="action" value="deactivate" data-confirm="{{ s.name }} dinonaktifkan: pengguna tidak bisa membuka back office dan kasir. Data tetap tersimpan dan bisa diaktifkan lagi." data-confirm-ok="Nonaktifkan">Nonaktifkan perusahaan</button>{% else %}
+          <button name="action" value="activate">Aktifkan lagi</button>{% endif %}</form>
+      </div></details>
+    </td></tr>
+  {% empty %}<tr><td colspan="6"><p class="pa-empty">{% if q or status or plan %}Tidak ada perusahaan yang cocok dengan filter.{% else %}Belum ada perusahaan. <a href="{% url 'partner-install' %}">Pasang perusahaan pertama</a>.{% endif %}</p></td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

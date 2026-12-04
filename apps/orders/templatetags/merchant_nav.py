@@ -225,7 +225,7 @@ CORE = {
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},
     "Kas & bank": {"Kas & bank", "Biaya operasional", "Pencairan dana"},
     "Stok & Produk": {"Semua produk", "Kategori", "Stok gudang", "Impor produk"},
-    "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas"},
+    "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
     "Pajak": {"PPN & PPh", "Pajak marketplace"},
     "Marketplace": {"Bulan marketplace", "Toko marketplace", "Impor pesanan", "Penghasilan & biaya",
         "Rekonsiliasi marketplace"},

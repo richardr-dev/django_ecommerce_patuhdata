@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
 from django.contrib.auth.views import LoginView
 from django.core import signing
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
 from apps.orders.services import normalize_indonesian_phone
@@ -147,7 +148,9 @@ class MerchantLoginView(LoginView):
 
     def get_default_redirect_url(self):
         user = self.request.user
-        if user.is_superuser or Store.objects.filter(owner=user).exists() \
+        if user.is_superuser:
+            return reverse("platform-home")   # the platform admin lands on the platform, not one company's books
+        if Store.objects.filter(owner=user).exists() \
                 or StoreStaff.objects.filter(user=user).exists():
             return "/books/"
         return super().get_default_redirect_url()

@@ -1,12 +1,7 @@
-{% load static %}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Integrasi marketplace · {{ platform_name }}</title><meta name="robots" content="noindex">
-<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{% static 'css/login.css' %}">
-<style>.pi-card+.pi-card{margin-top:20px}.pi-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pi-head h2{margin:0;font-size:20px}.pi-state{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600;background:#fff4e5;color:#b85d00}.pi-state.ok{background:#e6f7ee;color:#0d7a3e}.pi-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}.pi-actions .ln-btn{width:auto;padding:0 22px;margin:0}.pi-ghost{height:44px;padding:0 18px;border-radius:12px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;font:inherit;font-weight:600;cursor:pointer}.pi-danger{border-color:#f0b4b4;color:#c92a2a}.pi-steps{margin:12px 0 0;padding-left:18px;color:#5b7186;font-size:13px;line-height:1.7}.pi-steps a{color:#0b6fb8}</style></head>
-<body class="ln ln-wide"><main class="ln-wrap">{% include "platform/_nav.html" with active="integrations" %}
-  {% for m in messages %}<p class="ln-msg {% if m.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ m }}</p>{% endfor %}
+{% extends "platform/admin.html" %}{% load static %}
+{% block title %}Integrasi marketplace{% endblock %}
+{% block head %}<style>.pi-card+.pi-card{margin-top:20px}.pi-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pi-head h2{margin:0;font-size:20px}.pi-state{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600;background:#fff4e5;color:#b85d00}.pi-state.ok{background:#e6f7ee;color:#0d7a3e}.pi-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}.pi-actions .ln-btn{width:auto;padding:0 22px;margin:0}.pi-ghost{height:44px;padding:0 18px;border-radius:12px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;font:inherit;font-weight:600;cursor:pointer}.pi-danger{border-color:#f0b4b4;color:#c92a2a}.pi-steps{margin:12px 0 0;padding-left:18px;color:#5b7186;font-size:13px;line-height:1.7}.pi-steps a{color:#0b6fb8}</style>{% endblock %}
+{% block content %}
   {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
 
   <div class="ln-card pi-card">
@@ -61,4 +56,5 @@
       </div>
     </form>
   </div>
-</main></body></html>
+
+{% endblock %}

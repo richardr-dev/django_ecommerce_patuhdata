@@ -15,6 +15,7 @@ LOCKED_PREFIXES = ("/books/", "/kasir/")
 # Still reachable after the trial ends: signing out and setting a first password from an invite.
 # The billing pages stay open so a locked company can pay and unlock itself.
 EXEMPT_PREFIXES = ("/books/logout/", "/kasir/keluar/", "/books/invite/", "/books/billing/")
+SIGN_OUT_PREFIXES = ("/books/logout/", "/kasir/keluar/")
 
 
 def trial_state(store):
@@ -125,6 +126,13 @@ class TrialLockMiddleware:
     def __call__(self, request):
         path = request.path
         user = getattr(request, "user", None)
+        if (path.startswith(LOCKED_PREFIXES) and not path.startswith(SIGN_OUT_PREFIXES)
+                and user is not None and user.is_authenticated and not user.is_superuser):
+            store = _store_of(request)
+            if store is not None and not store.is_active:
+                # Switched off by the partner: nothing opens, not even billing, until it is switched on again.
+                return render(request, "platform/company_inactive.html", {"store": store,
+                    "contact": sales_contact()}, status=403)
         if (path.startswith(LOCKED_PREFIXES) and not path.startswith(EXEMPT_PREFIXES)
                 and user is not None and user.is_authenticated and not user.is_superuser):
             store = _store_of(request)

@@ -1,10 +1,6 @@
-{% load static %}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pengguna · {{ platform_name }}</title><meta name="robots" content="noindex">
-<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{% static 'css/login.css' %}">
-<style>
+{% extends "platform/admin.html" %}{% load static %}
+{% block title %}Pengguna{% endblock %}
+{% block head %}<style>
 .pu-pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:#eaf7fe;color:#0b6fb8}
 .pu-pill.off{background:#ffebeb;color:#c92a2a}.pu-pill.on{background:#e6f7ee;color:#0d7a3e}
 .pu-act{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
@@ -15,13 +11,12 @@
 .pu-sure{display:none}
 .pu-search{display:flex;gap:8px;margin-bottom:14px}.pu-search input{flex:1;height:40px;border:1px solid #d6e6f0;border-radius:99px;padding:0 16px;font:inherit}
 .pu-wrap{overflow-x:auto}
-</style></head>
-<body class="ln ln-wide"><main class="ln-wrap">{% include "platform/_nav.html" with active="users" %}
+</style>{% endblock %}
+{% block content %}
   <div class="ln-card">
     <div class="ln-brand"><img class="ln-logo" src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }} Accounting" width="180" height="44"><div><span>Partner platform</span></div></div>
     <h1>Pengguna</h1>
     <p class="ln-sub">Tambah orang baru, matikan akun yang tidak boleh masuk lagi, atau hapus akun yang belum pernah dipakai. Orang baru membuat kata sandinya sendiri lewat link sekali pakai.</p>
-    {% for m in messages %}<p class="ln-msg {% if m.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ m }}</p>{% endfor %}
     {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
     {% if invite %}<div class="ln-msg ok" role="status"><b>{{ invite.user.first_name|default:invite.user.username }}</b>
       {% if invite.created %}dibuat{% else %}sudah punya akun{% endif %}{% if invite.store %} dan ditambahkan ke <b>{{ invite.store.name }}</b>{% endif %}.
@@ -55,4 +50,5 @@
     {% empty %}<tr><td colspan="5">Tidak ada pengguna.</td></tr>{% endfor %}</tbody></table></div>
   </div>
   <p class="ln-foot"><a href="{% url 'partner-install' %}">Pasang perusahaan</a> · <a href="{% url 'platform-settings' %}">Pengaturan platform</a> · <a href="{% url 'merchant-dashboard' %}">Ke back office</a> · {{ platform_company_name }}</p>
-</main></body></html>
+
+{% endblock %}

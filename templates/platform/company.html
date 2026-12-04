@@ -1,53 +1,117 @@
-{% load static %}<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ store.name }} · {{ platform_name }}</title><meta name="robots" content="noindex">
-<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{% static 'css/login.css' %}"></head>
-<body class="ln ln-wide"><main class="ln-wrap">{% include "platform/_nav.html" with active="companies" %}
-  <div class="ln-card">
-    <div class="ln-brand"><img class="ln-logo" src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }} Accounting" width="180" height="44"><div><span>Partner platform</span></div></div>
-    <h1>{{ store.name }}</h1>
-    <p class="ln-sub">Kode {{ store.slug }} · pemilik {{ store.owner.username }} · organisasi {{ store.organization.name }}</p>
-    {% for m in messages %}<p class="ln-msg {% if m.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ m }}</p>{% endfor %}
-    {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
-    <form method="post">{% csrf_token %}
-      <div class="ln-grid">
-        <label class="ln-field"><span>Nama perusahaan / brand</span><span class="ln-input"><input name="name" value="{{ post.name|default:store.name }}" maxlength="160" required></span></label>
-        <label class="ln-field"><span>Nama badan (sesuai NPWP)</span><span class="ln-input"><input name="legal_name" value="{{ post.legal_name|default:profile.legal_name }}" maxlength="160"></span></label>
-        <label class="ln-field"><span>Email kontak</span><span class="ln-input"><input type="email" name="support_email" value="{{ post.support_email|default:store.support_email }}"></span></label>
-        <label class="ln-field"><span>WhatsApp kontak</span><span class="ln-input"><input name="support_phone" value="{{ post.support_phone|default:store.support_phone }}"></span></label>
-        <label class="ln-field"><span>NPWP</span><span class="ln-input"><input name="npwp" value="{{ post.npwp|default:profile.npwp }}" inputmode="numeric" placeholder="16 digit"></span></label>
-        <label class="ln-field"><span>Jenis wajib pajak</span><span class="ln-input"><select name="taxpayer_type"><option value="company"{% if profile.taxpayer_type != "individual" %} selected{% endif %}>Badan usaha</option><option value="individual"{% if profile.taxpayer_type == "individual" %} selected{% endif %}>Orang pribadi</option></select></span></label>
-        <label class="ln-field ln-span"><span>Alamat (sesuai NPWP)</span><span class="ln-input"><input name="address" value="{{ post.address|default:profile.address }}"></span></label>
-        <label class="ln-field"><span>Uji coba berakhir pada</span><span class="ln-input"><input type="date" name="trial_end" value="{% if post %}{{ post.trial_end }}{% elif store.trial_ends_at %}{{ store.trial_ends_at|date:'Y-m-d' }}{% endif %}"></span></label>
-        <label class="ln-check"><input type="checkbox" name="is_pkp" value="1"{% if post %}{% if post.is_pkp %} checked{% endif %}{% elif profile.is_pkp %} checked{% endif %}> Pengusaha Kena Pajak (memungut PPN)</label>
-      </div>
-      <p class="ln-sub">Tanggal uji coba kosong berarti akses penuh. {% if trial %}{% if trial.expired %}Uji coba sudah berakhir: perusahaan ini terkunci.{% else %}Sisa {{ trial.days_left }} hari.{% endif %}{% endif %} Kode perusahaan tidak bisa diubah karena dipakai di alamat dan dokumen.</p>
-      <button class="ln-btn">Simpan</button>
-    </form>
+{% extends "platform/admin.html" %}{% load books %}
+{% block title %}{{ store.name }}{% endblock %}
+{% block crumbs %}<p class="pa-crumbs"><a href="{% url 'platform-companies' %}">Perusahaan</a> › {{ store.name }}</p>{% endblock %}
+{% block content %}
+<div class="pa-head"><div style="display:flex;gap:14px;align-items:center"><span class="pa-co-avatar" style="width:48px;height:48px;font-size:20px">{{ store.name|slice:":1"|upper }}</span>
+  <div><h1>{{ store.name }} <span class="pa-pill {{ status_key }}" style="vertical-align:middle">{{ status_label }}</span></h1>
+  <p>Kode {{ store.slug }} · pemilik {{ store.owner.username }} · organisasi {{ store.organization.name }} · dipasang {{ store.created_at|date:"d M Y" }}</p></div></div>
+  <div class="pa-head-actions"><a class="pa-btn primary" href="#paket">Ubah paket</a></div></div>
+
+<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#paket" class="on">Paket</a><a href="#data">Data perusahaan</a><a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a><a href="#bahaya">Zona bahaya</a></nav>
+
+<div class="pa-tiles">
+  <div class="pa-tile accent"><span>Paket</span><b style="font-size:20px">{% if subscription %}{{ subscription.plan.name }}{% else %}Tanpa paket{% endif %}</b><small>{% if subscription.current_period_end %}berlaku sampai {{ subscription.current_period_end|date:"d M Y" }}{% elif subscription %}tanpa tanggal akhir{% else %}dikelola platform, tanpa batas{% endif %}</small></div>
+  <div class="pa-tile"><span>Produk aktif</span><b>{{ usage.products }}</b><small>{% if subscription.plan.max_products %}batas {{ subscription.plan.max_products }}{% else %}tanpa batas{% endif %}</small></div>
+  <div class="pa-tile"><span>Toko marketplace</span><b>{{ usage.channels }}</b><small>{% if subscription.plan.max_channels %}batas {{ subscription.plan.max_channels }}{% else %}tanpa batas{% endif %}</small></div>
+  <div class="pa-tile"><span>Outlet aktif</span><b>{{ usage.outlets }}</b><small>{% if subscription and subscription.plan.included_outlets is not None %}termasuk {{ subscription.plan.included_outlets }}{% if subscription.extra_outlets %} + {{ subscription.extra_outlets }} tambahan{% endif %}{% else %}tanpa batas{% endif %}</small></div>
+  <div class="pa-tile"><span>Uji coba / kunci</span><b style="font-size:20px">{% if not trial %}—{% elif trial.expired %}Berakhir{% else %}{{ trial.days_left }} hari{% endif %}</b><small>{% if trial %}{{ trial.ends_at|date:"d M Y" }}{% else %}akses penuh{% endif %}</small></div>
+</div>
+
+<section class="pa-card" id="paket">
+  <div class="pa-card-head"><div><h2>Paket</h2><p>Naikkan atau turunkan paket dengan satu klik. Periode berbayar yang berjalan tetap; pindah ke paket berbayar tanpa periode memulai periode dari hari ini. Tidak membuat tagihan.</p></div></div>
+  {% if sub_error %}<p class="ln-msg bad" role="alert">{{ sub_error }}</p>{% endif %}
+  <div class="pa-plans">
+    {% for c in plan_cards %}<div class="pa-plan{% if c.way == 'same' %} current{% endif %}">
+      <h3>{% if c.plan %}{{ c.plan.name }}{% else %}Tanpa paket{% endif %}{% if c.way == 'same' %} <span class="pa-pill ok plain">Saat ini</span>{% endif %}</h3>
+      <div class="price">{% if not c.plan %}—<small> dikelola platform</small>{% elif c.plan.contact_sales %}Khusus<small> hubungi sales</small>{% elif c.plan.price_monthly %}{{ c.plan.price_monthly|rp }}<small> / bulan</small>{% else %}Gratis{% endif %}</div>
+      {% if c.plan %}<ul><li>{% if c.plan.full_books %}Akuntansi lengkap{% else %}Paket marketplace (tanpa akuntansi lengkap){% endif %}</li>
+        <li>Produk: {% if c.plan.max_products %}{{ c.plan.max_products }}{% else %}tanpa batas{% endif %}</li>
+        <li>Toko marketplace: {% if c.plan.max_channels %}{{ c.plan.max_channels }}{% else %}tanpa batas{% endif %}</li>
+        <li>Outlet: {% if c.plan.included_outlets is not None %}{{ c.plan.included_outlets }}{% else %}tanpa batas{% endif %}</li></ul>
+      {% else %}<ul><li>Tanpa batas dan tanpa tagihan</li></ul>{% endif %}
+      {% if c.way == 'same' %}<button class="pa-btn" disabled>Paket saat ini</button>
+      {% else %}<button type="button" class="pa-btn{% if c.way == 'upgrade' %} primary{% endif %}" data-open="plan-{{ forloop.counter }}">{% if c.way == 'upgrade' %}↑ Naikkan{% else %}↓ Turunkan{% endif %}</button>
+      <dialog class="pa-dialog" id="plan-{{ forloop.counter }}"><form method="post">{% csrf_token %}<input type="hidden" name="section" value="change_plan"><input type="hidden" name="plan" value="{{ c.plan.code|default:'' }}">
+        <h3>{% if c.way == 'upgrade' %}Naikkan{% else %}Turunkan{% endif %} {{ store.name }} ke {% if c.plan %}{{ c.plan.name }}{% else %}tanpa paket{% endif %}?</h3>
+        <p>Dari {% if subscription %}{{ subscription.plan.name }}{% else %}tanpa paket{% endif %}. Yang berubah:</p>
+        <ul class="pa-impacts">{% for kind, text in c.impacts %}<li class="{{ kind }}">{{ text }}</li>{% empty %}<li class="gain">Batas dan fitur sama; hanya harga paket yang berubah.</li>{% endfor %}</ul>
+        <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn {% if c.way == 'upgrade' %}primary{% else %}solid-danger{% endif %}">{% if c.way == 'upgrade' %}Naikkan paket{% else %}Turunkan paket{% endif %}</button></div>
+      </form></dialog>{% endif %}
+    </div>{% endfor %}
   </div>
-  <div class="ln-card" style="margin-top:20px"><h2 class="ln-h2">Langganan</h2>
-    <p class="ln-sub">{% if subscription %}Paket {{ subscription.plan.name }}{% if subscription.current_period_end %}, berlaku sampai {{ subscription.current_period_end|date:"d M Y" }}{% endif %}.{% else %}Belum ada paket: perusahaan ini dikelola platform tanpa batas paket.{% endif %} Mengubah di sini tidak membuat tagihan; untuk perusahaan yang sedang uji coba atau berlangganan, tanggal berlaku sampai juga menjadi tanggal kunci.</p>
-    {% if sub_error %}<p class="ln-msg bad" role="alert">{{ sub_error }}</p>{% endif %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="section" value="subscription">
+  <details style="margin-top:18px"><summary class="pa-btn sm ghost">Pengaturan langganan lanjutan</summary>
+    <form method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="section" value="subscription">
       <div class="ln-grid">
-        <label class="ln-field"><span>Paket</span><span class="ln-input"><select name="plan"><option value="">Tanpa paket (dikelola platform)</option>{% for p in plans %}<option value="{{ p.code }}"{% if subscription.plan.code == p.code %} selected{% endif %}>{{ p.name }}{% if p.price_monthly %} · Rp{{ p.price_monthly|floatformat:0 }}/bln{% endif %}</option>{% endfor %}</select></span></label>
+        <label class="ln-field"><span>Paket</span><span class="ln-input"><select name="plan"><option value="">Tanpa paket (dikelola platform)</option>{% for p in plans %}<option value="{{ p.code }}"{% if subscription.plan.code == p.code %} selected{% endif %}>{{ p.name }}{% if p.price_monthly %} · {{ p.price_monthly|rp }}/bln{% endif %}</option>{% endfor %}</select></span></label>
         <label class="ln-field"><span>Berlaku sampai</span><span class="ln-input"><input type="date" name="period_end" value="{{ subscription.current_period_end|date:'Y-m-d' }}"></span></label>
         <label class="ln-field"><span>Periode tagihan berikutnya</span><span class="ln-input"><select name="renew_months"><option value="1"{% if subscription.renew_months != 12 %} selected{% endif %}>Bulanan</option><option value="12"{% if subscription.renew_months == 12 %} selected{% endif %}>Tahunan</option></select></span></label>
         <label class="ln-field"><span>Outlet tambahan</span><span class="ln-input"><input name="extra_outlets" inputmode="numeric" value="{{ subscription.extra_outlets|default:0 }}"></span></label>
         <label class="ln-check"><input type="checkbox" name="auto_renew" value="1"{% if not subscription or subscription.auto_renew %} checked{% endif %}> Perpanjangan otomatis</label>
       </div>
+      <p class="ln-sub">Untuk perusahaan yang sedang uji coba atau berlangganan, tanggal berlaku sampai juga menjadi tanggal kunci.</p>
       <button class="ln-btn">Simpan langganan</button>
-    </form>
+    </form></details>
+</section>
+
+<div class="pa-grid two" style="margin-top:20px">
+<section class="pa-card" id="data">
+  <div class="pa-card-head"><div><h2>Data perusahaan</h2><p>Kode perusahaan tidak bisa diubah karena dipakai di alamat dan dokumen.</p></div></div>
+  {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">{% csrf_token %}
+    <div class="ln-grid">
+      <label class="ln-field"><span>Nama perusahaan / brand</span><span class="ln-input"><input name="name" value="{{ post.name|default:store.name }}" maxlength="160" required></span></label>
+      <label class="ln-field"><span>Nama badan (sesuai NPWP)</span><span class="ln-input"><input name="legal_name" value="{{ post.legal_name|default:profile.legal_name }}" maxlength="160"></span></label>
+      <label class="ln-field"><span>Email kontak</span><span class="ln-input"><input type="email" name="support_email" value="{{ post.support_email|default:store.support_email }}"></span></label>
+      <label class="ln-field"><span>WhatsApp kontak</span><span class="ln-input"><input name="support_phone" value="{{ post.support_phone|default:store.support_phone }}"></span></label>
+      <label class="ln-field"><span>NPWP</span><span class="ln-input"><input name="npwp" value="{{ post.npwp|default:profile.npwp }}" inputmode="numeric" placeholder="16 digit"></span></label>
+      <label class="ln-field"><span>Jenis wajib pajak</span><span class="ln-input"><select name="taxpayer_type"><option value="company"{% if profile.taxpayer_type != "individual" %} selected{% endif %}>Badan usaha</option><option value="individual"{% if profile.taxpayer_type == "individual" %} selected{% endif %}>Orang pribadi</option></select></span></label>
+      <label class="ln-field ln-span"><span>Alamat (sesuai NPWP)</span><span class="ln-input"><input name="address" value="{{ post.address|default:profile.address }}"></span></label>
+      <label class="ln-field"><span>Uji coba berakhir pada</span><span class="ln-input"><input type="date" name="trial_end" value="{% if post %}{{ post.trial_end }}{% elif store.trial_ends_at %}{{ store.trial_ends_at|date:'Y-m-d' }}{% endif %}"></span></label>
+      <label class="ln-check"><input type="checkbox" name="is_pkp" value="1"{% if post %}{% if post.is_pkp %} checked{% endif %}{% elif profile.is_pkp %} checked{% endif %}> Pengusaha Kena Pajak (memungut PPN)</label>
+    </div>
+    <p class="ln-sub">Tanggal uji coba kosong berarti akses penuh. {% if trial %}{% if trial.expired %}Uji coba sudah berakhir: perusahaan ini terkunci.{% else %}Sisa {{ trial.days_left }} hari.{% endif %}{% endif %}</p>
+    <button class="ln-btn">Simpan</button>
+  </form>
+</section>
+<div>
+<section class="pa-card">
+  <div class="pa-card-head"><h2>Masa uji coba</h2></div>
+  <form method="post" action="{% url 'platform-companies' %}" style="display:flex;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="store" value="{{ store.pk }}"><input type="hidden" name="next" value="company">
+    <button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button>{% if trial %}<button class="pa-btn sm" name="trial_action" value="activate">Akses penuh</button>{% endif %}
+    <button class="pa-btn sm danger" name="trial_action" value="end" data-confirm="Uji coba {{ store.name }} diakhiri sekarang dan perusahaan langsung terkunci." data-confirm-ok="Akhiri sekarang">Akhiri sekarang</button></form>
+</section>
+<section class="pa-card" id="pengguna">
+  <div class="pa-card-head"><h2>Pengguna</h2><a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola →</a></div>
+  <div class="pa-list">
+    <div class="pa-list-row"><span class="pa-avatar">{{ store.owner.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' store.owner_id %}"><b>{{ store.owner.get_full_name|default:store.owner.username }}</b></a><small>{{ store.owner.username }}</small></div><span class="pa-pill plain">Pemilik</span></div>
+    {% for m in staff %}<div class="pa-list-row"><span class="pa-avatar">{{ m.user.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' m.user_id %}"><b>{{ m.user.get_full_name|default:m.user.username }}</b></a><small>{{ m.user.username }}</small></div><span class="pa-pill plain off">{{ m.get_role_display }}</span></div>{% endfor %}
   </div>
-  <div class="ln-card" style="margin-top:20px"><h2 class="ln-h2">Riwayat perubahan perusahaan ini</h2>
-    {% for e in logs %}<p style="margin:0 0 8px;font-size:13px"><b>{{ e.created_at|date:"d M Y H:i" }}</b> · {{ e.actor_name|default:"sistem" }} · {{ e.action }}{% for field, change in e.changes.items %}<br><small>{{ field }}: {{ change.0|default:"—" }} → {{ change.1|default:"—" }}</small>{% endfor %}</p>{% empty %}<p class="ln-sub">Belum ada perubahan tercatat.</p>{% endfor %}
-    <p><a href="{% url 'platform-log' %}?q={{ store.name|urlencode }}">Lihat semua riwayat</a></p>
-  </div>
-  <div class="ln-card" style="margin-top:20px"><h2 class="ln-h2">Pengguna di perusahaan ini</h2>
-    <table class="ln-table"><thead><tr><th>Pengguna</th><th>Peran</th></tr></thead><tbody>
-    <tr><td><a href="{% url 'platform-user' store.owner_id %}"><b>{{ store.owner.get_full_name|default:store.owner.username }}</b></a><small>{{ store.owner.username }}</small></td><td>Pemilik</td></tr>
-    {% for m in staff %}<tr><td><a href="{% url 'platform-user' m.user_id %}"><b>{{ m.user.get_full_name|default:m.user.username }}</b></a><small>{{ m.user.username }}</small></td><td>{{ m.get_role_display }}</td></tr>{% endfor %}</tbody></table></div>
-  <p class="ln-foot"><a href="{% url 'partner-install' %}">Kembali ke daftar perusahaan</a></p>
-</main></body></html>
+</section>
+</div>
+</div>
+
+<section class="pa-card" id="riwayat" style="margin-top:20px">
+  <div class="pa-card-head"><h2>Riwayat perubahan perusahaan ini</h2><a class="pa-btn sm ghost" href="{% url 'platform-log' %}?q={{ store.name|urlencode }}">Lihat semua riwayat</a></div>
+  <div class="pa-timeline">{% for e in logs %}<div><b>{{ e.action }}</b> · {{ e.actor_name|default:"sistem" }}<small>{{ e.created_at|date:"d M Y H:i" }}</small>{% for field, change in e.changes.items %}<small>{{ field }}: {{ change.0|default:"—" }} → {{ change.1|default:"—" }}</small>{% endfor %}</div>{% empty %}<p class="pa-empty">Belum ada perubahan tercatat.</p>{% endfor %}</div>
+</section>
+
+<section class="pa-card pa-danger" id="bahaya">
+  <div class="pa-card-head"><h2>Zona bahaya</h2></div>
+  <div class="pa-danger-row"><div><b>{% if store.is_active %}Nonaktifkan perusahaan{% else %}Aktifkan perusahaan{% endif %}</b>
+    <p>{% if store.is_active %}Pengguna tidak bisa membuka back office dan kasir; data tetap tersimpan dan bisa diaktifkan lagi kapan saja.{% else %}Perusahaan ini nonaktif. Mengaktifkan mengembalikan akses semua penggunanya.{% endif %}</p></div>
+    {% if store.is_active %}<button type="button" class="pa-btn danger" data-open="dlg-deactivate">Nonaktifkan</button>{% else %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="section" value="activate"><button class="pa-btn primary">Aktifkan lagi</button></form>{% endif %}</div>
+  <div class="pa-danger-row"><div><b>Hapus perusahaan</b>
+    <p>{% if records %}Tidak bisa dihapus: sudah punya {{ records|join:", " }}. Perusahaan dengan transaksi hanya dinonaktifkan.{% else %}Untuk perusahaan yang terpasang karena salah. Belum ada jurnal, invoice atau pesanan; penghapusan tidak bisa dibatalkan.{% endif %}</p></div>
+    <button type="button" class="pa-btn solid-danger" data-open="dlg-delete"{% if records %} disabled{% endif %}>Hapus</button></div>
+</section>
+
+<dialog class="pa-dialog" id="dlg-deactivate"><form method="post">{% csrf_token %}<input type="hidden" name="section" value="deactivate">
+  <h3>Nonaktifkan {{ store.name }}?</h3><p>Semua pengguna perusahaan ini melihat halaman "Perusahaan dinonaktifkan" sampai Anda mengaktifkannya lagi.</p>
+  <label for="deact-reason">Alasan (dicatat di riwayat)</label><input id="deact-reason" class="pa-input" name="reason" maxlength="200" placeholder="mis. belum membayar, permintaan klien">
+  <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn solid-danger">Nonaktifkan</button></div></form></dialog>
+{% if not records %}<dialog class="pa-dialog" id="dlg-delete"><form method="post">{% csrf_token %}<input type="hidden" name="section" value="delete">
+  <h3>Hapus {{ store.name }}?</h3><p>Perusahaan, gudang, bagan akun dan pengaturannya dihapus. Akun pemilik tetap ada.</p>
+  <label for="del-confirm">Ketik kode perusahaan <b>{{ store.slug }}</b> untuk konfirmasi</label><input id="del-confirm" class="pa-input" name="confirm" autocomplete="off" data-match="{{ store.slug }}" data-match-button="del-go">
+  <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn solid-danger" id="del-go">Hapus permanen</button></div></form></dialog>{% endif %}
+{% endblock %}

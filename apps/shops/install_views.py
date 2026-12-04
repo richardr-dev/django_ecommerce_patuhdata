@@ -233,7 +233,32 @@ def platform_company(request, store_id):
         return redirect("merchant-dashboard")
     store = get_object_or_404(Store.objects.select_related("owner", "organization"), pk=store_id)
     error, sub_error = "", ""
-    if request.method == "POST" and request.POST.get("section") == "subscription":
+    section = request.POST.get("section", "") if request.method == "POST" else ""
+    if section == "change_plan":
+        from apps.billing import platform_subscriptions as subscriptions
+        try:
+            way = subscriptions.change_plan(store, request.POST.get("plan", ""), actor=request.user)
+        except subscriptions.SubscriptionError as problem:
+            sub_error = str(problem)
+        else:
+            store.refresh_from_db()
+            sub = getattr(store, "subscription", None)
+            name = sub.plan.name if sub else "tanpa paket"
+            messages.success(request, f"Paket {store.name} {'dinaikkan' if way == 'upgrade' else 'diturunkan'} ke {name}.")
+            return redirect("platform-company", store_id=store.pk)
+    elif section in ("activate", "deactivate"):
+        service.set_active(store, section == "activate", request.user, request.POST.get("reason", "").strip())
+        messages.success(request, f"{store.name} {'diaktifkan' if section == 'activate' else 'dinonaktifkan'}.")
+        return redirect("platform-company", store_id=store.pk)
+    elif section == "delete":
+        try:
+            name = service.delete_company(store, confirm=request.POST.get("confirm", ""), actor=request.user)
+        except service.CompanyError as problem:
+            messages.error(request, str(problem))
+            return redirect("platform-company", store_id=store.pk)
+        messages.success(request, f"Perusahaan {name} dihapus.")
+        return redirect("platform-companies")
+    elif request.method == "POST" and section == "subscription":
         from apps.billing import platform_subscriptions as subscriptions
         post = request.POST
         try:
@@ -259,13 +284,25 @@ def platform_company(request, store_id):
         else:
             messages.success(request, "Data perusahaan disimpan.")
             return redirect("platform-company", store_id=store.pk)
+    from apps.billing import platform_subscriptions as subscriptions
     from apps.billing.models import Plan
 
     from . import trial
+    store = Store.objects.select_related("owner", "organization").get(pk=store.pk)
+    subscription = getattr(store, "subscription", None)
+    current = subscription.plan if subscription else None
+    plans = list(Plan.objects.order_by("sort_order", "price_monthly"))
+    used = subscriptions.usage(store)
+    cards = [{"plan": plan, "way": subscriptions.direction(current, plan),
+        "impacts": subscriptions.impacts(store, plan, used)} for plan in plans + [None]]
+    state = trial.trial_state(store)
+    status_key, status_label = service.status(store, state)
     return render(request, "platform/company.html", {"store": store, "error": error, "sub_error": sub_error,
-        "subscription": getattr(store, "subscription", None), "plans": Plan.objects.order_by("sort_order"),
+        "active": "companies", "plan_cards": cards, "usage": used, "status_key": status_key,
+        "status_label": status_label, "records": service.records(store),
+        "subscription": subscription, "plans": plans,
         "logs": store.platform_logs.all()[:15],
-        "profile": TaxProfile.objects.filter(store=store).first(), "trial": trial.trial_state(store),
+        "profile": TaxProfile.objects.filter(store=store).first(), "trial": state,
         "staff": StoreStaff.objects.filter(store=store).select_related("user").order_by("user__username"),
         "post": request.POST if (error or sub_error) else None})
 
@@ -316,20 +353,69 @@ def platform_companies(request):
     if not request.user.is_superuser:
         messages.error(request, "Halaman perusahaan hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
+    from django.db.models import Q
+
+    from apps.billing.models import Plan
+    from apps.tax.models import TaxProfile
+
+    from . import platform_companies as service
+
     if request.method == "POST":
-        _trial_action(request)
+        action = request.POST.get("action", "")
+        company = Store.objects.filter(pk=request.POST.get("store") or 0).first()
+        if action in ("activate", "deactivate") and company is not None:
+            service.set_active(company, action == "activate", request.user)
+            messages.success(request, f"{company.name} {'diaktifkan' if action == 'activate' else 'dinonaktifkan'}.")
+        else:
+            _trial_action(request)
+        back = request.POST.get("next", "")
+        if back == "home":
+            return redirect("platform-home")
+        if back == "company" and company is not None:
+            return redirect("platform-company", store_id=company.pk)
         return redirect("platform-companies")
     query = request.GET.get("q", "").strip()
-    companies = Store.objects.select_related("owner", "organization").order_by("-id")
+    companies = Store.objects.select_related("owner", "organization", "subscription__plan").order_by("-id")
     if query:
-        companies = companies.filter(name__icontains=query) | companies.filter(slug__icontains=query)
+        legal = TaxProfile.objects.filter(legal_name__icontains=query).values("store_id")
+        companies = companies.filter(Q(name__icontains=query) | Q(slug__icontains=query)
+            | Q(owner__username__icontains=query) | Q(owner__email__icontains=query) | Q(pk__in=legal))
     plan = request.GET.get("plan", "").strip()
-    if plan:
+    if plan == "-":
+        companies = companies.filter(subscription__isnull=True)
+    elif plan:
         companies = companies.filter(subscription__plan__code=plan)
-    companies = list(companies[:200])
-    for company in companies:
+    legal_names = dict(TaxProfile.objects.values_list("store_id", "legal_name"))
+    rows = []
+    for company in companies[:500]:
         company.trial = trial.trial_state(company)
-    return render(request, "platform/companies.html", {"companies": companies, "q": query, "plan": plan})
+        company.status_key, company.status_label = service.status(company, company.trial)
+        company.legal = legal_names.get(company.pk, "")
+        if company.legal == company.name:
+            company.legal = ""
+        rows.append(company)
+    counts = {key: 0 for key, _ in service.STATUSES}
+    for company in rows:
+        counts[company.status_key] += 1
+    status = request.GET.get("status", "").strip()
+    if status:
+        rows = [company for company in rows if company.status_key == status]
+    plans = list(Plan.objects.order_by("sort_order", "price_monthly"))
+    plan_name = "tanpa paket" if plan == "-" else next((p.name for p in plans if p.code == plan), plan)
+    return render(request, "platform/companies.html", {"companies": rows[:200], "q": query, "plan": plan,
+        "plan_name": plan_name, "status": status, "plans": plans, "total": sum(counts.values()),
+        "status_counts": [(key, label, counts[key]) for key, label in service.STATUSES], "active": "companies"})
+
+
+@login_required(login_url="/login/")
+def platform_home(request):
+    """/platform/: the partner's overview of every company, plan and trial."""
+    from . import platform_dashboard
+
+    if not request.user.is_superuser:
+        messages.error(request, "Konsol partner hanya untuk akun partner platform.")
+        return redirect("merchant-dashboard")
+    return render(request, "platform/home.html", {"d": platform_dashboard.build(), "active": "home"})
 
 
 @login_required(login_url="/login/")

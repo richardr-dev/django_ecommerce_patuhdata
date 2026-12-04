@@ -28,7 +28,7 @@ def snapshot(store):
 
 @transaction.atomic
 def update_subscription(store, *, plan_code, period_end="", auto_renew=True, renew_months=1, extra_outlets=0,
-        actor=None):
+        actor=None, action=None):
     """Set a company's plan and dates. An empty ``plan_code`` removes the subscription (no plan limits)."""
     from apps.shops.trial import follow_paid_period
 
@@ -70,8 +70,8 @@ def update_subscription(store, *, plan_code, period_end="", auto_renew=True, ren
     if end is not None:
         follow_paid_period(store, end)   # the lock date of a company on a trial or a paid period follows
     store.refresh_from_db()
-    platform_log.log(actor, "subscription.created" if not before["berlaku_sampai"] and before["plan"].startswith(
-        "(") else "subscription.updated", "Subscription", store.name,
+    platform_log.log(actor, action or ("subscription.created" if not before["berlaku_sampai"] and before["plan"].startswith(
+        "(") else "subscription.updated"), "Subscription", store.name,
         platform_log.diff(before, snapshot(Store_fresh(store))), store=store)
     return sub
 
@@ -79,3 +79,93 @@ def update_subscription(store, *, plan_code, period_end="", auto_renew=True, ren
 def Store_fresh(store):
     from apps.shops.models import Store
     return Store.objects.get(pk=store.pk)
+
+
+# ---------------------------------------------------------------------------
+# Upgrade / downgrade: one click from the company page
+# ---------------------------------------------------------------------------
+
+def tier(plan):
+    """Where a plan sits in the ladder: the order of Paket & harga (``sort_order``), then price. None (no plan,
+    managed by the platform without limits) is above every plan."""
+    if plan is None:
+        return (10**6, 0)
+    return (plan.sort_order, plan.price_monthly)
+
+
+def direction(current, target):
+    """"upgrade", "downgrade" or "same" from ``current`` to ``target`` (either may be None = no plan)."""
+    if (current.pk if current else None) == (target.pk if target else None):
+        return "same"
+    return "upgrade" if tier(target) > tier(current) else "downgrade"
+
+
+def usage(store):
+    """What the company uses now, against which a plan's limits are read."""
+    from apps.catalog.models import Product, Warehouse
+    return {"products": Product.objects.filter(store=store, is_active=True).count(),
+        "channels": store.sales_channels.count(),
+        "outlets": Warehouse.objects.filter(store=store, is_outlet=True, is_active=True).count(),
+        "custom_domain": bool(store.domain)}
+
+
+def impacts(store, target, used=None):
+    """What changes for the company on ``target`` (a Plan or None): what it gains and what it loses or exceeds.
+    ``[(kind, text)]`` with kind "gain", "loss" or "over" (over a limit: nothing is deleted, adding more is
+    refused until it is back under)."""
+    sub = getattr(store, "subscription", None)
+    current = sub.plan if sub else None
+    used = used or usage(store)
+    out = []
+    if target is None:
+        return [("gain", "Tanpa batas paket: dikelola platform, tidak ada tagihan.")]
+
+    def has(plan, field, default=True):
+        return default if plan is None else getattr(plan, field)
+    if target.full_books and not has(current, "full_books"):
+        out.append(("gain", "Akuntansi lengkap terbuka: pembelian, kas & bank, buku besar, laporan keuangan, pajak."))
+    if not target.full_books and has(current, "full_books"):
+        out.append(("loss", ("Akuntansi lengkap terkunci: pembelian, kas & bank, buku besar, laporan keuangan dan pajak "
+            "tidak bisa dibuka (data tetap tersimpan).")))
+    if target.allow_payout_reconciliation and not has(current, "allow_payout_reconciliation"):
+        out.append(("gain", "Rekonsiliasi pencairan dana terbuka."))
+    if not target.allow_payout_reconciliation and has(current, "allow_payout_reconciliation"):
+        out.append(("loss", "Rekonsiliasi pencairan dana tidak tersedia."))
+    if used["custom_domain"] and not target.allow_custom_domain:
+        out.append(("loss", f"Domain sendiri ({store.domain}) tidak dilayani lagi."))
+    for field, key, what in (("max_products", "products", "produk aktif"), ("max_channels", "channels", "toko marketplace")):
+        limit = getattr(target, field)
+        if limit is not None and used[key] > limit:
+            out.append(("over", f"{used[key]} {what}, paket ini memuat {limit}: yang ada tetap, menambah ditolak."))
+    outlets = target.included_outlets
+    extra = sub.extra_outlets if sub and target.extra_outlet_price else 0
+    if outlets is not None and used["outlets"] > outlets + extra:
+        out.append(("over", f"{used['outlets']} outlet aktif, paket ini memuat {outlets + extra}."))
+    if sub and sub.extra_outlets and not target.extra_outlet_price:
+        out.append(("loss", f"{sub.extra_outlets} outlet tambahan dilepas: paket ini tidak menjual outlet tambahan."))
+    return out
+
+
+def change_plan(store, plan_code, *, actor=None):
+    """Move a company to another plan (``""`` = no plan). The paid period carries over; moving onto a paid plan
+    without one starts a period from today (a month, or a year when billed yearly). Returns the direction."""
+    from .plans import PERIOD_DAYS
+    sub = getattr(store, "subscription", None)
+    current = sub.plan if sub else None
+    target = Plan.objects.filter(code=plan_code).first() if plan_code else None
+    if plan_code and target is None:
+        raise SubscriptionError("Paket tidak ditemukan.")
+    way = direction(current, target)
+    if way == "same":
+        raise SubscriptionError("Perusahaan ini sudah di paket itu.")
+    months = sub.renew_months if sub else 1
+    end = sub.current_period_end if sub else None
+    if target is not None and target.is_paid and not target.contact_sales and (end is None or end <= timezone.now()):
+        end = timezone.now() + datetime.timedelta(days=PERIOD_DAYS[months])
+    if target is not None and not target.is_paid:
+        end = None
+    update_subscription(store, plan_code=plan_code, period_end=end.astimezone(timezone.get_current_timezone())
+        .date().isoformat() if end else "", auto_renew=sub.auto_renew if sub else True, renew_months=months,
+        extra_outlets=(sub.extra_outlets if sub and target is not None and target.extra_outlet_price else 0),
+        actor=actor, action=f"subscription.{way}d" if target is not None else "subscription.removed")
+    return way

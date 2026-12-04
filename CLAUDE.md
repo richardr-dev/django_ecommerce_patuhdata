@@ -825,6 +825,18 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   is hidden from the sidebar and Buat baru and answers 402 with `platform/plan_locked.html` (`PlanModulesMiddleware`,
   judged by the sidebar link that claims the path, so detail pages follow their list). The ledger still posts underneath.
   A new sidebar group is locked for Starter unless added to `STARTER_GROUPS`.
+- **Konsol partner** (2026-12-04, superusers only; `templates/platform/admin.html` shell with sidebar, `static/css/platform-admin.css`,
+  `static/js/platform-admin.js` (data-open / data-close dialogs, `data-confirm` on a form or button, `tr[data-href]` rows,
+  `data-match` typed-code delete); tests `tests/test_platform_console.py`). Every `/platform/...` page extends the shell
+  (the old pill `_nav.html` is gone; the active link comes from the URL name). A superuser signing in lands on **Ringkasan**
+  `/platform/` (`platform-home`, `shops/platform_dashboard.build`: companies per status and plan, estimated MRR, trials
+  ending in 7 days, recent installs and log). Perusahaan: search by name / code / owner / nama badan, chips by status
+  (`platform_companies.STATUSES`/`status`) and plan (`plan=-` = tanpa paket), row menu for trial, Nonaktifkan / Aktifkan.
+  Company page: plan cards with **Naikkan / Turunkan** (`platform_subscriptions.change_plan`: order of Paket & harga, then
+  price; a running paid period is kept, a paid plan without one starts today; logged `subscription.upgraded` /
+  `.downgraded`), whose dialog lists `impacts` (gain / loss / over a limit: nothing is deleted); advanced subscription form
+  kept. **Nonaktifkan** (`set_active`) shows `company_inactive.html` (403) on `/books/` and `/kasir/` for everyone but the
+  partner (`TrialLockMiddleware`); **Hapus** only with the slug typed and no journal, invoice or order (`delete_company`).
 - **The system's name is one setting**: `PLATFORM_NAME` (default `Patuhdata`). Templates print `{{ platform_name }}`;
   never type the name into a template. The sign-in page (`registration/merchant_login.html`, `static/css/login.css`)
   is a standalone centered card: name, two labelled fields, show-password, one blue Masuk button, forgot-password.

@@ -1,0 +1,49 @@
+{% load static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Platform{% endblock %} · {{ platform_name }}</title><meta name="robots" content="noindex">
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/login.css' %}">
+<link rel="stylesheet" href="{% static 'css/platform-admin.css' %}?v=20261204">
+{% block head %}{% endblock %}</head>
+<body class="ln pa">{% with n=request.resolver_match.url_name %}
+<aside class="pa-side" id="pa-side" aria-label="Menu partner">
+  <a class="pa-logo" href="{% url 'platform-home' %}"><img src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }}" height="34"></a>
+  <span class="pa-tag">Konsol partner</span>
+  <nav class="pa-nav">
+    <a href="{% url 'platform-home' %}"{% if n == 'platform-home' %} class="on" aria-current="page"{% endif %}><i>◧</i>Ringkasan</a>
+    <a href="{% url 'platform-companies' %}"{% if n in 'platform-companies platform-company' %} class="on" aria-current="page"{% endif %}><i>▦</i>Perusahaan</a>
+    <a href="{% url 'partner-install' %}"{% if n == 'partner-install' %} class="on" aria-current="page"{% endif %}><i>＋</i>Pasang perusahaan</a>
+    <a href="{% url 'platform-plans' %}"{% if n in 'platform-plans platform-plan platform-plan-new' %} class="on" aria-current="page"{% endif %}><i>◇</i>Paket &amp; harga</a>
+    <a href="{% url 'platform-users' %}"{% if n in 'platform-users platform-user' %} class="on" aria-current="page"{% endif %}><i>◉</i>Pengguna</a>
+    <a href="{% url 'platform-log' %}"{% if n == 'platform-log' %} class="on" aria-current="page"{% endif %}><i>☰</i>Riwayat</a>
+    <span class="pa-nav-label">Sistem</span>
+    <a href="{% url 'platform-integrations' %}"{% if n == 'platform-integrations' %} class="on" aria-current="page"{% endif %}><i>⇄</i>Integrasi</a>
+    <a href="{% url 'platform-settings' %}"{% if n == 'platform-settings' %} class="on" aria-current="page"{% endif %}><i>⚙</i>Pengaturan</a>
+  </nav>
+  <div class="pa-side-foot">
+    <a class="pa-back" href="{% url 'merchant-dashboard' %}">Ke back office →</a>
+    <div class="pa-me"><span class="pa-avatar">{{ request.user.username|slice:":1"|upper }}</span><span><b>{{ request.user.get_full_name|default:request.user.username }}</b><small>Partner platform</small></span></div>
+    <form method="post" action="{% url 'merchant-logout' %}">{% csrf_token %}<button type="submit" class="pa-logout">Keluar</button></form>
+  </div>
+</aside>
+<div class="pa-scrim" data-pa-close></div>
+<div class="pa-main">
+  <header class="pa-top">
+    <button type="button" class="pa-burger" data-pa-menu aria-label="Buka menu" aria-controls="pa-side">☰</button>
+    <form class="pa-search" method="get" action="{% url 'platform-companies' %}" role="search">
+      <input name="q" placeholder="Cari perusahaan, kode atau pemilik…" aria-label="Cari perusahaan" value="{% if n in 'platform-companies platform-company' %}{{ q }}{% endif %}">
+    </form>
+    <a class="pa-btn primary" href="{% url 'partner-install' %}">+ Pasang perusahaan</a>
+  </header>
+  <main class="pa-content">
+    {% block crumbs %}{% endblock %}
+    {% if messages %}<div class="pa-toasts" aria-live="polite">{% for m in messages %}<div class="pa-toast {% if m.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ m }}<button type="button" aria-label="Tutup" data-toast-close>×</button></div>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endwith %}<dialog class="pa-dialog" id="pa-confirm"><form method="dialog"><h3 data-confirm-title>Yakin?</h3><p data-confirm-text></p>
+  <div class="pa-dialog-foot"><button class="pa-btn" value="cancel">Batal</button><button class="pa-btn danger" value="ok" data-confirm-ok>Ya, lanjutkan</button></div></form></dialog>
+<script src="{% static 'js/platform-admin.js' %}?v=20261204" defer></script>
+{% block scripts %}{% endblock %}
+</body></html>

@@ -13,6 +13,7 @@ from . import (
 
 urlpatterns = [
     path("registration/", install_views.partner_install, name="partner-install"),
+    path("platform/", install_views.platform_home, name="platform-home"),
     path("platform/users/", install_views.platform_users, name="platform-users"),
     path("platform/users/<int:user_id>/", install_views.platform_user_detail, name="platform-user"),
     path("platform/companies/", install_views.platform_companies, name="platform-companies"),

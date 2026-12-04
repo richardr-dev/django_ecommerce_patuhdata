@@ -1,0 +1,50 @@
+{% extends "platform/admin.html" %}{% load books %}
+{% block title %}Ringkasan{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>Ringkasan platform</h1><p>Semua perusahaan klien, paket dan uji coba dalam satu layar.</p></div>
+  <div class="pa-head-actions"><a class="pa-btn" href="{% url 'platform-plans' %}">Paket &amp; harga</a></div></div>
+
+<div class="pa-tiles">
+  <a class="pa-tile accent" href="{% url 'platform-companies' %}"><span>Perusahaan</span><b>{{ d.total }}</b><small>{{ d.new_this_month }} baru bulan ini</small></a>
+  <a class="pa-tile" href="{% url 'platform-companies' %}?status=paid"><span>Berlangganan</span><b>{{ d.counts.paid }}</b><small>periode berbayar berjalan</small></a>
+  <a class="pa-tile" href="{% url 'platform-companies' %}?status=trial"><span>Uji coba</span><b>{{ d.counts.trial }}</b><small>{{ d.ending|length }} berakhir ≤ 7 hari</small></a>
+  <a class="pa-tile" href="{% url 'platform-companies' %}?status=locked"><span>Terkunci</span><b>{{ d.counts.locked }}</b><small>{{ d.counts.inactive }} nonaktif</small></a>
+  <div class="pa-tile"><span>Pendapatan bulanan (perkiraan)</span><b>{{ d.mrr|rp }}</b><small>langganan berbayar aktif</small></div>
+  <a class="pa-tile" href="{% url 'platform-users' %}"><span>Pengguna aktif</span><b>{{ d.users }}</b><small>semua perusahaan</small></a>
+</div>
+
+<div class="pa-grid two">
+  <div>
+    <section class="pa-card">
+      <div class="pa-card-head"><div><h2>Uji coba &amp; periode yang segera berakhir</h2><p>7 hari ke depan. Perpanjang atau ubah paket dari halaman perusahaan.</p></div></div>
+      {% if d.ending %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Status</th><th>Berakhir</th><th></th></tr></thead><tbody>
+      {% for s in d.ending %}<tr data-href="{% url 'platform-company' s.pk %}"><td><b>{{ s.name }}</b><small>{{ s.slug }}</small></td><td><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span></td><td>{{ s.ends_at|date:"d M Y" }}</td>
+        <td class="actions"><form method="post" action="{% url 'platform-companies' %}">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}"><input type="hidden" name="next" value="home"><button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button></form></td></tr>{% endfor %}
+      </tbody></table></div>{% else %}<p class="pa-empty">Tidak ada yang berakhir dalam 7 hari.</p>{% endif %}
+    </section>
+    <section class="pa-card">
+      <div class="pa-card-head"><h2>Perusahaan terbaru</h2><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua →</a></div>
+      <div class="pa-list">{% for s in d.recent %}
+        <div class="pa-list-row"><span class="pa-co-avatar">{{ s.name|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.owner.username }} · dipasang {{ s.created_at|date:"d M Y" }}</small></div>
+          <span class="pa-pill plain off">{% if s.subscription %}{{ s.subscription.plan.name }}{% else %}Tanpa paket{% endif %}</span><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span></div>
+      {% empty %}<p class="pa-empty">Belum ada perusahaan. <a href="{% url 'partner-install' %}">Pasang yang pertama</a>.</p>{% endfor %}</div>
+    </section>
+  </div>
+  <div>
+    <section class="pa-card">
+      <div class="pa-card-head"><h2>Perusahaan per paket</h2></div>
+      <div class="pa-bars">{% for row in d.plans %}
+        <a class="pa-bar-row" href="{% url 'platform-companies' %}?plan={% if row.plan %}{{ row.plan.code }}{% else %}-{% endif %}" data-tip="{{ row.count }} perusahaan"><span>{% if row.plan %}{{ row.plan.name }}{% else %}Tanpa paket{% endif %}</span><span class="pa-bar"><i style="width:{{ row.pct|stringformat:'s' }}%"></i></span><b>{{ row.count }}</b></a>
+      {% endfor %}</div>
+    </section>
+    <section class="pa-card">
+      <div class="pa-card-head"><h2>Status</h2></div>
+      <div class="pa-chips">{% for key, label, n in d.statuses %}<a class="pa-chip" href="{% url 'platform-companies' %}?status={{ key }}"><span class="pa-pill {{ key }} plain">{{ label }}</span><em>{{ n }}</em></a>{% endfor %}</div>
+    </section>
+    <section class="pa-card">
+      <div class="pa-card-head"><h2>Aktivitas terakhir</h2><a class="pa-btn sm ghost" href="{% url 'platform-log' %}">Riwayat →</a></div>
+      <div class="pa-timeline">{% for e in d.log %}<div><b>{{ e.target_label }}</b> · {{ e.action }}<small>{{ e.created_at|date:"d M Y H:i" }} · {{ e.actor_name|default:"sistem" }}</small></div>{% empty %}<p class="pa-empty">Belum ada aktivitas.</p>{% endfor %}</div>
+    </section>
+  </div>
+</div>
+{% endblock %}

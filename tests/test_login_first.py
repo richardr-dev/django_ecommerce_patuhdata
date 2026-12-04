@@ -76,3 +76,21 @@ class LoginPageTests(TestCase):
         User.objects.create_user("owner2", password="pw")
         response = self.client.post("/login/", {"username": "owner2", "password": "pw", "next": "/books/"})
         self.assertRedirects(response, "/books/", fetch_redirect_response=False)
+
+
+class SuperuserLandingTests(TestCase):
+    """The platform admin lands on Platform › Perusahaan after signing in, even when they also own a company."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", password="pw")
+        Store.objects.create(owner=self.admin, name="Milik admin", slug="milik-admin", is_active=True)
+
+    def test_sign_in_and_root_go_to_the_platform(self):
+        response = self.client.post("/login/", {"username": "admin", "password": "pw"})
+        self.assertRedirects(response, "/platform/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/"), "/platform/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/books/").status_code, 200)       # the books stay one click away
+
+    def test_a_next_link_is_still_followed(self):
+        response = self.client.post("/login/?next=/books/", {"username": "admin", "password": "pw"})
+        self.assertRedirects(response, "/books/", fetch_redirect_response=False)
