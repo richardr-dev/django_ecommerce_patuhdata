@@ -44,6 +44,7 @@ EXPECTED = {
     "channels.income": {"admin", "finance", "bookkeeper"}, "reports.view": {"admin", "manager", "finance", "ops", "viewer", "bookkeeper", "ar_staff", "ap_staff", "tax_staff"},
     "recap.view": {"admin", "manager", "ops", "warehouse", "customer_service", "viewer"},
     "settings.manage": {"admin", "manager"}, "billing.manage": {"admin", "finance"}, "staff.manage": {"admin"},
+    "api.manage": {"admin"},
 }
 
 

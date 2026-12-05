@@ -1,26 +1,21 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Neraca{% endblock %}
-{% block content %}
+{% block content %}<div class="ipo">
 <div class="pg-head">
   <div><span class="pg-kicker">Laporan keuangan</span><h1>Neraca</h1>
     <p>Posisi keuangan per tanggal tertentu: apa yang dimiliki, apa yang terutang, dan modal pemilik. Klik nama akun untuk melihat transaksinya.</p></div>
   <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button>
     <a class="btn" href="?as_of={{ as_of|date:'Y-m-d' }}&format=csv">{% icon "download" %} CSV</a><a class="btn" href="{% url 'merchant-report-xlsx' 'neraca' %}?as_of={{ as_of|date:'Y-m-d' }}" data-no-soft>{% icon "download" %} Excel</a></div>
 </div>
-<form class="toolbar" method="get">
+<form class="toolbar no-print" method="get">
   <label class="field"><span style="font-size:12.5px;color:var(--pd-muted)">Per tanggal</span><input type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}"></label>
   <button class="btn">Terapkan</button>
 </form>
 {% if sheet.balanced %}
-<div class="notice ok">{% icon "check-circle" %}<span>Neraca seimbang: total aset sama dengan liabilitas ditambah ekuitas.</span></div>
+<div class="notice ok no-print">{% icon "check-circle" %}<span>Neraca seimbang: total aset sama dengan liabilitas ditambah ekuitas.</span></div>
 {% else %}
-<div class="notice">{% icon "alert" %}<span>Neraca tidak seimbang, selisih {{ sheet.difference|rp }}. Periksa Neraca saldo dan jurnal manual.</span></div>
+<div class="notice no-print">{% icon "alert" %}<span>Neraca tidak seimbang, selisih {{ sheet.difference|rp }}. Periksa Neraca saldo dan jurnal manual.</span></div>
 {% endif %}
-<div class="tiles">
-  <div class="tile"><small>Total aset</small><strong>{{ sheet.totals.assets.amount|rp }}</strong></div>
-  <div class="tile"><small>Total liabilitas</small><strong>{{ sheet.totals.liabilities.amount|rp }}</strong></div>
-  <div class="tile accent"><small>Total ekuitas</small><strong>{{ sheet.totals.equity.amount|rp }}</strong></div>
+{% include "merchant/_classic_report.html" with title="Laporan Posisi Keuangan (Neraca)" period=period rows=rows col1=col1 col2=col2 %}
 </div>
-{% include "merchant/_sheet_part.html" with title="Aset" first="current_assets" first_label="Aset lancar" second="fixed_assets" second_label="Aset tetap (nilai buku)" grand_label="Total aset" grand=sheet.totals.assets %}
-{% include "merchant/_sheet_part.html" with title="Liabilitas dan ekuitas" first="current_liabilities" first_label="Liabilitas jangka pendek" second="long_liabilities" second_label="Liabilitas jangka panjang" third="equity" third_label="Ekuitas" grand_label="Total liabilitas dan ekuitas" grand=sheet.totals.liabilities_equity %}
 {% endblock %}

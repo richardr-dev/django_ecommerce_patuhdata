@@ -14,6 +14,9 @@ urlpatterns = [
     path("platform-admin/", admin.site.urls),
     path("integrations/", include("apps.integrations.urls")),
     path("api/v1/", include("apps.orders.api_urls")),
+    # A company's integrations read its books with an API key (apps/api); the shop's /api/ above is separate.
+    path("books/api/v1/", include("apps.api.urls")),
+    path("", include("apps.api.page_urls")),
     path("", include("apps.billing.urls")),
     path("", include("apps.shops.urls")),
     path("", include("apps.orders.urls")),

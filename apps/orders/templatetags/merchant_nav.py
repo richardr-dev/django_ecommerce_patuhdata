@@ -209,6 +209,7 @@ NAV = [
             Link("Pengiriman", "merchant-entity-list", ("shipping",), match=("/books/shipping-areas/",)),
             Link("WhatsApp", "merchant-whatsapp", roles=ADMIN),
             Link("Integrasi", "merchant-integrations"),
+            Link("API", "merchant-api-keys", roles=permission_roles("api.manage")),
             Link("Staf & akses", "merchant-staff", roles=ADMIN, match=("/books/staff/",)),
             Link("Hak akses", "merchant-access", roles=ADMIN),
             Link("Log aktivitas", "merchant-activity", roles=ADMIN),

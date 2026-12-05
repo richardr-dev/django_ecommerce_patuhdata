@@ -1,8 +1,8 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Ekspor Data Penjualan{% endblock %}
-{% block content %}
+{% block content %}<div class="ipo">
 <div class="pg-head">
-  <div><span class="pg-kicker">Penjualan</span><h1>Ekspor data penjualan lengkap</h1>
+  <div><span class="pg-kicker">Laporan keuangan</span><h1>Ekspor data penjualan lengkap</h1>
     <p>Semua data penjualan semua channel dalam satu berkas: setiap barang terjual, setiap pesanan lengkap dengan invoice, pembayaran, biaya marketplace dan pencairannya. Cocok untuk akuntan, auditor, atau analisis di Excel.</p></div>
 </div>
 
@@ -14,12 +14,12 @@
   <button class="btn">Terapkan</button>
 </form>
 
-<div class="tiles">
-  <div class="tile accent"><small>Pesanan</small><strong>{{ counts.orders }}</strong><span>{{ label }}{% if channel %} · {{ channel }}{% endif %}</span></div>
-  <div class="tile"><small>Baris barang</small><strong>{{ counts.lines }}</strong></div>
-  <div class="tile"><small>Catatan pembayaran</small><strong>{{ counts.payments }}</strong></div>
-  <div class="tile"><small>Total nilai pesanan</small><strong>{{ totals.total|default:0|rp }}</strong><span>PPN {{ totals.tax|default:0|rp }} · ongkir {{ totals.shipping|default:0|rp }}</span></div>
-</div>
+<section class="panel"><header><div><h2>Isi berkas · {{ label }}{% if channel %} · {{ channel }}{% endif %}</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header><div class="scroll-x"><table class="tbl"><tbody>
+  <tr><td>Pesanan</td><td class="num">{{ counts.orders }}</td></tr>
+  <tr><td>Baris barang</td><td class="num">{{ counts.lines }}</td></tr>
+  <tr><td>Catatan pembayaran</td><td class="num">{{ counts.payments }}</td></tr>
+  <tr><td>Total nilai pesanan (PPN {{ totals.tax|default:0|amt }}, ongkir {{ totals.shipping|default:0|amt }})</td><td class="num">{{ totals.total|default:0|amt }}</td></tr>
+</tbody></table></div></section>
 
 <section class="panel">
   <header><div><h2>Unduh</h2><p>Satu berkas Excel berisi ketiga lembar, atau CSV per jenis data. Kolom "No. pesanan", "No. pesanan marketplace" dan "No. invoice" menghubungkan ketiganya.</p></div>
@@ -34,4 +34,5 @@
   </tbody></table>
   <footer><span>Semua status ikut terekspor (termasuk batal dan retur) dan tiap baris menyebut statusnya, supaya bisa disaring di Excel; centang "Hanya yang terjual" untuk membuangnya. Untuk Excel berbahasa Indonesia, pakai berkas .xlsx agar angka desimal terbaca benar.</span></footer>
 </section>
+</div>
 {% endblock %}

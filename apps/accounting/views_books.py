@@ -578,9 +578,14 @@ def merchant_profit_loss(request):
     for row in trend:
         row["revenue_pct"] = int(abs(row["revenue"]) / peak * 100)
         row["expense_pct"] = int(abs(row["expense"]) / peak * 100)
+    from . import classic
     return render(request, "merchant/profit_loss.html", _merchant_context(request, store,
         report=report, start=start, end=end, label=label, preset=preset,
-        presets=reports.PRESETS, trend=trend))
+        presets=reports.PRESETS, trend=trend, rows=classic.profit_loss(report), company=_company_name(store),
+        period=f"Untuk periode {_d(start)} sampai dengan {_d(end)}",
+        col1=f"{_short(start)} – {_short(end)}",
+        col2=f"{_short(report['previous_start'])} – {_short(report['previous_end'])}",
+        ledger_qs=f"?start={start:%Y-%m-%d}&end={end:%Y-%m-%d}"))
 
 
 @login_required(login_url=LOGIN)
@@ -588,8 +593,30 @@ def merchant_cash_flow(request):
     store = _store(request)
     preset, start, end, label = _period(request)
     flow = reports.cash_flow(store, start, end)
+    from . import classic
     return render(request, "merchant/cash_flow.html", _merchant_context(request, store,
-        flow=flow, start=start, end=end, label=label, preset=preset, presets=reports.PRESETS))
+        flow=flow, start=start, end=end, label=label, preset=preset, presets=reports.PRESETS,
+        rows=classic.cash_flow(flow), company=_company_name(store),
+        period=f"Untuk periode {_d(start)} sampai dengan {_d(end)}", col1=f"{_short(start)} – {_short(end)}",
+        ledger_qs=f"?start={start:%Y-%m-%d}&end={end:%Y-%m-%d}"))
+
+
+def _d(day):
+    """A date on a statement heading, in the active language (01 Des 2026)."""
+    from django.utils.formats import date_format
+    return date_format(day, "j F Y")
+
+
+def _short(day):
+    from django.utils.formats import date_format
+    return date_format(day, "j M Y")
+
+
+def _company_name(store):
+    """The name on a statement: the legal name from the tax profile, else the company name."""
+    from apps.tax.models import TaxProfile
+    profile = TaxProfile.objects.filter(store=store).first()
+    return (profile.legal_name if profile and profile.legal_name else store.name)
 
 
 @require_POST

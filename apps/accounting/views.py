@@ -583,8 +583,11 @@ def merchant_balance_sheet(request):
             for row in sheet["sections"][key]:
                 writer.writerow([row["code"], row["name"], row["amount"], row["previous"]])
         return response
+    from . import classic
+    from .views_books import _company_name, _d, _short
     return render(request, "merchant/balance_sheet.html", _merchant_context(request, store,
-        sheet=sheet, as_of=as_of, compare=compare))
+        sheet=sheet, as_of=as_of, compare=compare, rows=classic.balance_sheet(sheet), company=_company_name(store),
+        period=f"Per {_d(as_of)}", col1=_short(as_of), col2=_short(compare)))
 
 
 @login_required(login_url="/login/")

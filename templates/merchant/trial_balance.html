@@ -1,24 +1,26 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Neraca Saldo{% endblock %}
-{% block content %}
+{% block content %}<div class="ipo">
 <div class="pg-head">
   <div><span class="pg-kicker">Laporan keuangan</span><h1>Neraca saldo</h1><p>Semua akun buku besar dengan total debit dan kredit. Klik akun untuk melihat transaksinya.</p></div>
   <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button><a class="btn" href="?format=csv">{% icon "download" %} CSV</a><a class="btn" href="{% url 'merchant-report-xlsx' 'neraca-saldo' %}?" data-no-soft>{% icon "download" %} Excel</a></div>
 </div>
 {% if balanced %}<div class="notice ok">{% icon "check-circle" %}<span>Neraca saldo seimbang: total debit sama dengan total kredit.</span></div>
-{% else %}<div class="notice">{% icon "alert" %}<span>Tidak seimbang. Debit {{ total_debit|rp }} · kredit {{ total_credit|rp }}. Periksa jurnal manual.</span></div>{% endif %}
+{% else %}<div class="notice">{% icon "alert" %}<span>Tidak seimbang. Debit {{ total_debit|amt }} · kredit {{ total_credit|amt }}. Periksa jurnal manual.</span></div>{% endif %}
 <section class="panel">
+  <header><div><h2>Neraca saldo</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header>
   <div class="scroll-x"><table class="tbl">
     <thead><tr><th>Kode</th><th>Akun</th><th>Tipe</th><th class="num">Debit</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead>
-    <tbody>{% for a in accounts %}<tr {% if not a.total_debit and not a.total_credit %}style="opacity:.45"{% endif %}>
+    <tbody>{% for a in accounts %}<tr>
       <td><span class="code">{{ a.code }}</span></td>
       <td><a class="rowlink" href="{% url 'merchant-account-ledger' a.code %}">{{ a.name }}</a></td>
       <td><span class="pill pill-draft">{{ a.get_type_display }}</span></td>
-      <td class="num">{% if a.total_debit %}{{ a.total_debit|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td class="num">{% if a.total_credit %}{{ a.total_credit|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td class="num {% if a.balance < 0 %}neg{% endif %}">{% if a.balance %}<strong>{{ a.balance|rp }}</strong>{% else %}<span class="muted">–</span>{% endif %}</td></tr>
+      <td class="num">{% if a.total_debit %}{{ a.total_debit|amt }}{% else %}-{% endif %}</td>
+      <td class="num">{% if a.total_credit %}{{ a.total_credit|amt }}{% else %}-{% endif %}</td>
+      <td class="num {% if a.balance < 0 %}neg{% endif %}">{% if a.balance %}{{ a.balance|amt }}{% else %}-{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6"><div class="empty-box"><strong>Belum ada jurnal</strong>Jurnal dibuat otomatis dari penjualan, tagihan, dan kas & bank.</div></td></tr>{% endfor %}</tbody>
-    <tfoot><tr><td colspan="3">Total</td><td class="num">{{ total_debit|rp }}</td><td class="num">{{ total_credit|rp }}</td><td></td></tr></tfoot>
+    <tfoot><tr><td colspan="3">Total</td><td class="num">{{ total_debit|amt }}</td><td class="num">{{ total_credit|amt }}</td><td></td></tr></tfoot>
   </table></div>
 </section>
+</div>
 {% endblock %}

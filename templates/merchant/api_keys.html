@@ -1,0 +1,43 @@
+{% extends "merchant/base.html" %}{% load icons %}{% block title %}API{% endblock %}{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>API integrasi</h1>
+  <p>Sistem lain milik perusahaan (ERP, Power BI, Excel, website sendiri) dapat membaca data perusahaan ini lewat API. Akses hanya baca: API tidak bisa membuat, mengubah, atau menghapus apa pun.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>{% icon "external" %} Dokumentasi Swagger</a>
+  <button type="button" class="btn-primary" data-open="api-new">{% icon "plus" %} Buat kunci API</button></div></div>
+
+{% if new_key %}<section class="panel" style="border-color:#0b6fb8">
+  <header><div><h2>Kunci API baru</h2><p>Salin dan simpan di sistem yang memakainya. Kunci ini hanya ditampilkan sekali; kalau hilang, cabut lalu buat yang baru.</p></div></header>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input id="api-new-key" readonly value="{{ new_key }}" aria-label="Kunci API baru" style="flex:1;min-width:280px;font-family:ui-monospace,monospace">
+    <button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('api-new-key').value).then(function(){pdToast('Kunci disalin','success')})">Salin</button></div>
+</section>{% endif %}
+
+<section class="panel">
+  <header><div><h2>Kunci API</h2><p>Setiap sistem sebaiknya memakai kuncinya sendiri, supaya satu bisa dicabut tanpa mengganggu yang lain.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Awalan</th><th>Dibuat</th><th>Terakhir dipakai</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for k in api_keys %}<tr>
+    <td><b>{{ k.name }}</b><br><small>{{ k.created_by.get_full_name|default:k.created_by.username|default:"—" }}</small></td>
+    <td><code>{{ k.prefix }}…</code></td>
+    <td>{{ k.created_at|date:"d M Y H:i" }}</td>
+    <td>{% if k.last_used_at %}{{ k.last_used_at|date:"d M Y H:i" }}{% else %}Belum pernah{% endif %}</td>
+    <td>{% if k.active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-void">Dicabut {{ k.revoked_at|date:"d M Y" }}</span>{% endif %}</td>
+    <td data-no-row>{% if k.active %}<form method="post" data-confirm="Cabut kunci “{{ k.name }}”? Sistem yang memakainya langsung tidak bisa membaca data lagi." data-confirm-ok="Cabut">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="key" value="{{ k.pk }}"><button class="btn btn-danger">Cabut</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">Belum ada kunci API. Buat satu untuk sistem yang ingin membaca data perusahaan ini.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="panel">
+  <header><div><h2>Cara memakai</h2><p>Kirim kunci di header <code>Authorization: Bearer &lt;kunci&gt;</code>. Jawaban dalam JSON; angka uang berupa teks desimal ("1250000.00"); tanggal YYYY-MM-DD. Daftar dibagi per halaman (100 baris, <code>?page=2</code>, <code>?page_size=</code> sampai 500). Batas 120 permintaan per menit per kunci. Semua alamat, filter dan contoh jawaban ada di <a href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>dokumentasi Swagger</a> (tekan "Authorize", tempel kunci, lalu "Try it out"); skema OpenAPI di <code>{{ base }}schema/</code>.</p></div></header>
+  <pre style="background:#f4f8fb;border:1px solid #d6e6f0;border-radius:8px;padding:12px;overflow-x:auto;font-size:12px">curl -H "Authorization: Bearer pdk_…" "{{ base }}invoices/?from=2026-11-01&amp;to=2026-11-30"</pre>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Alamat</th><th>Isi</th><th>Filter</th></tr></thead><tbody>
+  {% for path, label, filters in endpoints %}<tr><td><code>{{ base }}{{ path }}</code></td><td>{{ label }}</td><td><small>{{ filters|default:"—" }}</small></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted" style="margin-top:12px">Paket tanpa Akuntansi lengkap membaca produk, stok, pelanggan, invoice dan nota kredit. Perusahaan yang terkunci atau dinonaktifkan tidak bisa dibaca lewat API.</p>
+</section>
+
+<dialog class="pd-dialog" id="api-new"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="create">
+  <h3>Buat kunci API</h3>
+  <label class="field"><span>Nama kunci</span><input name="name" maxlength="80" required placeholder="mis. Power BI kantor, ERP gudang"></label>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Buat kunci</button></footer>
+</form></dialog>
+{% include "merchant/_dialog_js.html" %}
+{% endblock %}

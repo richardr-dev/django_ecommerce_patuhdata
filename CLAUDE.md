@@ -837,6 +837,37 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `.downgraded`), whose dialog lists `impacts` (gain / loss / over a limit: nothing is deleted); advanced subscription form
   kept. **Nonaktifkan** (`set_active`) shows `company_inactive.html` (403) on `/books/` and `/kasir/` for everyone but the
   partner (`TrialLockMiddleware`); **Hapus** only with the slug typed and no journal, invoice or order (`delete_company`).
+- **API integrasi** (2026-12-04, user decision: for client integrations, read-only first; `apps/api` (app label
+  `books_api`), DRF, `/books/api/v1/` (the shop's `/api/` is a different, switched-off API); tests
+  `tests/test_books_api.py`). A company makes keys on Pengaturan › API (`merchant-api-keys`, permission `api.manage`,
+  admin; audit `api_key.created` / `.revoked`); `pdk_…` is shown once, only its SHA-256 is kept (`ApiKey`), max 10 live.
+  `Authorization: Bearer pdk_…` (or `X-Api-Key`) → `ApiKeyAuthentication` → `ApiClient` (deliberately **not**
+  `is_authenticated` for Django, so session middlewares ignore it) and `HasCompanyKey`: 403 when the company is
+  switched off, 402 when its trial/period expired, 403 on `needs_full_books` views for a plan without Akuntansi
+  lengkap. Throttle `api_key` (`API_RATE`, default 120/min), JSON only, 100 per page (`page_size` ≤ 500). Endpoints:
+  company, warehouses, categories, products (+variants), stock (products and variants per warehouse), customers,
+  invoices (+items, payments), credit-notes, and with full books suppliers, bills, journal-entries, accounts,
+  reports/profit-loss, reports/balance-sheet. Every queryset filters on the key's store; nothing writes. A new endpoint
+  goes in `apps/api/views.py` + `urls.py` and in `page_views.ENDPOINTS` (the page lists them), with `extend_schema`
+  (tag + Indonesian summary, `listing(...)` for its filters). **Swagger** (drf-spectacular): `/books/api/v1/docs/`
+  (Swagger UI, "Authorize" with the key) and `/books/api/v1/schema/` (OpenAPI 3), open without a key, listing only
+  `/books/api/v1/` paths; the key scheme is `apps/api/schema.py` (`kunciApi`). Keep the schema at 0 warnings
+  (`manage.py spectacular --validate`): type-hint `SerializerMethodField` getters.
+- **Laba rugi, Neraca, Arus kas in the classic layout** (2026-12-04, user asked for the traditional "Standar" report
+  look, then "old school, text only, like an IPO company's statements"): `accounting/classic.py` turns the `reports`
+  output into rows (head / line / sub "Jumlah …" / key / grand) and `templates/merchant/_classic_report.html` prints one
+  serif sheet (COMPANY NAME, TITLE, period, "(Dinyatakan dalam Rupiah, kecuali dinyatakan lain)" via
+  `{% currency_name %}`, period columns, indented accounts, rule above subtotals, double rule under the grand total,
+  "Belum diaudit" footer). Statement figures use `|amt` (no currency symbol, negatives in parentheses, zero "-").
+  **Every page of the Laporan Keuangan menu** (Laba rugi, Neraca, Arus kas, Neraca saldo, Buku besar, Laporan kuartal,
+  Laporan keuangan lengkap, Rekap invoice per channel, Ekspor data penjualan, Penjualan semua channel, Penjualan
+  bulanan; user decision 2026-12-05 "all report in that format so it can be used for ipo company") is wrapped in
+  `<div class="ipo">`: CSS block "Financial statements, old-school" at the end of `merchant-shell.css` makes panels,
+  tables, pills and notices plain black serif text. No tiles, charts, bars, avatars or status colours on these pages:
+  key figures are a "Ringkasan" text table, each table says "(Dinyatakan dalam …)", deductions print in parentheses,
+  tables end in a Jumlah row, filters are `no-print`. A new report page uses `.ipo` + `|amt` the same way.
+  `reports.period` labels months in Indonesian (`_month_label`, never `%B`). Figures are unchanged; tests
+  `tests/test_classic_reports.py`.
 - **The system's name is one setting**: `PLATFORM_NAME` (default `Patuhdata`). Templates print `{{ platform_name }}`;
   never type the name into a template. The sign-in page (`registration/merchant_login.html`, `static/css/login.css`)
   is a standalone centered card: name, two labelled fields, show-password, one blue Masuk button, forgot-password.

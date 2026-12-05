@@ -1,35 +1,37 @@
 {% load books %}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><title>Laporan keuangan {{ p.year }} · {{ p.entity }}</title>
 <style>
-@page{size:A4;margin:20mm 16mm 18mm;@top-left{content:"{{ p.entity|escapejs }}";font:9px Arial;color:#5b7186}
-  @top-right{content:"DRAFT · BELUM DIAUDIT";font:bold 9px Arial;color:#b85d00}
-  @bottom-center{content:"Halaman " counter(page) " dari " counter(pages);font:9px Arial;color:#5b7186}}
+@page{size:A4;margin:20mm 16mm 18mm;@top-left{content:"{{ p.entity|escapejs }}";font:9px 'Times New Roman',serif;color:#444}
+  @top-right{content:"DRAFT · BELUM DIAUDIT";font:bold 9px 'Times New Roman',serif;color:#111}
+  @bottom-center{content:"Halaman " counter(page) " dari " counter(pages);font:9px 'Times New Roman',serif;color:#444}}
 @page:first{@top-left{content:none}@top-right{content:none}}
 *{box-sizing:border-box}
-body{margin:0;font:11.5px/1.5 "Plus Jakarta Sans",Inter,Arial,sans-serif;color:#012441;background:#f2f4f7}
-.sheet{max-width:860px;margin:20px auto;background:#fff;border:1px solid #d6e6f0;border-radius:14px;padding:36px 44px}
+body{margin:0;font:12.5px/1.5 "Times New Roman",Times,Georgia,serif;color:#111;background:#f2f4f7}
+.sheet{max-width:860px;margin:20px auto;background:#fff;border:1px solid #cfcfcf;border-radius:0;padding:48px 56px}
 .cover{min-height:900px;display:flex;flex-direction:column;justify-content:center;text-align:center}
-.cover .kick{letter-spacing:.18em;color:#5b7186;font-size:11px}
+.cover .kick{letter-spacing:.18em;color:#444;font-size:11px}
 .cover h1{font-size:26px;margin:10px 0 4px;letter-spacing:-.01em}.cover h2{font-size:15px;font-weight:600;margin:0 0 28px}
-.cover .draft{display:inline-block;margin:28px auto 0;border:2px solid #b85d00;color:#b85d00;font-weight:700;padding:8px 18px;border-radius:8px}
-h2.t{margin:0;font-size:15px;text-align:center}.t-sub{margin:2px 0 14px;text-align:center;color:#5b7186}
+.cover .draft{display:inline-block;margin:28px auto 0;border:1px solid #111;color:#111;font-weight:700;padding:6px 16px;border-radius:0;letter-spacing:.08em}
+h2.t{margin:0;font-size:15px;text-align:center}.t-sub{margin:2px 0 14px;text-align:center;color:#444}
 h3{font-size:12.5px;margin:18px 0 6px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:4px 0 10px}
-td,th{padding:4px 6px;text-align:left;vertical-align:top}th{border-bottom:1px solid #012441;font-size:10.5px}
+td,th{padding:4px 6px;text-align:left;vertical-align:top}th{border-bottom:1px solid #111;font-size:10.5px}
 td.n,th.n{text-align:right;white-space:nowrap}td.c,th.c{text-align:center;width:52px}
 tr.h td{font-weight:700;padding-top:10px}tr.s td{padding-left:18px}
-tr.tot td{border-top:1px solid #012441;font-weight:700}tr.gt td{border-top:1px solid #012441;border-bottom:3px double #012441;font-weight:700}
+tr.tot td{border-top:1px solid #111;font-weight:700}tr.gt td{border-top:1px solid #111;border-bottom:3px double #111;font-weight:700}
 .page{page-break-before:always}
 .bar{display:flex;gap:8px;justify-content:center;margin:16px;flex-wrap:wrap}
-.bar a{padding:8px 18px;border-radius:8px;background:#0b6fb8;color:#fff;text-decoration:none;font-weight:600}
-.bar a.soft{background:#fff;color:#0b6fb8;border:1px solid #0b6fb8}
-.banner{background:#fff4e5;color:#b85d00;border-radius:8px;padding:8px 12px;margin:0 0 14px;font-weight:600}
-.ok{color:#0d7a3e;font-weight:700}.bad{color:#c92a2a;font-weight:700}.muted{color:#5b7186}
+.bar a{padding:8px 18px;border-radius:8px;background:#111;color:#fff;text-decoration:none;font-weight:600}
+.bar a.soft{background:#fff;color:#111;border:1px solid #111}
+.banner{background:none;color:#111;border-left:2px solid #111;border-radius:0;padding:2px 0 2px 10px;font-style:italic;margin:0 0 14px;font-weight:600}
+.ok{color:#111;font-weight:700}.bad{color:#111;font-weight:700}.muted{color:#444}
 .sign{display:flex;justify-content:space-between;margin-top:56px}.sign div{width:42%;text-align:center}
-.sign span{display:block;margin-top:64px;border-top:1px solid #012441;padding-top:4px}
+.sign span{display:block;margin-top:64px;border-top:1px solid #111;padding-top:4px}
 p{margin:4px 0 8px;text-align:justify}
 ol.todo li{margin-bottom:4px}
 @media print{body{background:#fff}.sheet{border:0;margin:0;padding:0}.bar,.screen{display:none}}
+
+h2.t{letter-spacing:.04em}.t-sub{color:#111}.bar a{border-radius:0}
 </style></head><body>
 {% if not pdf %}<div class="bar"><a href="?year={{ p.year }}&kerangka={{ p.framework }}&format=pdf">Unduh PDF</a><a class="soft" href="?year={{ p.year|add:'-1' }}&kerangka={{ p.framework }}">Tahun {{ p.year|add:"-1" }}</a><a class="soft" href="?year={{ p.year|add:'1' }}&kerangka={{ p.framework }}">Tahun {{ p.year|add:"1" }}</a>{% if p.framework == "sakep" %}<a class="soft" href="?year={{ p.year }}&kerangka=sak">Kerangka SAK (perusahaan terbuka)</a>{% else %}<a class="soft" href="?year={{ p.year }}&kerangka=sakep">Kerangka SAK EP</a>{% endif %}<a class="soft" href="{% url 'merchant-year-close' %}">Kembali</a></div>{% endif %}
 <div class="sheet">
@@ -154,12 +156,12 @@ ol.todo li{margin-bottom:4px}
   <table><thead><tr><th></th><th class="n">{{ p.year }}</th><th class="n">{% if p.has_prev %}{{ p.year|add:"-1" }}{% endif %}</th></tr></thead><tbody>
     {% for s in p.cash.sections %}{% with prev=p.cash_prev.sections|index:forloop.counter0 %}
     <tr class="h"><td colspan="3">{{ s.label }}</td></tr>
-    {% for key, label, amount in s.rows %}{% with pa=p.cash_prev.groups|get:key %}{% if amount or pa %}<tr class="s"><td>{{ label }}</td><td class="n">{{ amount|acct }}</td><td class="n">{% if p.has_prev %}{{ pa|acct }}{% endif %}</td></tr>{% endif %}{% endwith %}{% endfor %}
-    <tr class="tot"><td>Kas bersih {% if s.key == "operating" %}diperoleh dari (digunakan untuk) aktivitas operasi{% elif s.key == "investing" %}digunakan untuk aktivitas investasi{% else %}diperoleh dari (digunakan untuk) aktivitas pendanaan{% endif %}</td><td class="n">{{ s.net|acct }}</td><td class="n">{% if p.has_prev %}{{ prev.net|acct }}{% endif %}</td></tr>
+    {% for key, label, amount in s.rows %}{% with pa=p.cash_prev.groups|get:key %}{% if amount or pa %}<tr class="s"><td>{{ label }}</td><td class="n">{{ amount|amt }}</td><td class="n">{% if p.has_prev %}{{ pa|amt }}{% endif %}</td></tr>{% endif %}{% endwith %}{% endfor %}
+    <tr class="tot"><td>Kas bersih {% if s.key == "operating" %}diperoleh dari (digunakan untuk) aktivitas operasi{% elif s.key == "investing" %}digunakan untuk aktivitas investasi{% else %}diperoleh dari (digunakan untuk) aktivitas pendanaan{% endif %}</td><td class="n">{{ s.net|amt }}</td><td class="n">{% if p.has_prev %}{{ prev.net|amt }}{% endif %}</td></tr>
     {% endwith %}{% endfor %}
-    <tr class="tot"><td>KENAIKAN (PENURUNAN) BERSIH KAS DAN SETARA KAS</td><td class="n">{{ p.cash.net|acct }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.net|acct }}{% endif %}</td></tr>
-    <tr><td>Kas dan setara kas awal tahun</td><td class="n">{{ p.cash.opening|acct }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.opening|acct }}{% endif %}</td></tr>
-    <tr class="gt"><td>KAS DAN SETARA KAS AKHIR TAHUN</td><td class="n">{{ p.cash.closing|acct }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.closing|acct }}{% endif %}</td></tr>
+    <tr class="tot"><td>KENAIKAN (PENURUNAN) BERSIH KAS DAN SETARA KAS</td><td class="n">{{ p.cash.net|amt }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.net|amt }}{% endif %}</td></tr>
+    <tr><td>Kas dan setara kas awal tahun</td><td class="n">{{ p.cash.opening|amt }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.opening|amt }}{% endif %}</td></tr>
+    <tr class="gt"><td>KAS DAN SETARA KAS AKHIR TAHUN</td><td class="n">{{ p.cash.closing|amt }}</td><td class="n">{% if p.has_prev %}{{ p.cash_prev.closing|amt }}{% endif %}</td></tr>
   </tbody></table>
 </div>
 
@@ -197,20 +199,20 @@ ol.todo li{margin-bottom:4px}
 
   <h3>{{ n.inventory }}. PERSEDIAAN</h3>
   <table><tbody>
-  <tr><td>Saldo awal tahun</td><td class="n">{{ p.inventory.opening|acct }}</td></tr>
-  <tr><td>Pembelian dan penerimaan barang</td><td class="n">{{ p.inventory.purchases|acct }}</td></tr>
-  {% if p.inventory.returns_in %}<tr><td>Retur penjualan</td><td class="n">{{ p.inventory.returns_in|acct }}</td></tr>{% endif %}
-  {% if p.inventory.returns_out %}<tr><td>Retur pembelian</td><td class="n">{{ p.inventory.returns_out|acct }}</td></tr>{% endif %}
-  <tr><td>Dibebankan ke beban pokok pendapatan</td><td class="n">{{ p.inventory.cost_of_sales|acct }}</td></tr>
-  {% if p.inventory.adjustments %}<tr><td>Penyesuaian dan stok opname</td><td class="n">{{ p.inventory.adjustments|acct }}</td></tr>{% endif %}
-  {% if p.inventory.other %}<tr><td>Mutasi lainnya</td><td class="n">{{ p.inventory.other|acct }}</td></tr>{% endif %}
-  <tr class="tot"><td>Persediaan barang dagang akhir tahun</td><td class="n">{{ p.inventory.closing|acct }}</td></tr>
-  {% for r in p.now.detail.inventory %}{% if r.code != "1400" %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|acct }}</td></tr>{% endif %}{% endfor %}
-  <tr class="gt"><td>Jumlah persediaan</td><td class="n">{{ f.inventory|acct }}</td></tr></tbody></table>
+  <tr><td>Saldo awal tahun</td><td class="n">{{ p.inventory.opening|amt }}</td></tr>
+  <tr><td>Pembelian dan penerimaan barang</td><td class="n">{{ p.inventory.purchases|amt }}</td></tr>
+  {% if p.inventory.returns_in %}<tr><td>Retur penjualan</td><td class="n">{{ p.inventory.returns_in|amt }}</td></tr>{% endif %}
+  {% if p.inventory.returns_out %}<tr><td>Retur pembelian</td><td class="n">{{ p.inventory.returns_out|amt }}</td></tr>{% endif %}
+  <tr><td>Dibebankan ke beban pokok pendapatan</td><td class="n">{{ p.inventory.cost_of_sales|amt }}</td></tr>
+  {% if p.inventory.adjustments %}<tr><td>Penyesuaian dan stok opname</td><td class="n">{{ p.inventory.adjustments|amt }}</td></tr>{% endif %}
+  {% if p.inventory.other %}<tr><td>Mutasi lainnya</td><td class="n">{{ p.inventory.other|amt }}</td></tr>{% endif %}
+  <tr class="tot"><td>Persediaan barang dagang akhir tahun</td><td class="n">{{ p.inventory.closing|amt }}</td></tr>
+  {% for r in p.now.detail.inventory %}{% if r.code != "1400" %}<tr><td>{{ r.name }}</td><td class="n">{{ r.amount|amt }}</td></tr>{% endif %}{% endfor %}
+  <tr class="gt"><td>Jumlah persediaan</td><td class="n">{{ f.inventory|amt }}</td></tr></tbody></table>
 
   {% if n.prepaid %}<h3>{{ n.prepaid }}. BIAYA DIBAYAR DI MUKA</h3>
   <table><thead><tr><th>Keterangan</th><th class="n">Nilai kontrak</th><th class="n">Sisa 31 Des {{ p.year }}</th></tr></thead><tbody>
-  {% for r in p.prepaid %}<tr><td>{{ r.name }} ({{ r.months }} bulan sejak {{ r.start|date:"d/m/Y" }})</td><td class="n">{{ r.total|acct }}</td><td class="n">{{ r.left|acct }}</td></tr>{% empty %}<tr><td class="muted" colspan="3">Seluruhnya telah dibebankan.</td></tr>{% endfor %}
+  {% for r in p.prepaid %}<tr><td>{{ r.name }} ({{ r.months }} bulan sejak {{ r.start|date:"d/m/Y" }})</td><td class="n">{{ r.total|amt }}</td><td class="n">{{ r.left|amt }}</td></tr>{% empty %}<tr><td class="muted" colspan="3">Seluruhnya telah dibebankan.</td></tr>{% endfor %}
   </tbody></table>{% endif %}
 
   <h3>{{ n.taxes }}. PERPAJAKAN</h3>

@@ -2,40 +2,35 @@
 {% block title %}Laporan Penjualan Semua Channel{% endblock %}
 {% block content %}
 
-<section class="bb-hero mb-5">
-  <p class="text-xs font-bold uppercase tracking-widest text-blue-100">Penjualan</p>
-  <div class="mt-1 flex flex-wrap items-end justify-between gap-4">
-    <div class="max-w-2xl">
-      <h1>Laporan Semua Channel</h1>
-      <p>Penjualan Shopee, TikTok Shop, Lazada, mitra, toko online, dan lainnya dalam satu laporan: dari penjualan kotor sampai margin setelah harga pokok dan biaya marketplace.</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      <a class="btn" href="{% url 'merchant-channel-recap' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">Rekap invoice per channel →</a>
-      <a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}{% if jenis %}&jenis={{ jenis }}{% endif %}&format=csv">Ekspor CSV</a>
-    </div>
-  </div>
-</section>
-
-<form method="get" class="toolbar bb-card !mb-5 !gap-3 p-4">
-  <label class="field !flex-col !items-start"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
-  <label class="field !flex-col !items-start"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
-  <label class="field !flex-col !items-start"><span>Channel</span>
-    <select name="channel"><option value="">Semua channel</option>{% for code, label in channels %}<option value="{{ code }}" {% if code == channel %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  {% if has_mitra %}<label class="field !flex-col !items-start"><span>Penjualan</span>
-    <select name="jenis">{% for code, text in kinds %}<option value="{{ code }}"{% if code == jenis %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
-  <button class="btn-primary self-end">Terapkan</button>
-</form>
-
-<div class="tiles">
-  <div class="tile accent"><small>Penjualan bersih</small><strong>{{ report.totals.net_sales|rp }}</strong><span>{{ report.totals.orders }} pesanan</span></div>
-  <div class="tile"><small>Harga pokok (HPP)</small><strong>{{ report.totals.cogs|rp }}</strong></div>
-  <div class="tile"><small>Biaya marketplace</small><strong>{{ report.totals.fees|rp }}</strong></div>
-  <div class="tile {% if report.totals.margin < 0 %}warn{% endif %}"><small>Margin</small><strong class="{% if report.totals.margin < 0 %}!text-rose-600{% else %}!text-emerald-600{% endif %}">{{ report.totals.margin|rp }}</strong><span>{{ report.totals.margin_pct }}% dari penjualan bersih</span></div>
+<div class="ipo">
+<div class="pg-head">
+  <div><span class="pg-kicker">Laporan keuangan</span><h1>Laporan Semua Channel</h1>
+    <p>Penjualan Shopee, TikTok Shop, Lazada, mitra, toko online, dan lainnya dalam satu laporan: dari penjualan kotor sampai margin setelah harga pokok dan biaya marketplace.</p></div>
+  <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button>
+    <a class="btn" href="{% url 'merchant-channel-recap' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">Rekap invoice per channel</a>
+    <a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}{% if jenis %}&jenis={{ jenis }}{% endif %}&format=csv">{% icon "download" %} Ekspor CSV</a></div>
 </div>
 
+<form method="get" class="toolbar no-print">
+  <label class="field"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
+  <label class="field"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
+  <label class="field"><span>Channel</span>
+    <select name="channel"><option value="">Semua channel</option>{% for code, label in channels %}<option value="{{ code }}" {% if code == channel %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% if has_mitra %}<label class="field"><span>Penjualan</span>
+    <select name="jenis">{% for code, text in kinds %}<option value="{{ code }}"{% if code == jenis %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="btn-primary">Terapkan</button>
+</form>
+
+<section class="panel"><header><div><h2>Ringkasan · {{ start|date:"j M Y" }} sampai {{ end|date:"j M Y" }}</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header><div class="scroll-x"><table class="tbl"><tbody>
+  <tr><td>Penjualan bersih ({{ report.totals.orders }} pesanan)</td><td class="num">{{ report.totals.net_sales|amt }}</td></tr>
+  <tr><td>Harga pokok penjualan</td><td class="num">{% if report.totals.cogs %}({{ report.totals.cogs|amt }}){% else %}-{% endif %}</td></tr>
+  <tr><td>Biaya marketplace</td><td class="num">{% if report.totals.fees %}({{ report.totals.fees|amt }}){% else %}-{% endif %}</td></tr>
+  <tr><td><b>Margin ({{ report.totals.margin_pct }}% dari penjualan bersih)</b></td><td class="num"><b>{{ report.totals.margin|amt }}</b></td></tr>
+</tbody></table></div></section>
+
 <section class="panel">
-  <header><div><h2>Per channel</h2><p>Dari kotor sampai margin untuk setiap saluran penjualan.</p></div></header>
-  <div class="overflow-x-auto">
+  <header><div><h2>Per channel</h2><p>Dari kotor sampai margin untuk setiap saluran penjualan. (Dinyatakan dalam {% currency_name %})</p></div></header>
+  <div class="scroll-x">
   <table class="tbl">
     <thead><tr>
       <th class="text-left">Channel</th><th class="num">Pesanan</th><th class="num">Kotor</th><th class="num">Diskon</th>
@@ -44,25 +39,26 @@
     <tbody>
     {% for row in report.channels %}
       <tr>
-        <td><span class="inline-flex items-center gap-2.5"><span class="bb-avatar !h-8 !w-8 !text-xs">{{ row.label|slice:":1"|upper }}</span><b class="text-slate-900">{{ row.label }}</b></span></td>
+        <td>{{ row.label }}</td>
         <td class="num">{{ row.orders }}</td>
-        <td class="num">{{ row.gross|rp }}</td>
-        <td class="num muted">{{ row.discount|rp }}</td>
-        <td class="num"><b class="text-slate-900">{{ row.net_sales|rp }}</b></td>
-        <td class="num muted">{{ row.return_count }} · {{ row.returns|rp }}</td>
-        <td class="num muted">{{ row.cancelled_count }}{% if row.cancel_pct %} <small class="!inline">({{ row.cancel_pct }}%)</small>{% endif %}</td>
-        <td class="num">{{ row.cogs|rp }}</td>
-        <td class="num">{{ row.fees|rp }}{% if row.orders and not row.fees_known and row.channel != 'web' and row.channel != 'manual' %}<small class="!text-amber-600" title="Impor laporan penghasilan marketplace untuk biaya yang akurat">{{ row.fee_orders }}/{{ row.orders }} pesanan</small>{% endif %}</td>
-        <td class="num"><b class="{% if row.margin < 0 %}neg{% else %}text-slate-900{% endif %}">{{ row.margin|rp }}</b> <small class="!inline">{{ row.margin_pct }}%</small></td>
-        <td class="num muted">{% if row.ads %}{{ row.ads|rp }}{% else %}—{% endif %}</td>
-        <td class="num"><b class="{% if row.after_ads < 0 %}neg{% else %}text-slate-900{% endif %}">{{ row.after_ads|rp }}</b>{% if row.net_sales %} <small class="!inline">{{ row.after_ads_pct }}%</small>{% endif %}</td>
+        <td class="num">{{ row.gross|amt }}</td>
+        <td class="num">{{ row.discount|amt }}</td>
+        <td class="num"><b>{{ row.net_sales|amt }}</b></td>
+        <td class="num">{{ row.returns|amt }}{% if row.return_count %} <small style="display:inline">({{ row.return_count }})</small>{% endif %}</td>
+        <td class="num">{{ row.cancelled_count }}{% if row.cancel_pct %} <small style="display:inline">({{ row.cancel_pct }}%)</small>{% endif %}</td>
+        <td class="num">{{ row.cogs|amt }}</td>
+        <td class="num">{{ row.fees|amt }}{% if row.orders and not row.fees_known and row.channel != 'web' and row.channel != 'manual' %}<small title="Impor laporan penghasilan marketplace untuk biaya yang akurat">biaya {{ row.fee_orders }}/{{ row.orders }} pesanan</small>{% endif %}</td>
+        <td class="num"><b>{{ row.margin|amt }}</b> <small style="display:inline">{{ row.margin_pct }}%</small></td>
+        <td class="num">{% if row.ads %}{{ row.ads|amt }}{% else %}-{% endif %}</td>
+        <td class="num"><b>{{ row.after_ads|amt }}</b>{% if row.net_sales %} <small style="display:inline">{{ row.after_ads_pct }}%</small>{% endif %}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="12" class="!py-10 text-center text-slate-400">Belum ada penjualan pada periode ini.</td></tr>
+      <tr><td colspan="12" >Belum ada penjualan pada periode ini.</td></tr>
     {% endfor %}
     </tbody>
+    {% if report.channels %}<tfoot><tr><td>Jumlah</td><td class="num">{{ report.totals.orders }}</td><td class="num">{{ report.totals.gross|amt }}</td><td class="num">{{ report.totals.discount|amt }}</td><td class="num">{{ report.totals.net_sales|amt }}</td><td class="num">{{ report.totals.returns|amt }}</td><td class="num">{{ report.totals.cancelled_count }}</td><td class="num">{{ report.totals.cogs|amt }}</td><td class="num">{{ report.totals.fees|amt }}</td><td class="num">{{ report.totals.margin|amt }} <small style="display:inline">{{ report.totals.margin_pct }}%</small></td><td class="num">{{ report.totals.ads|amt }}</td><td class="num">{{ report.totals.after_ads|amt }}</td></tr></tfoot>{% endif %}
   </table>
-  <p class="dp-help" style="padding:8px 18px 14px">Iklan per channel dibaca dari akun Iklan Shopee / Tokopedia / TikTok Shop / Lazada (6410–6440): pilih akun itu saat mencatat biaya iklan, atau di Impor buku kas.{% if report.totals.general_ads %} Iklan umum (6400, tidak per channel) {{ report.totals.general_ads|rp }}; setelah semua iklan {{ report.totals.after_all_ads|rp }}.{% endif %}</p>
+  <p class="dp-help" style="padding:8px 18px 14px">Iklan per channel dibaca dari akun Iklan Shopee / Tokopedia / TikTok Shop / Lazada (6410–6440): pilih akun itu saat mencatat biaya iklan, atau di Impor buku kas.{% if report.totals.general_ads %} Iklan umum (6400, tidak per channel) {{ report.totals.general_ads|amt }}; setelah semua iklan {{ report.totals.after_all_ads|amt }}.{% endif %}</p>
   </div>
 </section>
 
@@ -73,29 +69,29 @@
   {% if cats.missing_cost %}<p class="notice" style="margin:0 18px 12px">Harga pokok belum diisi untuk <b>{{ cats.missing_cost }} produk</b> yang terjual. HPP-nya dihitung 0, jadi margin kategorinya terlihat terlalu besar. Isi harga pokok di <a href="{% url 'merchant-entity-list' 'products' %}">Produk</a>.</p>{% endif %}
   <div class="scroll-x">
   <table class="tbl">
-    <thead><tr><th>Kategori</th><th class="num">Produk</th><th class="num">Unit</th><th class="num">Penjualan</th><th style="min-width:140px">Porsi</th><th class="num">HPP</th><th class="num">Margin sebelum biaya</th></tr></thead>
+    <thead><tr><th>Kategori</th><th class="num">Produk</th><th class="num">Unit</th><th class="num">Penjualan</th><th class="num">Porsi</th><th class="num">HPP</th><th class="num">Margin sebelum biaya</th></tr></thead>
     <tbody>
     {% for g in cats.rows %}
-      <tr><td><b class="text-slate-900">{{ g.name }}</b>{% if g.missing_cost %} <span class="pill pill-overdue" title="Produk tanpa harga pokok">{{ g.missing_cost }} tanpa HPP</span>{% endif %}</td>
-        <td class="num">{{ g.products }}</td><td class="num">{{ g.units }}</td><td class="num"><b class="text-slate-900">{{ g.revenue|rp }}</b></td>
-        <td data-tip="{{ g.name }} · {{ g.share }}% dari penjualan kotor"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;height:8px;border-radius:4px;background:#eaf7fe;overflow:hidden"><span style="display:block;height:100%;width:{{ g.share|stringformat:'s' }}%;background:#0b6fb8"></span></span><small class="!inline" style="min-width:42px;text-align:right">{{ g.share }}%</small></div></td>
-        <td class="num">{{ g.cogs|rp }}</td>
-        <td class="num"><b class="{% if g.margin < 0 %}neg{% else %}text-slate-900{% endif %}">{{ g.margin|rp }}</b> <small class="!inline">{{ g.margin_pct }}%</small></td></tr>
+      <tr><td><b>{{ g.name }}</b>{% if g.missing_cost %} <small style="display:inline">({{ g.missing_cost }} tanpa HPP)</small>{% endif %}</td>
+        <td class="num">{{ g.products }}</td><td class="num">{{ g.units }}</td><td class="num"><b>{{ g.revenue|amt }}</b></td>
+        <td class="num">{{ g.share }}%</td>
+        <td class="num">{{ g.cogs|amt }}</td>
+        <td class="num"><b>{{ g.margin|amt }}</b> <small style="display:inline">{{ g.margin_pct }}%</small></td></tr>
       {% for c in g.children %}
-      <tr><td style="padding-left:34px;white-space:nowrap"><span class="muted">↳</span> {{ c.name }}{% if c.missing_cost %} <span class="pill pill-overdue">{{ c.missing_cost }} tanpa HPP</span>{% endif %}</td>
-        <td class="num muted">{{ c.products }}</td><td class="num muted">{{ c.units }}</td><td class="num">{{ c.revenue|rp }}</td>
-        <td data-tip="{{ g.name }} › {{ c.name }} · {{ c.share }}%"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;height:6px;border-radius:3px;background:#eaf7fe;overflow:hidden"><span style="display:block;height:100%;width:{{ c.share|stringformat:'s' }}%;background:#5fa8dc"></span></span><small class="!inline" style="min-width:42px;text-align:right">{{ c.share }}%</small></div></td>
-        <td class="num muted">{{ c.cogs|rp }}</td>
-        <td class="num">{{ c.margin|rp }} <small class="!inline">{{ c.margin_pct }}%</small></td></tr>
+      <tr><td style="padding-left:34px;white-space:nowrap">{{ c.name }}{% if c.missing_cost %} <small style="display:inline">({{ c.missing_cost }} tanpa HPP)</small>{% endif %}</td>
+        <td class="num muted">{{ c.products }}</td><td class="num muted">{{ c.units }}</td><td class="num">{{ c.revenue|amt }}</td>
+        <td class="num">{{ c.share }}%</td>
+        <td class="num muted">{{ c.cogs|amt }}</td>
+        <td class="num">{{ c.margin|amt }} <small style="display:inline">{{ c.margin_pct }}%</small></td></tr>
       {% endfor %}
     {% empty %}
-      <tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada penjualan pada periode ini.</td></tr>
+      <tr><td colspan="7" >Belum ada penjualan pada periode ini.</td></tr>
     {% endfor %}
     </tbody>
     {% if cats.rows %}<tfoot>
-      <tr><td><b>Jumlah semua kategori</b></td><td></td><td></td><td class="num"><b>{{ cats.revenue|rp }}</b></td><td></td><td class="num"><b>{{ cats.cogs|rp }}</b></td><td></td></tr>
-      {% if report.totals.discount %}<tr><td class="muted">Diskon pesanan (tidak dibagi per kategori)</td><td></td><td></td><td class="num muted">−{{ report.totals.discount|rp }}</td><td colspan="3"></td></tr>
-      <tr><td class="muted">Penjualan bersih, sama dengan tabel channel</td><td></td><td></td><td class="num muted">{{ report.totals.net_sales|rp }}</td><td colspan="3"></td></tr>{% endif %}
+      <tr><td><b>Jumlah semua kategori</b></td><td></td><td></td><td class="num"><b>{{ cats.revenue|amt }}</b></td><td></td><td class="num"><b>{{ cats.cogs|amt }}</b></td><td></td></tr>
+      {% if report.totals.discount %}<tr><td class="muted">Diskon pesanan (tidak dibagi per kategori)</td><td></td><td></td><td class="num muted">({{ report.totals.discount|amt }})</td><td colspan="3"></td></tr>
+      <tr><td class="muted">Penjualan bersih, sama dengan tabel channel</td><td></td><td></td><td class="num muted">{{ report.totals.net_sales|amt }}</td><td colspan="3"></td></tr>{% endif %}
     </tfoot>{% endif %}
   </table>
   </div>
@@ -104,25 +100,26 @@
 
 <div class="grid gap-5 lg:grid-cols-2">
   <section class="panel !mb-0">
-    <header><h2>Produk terlaris</h2></header>
-    <table class="tbl"><tbody>
+    <header><div><h2>Produk terlaris</h2><p>Unit, penjualan dan margin. (Dinyatakan dalam {% currency_name %})</p></div></header>
+    <table class="tbl"><thead><tr><th>Produk</th><th class="num">Unit</th><th class="num">Penjualan</th><th class="num">Margin</th></tr></thead><tbody>
       {% for p in report.products %}
-      <tr><td><b class="text-slate-900">{{ p.name }}</b><small>{{ p.sku }}</small></td>
-        <td class="num">{{ p.quantity }} unit</td>
-        <td class="num"><b class="text-slate-900">{{ p.revenue|rp }}</b></td>
-        <td class="num muted">margin {{ p.margin|rp }}</td></tr>
-      {% empty %}<tr><td class="!py-8 text-center text-slate-400">Belum ada data.</td></tr>{% endfor %}
+      <tr><td><b>{{ p.name }}</b><small>{{ p.sku }}</small></td>
+        <td class="num">{{ p.quantity }}</td>
+        <td class="num"><b>{{ p.revenue|amt }}</b></td>
+        <td class="num">{{ p.margin|amt }}</td></tr>
+      {% empty %}<tr><td >Belum ada data.</td></tr>{% endfor %}
     </tbody></table>
   </section>
   <section class="panel !mb-0">
-    <header><h2>Pelanggan teratas</h2></header>
-    <table class="tbl"><tbody>
+    <header><div><h2>Pelanggan teratas</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header>
+    <table class="tbl"><thead><tr><th>Pelanggan</th><th class="num">Pesanan</th><th class="num">Penjualan</th></tr></thead><tbody>
       {% for c in report.customers %}
-      <tr><td><span class="inline-flex items-center gap-2.5"><span class="bb-avatar !h-8 !w-8 !text-xs">{{ c.name|slice:":1"|upper }}</span><a class="rowlink" href="{% url 'merchant-customer-detail' c.id %}">{{ c.name }}</a></span></td>
-        <td class="num">{{ c.orders }} pesanan</td>
-        <td class="num"><b class="text-slate-900">{{ c.total|rp }}</b></td></tr>
-      {% empty %}<tr><td class="!py-8 text-center text-slate-400">Belum ada data.</td></tr>{% endfor %}
+      <tr><td><a class="rowlink" href="{% url 'merchant-customer-detail' c.id %}">{{ c.name }}</a></td>
+        <td class="num">{{ c.orders }}</td>
+        <td class="num"><b>{{ c.total|amt }}</b></td></tr>
+      {% empty %}<tr><td >Belum ada data.</td></tr>{% endfor %}
     </tbody></table>
   </section>
+</div>
 </div>
 {% endblock %}

@@ -80,6 +80,7 @@ MATRIX = {
     "settings.manage": ("Pengaturan", "Mengubah pengaturan toko dan pengiriman", {"admin", "manager"}),
     "billing.manage": ("Pengaturan", "Mengelola langganan dan tagihan platform", {"admin", "finance"}),
     "staff.manage": ("Pengaturan", "Mengundang staf dan mengubah peran", {"admin"}),
+    "api.manage": ("Pengaturan", "Membuat dan mencabut kunci API integrasi", {"admin"}),
 }
 
 

@@ -41,7 +41,32 @@ INSTALLED_APPS = [
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "apps.shops", "apps.catalog", "apps.orders", "apps.integrations", "apps.billing",
     "apps.accounting", "apps.channels", "apps.tax", "apps.settlements", "apps.pos",
+    "rest_framework", "drf_spectacular", "apps.api",
 ]
+# API for a company's integrations (apps/api): read-only, API key per company, JSON only.
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_RATES": {"api_key": os.getenv("API_RATE", "120/min")},
+    "UNAUTHENTICATED_USER": None,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+# Swagger / OpenAPI of that API: /books/api/v1/docs/ and /books/api/v1/schema/ (public: it describes, never serves data).
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Patuhdata API integrasi",
+    "DESCRIPTION": ("Akses baca saja ke data satu perusahaan untuk sistem lain (ERP, Power BI, website). Buat kunci di "
+        "Pengaturan › API, lalu kirim `Authorization: Bearer pdk_…`. Angka uang berupa teks desimal; tanggal "
+        "YYYY-MM-DD; daftar per halaman (`page`, `page_size` sampai 500); batas 120 permintaan per menit per kunci."),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "SERVE_AUTHENTICATION": [],
+    "SCHEMA_PATH_PREFIX": "/books/api/v1",
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True, "displayRequestDuration": True, "filter": True},
+}
 MIDDLEWARE = [
     "config.request_id.RequestIDMiddleware",
     "config.views.HealthCheckMiddleware",

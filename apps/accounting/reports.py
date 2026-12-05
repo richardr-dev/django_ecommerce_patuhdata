@@ -39,6 +39,12 @@ PRESETS = [("this_month", "Bulan ini"), ("last_month", "Bulan lalu"),
     ("this_quarter", "Kuartal ini"), ("this_year", "Tahun ini"), ("last_year", "Tahun lalu")]
 
 
+def _month_label(day):
+    """"Desember 2026": the month in the active language, never the OS locale's English name."""
+    from django.utils.formats import date_format
+    return date_format(day, "F Y")
+
+
 def period(preset, today, start=None, end=None):
     """(start, end, label) for a preset, or the custom ``start``/``end``."""
     first = today.replace(day=1)
@@ -46,7 +52,7 @@ def period(preset, today, start=None, end=None):
         return start, end, f"{start:%d/%m/%Y} – {end:%d/%m/%Y}"
     if preset == "last_month":
         start = _shift_months(first, -1)
-        return start, first - timedelta(days=1), f"{start:%B %Y}"
+        return start, first - timedelta(days=1), _month_label(start)
     if preset == "this_quarter":
         start = first.replace(month=(today.month - 1) // 3 * 3 + 1)
         end = _shift_months(start, 3) - timedelta(days=1)
@@ -56,7 +62,7 @@ def period(preset, today, start=None, end=None):
     if preset == "last_year":
         return Date(today.year - 1, 1, 1), Date(today.year - 1, 12, 31), f"Tahun {today.year - 1}"
     end = _shift_months(first, 1) - timedelta(days=1)
-    return first, end, f"{first:%B %Y}"
+    return first, end, _month_label(first)
 
 
 def previous(start, end):

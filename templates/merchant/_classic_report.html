@@ -1,0 +1,20 @@
+{% load books %}{# A financial statement in the listed-company layout: rows from accounting/classic.py. Params: title, period, rows, col1, col2 (optional), ledger_qs (optional). #}
+<article class="cr-paper">
+  <header class="cr-head">
+    <p class="cr-company">{{ company|default:merchant_store.name|upper }}</p>
+    <h2 class="cr-title">{{ title|upper }}</h2>
+    <p class="cr-period">{{ period }}</p>
+    <p class="cr-unit">(Dinyatakan dalam {% currency_name %}, kecuali dinyatakan lain)</p>
+  </header>
+  <div class="scroll-x"><table class="cr-table">
+    <thead><tr><th></th><th class="num">{{ col1 }}</th>{% if col2 %}<th class="num">{{ col2 }}</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in rows %}<tr class="crr-{{ r.kind }} crr-l{{ r.level }}">
+      <td>{% if r.kind == "line" and r.code %}<a href="{% url 'merchant-account-ledger' r.code %}{{ ledger_qs }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td>
+      {% if r.kind == "head" %}<td></td>{% if col2 %}<td></td>{% endif %}
+      {% else %}<td class="num">{% if r.amount is not None %}<span>{{ r.amount|amt }}</span>{% endif %}</td>{% if col2 %}<td class="num">{% if r.previous is not None %}<span>{{ r.previous|amt }}</span>{% endif %}</td>{% endif %}{% endif %}
+    </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <footer class="cr-foot"><span>Dicetak {% now "j F Y H:i" %} oleh {{ request.user.get_full_name|default:request.user.username }}</span><span>Belum diaudit</span></footer>
+</article>

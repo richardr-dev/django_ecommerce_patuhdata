@@ -1,35 +1,36 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Buku besar{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Buku besar{% endblock %}{% block content %}<div class="ipo">
 <div class="pg-head"><div><span class="pg-kicker">Laporan keuangan</span><h1>Buku besar</h1>
   <p>Ringkasan angka kunci, laba rugi, neraca saldo, dan jurnal dari periode yang Anda pilih. Klik nama akun untuk melihat buku besarnya dengan saldo berjalan.</p></div>
   <div class="dp-actions"><a class="btn" href="?format=csv{% if start %}&start={{ start|date:'Y-m-d' }}{% endif %}{% if end %}&end={{ end|date:'Y-m-d' }}{% endif %}" data-no-soft>{% icon "download" %} Jurnal CSV</a>
     <a class="btn-primary" href="{% url 'merchant-report-xlsx' 'buku-besar' %}?{% if start %}start={{ start|date:'Y-m-d' }}{% endif %}{% if end %}&end={{ end|date:'Y-m-d' }}{% endif %}" data-no-soft>{% icon "download" %} Buku besar Excel</a></div></div>
 <form class="toolbar" method="get"><label class="field"><span>Dari</span><input id="finance-start" type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input id="finance-end" type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label><button class="btn-primary">Terapkan</button></form>
 
-<div class="tiles">
-  <div class="tile accent"><small>Penjualan bersih</small><strong>{{ summary.net_revenue|rp }}</strong><span>setelah potongan dan refund</span></div>
-  <div class="tile"><small>Dana belum cair</small><strong>{{ summary.gateway|add:summary.marketplace|rp }}</strong><span>gateway {{ summary.gateway|rp }} · marketplace {{ summary.marketplace|rp }} · <a href="{% url 'merchant-payouts' %}">cocokkan pencairan</a></span></div>
-  <div class="tile"><small>Utang PPN keluaran</small><strong>{{ summary.vat|rp }}</strong><span>PPN dipungut, belum disetor</span></div>
-  <div class="tile {% if summary.unidentified %}warn{% endif %}"><small>Belum teridentifikasi</small><strong>{{ summary.unidentified|rp }}</strong><span>pembayaran yang perlu direfund atau dicocokkan</span></div>
-</div>
+<section class="panel"><header><div><h2>Ringkasan</h2></div></header><div class="scroll-x"><table class="tbl"><tbody>
+  <tr><td>Penjualan bersih (setelah potongan dan refund)</td><td class="num">{{ summary.net_revenue|amt }}</td></tr>
+  <tr><td>Dana belum cair: gateway {{ summary.gateway|amt }}, marketplace {{ summary.marketplace|amt }} (<a href="{% url 'merchant-payouts' %}">cocokkan pencairan</a>)</td><td class="num">{{ summary.gateway|add:summary.marketplace|amt }}</td></tr>
+  <tr><td>Utang PPN keluaran (dipungut, belum disetor)</td><td class="num">{{ summary.vat|amt }}</td></tr>
+  <tr><td>Belum teridentifikasi (perlu direfund atau dicocokkan)</td><td class="num">{{ summary.unidentified|amt }}</td></tr>
+</tbody></table></div></section>
 
 <section class="panel"><header><div><h2>Laba rugi</h2><p>{% if start or end %}Periode terpilih{% else %}Sejak awal{% endif %}, sebelum pajak penghasilan. Biaya sewa, gaji, iklan, dan lainnya dari <a href="{% url 'merchant-expenses' %}">Biaya operasional</a>.
-  {% if missing_cost %}<span class="pill pill-pending">{{ missing_cost }} produk belum punya harga pokok, HPP-nya belum terhitung</span>{% endif %}</p></div><a class="btn" href="{% url 'merchant-profit-loss' %}">Laporan lengkap</a></header>
+  {% if missing_cost %}<span class="pill">{{ missing_cost }} produk belum punya harga pokok, HPP-nya belum terhitung</span>{% endif %}</p></div><a class="btn" href="{% url 'merchant-profit-loss' %}">Laporan lengkap</a></header>
   <div class="scroll-x"><table class="stmt"><tbody>
-    <tr class="section"><td colspan="2">Pendapatan</td></tr>{% for account in profit.revenue_lines %}<tr class="line"><td><a href="{% url 'merchant-account-ledger' account.code %}">{{ account.name }}</a></td><td class="num">{{ account.balance|rp }}</td></tr>{% endfor %}
-    <tr class="total"><td>Penjualan bersih</td><td class="num">{{ profit.revenue|rp }}</td></tr>
-    <tr class="line"><td>Harga pokok penjualan (HPP)</td><td class="num">({{ profit.cogs|rp }})</td></tr>
-    <tr class="total"><td>Laba kotor</td><td class="num">{{ profit.gross|rp }}</td></tr>
-    {% for account in profit.expense_lines %}<tr class="line"><td><a href="{% url 'merchant-account-ledger' account.code %}">{{ account.name }}</a></td><td class="num">({{ account.balance|rp }})</td></tr>{% endfor %}
-    <tr class="total bottom"><td>Laba bersih</td><td class="num">{{ profit.net|rp }}</td></tr></tbody></table></div></section>
+    <tr class="section"><td colspan="2">Pendapatan</td></tr>{% for account in profit.revenue_lines %}<tr class="line"><td><a href="{% url 'merchant-account-ledger' account.code %}">{{ account.name }}</a></td><td class="num">{{ account.balance|amt }}</td></tr>{% endfor %}
+    <tr class="total"><td>Penjualan bersih</td><td class="num">{{ profit.revenue|amt }}</td></tr>
+    <tr class="line"><td>Harga pokok penjualan (HPP)</td><td class="num">({{ profit.cogs|amt }})</td></tr>
+    <tr class="total"><td>Laba kotor</td><td class="num">{{ profit.gross|amt }}</td></tr>
+    {% for account in profit.expense_lines %}<tr class="line"><td><a href="{% url 'merchant-account-ledger' account.code %}">{{ account.name }}</a></td><td class="num">({{ account.balance|amt }})</td></tr>{% endfor %}
+    <tr class="total bottom"><td>Laba bersih</td><td class="num">{{ profit.net|amt }}</td></tr></tbody></table></div></section>
 
-<section class="panel"><header><div><h2>Neraca saldo</h2>{% if totals.debit == totals.credit %}<p>Seimbang: total debit sama dengan total kredit.</p>{% else %}<p><span class="pill pill-overdue">Tidak seimbang</span> Hubungi tim teknis.</p>{% endif %}</div><a class="btn" href="{% url 'merchant-trial-balance' %}">Neraca saldo lengkap</a></header>
+<section class="panel"><header><div><h2>Neraca saldo</h2>{% if totals.debit == totals.credit %}<p>Seimbang: total debit sama dengan total kredit.</p>{% else %}<p><b>Tidak seimbang.</b> Hubungi tim teknis.</p>{% endif %}</div><a class="btn" href="{% url 'merchant-trial-balance' %}">Neraca saldo lengkap</a></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Kode</th><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead><tbody>
-  {% for account in accounts %}{% if account.total_debit or account.total_credit %}<tr><td>{{ account.code }}</td><td><a class="rowlink" href="{% url 'merchant-account-ledger' account.code %}">{{ account.name }}</a></td><td class="num">{{ account.total_debit|rp:"-" }}</td><td class="num">{{ account.total_credit|rp:"-" }}</td><td class="num"><b>{{ account.balance|rp }}</b></td></tr>{% endif %}
-  {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">Belum ada jurnal. Jurnal dibuat otomatis setelah pembayaran pertama berhasil.</td></tr>{% endfor %}
-  {% if accounts %}<tr><td></td><td><b>Total</b></td><td class="num"><b>{{ totals.debit|rp }}</b></td><td class="num"><b>{{ totals.credit|rp }}</b></td><td></td></tr>{% endif %}</tbody></table></div></section>
+  {% for account in accounts %}{% if account.total_debit or account.total_credit %}<tr><td>{{ account.code }}</td><td><a class="rowlink" href="{% url 'merchant-account-ledger' account.code %}">{{ account.name }}</a></td><td class="num">{{ account.total_debit|amt }}</td><td class="num">{{ account.total_credit|amt }}</td><td class="num"><b>{{ account.balance|amt }}</b></td></tr>{% endif %}
+  {% empty %}<tr><td colspan="5" class="muted">Belum ada jurnal. Jurnal dibuat otomatis setelah pembayaran pertama berhasil.</td></tr>{% endfor %}
+  {% if accounts %}<tr><td></td><td><b>Total</b></td><td class="num"><b>{{ totals.debit|amt }}</b></td><td class="num"><b>{{ totals.credit|amt }}</b></td><td></td></tr>{% endif %}</tbody></table></div></section>
 
 <section class="panel"><header><div><h2>Jurnal</h2><p>200 baris terbaru{% if start or end %} pada periode terpilih{% endif %}. Ekspor CSV untuk seluruh baris.</p></div><a class="btn" href="{% url 'merchant-journal-list' %}">Semua jurnal</a></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th></tr></thead><tbody>
-  {% for line in journal_lines %}<tr><td>{{ line.entry.date|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">{{ line.entry.memo }}</a></td><td>{{ line.account.code }} {{ line.account.name }}</td><td class="num">{% if line.debit %}{{ line.debit|rp }}{% endif %}</td><td class="num">{% if line.credit %}{{ line.credit|rp }}{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">Belum ada baris jurnal.</td></tr>{% endfor %}</tbody></table></div></section>
+  {% for line in journal_lines %}<tr><td>{{ line.entry.date|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">{{ line.entry.memo }}</a></td><td>{{ line.account.code }} {{ line.account.name }}</td><td class="num">{% if line.debit %}{{ line.debit|amt }}{% endif %}</td><td class="num">{% if line.credit %}{{ line.credit|amt }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="muted">Belum ada baris jurnal.</td></tr>{% endfor %}</tbody></table></div></section>
+</div>
 {% endblock %}

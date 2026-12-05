@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
   "cryptography>=44,<47",
   "Django>=5.2,<5.3",
+  "djangorestframework>=3.16,<4",
+  "drf-spectacular>=0.28,<1",
   "dj-database-url>=2.2,<3",
   "django-storages[s3]>=1.14,<2",
   "gunicorn>=23,<24",

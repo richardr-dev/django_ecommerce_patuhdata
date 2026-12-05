@@ -86,3 +86,23 @@ def acct(value):
         return ""
     shown = currency.current().format(abs(number))
     return f"({shown})" if number < 0 else shown
+
+
+@register.filter
+def amt(value):
+    """A statement figure the listed-company way: no currency symbol on the line (the heading says
+    "Dinyatakan dalam Rupiah"), thousands separated, a negative in parentheses, zero as a dash."""
+    number = _number(value)
+    if number is None:
+        return ""
+    cur = currency.current()
+    shown = cur.format(abs(number)).replace(cur.symbol, "", 1)
+    if shown.strip("0.,") == "":
+        return "-"
+    return f"({shown})" if number < 0 else shown
+
+
+@register.simple_tag
+def currency_name():
+    """"Rupiah" for the heading line "(Dinyatakan dalam Rupiah)"."""
+    return currency.current().label.split(" (")[0]

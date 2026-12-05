@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils.formats import date_format
 
 from .ledger import (
     RETAINED,
@@ -240,6 +241,6 @@ def quarter_checklist(store, year, quarter, today):
         "Neraca seimbang dan arus kas cocok dengan saldo kas." if tied else "Ada selisih pada neraca atau arus kas.",
         reverse("merchant-quarter-report") + f"?year={year}&q={quarter}", "Buka laporan kuartal")
     for month in range(first.month, last.month + 1):
-        step(f"SPT Masa PPN {date(year, month, 1):%B} diperiksa", False, "Cocokkan PPN keluaran dan masukan sebelum dikunci.",
+        step(f"SPT Masa PPN {date_format(date(year, month, 1), 'F')} diperiksa", False, "Cocokkan PPN keluaran dan masukan sebelum dikunci.",
             reverse("merchant-spt-ppn") + f"?month={year}-{month:02d}", "Buka SPT")
     return steps, first, last
