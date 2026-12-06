@@ -117,3 +117,85 @@ class LosingSalesTests(PageTests):
         self.assertEqual([(row["platform"], row["sku"]) for row in losing], [("shopee", "RUGI")])
         items = recon.todo_items(self.store, full_books=False)
         self.assertTrue(any("rugi" in item["label"] and item["count"] == 1 for item in items), items)
+
+
+class PartnerTableTests(PageTests):
+    """Konsol partner › Tarif marketplace: one reference table per marketplace for every company."""
+
+    def setUp(self):
+        super().setUp()
+        self.partner = User.objects.create_superuser("partner", password="x")
+        self.console = Client()
+        self.console.force_login(self.partner)
+
+    def _save(self, **values):
+        data = {"platform": "shopee", "admin_pct": "9", "service_pct": "4,5", "payment_pct": "0", "affiliate_pct": "0",
+            "ads_pct": "0", "fixed_fee": "1.250", "note": "Pengumuman Shopee Jan 2027"}
+        data.update(values)
+        return self.console.post("/platform/tarif-marketplace/", data)
+
+    def test_only_the_partner_opens_it(self):
+        self.assertEqual(self.client.get("/platform/tarif-marketplace/").status_code, 302)
+        page = self.console.get("/platform/tarif-marketplace/")
+        self.assertContains(page, "Tarif marketplace")
+        self.assertContains(page, "Masih perkiraan bawaan")
+
+    def test_a_company_without_its_own_table_follows_the_partner(self):
+        self._save()
+        rates = margin_guard.rates_for(self.store, "shopee")
+        self.assertEqual((rates.source, rates.admin_pct, rates.service_pct, rates.fixed_fee),
+            ("partner", D(9), D("4.5"), D(1250)))
+        page = self.client.get("/books/marketplace/harga/?mp=shopee")
+        self.assertContains(page, "Memakai tarif acuan")
+        self.assertContains(page, "Pengumuman Shopee Jan 2027")
+        self.assertNotContains(page, "masih perkiraan")
+        self.console.post("/platform/tarif-marketplace/", {"platform": "shopee", "clear": "1"})
+        self.assertEqual(margin_guard.rates_for(self.store, "shopee").source, "default")
+
+    def test_a_company_with_an_older_table_is_told_and_can_take_it_over(self):
+        margin_guard.save_rates(self.store, "shopee", {"admin_pct": "5", "pph_pct": "0,5", "target_pct": "30"})
+        from apps.channels.models import MarketplaceFeeProfile
+        MarketplaceFeeProfile.objects.filter(store=self.store).update(updated_at=timezone.now() - timedelta(days=1))
+        self._save()
+        self.assertIsNotNone(margin_guard.partner_newer(self.store, "shopee"))
+        page = self.client.get("/books/marketplace/harga/?mp=shopee")
+        self.assertContains(page, "Pakai tarif acuan")
+        self.client.post("/books/marketplace/harga/", {"mp": "shopee", "action": "use_partner"})
+        rates = margin_guard.rates_for(self.store, "shopee")
+        self.assertEqual((rates.source, rates.admin_pct, rates.target_pct), ("own", D(9), D(30)))   # target kept
+        self.assertIsNone(margin_guard.partner_newer(self.store, "shopee"))
+
+    def test_impossible_partner_rates_are_refused_and_kept_on_the_page(self):
+        page = self._save(admin_pct="85")
+        self.assertContains(page, "80% atau lebih")
+        self.assertContains(page, 'value="85"')
+        self.assertIsNone(margin_guard.partner_rates("shopee"))
+
+
+class CategoryFeeTests(PageTests):
+    def test_a_category_fee_replaces_the_admin_fee_and_a_sub_category_inherits_it(self):
+        from apps.catalog.models import Category
+        shoes = Category.objects.create(store=self.store, name="Sepatu", slug="sepatu")
+        sneakers = Category.objects.create(store=self.store, name="Sneakers", slug="sneakers", parent=shoes)
+        Product.objects.filter(pk=self.fine.pk).update(category=sneakers)
+        self.client.post("/books/marketplace/harga/", {"mp": "shopee", "action": "categories",
+            f"cat_{shoes.pk}": "15", f"cat_{sneakers.pk}": ""})
+        self.assertEqual(margin_guard.category_fees(self.store, "shopee"), {shoes.pk: D(15)})
+        table = margin_guard.rates_for(self.store, "shopee")
+        self.fine.refresh_from_db()
+        self.assertEqual(margin_guard.for_product(table, self.fine, {shoes.pk: D(15)}).admin_pct, D(15))
+        check = margin_guard.check_catalog(self.store, "shopee", table, timezone.localdate())
+        row = next(row for row in check["rows"] if row["sku"] == "AMAN")
+        self.assertEqual((row["admin_pct"], row["category_fee"]), (D(15), "Sepatu"))
+        other = next(row for row in check["rows"] if row["sku"] == "RUGI")
+        self.assertEqual(other["admin_pct"], table.admin_pct)
+        page = self.client.get("/books/marketplace/harga/?mp=shopee")
+        self.assertContains(page, "admin 15% (Sepatu)")
+        self.client.post("/books/marketplace/harga/", {"mp": "shopee", "action": "categories", f"cat_{shoes.pk}": ""})
+        self.assertEqual(margin_guard.category_fees(self.store, "shopee"), {})
+
+    def test_a_wrong_category_fee_is_refused(self):
+        from apps.catalog.models import Category
+        shoes = Category.objects.create(store=self.store, name="Sepatu", slug="sepatu")
+        with self.assertRaises(margin_guard.MarginError):
+            margin_guard.save_category_fees(self.store, "shopee", {shoes.pk: "abc"})

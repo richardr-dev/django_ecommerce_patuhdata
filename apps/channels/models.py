@@ -365,3 +365,32 @@ class MarketplaceFeeProfile(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["store", "platform"], name="unique_store_marketplace_fees")]
+
+
+class MarketplaceFeeDefault(models.Model):
+    """The platform partner's reference table for one marketplace (Konsol partner › Tarif marketplace): what every
+    company without its own table starts from, updated once when Shopee or TikTok changes its fees."""
+    platform = models.CharField(max_length=20, unique=True)
+    admin_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    service_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    payment_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    affiliate_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    ads_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    fixed_fee = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    note = models.CharField(max_length=200, blank=True)
+    updated_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class MarketplaceCategoryFee(models.Model):
+    """A company's admin fee for one product category on one marketplace (Shopee and TikTok charge by category);
+    a sub-category without its own row takes its parent's, a product without either takes the table's admin fee."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="marketplace_category_fees")
+    platform = models.CharField(max_length=20)
+    category = models.ForeignKey("catalog.Category", on_delete=models.CASCADE, related_name="+")
+    admin_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["store", "platform", "category"],
+            name="unique_store_marketplace_category_fee")]

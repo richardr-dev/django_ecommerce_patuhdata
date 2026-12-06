@@ -1,0 +1,30 @@
+{% extends "platform/admin.html" %}
+{% block title %}Tarif marketplace{% endblock %}
+{% block head %}<style>.pi-card+.pi-card{margin-top:20px}.pi-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pi-head h2{margin:0;font-size:20px}.pi-state{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600;background:#fff4e5;color:#b85d00}.pi-state.ok{background:#e6f7ee;color:#0d7a3e}.pi-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}.pi-actions .ln-btn{width:auto;padding:0 22px;margin:0}.pi-ghost{height:44px;padding:0 18px;border-radius:12px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;font:inherit;font-weight:600;cursor:pointer}.pi-danger{border-color:#f0b4b4;color:#c92a2a}.mf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 16px;margin-top:14px}.mf-meta{color:#5b7186;font-size:13px;margin:8px 0 0}</style>{% endblock %}
+{% block content %}
+  {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="ln-card pi-card">
+    <div class="pi-head"><h1 style="margin:0">Tarif marketplace</h1></div>
+    <p class="ln-sub">Tarif acuan potongan tiap marketplace untuk <b>Kalkulator harga</b> semua perusahaan. Perusahaan yang belum menyimpan tarif sendiri langsung memakai angka ini; perusahaan yang sudah punya tarif sendiri diberi tahu saat acuan berubah dan bisa memakainya dengan satu klik. Perbarui setiap kali Shopee, TikTok Shop, Tokopedia, Lazada atau Blibli mengumumkan perubahan biaya. Semua angka dalam persen dari harga jual, kecuali biaya tetap per pesanan.</p>
+  </div>
+
+  {% for card in cards %}
+  <div class="ln-card pi-card" id="{{ card.code }}">
+    <div class="pi-head"><h2>{{ card.label }}</h2>
+      <span class="pi-state{% if card.partner %} ok{% endif %}">{% if card.partner %}Acuan · diperbarui {{ card.partner.updated_at|date:"j M Y" }}{% else %}Masih perkiraan bawaan{% endif %}</span></div>
+    <p class="mf-meta">Total potongan {{ card.rates.cut_pct|floatformat:'-2' }}%{% if card.rates.fixed_fee %} + biaya tetap per pesanan{% endif %} · {{ card.own }} perusahaan memakai tarif sendiri{% if card.behind %}, {{ card.behind }} di antaranya lebih lama dari acuan ini{% endif %}.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="platform" value="{{ card.code }}">
+      <div class="mf-grid">
+        {% for name, label, value in card.parts %}<label class="ln-field"><span>{{ label }} %</span><span class="ln-input"><input name="{{ name }}" inputmode="decimal" value="{{ value }}"></span></label>{% endfor %}
+        <label class="ln-field"><span>Biaya tetap per pesanan (Rp)</span><span class="ln-input"><input name="fixed_fee" inputmode="numeric" value="{% if card.values %}{{ card.values.fixed_fee }}{% else %}{{ card.rates.fixed_fee|floatformat:'0' }}{% endif %}"></span></label>
+      </div>
+      <label class="ln-field" style="margin-top:12px"><span>Sumber / catatan (tampil ke perusahaan)</span><span class="ln-input"><input name="note" maxlength="200" value="{% if card.values %}{{ card.values.note }}{% else %}{{ card.partner.note|default:'' }}{% endif %}" placeholder="mis. Pengumuman Shopee 1 Jan 2027, toko non-Star"></span></label>
+      <div class="pi-actions">
+        <button class="ln-btn">Simpan tarif acuan {{ card.label }}</button>
+        {% if card.partner %}<button class="pi-ghost pi-danger" name="clear" value="1" type="submit" data-confirm="Hapus tarif acuan {{ card.label }}? Perusahaan tanpa tarif sendiri kembali ke perkiraan bawaan.">Hapus acuan</button>{% endif %}
+      </div>
+    </form>
+  </div>
+  {% endfor %}
+{% endblock %}

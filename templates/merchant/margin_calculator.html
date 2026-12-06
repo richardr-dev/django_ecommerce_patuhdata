@@ -5,7 +5,9 @@
 
 <nav class="tabs" aria-label="Marketplace">{% for code, label, has_shop in platforms %}<a href="?mp={{ code }}"{% if code == platform %} class="on" aria-current="page"{% endif %}>{{ label }}{% if not has_shop %} <small class="muted">· belum ada toko</small>{% endif %}</a>{% endfor %}</nav>
 
-{% if rates.source == "default" %}<div class="notice">{% icon "alert" %}<span><b>Tarif {{ platform_label }} di bawah masih perkiraan.</b> Potongan marketplace berbeda per kategori, jenis toko (biasa, Star, Mall) dan program yang diikuti, dan sering berubah. {% if real %}Tekan <b>Pakai tarif nyata</b> untuk memakai potongan yang benar-benar terjadi di {{ real.orders }} pesanan Anda {{ real.days }} hari terakhir.{% else %}Samakan dengan Seller Center Anda, atau impor Penghasilan supaya tarif nyata terhitung otomatis.{% endif %}</span></div>{% endif %}
+{% if rates.source == "default" %}<div class="notice">{% icon "alert" %}<span><b>Tarif {{ platform_label }} di bawah masih perkiraan.</b> Potongan marketplace berbeda per kategori, jenis toko (biasa, Star, Mall) dan program yang diikuti, dan sering berubah. {% if real %}Tekan <b>Pakai tarif nyata</b> untuk memakai potongan yang benar-benar terjadi di {{ real.orders }} pesanan Anda {{ real.days }} hari terakhir.{% else %}Samakan dengan Seller Center Anda, atau impor Penghasilan supaya tarif nyata terhitung otomatis.{% endif %}</span></div>
+{% elif rates.source == "partner" %}<div class="notice">{% icon "note" %}<span><b>Memakai tarif acuan {{ platform_label }}</b> dari mitra pemasang {{ platform_name }}, diperbarui {{ rates.updated_at|date:"j M Y" }}{% if rates.note %} ({{ rates.note }}){% endif %}. Tarif ini ikut berubah saat acuannya diperbarui, sampai Anda menyimpan tarif sendiri.</span></div>{% endif %}
+{% if partner %}<div class="notice">{% icon "alert" %}<span><b>Tarif acuan {{ platform_label }} diperbarui {{ partner.updated_at|date:"j M Y" }}</b>{% if partner.note %} ({{ partner.note }}){% endif %}, setelah Anda menyimpan tarif sendiri: total potongan acuan {{ partner.cut_pct|floatformat:'-2' }}%, tarif Anda {{ rates.cut_pct|floatformat:'-2' }}%.{% if can_edit %} <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="mp" value="{{ platform }}"><button class="btn" name="action" value="use_partner" data-confirm="Ganti potongan {{ platform_label }} dengan tarif acuan terbaru? PPh dan target margin Anda tidak berubah." data-confirm-tone="neutral" data-confirm-ok="Pakai tarif acuan">Pakai tarif acuan</button></form>{% endif %}</span></div>{% endif %}
 
 <div class="mg-grid">
   <section class="panel"><header><div><h2>Hitung satu produk</h2><p>Ketik harga pokok; harga jual boleh dikosongkan.</p></div></header>
@@ -28,7 +30,7 @@
     </div>
   </section>
 
-  <section class="panel"><header><div><h2>Potongan {{ platform_label }}</h2><p>{% if rates.source == "own" %}Tarif milik perusahaan ini.{% else %}Perkiraan awal.{% endif %}{% if real %} Kolom <b>Nyata</b>: rata-rata {{ real.orders }} pesanan yang dananya cair {{ real.days }} hari terakhir.{% endif %}</p></div></header>
+  <section class="panel"><header><div><h2>Potongan {{ platform_label }}</h2><p>{% if rates.source == "own" %}Tarif milik perusahaan ini.{% elif rates.source == "partner" %}Tarif acuan dari mitra pemasang.{% else %}Perkiraan awal.{% endif %}{% if category_fee_count %} Biaya admin {{ category_fee_count }} kategori diatur sendiri di bawah.{% endif %}{% if real %} Kolom <b>Nyata</b>: rata-rata {{ real.orders }} pesanan yang dananya cair {{ real.days }} hari terakhir.{% endif %}</p></div></header>
     <form method="post" class="mg-rates">{% csrf_token %}<input type="hidden" name="mp" value="{{ platform }}">
       <table class="tbl"><thead><tr><th>Potongan</th><th class="num">Dipakai %</th>{% if real %}<th class="num">Nyata %</th>{% endif %}</tr></thead><tbody>
       {% for name, label, value, actual in parts %}<tr><td>{{ label }}</td><td class="num"><input name="{{ name }}" inputmode="decimal" value="{{ value|floatformat:'-2' }}" aria-label="{{ label }} %"{% if not can_edit %} readonly{% endif %}></td>{% if real %}<td class="num{% if actual > value %} mg-up{% endif %}">{{ actual|floatformat:'-2' }}</td>{% endif %}</tr>{% endfor %}
@@ -42,6 +44,15 @@
   </section>
 </div>
 
+<section class="panel" id="kategori"><header><div><h2>Biaya admin per kategori di {{ platform_label }}</h2><p>{{ platform_label }} memotong biaya admin berbeda per kategori. Isi hanya kategori yang berbeda dari tabel di atas ({{ rates.admin_pct|floatformat:'-2' }}%); sub-kategori yang kosong mengikuti induknya.</p></div></header>
+  {% if categories %}<form method="post" class="mg-rates">{% csrf_token %}<input type="hidden" name="mp" value="{{ platform }}">
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>Kategori</th><th class="num">Biaya admin %</th></tr></thead><tbody>
+    {% for category, fee in categories %}<tr><td>{{ category.path }}</td><td class="num"><input name="cat_{{ category.pk }}" inputmode="decimal" value="{% if fee is not None %}{{ fee|floatformat:'-2' }}{% endif %}" placeholder="ikut tabel" aria-label="Biaya admin {{ category.path }} %"{% if not can_edit %} readonly{% endif %}></td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if can_edit %}<div class="mg-actions"><button class="btn-primary" name="action" value="categories">Simpan biaya kategori</button></div>{% endif %}
+  </form>{% else %}<p class="muted">Belum ada kategori produk. Buat kategori di Stok &amp; Produk › Kategori untuk mengatur biaya admin per kategori.</p>{% endif %}
+</section>
+
 <div class="tiles mg-tiles">
   {% for key, label in statuses %}{% if key %}<a class="tile{% if status == key %} accent{% endif %}" href="?mp={{ platform }}&status={{ key }}"><small>{{ label }}</small><strong>{% if key == "loss" %}{{ check.counts.loss }}{% elif key == "thin" %}{{ check.counts.thin }}{% elif key == "nocost" %}{{ check.counts.nocost }}{% else %}{{ check.counts.ok }}{% endif %}</strong><span>{% if key == "loss" %}rugi per unit terjual{% elif key == "thin" %}margin di bawah {{ rates.target_pct|floatformat:'-2' }}%{% elif key == "nocost" %}harga pokok belum diisi{% else %}margin terjaga{% endif %}</span></a>{% endif %}{% endfor %}
 </div>
@@ -50,7 +61,7 @@
   {% if status %}<a class="btn" href="?mp={{ platform }}">Tampilkan semua</a>{% endif %}</header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Produk</th><th class="num">HPP</th><th class="num">Harga dipakai</th><th class="num">Diterima</th><th class="num">Laba / unit</th><th class="num">Margin</th><th>Status</th><th class="num">Harga impas</th><th class="num">Harga target</th></tr></thead><tbody>
   {% for row in rows %}<tr>
-    <td><a href="{% url 'merchant-entity-edit' 'products' row.product.pk %}"><b>{{ row.name }}</b></a><br><small><code>{{ row.sku }}</code>{% if row.sold_units %} · terjual {{ row.sold_units }}{% endif %}</small></td>
+    <td><a href="{% url 'merchant-entity-edit' 'products' row.product.pk %}"><b>{{ row.name }}</b></a><br><small><code>{{ row.sku }}</code>{% if row.sold_units %} · terjual {{ row.sold_units }}{% endif %}{% if row.category_fee %} · admin {{ row.admin_pct|floatformat:'-2' }}% ({{ row.category_fee }}){% endif %}</small></td>
     <td class="num">{% if row.cost %}{{ row.cost|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
     <td class="num">{{ row.basis|rp }}{% if row.sold_avg %}<br><small class="muted">rata-rata terjual</small>{% elif row.sold_units == 0 %}<br><small class="muted">harga katalog</small>{% endif %}</td>
     <td class="num">{% if row.quote %}{{ row.quote.received|rp }}{% else %}–{% endif %}</td>

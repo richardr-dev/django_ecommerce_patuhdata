@@ -457,7 +457,14 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   on the DPP. Every active product / size is checked at its average price actually sold on that marketplace (else the
   catalog price): Rugi / Tipis / Tanpa HPP / Aman, losses first. Beranda (`recon.todo_items`) warns about products that
   **sold at a loss** in the last 90 days (`losing_sales`, only what sold, so it stays quick). The quick calculator's
-  script mirrors `price_for`. Not built: per-category fees, a partner-wide default table, pushing prices to the API.
+  script mirrors `price_for`. **Tarif acuan** (2026-12-07, `MarketplaceFeeDefault`, migration `channels/0019`, page Konsol partner › Tarif
+  marketplace `/platform/tarif-marketplace/` `platform-marketplace-fees`, superuser only, platform log
+  `settings.marketplace_fees`): the partner's table per marketplace; `rates_for` = company's own → partner's (source
+  `partner`) → `DEFAULTS`. A company whose own table is older than the partner's change sees it
+  (`partner_newer`) and "Pakai tarif acuan" (`action=use_partner`, keeps its PPh and target). **Biaya admin per
+  kategori** (`MarketplaceCategoryFee`, panel `#kategori`, `action=categories` with `cat_<id>`, empty = follow the
+  table): `for_product` takes the nearest category up the tree with a fee; `check_catalog` and `losing_sales` use it.
+  Tests `PartnerTableTests`, `CategoryFeeTests`. Not built: pushing prices to the API, a Blibli import.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

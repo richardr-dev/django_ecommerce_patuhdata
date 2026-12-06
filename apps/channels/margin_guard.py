@@ -1,12 +1,18 @@
 """Kalkulator harga marketplace: keep each product's margin after what Shopee, TikTok Shop, Tokopedia, Lazada and
 Blibli take, so a seller never sells below cost without knowing.
 
-Three sources of a marketplace's cut, in this order of trust:
+Four sources of a marketplace's cut, in this order of trust:
 1. **Tarif nyata** (``real_rates``): what the seller's own released orders of the last ``LOOKBACK`` days actually
    lost to the marketplace (``ChannelOrderIncome`` from the Penghasilan file or the API), as a share of the goods value.
    It follows every fee change by itself, from the next import on.
 2. **The company's own table** (``MarketplaceFeeProfile``): typed or copied from the real rates.
-3. ``DEFAULTS``: a rough start, shown as "perkiraan" until the seller checks it against Seller Center.
+3. **Tarif acuan** (``MarketplaceFeeDefault``): the platform partner's table, kept up to date on Konsol partner ›
+   Tarif marketplace for every company without its own; a company whose own table is older than the partner's
+   latest change is told so and can take it over.
+4. ``DEFAULTS``: a rough start, shown as "perkiraan" until the seller checks it against Seller Center.
+
+Shopee and TikTok charge the admin fee by category: ``MarketplaceCategoryFee`` sets it per category (a sub-category
+without its own takes its parent's) and ``for_product`` applies it to one product.
 
 Worked example (pinned in ``tests/test_margin_guard.py``), non-PKP: HPP Rp60.000, fixed fee Rp1.250, fees 10%,
 ads 5%, PPh 0,5%, target margin 20% → price (60.000 + 1.250) ÷ (1 − 0,20 − 0,005 − 0,10 − 0,05) = Rp94.961, rounded
@@ -15,7 +21,7 @@ up to Rp95.000; the seller then keeps Rp95.000 − 9.500 − 4.750 − 475 − 1
 PKP: the marketplace price includes PPN. Fees and ads are taken on the price the buyer pays; PPN (price − DPP) is owed
 to the state; PPh and the margin are measured on the DPP."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
@@ -64,7 +70,10 @@ class Rates:
     fixed_fee: Decimal = ZERO
     pph_pct: Decimal = DEFAULT_PPH
     target_pct: Decimal = DEFAULT_TARGET
-    source: str = "default"   # default | own | real
+    source: str = "default"   # default | partner | own
+    note: str = ""
+    updated_at: object = None
+    category: str = ""          # the category whose admin fee replaced the table's, for one product
 
     @property
     def fee_pct(self):
@@ -80,15 +89,100 @@ def _d(value):
     return Decimal(str(value or 0))
 
 
+def partner_rates(platform):
+    """The platform partner's reference table for ``platform`` (None when the partner has not filled it)."""
+    from .models import MarketplaceFeeDefault
+    row = MarketplaceFeeDefault.objects.filter(platform=platform).first()
+    if row is None:
+        return None
+    return Rates(**{name: _d(getattr(row, name)) for name, _ in PARTS}, fixed_fee=_d(row.fixed_fee),
+        source="partner", note=row.note, updated_at=row.updated_at)
+
+
 def rates_for(store, platform):
-    """The company's table for ``platform``, else the rough defaults."""
+    """The company's table for ``platform``, else the partner's reference table, else the rough defaults."""
     from .models import MarketplaceFeeProfile
     row = MarketplaceFeeProfile.objects.filter(store=store, platform=platform).first()
     if row:
         return Rates(**{name: _d(getattr(row, name)) for name, _ in PARTS}, fixed_fee=_d(row.fixed_fee),
-            pph_pct=_d(row.pph_pct), target_pct=_d(row.target_pct), source="own")
+            pph_pct=_d(row.pph_pct), target_pct=_d(row.target_pct), source="own", updated_at=row.updated_at)
+    partner = partner_rates(platform)
+    if partner:
+        return partner
+    return default_rates(platform)
+
+
+def default_rates(platform):
+    """The rough built-in starting point (``DEFAULTS``)."""
     start = DEFAULTS.get(platform, DEFAULTS["shopee"])
     return Rates(**{name: _d(start[name]) for name, _ in PARTS}, fixed_fee=_d(start["fixed_fee"]), source="default")
+
+
+def partner_newer(store, platform, rates=None):
+    """The partner's table when it changed after the company saved its own (so the company may be behind a fee
+    change), else None."""
+    rates = rates or rates_for(store, platform)
+    if rates.source != "own":
+        return None
+    partner = partner_rates(platform)
+    if partner and rates.updated_at and partner.updated_at > rates.updated_at:
+        return partner
+    return None
+
+
+def category_fees(store, platform):
+    """``{category id: admin %}`` the company set for ``platform``."""
+    from .models import MarketplaceCategoryFee
+    return {row.category_id: _d(row.admin_pct) for row in
+        MarketplaceCategoryFee.objects.filter(store=store, platform=platform)}
+
+
+def for_product(rates, product, fees, categories=None):
+    """``rates`` with the admin fee of the product's category (or the nearest parent that has one)."""
+    if not fees or product.category_id is None:
+        return rates
+    node = (categories or {}).get(product.category_id) or product.category
+    seen = set()
+    while node is not None and node.pk not in seen:
+        seen.add(node.pk)
+        if node.pk in fees:
+            return replace(rates, admin_pct=fees[node.pk], category=node.name)
+        node = (categories or {}).get(node.parent_id) if categories is not None else node.parent
+    return rates
+
+
+def _store_categories(store):
+    from apps.catalog.models import Category
+    return Category.objects.filter(store=store).in_bulk()
+
+
+def save_category_fees(store, platform, values):
+    """``values``: ``{category id: typed %}``; an empty box removes the category's own fee."""
+    from apps.catalog.models import Category
+
+    from .models import MarketplaceCategoryFee
+    if platform not in PLATFORMS:
+        raise MarginError("Marketplace tidak dikenal.")
+    known = set(Category.objects.filter(store=store).values_list("pk", flat=True))
+    changed = 0
+    for category_id, typed in values.items():
+        if category_id not in known:
+            continue
+        typed = str(typed or "").strip().replace(",", ".")
+        if not typed:
+            changed += MarketplaceCategoryFee.objects.filter(store=store, platform=platform,
+                category_id=category_id).delete()[0]
+            continue
+        try:
+            value = Decimal(typed)
+        except InvalidOperation:
+            raise MarginError("Isi biaya admin kategori dengan angka, mis. 6,5.") from None
+        if value < 0 or value >= 100:
+            raise MarginError("Biaya admin kategori harus antara 0 dan kurang dari 100%.")
+        MarketplaceCategoryFee.objects.update_or_create(store=store, platform=platform, category_id=category_id,
+            defaults={"admin_pct": value})
+        changed += 1
+    return changed
 
 
 def real_rates(store, platform, today):
@@ -162,10 +256,13 @@ def check_catalog(store, platform, rates, today, *, is_pkp=None):
         is_pkp = tax_profile(store).is_pkp
     vat = _vat(store, is_pkp)
     sold = _sold_prices(store, platform, today)
+    fees, categories = category_fees(store, platform), _store_categories(store)
+    table = rates
     rows = []
     products = Product.objects.filter(store=store, is_active=True, is_digital=False, merged_into__isnull=True
         ).prefetch_related("variants").order_by("name")
     for product in products:
+        rates = for_product(table, product, fees, categories)
         variants = [v for v in product.variants.all() if v.is_active]
         items = [(v, v.effective_price, v.cost_price if v.cost_price is not None else product.cost_price,
             f"{product.name} · {v.name}", v.sku) for v in variants] or [
@@ -175,7 +272,7 @@ def check_catalog(store, platform, rates, today, *, is_pkp=None):
             basis = avg or price
             row = {"product": product, "variant": variant, "name": name, "sku": sku, "price": _d(price),
                 "sold_avg": avg.quantize(Decimal(1)) if avg else None, "sold_units": units, "basis": _d(basis),
-                "cost": cost}
+                "cost": cost, "admin_pct": rates.admin_pct, "category_fee": rates.category}
             if cost is None or not cost:
                 row.update(status="nocost", label="Tanpa HPP")
             else:
@@ -209,7 +306,8 @@ def losing_sales(store, today):
         sold = _sold_prices(store, platform, today)
         if not sold:
             continue
-        rates = rates_for(store, platform)
+        table, fees = rates_for(store, platform), category_fees(store, platform)
+        categories = _store_categories(store) if fees else None
         products = Product.objects.in_bulk({key[0] for key in sold})
         variants = ProductVariant.objects.in_bulk({key[1] for key in sold if key[1]})
         for (product_id, variant_id), (avg, units) in sold.items():
@@ -219,7 +317,7 @@ def losing_sales(store, today):
             cost = variant.cost_price if variant and variant.cost_price is not None else product.cost_price
             if not cost:
                 continue
-            q = quote(avg, cost, rates, vat=vat)
+            q = quote(avg, cost, for_product(table, product, fees, categories), vat=vat)
             if q["profit"] < 0:
                 found.append({"platform": platform, "sku": variant.sku if variant else product.sku,
                     "name": product.name, "units": units, "loss": -q["profit"] * units})
@@ -250,4 +348,31 @@ def save_rates(store, platform, values, actor=None):
         raise MarginError("Potongan marketplace, PPh dan target margin bersama-sama harus di bawah 100%.")
     row, _ = MarketplaceFeeProfile.objects.update_or_create(store=store, platform=platform,
         defaults={**clean, "fixed_fee": fixed, "updated_by": actor})
+    return row
+
+
+def save_partner_rates(platform, values, actor=None):
+    """The platform partner's reference table for ``platform`` (Konsol partner › Tarif marketplace)."""
+    from .models import MarketplaceFeeDefault
+    if platform not in PLATFORMS:
+        raise MarginError("Marketplace tidak dikenal.")
+    clean = {}
+    for name, _ in PARTS:
+        try:
+            value = _d(str(values.get(name, "") or "0").replace(",", "."))
+        except InvalidOperation:
+            raise MarginError("Isi persen dengan angka, mis. 8 atau 2,5.") from None
+        if value < 0 or value >= 100:
+            raise MarginError("Persen harus antara 0 dan kurang dari 100.")
+        clean[name] = value
+    if sum(clean.values()) >= 80:
+        raise MarginError("Total potongan 80% atau lebih: periksa lagi angkanya.")
+    try:
+        fixed = _d(str(values.get("fixed_fee", "") or "0").replace(".", "").replace(",", ""))
+    except InvalidOperation:
+        raise MarginError("Biaya tetap per pesanan harus angka rupiah.") from None
+    if fixed < 0:
+        raise MarginError("Biaya tetap tidak boleh minus.")
+    row, _ = MarketplaceFeeDefault.objects.update_or_create(platform=platform, defaults={**clean, "fixed_fee": fixed,
+        "note": str(values.get("note", "")).strip()[:200], "updated_by": actor})
     return row
