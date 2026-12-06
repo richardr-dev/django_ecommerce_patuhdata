@@ -5,6 +5,7 @@ from django.db import models
 from apps.catalog.models import Bundle, InventoryLevel, Product, ProductVariant
 from apps.integrations.secrets import decrypt, encrypt
 from apps.orders.models import Order
+from apps.shops.dates import tgl
 from apps.shops.models import Store
 
 from .adapters import PLATFORMS
@@ -161,7 +162,7 @@ class ImportBatch(models.Model):
         ordering = ["-imported_at"]
 
     def __str__(self):
-        return f"{self.channel} · {self.imported_at:%d %b %Y %H:%M} · {self.order_count} pesanan"
+        return f"{self.channel} · {tgl(self.imported_at, time=True)} · {self.order_count} pesanan"
 
     @property
     def platform_label(self):

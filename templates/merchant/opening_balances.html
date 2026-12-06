@@ -50,7 +50,7 @@
 </form>
 <script>
 (function(){
-  function num(t){return parseFloat(String(t||"").replace(/\./g,"").replace(",","."))||0;}
+  function num(t){t=String(t==null?"":t).replace(/\s/g,"");if(!t)return 0;if(t.indexOf(",")>-1&&t.lastIndexOf(",")>t.lastIndexOf("."))t=t.replace(/\./g,"").replace(",",".");else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t))t=t.replace(/\./g,"");else t=t.replace(/,/g,"");return parseFloat(t)||0;}  /* 60000.00 (from the server) and 60.000 (typed) both read 60000 */
   function fmt(n){return (n<0?"−":"")+(window.pdMoney ? pdMoney(Math.abs(n)) : "Rp" + Math.round(Math.abs(n)).toLocaleString("id-ID"));}
   var form=document.getElementById("opening-form");
   function calc(){var a=0,d=0;form.querySelectorAll("[data-asset]").forEach(function(i){a+=num(i.value);});

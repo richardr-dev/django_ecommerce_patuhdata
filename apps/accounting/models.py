@@ -830,7 +830,7 @@ class DebitNote(models.Model):
     """Nota debit: goods (or a charge) sent back to a supplier against one of its bills. It lowers what
     is owed, takes the returned stock off the shelf at the bill's price, and reverses the PPN masukan
     when the bill credited it. A note cannot exceed what is still unpaid on the bill, and is never
-    edited: a mistake is corrected with a new bill or a manual journal."""
+    edited: a mistake is voided (``supplier_notes.void_debit_note``: stock back, entry reversed) and made again."""
     ISSUED, VOID = "issued", "void"
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="debit_notes")
@@ -845,6 +845,9 @@ class DebitNote(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2)
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["-note_date", "-created_at"]

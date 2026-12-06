@@ -2577,8 +2577,8 @@ def _list_cell(value, column):
     if column == "stock_shown" and isinstance(value, int) and value < 0:   # sold beyond the shelf: red, e.g. -10
         return mark_safe(f'<span class="stock-minus">-{abs(value)}</span>')
     if hasattr(value, "strftime"):
-        return timezone.localtime(value).strftime("%d %b %Y %H:%M") if hasattr(value, "hour") else (
-            value.strftime("%d %b %Y"))
+        from apps.shops.dates import tgl
+        return tgl(value, time=hasattr(value, "hour"))
     return value
 
 
@@ -2639,7 +2639,9 @@ def merchant_entity_edit(request, section, object_id=None):
     if section in READ_ONLY_SECTIONS or (section in NO_CREATE_SECTIONS and not object_id):
         raise Http404
     instance = get_object_or_404(_entity_queryset(entity, store), id=object_id) if object_id else None
-    form = form_class(request.POST or None, request.FILES or None, instance=instance, store=store)
+    initial = ({name: request.GET[name] for name in ("category", "warehouse") if request.GET.get(name, "").isdigit()}
+        if entity is Product and not instance else None)
+    form = form_class(request.POST or None, request.FILES or None, instance=instance, store=store, initial=initial)
     # A post without the variant block (an older client or script) leaves the variants alone.
     variant_data = request.POST if "variants-TOTAL_FORMS" in request.POST else None
     variants = (ProductVariantFormSet(variant_data, instance=instance or Product(store=store),
@@ -2660,11 +2662,17 @@ def merchant_entity_edit(request, section, object_id=None):
             if kept:
                 messages.info(request, f"{kept} varian sudah punya riwayat pesanan, jadi dinonaktifkan "
                     "dan tidak dihapus.")
-            messages.success(request, f"{title} berhasil disimpan.")
+            messages.success(request, f"Produk “{saved_obj.name}” ({saved_obj.sku}) disimpan." if entity is Product
+                else f"{title} berhasil disimpan.")
             if entity is Product and request.POST.get("then") == "varian":
                 # "Simpan & tambah varian": back on the product with the varian dialog open.
                 return redirect(reverse("merchant-entity-edit", args=["products", saved_obj.pk])
                     + "?buka=vg-add#variants")
+            if entity is Product and not instance and request.POST.get("then") == "lagi":
+                # "Simpan & tambah produk lain": a blank page for the next product, same category and warehouse.
+                keep = {name: request.POST.get(name, "") for name in ("category", "warehouse")}
+                query = "&".join(f"{name}={value}" for name, value in keep.items() if value.isdigit())
+                return redirect(reverse("merchant-entity-new", args=["products"]) + (f"?{query}" if query else ""))
             return redirect("merchant-entity-list", section=section)
     extra = {}
     if section == "products" and instance is not None:

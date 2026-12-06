@@ -10,7 +10,7 @@
     <div class="ln-brand"><img class="ln-logo" src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }} Accounting" width="180" height="44"></div>
     {% block card %}{% endblock %}
   </div>
-  <p class="ln-foot">{{ platform_company_name }}</p>
+  {% include "registration/_legal_foot.html" with consent=False %}
 </main>
 <script>
 (function () {

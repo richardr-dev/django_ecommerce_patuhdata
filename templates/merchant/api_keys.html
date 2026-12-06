@@ -2,7 +2,10 @@
 <div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>API integrasi</h1>
   <p>Sistem lain milik perusahaan (ERP, Power BI, Excel, website sendiri) dapat membaca data perusahaan ini lewat API. Akses hanya baca: API tidak bisa membuat, mengubah, atau menghapus apa pun.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>{% icon "external" %} Dokumentasi Swagger</a>
-  <button type="button" class="btn-primary" data-open="api-new">{% icon "plus" %} Buat kunci API</button></div></div>
+  {% if access %}<button type="button" class="btn-primary" data-open="api-new">{% icon "plus" %} Buat kunci API</button>{% endif %}</div></div>
+
+{% if not access %}<div class="notice">{% icon "alert" %}<span><b>Akses API belum diaktifkan untuk perusahaan ini.</b> API hanya terbuka untuk perusahaan yang diaktifkan oleh pengelola platform. Hubungi partner Anda untuk mengaktifkannya.{% if rows %} Selama belum aktif, semua kunci di bawah ditolak.{% endif %}</span></div>{% endif %}
+{% if error %}<div class="notice">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
 
 {% if new_key %}<section class="panel" style="border-color:#0b6fb8">
   <header><div><h2>Kunci API baru</h2><p>Salin dan simpan di sistem yang memakainya. Kunci ini hanya ditampilkan sekali; kalau hilang, cabut lalu buat yang baru.</p></div></header>
@@ -12,32 +15,55 @@
 </section>{% endif %}
 
 <section class="panel">
-  <header><div><h2>Kunci API</h2><p>Setiap sistem sebaiknya memakai kuncinya sendiri, supaya satu bisa dicabut tanpa mengganggu yang lain.</p></div></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Awalan</th><th>Dibuat</th><th>Terakhir dipakai</th><th>Status</th><th></th></tr></thead><tbody>
-  {% for k in api_keys %}<tr>
-    <td><b>{{ k.name }}</b><br><small>{{ k.created_by.get_full_name|default:k.created_by.username|default:"—" }}</small></td>
-    <td><code>{{ k.prefix }}…</code></td>
-    <td>{{ k.created_at|date:"d M Y H:i" }}</td>
+  <header><div><h2>Kunci API</h2><p>Setiap sistem sebaiknya memakai kuncinya sendiri dengan data seperlunya, supaya satu bisa dicabut tanpa mengganggu yang lain. Hanya admin perusahaan yang dapat membuat, mengubah, dan mencabut kunci; setiap perubahan tercatat di Aktivitas.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Data yang boleh dibaca</th><th>Alamat IP</th><th>Berlaku sampai</th><th>Terakhir dipakai</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for r in rows %}{% with k=r.key %}<tr>
+    <td><b>{{ k.name }}</b><br><small><code>{{ k.prefix }}…</code> · {{ k.created_by.get_full_name|default:k.created_by.username|default:"—" }}, {{ k.created_at|date:"d M Y" }}</small></td>
+    <td>{{ r.scopes|join:", "|default:"—" }}</td>
+    <td>{% if k.ip_list %}{% for ip in k.ip_list %}<code>{{ ip }}</code>{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}<span class="muted">Semua alamat</span>{% endif %}</td>
+    <td>{% if k.expires_at %}{{ k.expires_at|date:"d M Y" }}{% else %}<span class="muted">Tanpa batas</span>{% endif %}</td>
     <td>{% if k.last_used_at %}{{ k.last_used_at|date:"d M Y H:i" }}{% else %}Belum pernah{% endif %}</td>
-    <td>{% if k.active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-void">Dicabut {{ k.revoked_at|date:"d M Y" }}</span>{% endif %}</td>
-    <td data-no-row>{% if k.active %}<form method="post" data-confirm="Cabut kunci “{{ k.name }}”? Sistem yang memakainya langsung tidak bisa membaca data lagi." data-confirm-ok="Cabut">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="key" value="{{ k.pk }}"><button class="btn btn-danger">Cabut</button></form>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="6">Belum ada kunci API. Buat satu untuk sistem yang ingin membaca data perusahaan ini.</td></tr>{% endfor %}
+    <td><span class="pill {% if r.state == 'active' %}pill-paid{% elif r.state == 'soon' %}pill-pending{% elif r.state == 'expired' %}pill-overdue{% else %}pill-void{% endif %}">{{ r.state_label }}</span></td>
+    <td data-no-row style="white-space:nowrap">{% if not k.revoked_at %}<button type="button" class="btn" data-open="api-edit-{{ k.pk }}">Ubah</button>
+      <form method="post" style="display:inline" data-confirm="Cabut kunci “{{ k.name }}”? Sistem yang memakainya langsung tidak bisa membaca data lagi." data-confirm-ok="Cabut">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="key" value="{{ k.pk }}"><button class="btn btn-danger">Cabut</button></form>{% endif %}</td></tr>{% endwith %}
+  {% empty %}<tr><td colspan="7">Belum ada kunci API.{% if access %} Buat satu untuk sistem yang ingin membaca data perusahaan ini.{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 
 <section class="panel">
   <header><div><h2>Cara memakai</h2><p>Kirim kunci di header <code>Authorization: Bearer &lt;kunci&gt;</code>. Jawaban dalam JSON; angka uang berupa teks desimal ("1250000.00"); tanggal YYYY-MM-DD. Daftar dibagi per halaman (100 baris, <code>?page=2</code>, <code>?page_size=</code> sampai 500). Batas 120 permintaan per menit per kunci. Semua alamat, filter dan contoh jawaban ada di <a href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>dokumentasi Swagger</a> (tekan "Authorize", tempel kunci, lalu "Try it out"); skema OpenAPI di <code>{{ base }}schema/</code>.</p></div></header>
   <pre style="background:#f4f8fb;border:1px solid #d6e6f0;border-radius:8px;padding:12px;overflow-x:auto;font-size:12px">curl -H "Authorization: Bearer pdk_…" "{{ base }}invoices/?from=2026-11-01&amp;to=2026-11-30"</pre>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Alamat</th><th>Isi</th><th>Filter</th></tr></thead><tbody>
-  {% for path, label, filters in endpoints %}<tr><td><code>{{ base }}{{ path }}</code></td><td>{{ label }}</td><td><small>{{ filters|default:"—" }}</small></td></tr>{% endfor %}
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Alamat</th><th>Isi</th><th>Data</th><th>Filter</th></tr></thead><tbody>
+  {% for path, label, filters, group in endpoints %}<tr><td><code>{{ base }}{{ path }}</code></td><td>{{ label }}</td><td>{{ group }}</td><td><small>{{ filters|default:"—" }}</small></td></tr>{% endfor %}
   </tbody></table></div>
-  <p class="muted" style="margin-top:12px">Paket tanpa Akuntansi lengkap membaca produk, stok, pelanggan, invoice dan nota kredit. Perusahaan yang terkunci atau dinonaktifkan tidak bisa dibaca lewat API.</p>
+  <p class="muted" style="margin-top:12px">Kunci hanya membaca jenis data yang dicentang saat dibuat. Paket tanpa Akuntansi lengkap membaca produk, stok, pelanggan, invoice dan nota kredit. Perusahaan yang terkunci atau dinonaktifkan tidak bisa dibaca lewat API. Pemakaian API tunduk pada <a href="{{ terms_url }}" target="_blank" rel="noopener" data-no-soft>Syarat &amp; Ketentuan</a> dan <a href="{{ privacy_url }}" target="_blank" rel="noopener" data-no-soft>Kebijakan Privasi</a> {{ platform_name }}.</p>
 </section>
 
-<dialog class="pd-dialog" id="api-new"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="create">
-  <h3>Buat kunci API</h3>
-  <label class="field"><span>Nama kunci</span><input name="name" maxlength="80" required placeholder="mis. Power BI kantor, ERP gudang"></label>
-  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Buat kunci</button></footer>
-</form></dialog>
+{% if access %}<dialog class="pd-dialog" id="api-new"{% if posted %} data-open-now{% endif %}><form method="post">{% csrf_token %}<input type="hidden" name="action" value="create">
+  <header><h2>Buat kunci API</h2><button type="button" data-close aria-label="Tutup">×</button></header><div>
+  <label class="field"><span>Nama kunci</span><input name="name" maxlength="80" required value="{{ posted.name|default:'' }}" placeholder="mis. Power BI kantor, ERP gudang"></label>
+  <fieldset class="api-scopes"><legend>Data yang boleh dibaca</legend>
+    {% for code, text in scopes.items %}<label><input type="checkbox" name="scopes" value="{{ code }}"{% if code in posted_scopes %} checked{% endif %}> {{ text }}{% if not full_books and code == 'pembelian' or not full_books and code == 'akuntansi' %} <small class="muted">(perlu Akuntansi lengkap)</small>{% endif %}</label>{% endfor %}
+  </fieldset>
+  <label class="field"><span>Berlaku</span><select name="days">{% for value, text in lifetimes %}<option value="{{ value }}"{% if posted %}{% if posted.days == value %} selected{% endif %}{% elif value == default_lifetime %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+  <label class="field"><span>Hanya dari alamat IP (opsional)</span><textarea name="allowed_ips" rows="3" placeholder="Kosong = semua alamat. Satu per baris, mis. 203.0.113.10 atau 203.0.113.0/24">{{ posted.allowed_ips|default:'' }}</textarea></label>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Buat kunci</button></footer>
+</form></dialog>{% endif %}
+
+{% for r in rows %}{% with k=r.key %}{% if not k.revoked_at %}<dialog class="pd-dialog" id="api-edit-{{ k.pk }}"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="key" value="{{ k.pk }}">
+  <header><h2>Ubah kunci “{{ k.name }}”</h2><button type="button" data-close aria-label="Tutup">×</button></header><div>
+  <label class="field"><span>Nama kunci</span><input name="name" maxlength="80" required value="{{ k.name }}"></label>
+  <fieldset class="api-scopes"><legend>Data yang boleh dibaca</legend>
+    {% for code, text in scopes.items %}<label><input type="checkbox" name="scopes" value="{{ code }}"{% if code in k.scopes %} checked{% endif %}> {{ text }}</label>{% endfor %}
+  </fieldset>
+  <label class="field"><span>Hanya dari alamat IP (opsional)</span><textarea name="allowed_ips" rows="3" placeholder="Kosong = semua alamat">{{ k.allowed_ips }}</textarea></label>
+  <fieldset class="api-scopes"><legend>Masa berlaku</legend>
+    <p class="muted" style="margin:0 0 6px">Sekarang: {% if k.expires_at %}sampai {{ k.expires_at|date:"d M Y" }}{% if k.expired %} (kedaluwarsa){% endif %}{% else %}tanpa batas{% endif %}.</p>
+    <label><input type="checkbox" name="renew" value="1"> Atur ulang mulai hari ini:</label>
+    <select name="days" aria-label="Masa berlaku baru">{% for value, text in lifetimes %}<option value="{{ value }}"{% if value == default_lifetime %} selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+  </fieldset>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer>
+</form></dialog>{% endif %}{% endwith %}{% endfor %}
 {% include "merchant/_dialog_js.html" %}
+<script>(function(){var d=document.querySelector("dialog[data-open-now]");if(d&&d.showModal)d.showModal();})();</script>
 {% endblock %}

@@ -13,6 +13,8 @@ from django.db.models import Count, F, Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.shops.dates import tgl
+
 from .ledger import (
     CUSTOMER_CREDIT,
     GATEWAY,
@@ -297,7 +299,7 @@ def stock_changes_booked(store, today, ledger):
         return Check("stock_changes_booked", "Setiap perubahan stok lewat dokumen", OK,
             "Sejak pembukuan berjalan, setiap perubahan stok berasal dari dokumen yang ikut membukukan Persediaan.")
     items = [f"Penyesuaian {number}: jurnal Persediaan tidak sama dengan nilainya" for number in wrong[:10]]
-    items += [f"{move.created_at:%d %b %Y} · {move.inventory_level.product.name if move.inventory_level_id else move.variant}: "
+    items += [f"{tgl(move.created_at)} · {move.inventory_level.product.name if move.inventory_level_id else move.variant}: "
         f"{move.previous_on_hand} → {move.new_on_hand} ({move.reason})" for move in loose.select_related(
             "inventory_level__product", "variant")[:10]]
     return Check("stock_changes_booked", "Perubahan stok tanpa jurnal", WARN,
@@ -737,7 +739,7 @@ def duplicate_bills(store, today, ledger):
         items.append(f"{b.supplier.name}: nomor faktur {row['number']} tercatat {row['n']}×")
     for row in same_amount:
         b = bills.filter(supplier=row["supplier"], bill_date=row["bill_date"], total=row["total"]).select_related("supplier").first()
-        text = f"{b.supplier.name}: Rp{row['total']:,.0f} pada {row['bill_date']:%d %b %Y} tercatat {row['n']}×".replace(",", ".")
+        text = f"{b.supplier.name}: Rp{row['total']:,.0f} pada {tgl(row['bill_date'])} tercatat {row['n']}×".replace(",", ".")
         if text not in items:
             items.append(text)
     if not items:
@@ -763,7 +765,7 @@ def unusual_expenses(store, today, ledger):
     check = Check("unusual_expenses", "Biaya jauh di atas biasanya", INFO,
         f"{len(odd)} biaya lebih dari 3× biaya tengah Anda (Rp{median:,.0f}) dalam 90 hari.".replace(",", "."),
         url=reverse("merchant-expenses"), action="Buka biaya")
-    check.items = [f"{when:%d %b}: {desc} Rp{a:,.0f}".replace(",", ".") for a, desc, when in odd[:10]]
+    check.items = [f"{tgl(when, year=False)}: {desc} Rp{a:,.0f}".replace(",", ".") for a, desc, when in odd[:10]]
     return check
 
 
@@ -780,7 +782,7 @@ def large_manual_journals(store, today, ledger):
     check = Check("manual_journals", "Jurnal manual besar untuk ditinjau", INFO,
         f"{len(big)} jurnal manual di atas Rp10 juta dalam 30 hari terakhir.",
         url=reverse("merchant-journal-list"), action="Buka jurnal")
-    check.items = [f"{e.date:%d %b}: {e.memo} Rp{total:,.0f}".replace(",", ".") for e, total in big[:10]]
+    check.items = [f"{tgl(e.date, year=False)}: {e.memo} Rp{total:,.0f}".replace(",", ".") for e, total in big[:10]]
     return check
 
 

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.catalog.models import Product
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops.dates import tgl
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 
@@ -262,7 +263,7 @@ def merchant_billing_cancel(request):
         else:
             subscription = cancel_subscription(store, request.user)
             messages.success(request, "Langganan dibatalkan. Paket tetap aktif sampai "
-                f"{subscription.current_period_end:%d %b %Y} dan tidak akan ditagih lagi.")
+                f"{tgl(subscription.current_period_end)} dan tidak akan ditagih lagi.")
     except BillingError as error:
         messages.error(request, str(error))
     return redirect("merchant-billing")

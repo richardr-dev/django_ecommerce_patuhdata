@@ -253,6 +253,14 @@ PLATFORM_BASE_URL = os.getenv("PLATFORM_BASE_URL", "").rstrip("/")
 # The company operating the platform: copyright, legal pages and the platform footer.
 PLATFORM_COMPANY_NAME = os.getenv("PLATFORM_COMPANY_NAME", "PT Patuhdata Solusi Nusantara")
 PLATFORM_COMPANY_URL = os.getenv("PLATFORM_COMPANY_URL", "https://patuhdata.id")
+# The platform's own privacy policy and terms of use, linked from sign-in, the back office, the partner console and
+# the API docs (a shop's storefront keeps its own /privacy/ and /terms/).
+PLATFORM_PRIVACY_URL = os.getenv("PLATFORM_PRIVACY_URL", "https://patuhdata.id/privacy")
+PLATFORM_TERMS_URL = os.getenv("PLATFORM_TERMS_URL", "https://patuhdata.id/terms")
+SPECTACULAR_SETTINGS["TOS"] = PLATFORM_TERMS_URL
+SPECTACULAR_SETTINGS["DESCRIPTION"] += (f"\n\nPemakaian API tunduk pada [Syarat & Ketentuan]({PLATFORM_TERMS_URL}) dan "
+    f"[Kebijakan Privasi]({PLATFORM_PRIVACY_URL}). Data yang dibaca tetap milik perusahaan pemilik kunci; jaga kunci "
+    "seperti kata sandi.")
 PLATFORM_SUPPORT_EMAIL = os.getenv("PLATFORM_SUPPORT_EMAIL", "")
 # Where the Custom plan's "Hubungi sales" button points (e.g. a wa.me link); falls back to
 # emailing PLATFORM_SUPPORT_EMAIL.

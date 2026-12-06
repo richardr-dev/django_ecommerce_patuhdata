@@ -31,7 +31,7 @@
 <script>
 (function(){
   var rows=document.getElementById("rows");
-  function num(t){return parseFloat(String(t||"").replace(/\./g,"").replace(",","."))||0;}
+  function num(t){t=String(t==null?"":t).replace(/\s/g,"");if(!t)return 0;if(t.indexOf(",")>-1&&t.lastIndexOf(",")>t.lastIndexOf("."))t=t.replace(/\./g,"").replace(",",".");else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t))t=t.replace(/\./g,"");else t=t.replace(/,/g,"");return parseFloat(t)||0;}  /* 60000.00 (from the server) and 60.000 (typed) both read 60000 */
   function fmt(n){return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID");}
   function calc(){var d=0,c=0;rows.querySelectorAll("tr").forEach(function(tr){d+=num(tr.querySelector("[data-debit]").value);c+=num(tr.querySelector("[data-credit]").value);});
     document.getElementById("td").textContent=fmt(d);document.getElementById("tc").textContent=fmt(c);

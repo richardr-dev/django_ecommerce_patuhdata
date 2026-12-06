@@ -78,7 +78,9 @@ def document_url(move):
 def slow_moving(store, *, days=90, today):
     """Products on the shelf that have not left it for ``days`` days (or never): the cash tied up in them."""
     cutoff = today - timedelta(days=days)
+    # Only movements that took units off (a voided debit note puts its units back under the same kind).
     last = dict(InventoryMovement.objects.filter(store=store, kind__in=OUT_KINDS, inventory_level__isnull=False)
+        .filter(Q(new_on_hand__lt=F("previous_on_hand")) | Q(kind="deficit"))
         .values("inventory_level__product_id").annotate(last=Max("created_at")).values_list("inventory_level__product_id", "last"))
     held = {}
     for level in InventoryLevel.objects.filter(warehouse__store=store, on_hand__gt=0).select_related("product"):

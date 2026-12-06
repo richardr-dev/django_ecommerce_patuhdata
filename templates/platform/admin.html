@@ -25,6 +25,7 @@
     <a class="pa-back" href="{% url 'merchant-dashboard' %}">Ke back office →</a>
     <div class="pa-me"><span class="pa-avatar">{{ request.user.username|slice:":1"|upper }}</span><span><b>{{ request.user.get_full_name|default:request.user.username }}</b><small>Partner platform</small></span></div>
     <form method="post" action="{% url 'merchant-logout' %}">{% csrf_token %}<button type="submit" class="pa-logout">Keluar</button></form>
+    <p class="pa-legal"><a href="{{ privacy_url }}" target="_blank" rel="noopener">Kebijakan Privasi</a> · <a href="{{ terms_url }}" target="_blank" rel="noopener">Syarat &amp; Ketentuan</a></p>
   </div>
 </aside>
 <div class="pa-scrim" data-pa-close></div>

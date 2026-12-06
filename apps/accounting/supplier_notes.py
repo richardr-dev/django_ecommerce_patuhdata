@@ -102,6 +102,44 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
 
 
 @transaction.atomic
+def void_debit_note(note, *, reason, actor=None):
+    """Undo a debit note made by mistake: the returned units go back on the shelf at the price they left at, the
+    note's entry is reversed (Utang usaha up again, Persediaan / PPN masukan back), and the bill's balance reopens.
+    The note stays, marked void, with who and why. Refused when the bill itself is void."""
+    from django.utils import timezone
+
+    from apps.orders.stock import stock_in
+
+    from .ledger import reverse_source
+    note = DebitNote.objects.select_for_update().select_related("bill", "bill__supplier").get(pk=note.pk)
+    if note.status != DebitNote.ISSUED:
+        raise NoteError("Nota debit ini sudah dibatalkan.")
+    if not (reason or "").strip():
+        raise NoteError("Tulis alasan pembatalan.")
+    bill = Bill.objects.select_for_update().get(pk=note.bill_id)
+    if bill.status == Bill.STATUS_VOID:
+        raise NoteError("Tagihannya sudah dibatalkan; nota debitnya ikut tidak berlaku.")
+    try:
+        for line in note.items.select_related("bill_item__product"):
+            item = line.bill_item
+            if item.product_id:
+                stock_in(store=bill.store, product=item.product, quantity=int(line.quantity), kind="purchase_return",
+                    reason=f"Batal retur ke {bill.supplier.name} {note.number}"[:200],
+                    source=("debit_note_void", str(note.pk)), unit_cost=line.unit_price, actor=actor)
+        reverse_source(bill.store, "debit_note", note.pk, memo=f"Batal nota debit {note.number}", actor=actor)
+    except LedgerError as error:
+        raise NoteError(str(error)) from error
+    note.status, note.voided_at, note.voided_by = DebitNote.VOID, timezone.now(), actor
+    note.void_reason = reason.strip()[:200]
+    note.save(update_fields=["status", "voided_at", "voided_by", "void_reason"])
+    bill = Bill.objects.get(pk=bill.pk)
+    bill.status = (Bill.STATUS_PAID if bill.amount_due <= 0
+        else Bill.STATUS_PARTIAL if bill.amount_paid or bill.amount_credited else Bill.STATUS_OPEN)
+    bill.save(update_fields=["status"])
+    return note
+
+
+@transaction.atomic
 def pay_bills(allocations, *, paid_on, method="transfer", reference="", actor=None, bank_account=None):
     """One payment to a supplier spread over several of its bills: ``allocations`` is ``[(bill, amount)]``.
     Each bill gets its own payment and journal (so every bill settles on its own); all or nothing."""
@@ -128,4 +166,4 @@ def post_unposted_debit_notes():
     return posted
 
 
-__all__ = ["BillItem", "NoteError", "create_debit_note", "pay_bills", "returnable"]
+__all__ = ["BillItem", "NoteError", "create_debit_note", "pay_bills", "returnable", "void_debit_note"]

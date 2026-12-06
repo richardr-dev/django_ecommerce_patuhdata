@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
@@ -309,7 +310,7 @@ def sitemap_xml(request):
 def privacy_policy(request):
     if not request.store:
         if getattr(request, "is_platform", False):
-            return render(request, "platform/privacy.html")
+            return redirect(settings.PLATFORM_PRIVACY_URL)
         raise Http404
     return render(request, "storefront/privacy.html")
 
@@ -317,7 +318,7 @@ def privacy_policy(request):
 def terms_of_service(request):
     if not request.store:
         if getattr(request, "is_platform", False):
-            return render(request, "platform/terms.html")
+            return redirect(settings.PLATFORM_TERMS_URL)
         raise Http404
     if request.store.terms_url:
         return redirect(request.store.terms_url)

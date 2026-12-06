@@ -93,6 +93,7 @@ class Scoped:
 
 @listing("Perusahaan", "Gudang & outlet")
 class WarehouseViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
+    scope = "katalog"
     serializer_class = s.WarehouseSerializer
 
     def get_queryset(self):
@@ -101,6 +102,7 @@ class WarehouseViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 
 @listing("Produk & stok", "Kategori produk")
 class CategoryViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
+    scope = "katalog"
     serializer_class = s.CategorySerializer
 
     def get_queryset(self):
@@ -110,6 +112,7 @@ class CategoryViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 @listing("Produk & stok", "Produk dan variannya", P("q", "Cari nama, SKU atau barcode"), P("sku", "SKU produk atau varian"), P("active", "1 aktif, 0 nonaktif"), P("category", "ID kategori", int))
 class ProductViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
     """?q= name/SKU/barcode, ?sku=, ?active=1|0, ?category=<id>"""
+    scope = "katalog"
     serializer_class = s.ProductSerializer
 
     def get_queryset(self):
@@ -131,6 +134,7 @@ class ProductViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 
 class StockView(Scoped, APIView):
     """Units per product and per variant in each warehouse. ?warehouse=<code>, ?sku="""
+    scope = "katalog"
     @extend_schema(tags=["Produk & stok"], summary="Stok per gudang (produk dan varian)",
         parameters=[P("warehouse", "Kode gudang"), P("sku", "SKU produk atau varian")],
         responses=inline_serializer("Stok", {"products": s_.StockLevelSerializer(many=True),
@@ -152,6 +156,7 @@ class StockView(Scoped, APIView):
 @listing("Penjualan", "Pelanggan", P("q", "Cari nama, email, telepon atau kode"))
 class CustomerViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
     """?q= name, email, phone or code"""
+    scope = "penjualan"
     serializer_class = s.CustomerSerializer
 
     def get_queryset(self):
@@ -165,6 +170,7 @@ class CustomerViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 
 @listing("Penjualan", "Invoice penjualan dengan baris dan pembayaran", FROM, TO, P("status", "draft, issued, partially_paid, paid, overdue, void"), P("number", "Nomor invoice"), P("customer", "Bagian nama pembeli"))
 class InvoiceViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
+    scope = "penjualan"
     """?from= ?to= (issued_on), ?status=, ?number=, ?customer=<name part>. Opening invoices are included
     (their channel is the old system's)."""
     serializer_class = s.InvoiceSerializer
@@ -188,6 +194,7 @@ class InvoiceViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 
 @listing("Penjualan", "Nota kredit", FROM, TO)
 class CreditNoteViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
+    scope = "penjualan"
     serializer_class = s.CreditNoteSerializer
 
     def get_queryset(self):
@@ -202,6 +209,7 @@ class CreditNoteViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 
 @listing("Pembelian", "Supplier (akuntansi lengkap)", P("q", "Cari nama atau kode"))
 class SupplierViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
+    scope = "pembelian"
     serializer_class = s.SupplierSerializer
     needs_full_books = True
 
@@ -215,6 +223,7 @@ class SupplierViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 @listing("Pembelian", "Tagihan pembelian (akuntansi lengkap)", FROM, TO, P("status", "Status tagihan"), P("supplier", "ID supplier", int))
 class BillViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
     """?from= ?to= (bill_date), ?status=, ?supplier=<id>"""
+    scope = "pembelian"
     serializer_class = s.BillSerializer
     needs_full_books = True
 
@@ -236,6 +245,7 @@ class BillViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 @listing("Akuntansi", "Jurnal dan barisnya (akuntansi lengkap)", FROM, TO, P("source_type", "Jenis dokumen sumber, mis. invoice, bill"), P("account", "Kode akun"))
 class JournalEntryViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
     """?from= ?to= (date), ?source_type=, ?account=<code>"""
+    scope = "akuntansi"
     serializer_class = s.JournalEntrySerializer
     needs_full_books = True
 
@@ -255,6 +265,7 @@ class JournalEntryViewSet(Scoped, viewsets.ReadOnlyModelViewSet):
 
 
 class AccountsView(Scoped, APIView):
+    scope = "akuntansi"
     """Chart of accounts with debit, credit and balance (normal side). ?from= ?to= (default: all up to today).
     Year-end closing entries count, as in the trial balance; pass ?exclude_closing=1 to leave them out."""
     needs_full_books = True
@@ -272,6 +283,7 @@ class AccountsView(Scoped, APIView):
 
 class ProfitLossView(Scoped, APIView):
     """Laba rugi for ?from= ?to= (default: this year to today), with the period before for comparison."""
+    scope = "akuntansi"
     needs_full_books = True
 
     @extend_schema(tags=["Laporan"], summary="Laba rugi dengan periode pembanding",
@@ -289,6 +301,7 @@ class ProfitLossView(Scoped, APIView):
 
 class BalanceSheetView(Scoped, APIView):
     """Neraca at ?as_of= (default today), optionally compared with ?compare_to=."""
+    scope = "akuntansi"
     needs_full_books = True
 
     @extend_schema(tags=["Laporan"], summary="Neraca (posisi keuangan)",
@@ -308,10 +321,14 @@ class BalanceSheetView(Scoped, APIView):
 def root(request, format=None):
     """What this key reaches."""
     store = request.user.store
-    names = ["company", "warehouses", "categories", "products", "stock", "customers", "invoices", "credit-notes",
-        "suppliers", "bills", "journal-entries", "accounts", "reports/profit-loss", "reports/balance-sheet"]
+    key = request.user.key
+    groups = {"": ["company"], "katalog": ["warehouses", "categories", "products", "stock"],
+        "penjualan": ["customers", "invoices", "credit-notes"], "pembelian": ["suppliers", "bills"],
+        "akuntansi": ["journal-entries", "accounts", "reports/profit-loss", "reports/balance-sheet"]}
+    names = [name for scope, group in groups.items() if not scope or scope in key.scopes for name in group]
     return Response({"company": {"name": store.name, "code": store.slug, "currency": store.currency},
-        "key": request.user.key.name, "read_only": True,
+        "key": key.name, "read_only": True, "scopes": key.scopes,
+        "expires_at": key.expires_at.isoformat() if key.expires_at else None,
         "endpoints": {name: reverse("api-books-root", request=request) + name + "/" for name in names}})
 
 

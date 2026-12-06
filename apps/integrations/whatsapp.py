@@ -5,7 +5,8 @@ attempt is logged in WhatsAppMessage so a retried event never messages a buyer t
 import re
 
 from django.urls import reverse
-from django.utils import timezone
+
+from apps.shops.dates import tgl
 
 from .http import ProviderError, request_form_json, request_json
 from .models import StoreWhatsAppSettings, WhatsAppMessage
@@ -110,7 +111,7 @@ def buyer_message(order, kind):
         lines.append(f"Total: {_rupiah(order.total)}")
         if order.payment_expires_at:
             lines.append("Selesaikan pembayaran sebelum "
-                f"{timezone.localtime(order.payment_expires_at):%d %b %Y %H:%M}:")
+                f"{tgl(order.payment_expires_at, time=True)}:")
         else:
             lines.append("Selesaikan pembayaran di:")
         lines.append(link)

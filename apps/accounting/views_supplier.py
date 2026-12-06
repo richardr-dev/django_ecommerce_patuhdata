@@ -79,8 +79,21 @@ def merchant_debit_note(request, note_id):
         note = get_object_or_404(DebitNote.objects.select_related("supplier", "bill"), pk=_uuid.UUID(str(note_id)), store=store)
     except ValueError:
         raise Http404 from None
+    if request.method == "POST" and request.POST.get("action") == "void":
+        _require_roles(request, store, EDIT_ROLES)
+        try:
+            supplier_notes.void_debit_note(note, reason=request.POST.get("reason", ""), actor=request.user)
+        except supplier_notes.NoteError as error:
+            messages.error(request, f"Gagal: {error}")
+        else:
+            audit_log(store, request.user, "debit_note.voided", note, reason=request.POST.get("reason", "")[:200])
+            messages.success(request, f"Nota debit {note.number} dibatalkan. Barang kembali ke stok dan sisa tagihan "
+                "dibuka lagi.")
+        return redirect("merchant-debit-note", note_id=note.pk)
+    note.refresh_from_db()
     return render(request, "merchant/debit_note_detail.html", _merchant_context(request, store, note=note,
-        items=list(note.items.all()), journal=entries_for(store, [("debit_note", note.pk)]), audit=audit_trail(store, note)))
+        items=list(note.items.all()), journal=entries_for(store, [("debit_note", note.pk)]), audit=audit_trail(store, note),
+        can_edit=permissions.can(request.user, store, "books.edit")))
 
 
 @login_required(login_url=LOGIN)

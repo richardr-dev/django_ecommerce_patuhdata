@@ -250,6 +250,11 @@ def platform_company(request, store_id):
         service.set_active(store, section == "activate", request.user, request.POST.get("reason", "").strip())
         messages.success(request, f"{store.name} {'diaktifkan' if section == 'activate' else 'dinonaktifkan'}.")
         return redirect("platform-company", store_id=store.pk)
+    elif section in ("api_on", "api_off"):
+        from apps.api import keys as api_keys
+        api_keys.set_access(store, section == "api_on", request.user, request.POST.get("note", "").strip())
+        messages.success(request, f"API {store.name} {'diaktifkan' if section == 'api_on' else 'dimatikan'}.")
+        return redirect("platform-company", store_id=store.pk)
     elif section == "delete":
         try:
             name = service.delete_company(store, confirm=request.POST.get("confirm", ""), actor=request.user)
@@ -302,9 +307,17 @@ def platform_company(request, store_id):
         "status_label": status_label, "records": service.records(store),
         "subscription": subscription, "plans": plans,
         "logs": store.platform_logs.all()[:15],
+        **_api_state(store),
         "profile": TaxProfile.objects.filter(store=store).first(), "trial": state,
         "staff": StoreStaff.objects.filter(store=store).select_related("user").order_by("user__username"),
         "post": request.POST if (error or sub_error) else None})
+
+
+def _api_state(store):
+    from apps.api.models import ApiAccess, ApiKey
+    row = ApiAccess.objects.filter(store=store).select_related("changed_by").first()
+    live = [key for key in ApiKey.objects.filter(store=store, revoked_at__isnull=True) if not key.expired]
+    return {"api_access": bool(row and row.enabled), "api_access_row": row, "api_live_keys": len(live)}
 
 
 @login_required(login_url="/login/")

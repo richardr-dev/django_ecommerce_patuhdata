@@ -11,6 +11,8 @@ from django.core.mail import EmailMessage
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.shops.dates import tgl
+
 from .models import Invoice, Quote
 
 
@@ -45,7 +47,7 @@ def message_text(invoice, url, amount_due):
         return (f"Halo {name}, kami mengingatkan invoice {invoice.number} dari {invoice.seller_name} "
             f"sebesar {_rupiah(amount_due)} sudah lewat jatuh tempo {late} hari. Rincian dan cara "
             f"pembayaran: {url} . Terima kasih.")
-    due = f", jatuh tempo {invoice.due_date:%d %b %Y}" if invoice.due_date else ""
+    due = f", jatuh tempo {tgl(invoice.due_date)}" if invoice.due_date else ""
     return (f"Halo {name}, berikut invoice {invoice.number} dari {invoice.seller_name} sebesar "
         f"{_rupiah(amount_due)}{due}. Rincian dan cara pembayaran: {url} . Terima kasih.")
 
@@ -53,7 +55,7 @@ def message_text(invoice, url, amount_due):
 def upcoming_text(invoice, url, amount_due, days):
     """The reminder sent before the due date."""
     return (f"Halo {invoice.buyer_name}, invoice {invoice.number} dari {invoice.seller_name} sebesar "
-        f"{_rupiah(amount_due)} jatuh tempo dalam {days} hari ({invoice.due_date:%d %b %Y}). Rincian dan "
+        f"{_rupiah(amount_due)} jatuh tempo dalam {days} hari ({tgl(invoice.due_date)}). Rincian dan "
         f"cara pembayaran: {url} . Terima kasih.")
 
 
@@ -71,7 +73,7 @@ def quote_public_url(request, quote):
 
 
 def quote_message_text(quote, url):
-    until = f", berlaku sampai {quote.valid_until:%d %b %Y}" if quote.valid_until else ""
+    until = f", berlaku sampai {tgl(quote.valid_until)}" if quote.valid_until else ""
     return (f"Halo {quote.buyer_name}, berikut penawaran {quote.number} dari {quote.store.name} sebesar "
         f"{_rupiah(quote.total)}{until}. Lihat rincian dan setujui di: {url} . Terima kasih.")
 

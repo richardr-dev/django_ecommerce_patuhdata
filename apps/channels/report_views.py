@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_date
 
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops.dates import tgl
 from apps.shops.permissions import roles
 from apps.tax.models import Invoice
 
@@ -253,7 +254,7 @@ def merchant_sales_analytics_xlsx(request):
 
     book.remove(book.active)
     sheet("Ringkasan", ["Ukuran", "Nilai"], [
-        ["Periode", f"{a['start']:%d %b %Y} - {a['end']:%d %b %Y}"], ["Omzet", a["revenue"]],
+        ["Periode", f"{tgl(a['start'])} - {tgl(a['end'])}"], ["Omzet", a["revenue"]],
         ["Omzet periode sebelumnya", a["previous_revenue"]], ["Pesanan", a["orders"]],
         ["Pembeli", a["buyers"]], ["Pembeli baru", a["new"]], ["Pembeli kembali", a["returning"]],
         ["Rata-rata per pesanan", a["avg"]], ["Batal (%)", a["cancel_pct"]], ["Retur (%)", a["return_pct"]],

@@ -39,7 +39,9 @@ body.ln { margin: 0; min-height: 100vh; display: grid; place-items: center; padd
 .ln-msg { margin: 0 0 16px; padding: 10px 14px; border-radius: 14px; font-size: 13px; }
 .ln-msg.bad { background: var(--ln-bad-bg); color: var(--ln-bad); }
 .ln-msg.ok { background: var(--ln-ok-bg); color: var(--ln-ok); }
-.ln-foot { margin: 22px 0 0; text-align: center; color: var(--ln-faint); font-size: 12px; }
+.ln-foot { margin: 22px auto 0; text-align: center; color: var(--ln-faint); font-size: 12px; line-height: 1.7; max-width: 420px; }
+.ln-foot a { color: var(--ln-muted); text-decoration: underline; text-underline-offset: 2px; }
+.ln-foot a:hover { color: var(--ln-ink); }
 .ln-alt { margin: 20px 0 0; padding-top: 18px; border-top: 1px solid rgba(11, 111, 184, .08); text-align: center; color: var(--ln-muted); font-size: 13px; }
 @media (max-width: 480px) { .ln-card { padding: 28px 20px 24px; border-radius: 20px; } }
 

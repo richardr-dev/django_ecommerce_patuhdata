@@ -21,7 +21,7 @@
     </form>
     <p class="ln-alt">Belum punya akun? <a href="{% url 'register' %}">Hubungi tim sales</a></p>
   </div>
-  <p class="ln-foot">{{ platform_company_name }}</p>
+  {% include "registration/_legal_foot.html" with consent=True %}
 </main>
 <script>
 (function () {

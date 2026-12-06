@@ -839,8 +839,17 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   partner (`TrialLockMiddleware`); **Hapus** only with the slug typed and no journal, invoice or order (`delete_company`).
 - **API integrasi** (2026-12-04, user decision: for client integrations, read-only first; `apps/api` (app label
   `books_api`), DRF, `/books/api/v1/` (the shop's `/api/` is a different, switched-off API); tests
-  `tests/test_books_api.py`). A company makes keys on Pengaturan › API (`merchant-api-keys`, permission `api.manage`,
-  admin; audit `api_key.created` / `.revoked`); `pdk_…` is shown once, only its SHA-256 is kept (`ApiKey`), max 10 live.
+  `tests/test_books_api.py`). **Who may use it** (2026-12-05, user: "not everyone can access this API"), all checked
+  on every call in `auth.HasCompanyKey`: (1) the platform partner switches it on per company on Konsol partner ›
+  company page › API integrasi (`ApiAccess`, no row = off, `keys.set_access`, audit `api_access.enabled/disabled`,
+  also in the platform log); off refuses every key (403) and no key can be made; keys made before this stay working
+  (migration `books_api/0002` switched their companies on and gave them every group). (2) Only a company admin makes,
+  changes (`update_key`: name, groups, IPs, validity restarted; the secret never changes) and revokes keys
+  (`api.manage`; audit `api_key.created` / `.updated` / `.revoked`). (3) Each key has data groups `ApiKey.scopes`
+  (`keys.SCOPES`: katalog, penjualan, pembelian, akuntansi; each view sets `scope`; company/root need none; root lists
+  only reachable endpoints), validity `expires_at` (30/90/180/365 days or none; expired = 401 "kedaluwarsa"; the page
+  shows "Berakhir dalam n hari" from 14 days) and optional `allowed_ips` (addresses/CIDR, max 20, read with
+  `config.ratelimit.client_ip`). `pdk_…` is shown once, only its SHA-256 is kept (`ApiKey`), max 10 live.
   `Authorization: Bearer pdk_…` (or `X-Api-Key`) → `ApiKeyAuthentication` → `ApiClient` (deliberately **not**
   `is_authenticated` for Django, so session middlewares ignore it) and `HasCompanyKey`: 403 when the company is
   switched off, 402 when its trial/period expired, 403 on `needs_full_books` views for a plan without Akuntansi
@@ -868,6 +877,12 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   tables end in a Jumlah row, filters are `no-print`. A new report page uses `.ipo` + `|amt` the same way.
   `reports.period` labels months in Indonesian (`_month_label`, never `%B`). Figures are unchanged; tests
   `tests/test_classic_reports.py`.
+- **Privacy policy and terms** (2026-12-05): the platform's own pages are `PLATFORM_PRIVACY_URL` /
+  `PLATFORM_TERMS_URL` (default https://patuhdata.id/privacy and /terms; templates `{{ privacy_url }}` /
+  `{{ terms_url }}`). Linked on sign-in, kasir sign-in and password pages (`registration/_legal_foot.html`, with "Dengan
+  masuk, Anda menyetujui …" on the sign-in pages), the back-office sidebar foot, the partner console, the
+  platform footer, Pengaturan › API and Swagger (`termsOfService`). `/privacy/` and `/terms/` on the system's own
+  address redirect there; on a shop's storefront they stay that shop's own policy. Never write legal text in-app.
 - **The system's name is one setting**: `PLATFORM_NAME` (default `Patuhdata`). Templates print `{{ platform_name }}`;
   never type the name into a template. The sign-in page (`registration/merchant_login.html`, `static/css/login.css`)
   is a standalone centered card: name, two labelled fields, show-password, one blue Masuk button, forgot-password.
@@ -937,7 +952,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   page has the same optional column (`InvoiceItem.photo_url`: varian photo, else the product's first). The form's
   "Stok tidak cukup … akan ditolak" note is shown only when the person may not sell short (`allow_minus` =
   `deficits.may_sell_short`). The product page no longer shows SEO: `seo_description` is excluded from `ProductForm`
-  (saved text kept) and the slug is made from the name for a new product (`clean_slug`, unique per company).
+  (saved text kept). **No slug anywhere on the product side** (2026-12-06, user decision): `slug` is excluded from
+  `ProductForm` (a new product gets one from its name in `clean`, `_new_slug`; an edit keeps it; a posted slug is
+  ignored) and from `CategoryForm` (made from the path). **Easy entry** (`tests/test_product_entry.py`): section 1 holds
+  Nama, SKU (help: same as the marketplace SKU), Kategori ("Tanpa kategori"), Deskripsi; Dimensi & atribut and Detail
+  marketplace (+ Waktu produksi) are folded `<details class="pf-fold">`, opened by themselves when they hold data or an
+  error (`details_open` / `marketplace_open`); "Gudang awal" is hidden with one warehouse and preselects the first
+  otherwise; digital file/link show only when "Produk digital" is ticked; "Produk unggulan" only with the storefront on.
+  "Simpan & tambah produk lain" (`then=lagi`, new products) reopens a blank page keeping category and warehouse. SKU
+  stays typed by the person, never generated (same rule as the varian SKU).
 - **Invoice product picker with photos** (`invoice_form.html`, `#pp-menu`): our own dropdown instead of a datalist (a
   datalist cannot show pictures): photo, name, SKU, stock and price per entry, ↑ ↓ Enter, Esc; `_catalog` sends `img`
   (a size: its varian's photo, else the product's first photo).
@@ -1269,6 +1292,16 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
 - New pages use the component classes in `merchant-shell.css`, not ad-hoc Tailwind:
   `pg-head`, `toolbar`, `tiles`, `panel`, `tbl`, `stmt` (statements), `editor` (line items),
   `dp-*` (detail/document pages), `pd-dialog`, `pill pill-{status}`, `btn`, `btn-primary`.
+- **Dates in text** (messages, WhatsApp, warnings, labels built in Python): `apps.shops.dates.tgl(value, time=, year=,
+  long=)` → "06 Des 2026". Never `%b` / `%B` in an f-string (English month names; a worker has no request locale).
+- **Amounts typed in page scripts**: a `num()` that removes every dot reads a saved "60000.00" as 6.000.000 (found
+  2026-12-06 on Penyesuaian stok and Beli tunai, where a pre-filled cost went in 100× too high). Use the robust `num`
+  (comma after dot = decimal comma; several dots or `.ddd` at the end = thousands; otherwise a plain decimal);
+  `AmountParserTests` in `tests/test_product_entry.py` fails on the naive form.
+- **Per-company unique codes**: `StyledModelForm.validate_unique` checks every two-field `UniqueConstraint` with `store`
+  (warehouse code, coupon code, …), which Django skips because `store` is not a form field; before, a repeated code
+  ended in a database error page. Product SKU has its own check (`ProductForm.clean_sku`, case-insensitive, across
+  products and sizes, skipped when unchanged).
 - Amounts: `{% load books %}` then `{{ value|rp }}`, `|signed_rp`, `|abs`. They print in the company's **book currency**
   (`apps/shops/currency.py`, `Store.currency`, page Pengaturan › Mata uang): Rupiah today; USD and EUR are defined but not in
   `currency.ENABLED`. The currency is activated per request (`_staff_store`, `StoreResolverMiddleware`, `{% brand %}`), Excel
@@ -1445,7 +1478,10 @@ interface, Celery/Redis, microservices, the `core/ master_data/ ...` folder layo
 - Valuation: one cost per product per store. No per-warehouse pool, no cost layers, no landed cost
   (freight, duty). A returned item leaves at the bill's price without recomputing the average.
 - Debit note: only up to what is unpaid on the bill (money already paid is a cash entry, no supplier
-  credit balance); goods lines without variants only; no void (correct with a manual journal).
+  credit balance); goods lines without variants only. **Void built 2026-12-06** (`supplier_notes.void_debit_note`, button
+  "Batalkan nota debit" with a reason on the note page, permission `books.edit`, audit `debit_note.voided`, migration
+  `accounting/0040`: `voided_at` / `voided_by` / `void_reason`): units back on the shelf as a
+  `purchase_return` movement (source `debit_note_void`, no change to the average), entry reversed, bill reopens.
 - Stock count and request flows: variants included (2026-11-23); lots are store-wide, not per warehouse.
 - Idempotency: forms only; the JSON API and stock services have no key of their own.
 - Isolation between stores: enforced in views and services; no composite keys or Row-Level Security.

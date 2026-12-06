@@ -16,6 +16,7 @@ from django.utils.dateparse import parse_datetime
 from apps.catalog.models import InventoryLevel, Product, ProductVariant, Warehouse
 from apps.integrations.models import OutboxEvent
 from apps.integrations.payments import order_payment_provider, payment_options, reserved_reference
+from apps.shops.dates import tgl
 from apps.shops.models import AuditLog, Customer
 from apps.shops.tenancy import store_url
 
@@ -285,7 +286,7 @@ def whatsapp_message(order):
         lines.append(f"• {item.quantity}× {name}")
     lines.append(f"Total: Rp{order.total:,.0f}".replace(",", "."))
     if order.payment_expires_at:
-        lines.append(f"Bayar sebelum {timezone.localtime(order.payment_expires_at):%d %b %Y %H:%M}:")
+        lines.append(f"Bayar sebelum {tgl(order.payment_expires_at, time=True)}:")
     lines.append(payment_page(order))
     return "\n".join(lines)
 

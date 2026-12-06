@@ -14,6 +14,7 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.shops.dates import tgl
 from apps.shops.models import AuditLog
 from apps.shops.tenancy import platform_url
 
@@ -79,7 +80,7 @@ def send_reminder(invoice, days_left):
         f"{store.name}: paket {invoice.plan.name} {when}")
     link = platform_url(reverse("merchant-billing") + f"?store={store.id}")
     body = (f"Halo,\n\n{'Masa coba gratis' if trial else 'Paket ' + invoice.plan.name} toko "
-        f"{store.name} {when} ({timezone.localtime(invoice.due_at):%d %b %Y}).\n\n"
+        f"{store.name} {when} ({tgl(invoice.due_at)}).\n\n"
         f"Tagihan {invoice.get_months_display()} paket {invoice.plan.name}: "
         f"Rp{invoice.amount:,.0f}".replace(",", ".") + "\n"
         f"Bayar dengan QRIS, virtual account, e-wallet, atau kartu:\n{link}\n\n"

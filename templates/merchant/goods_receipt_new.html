@@ -43,7 +43,7 @@
   var suppliers = JSON.parse(document.getElementById("gr-suppliers").textContent);
   var body = document.getElementById("rows"), total = document.getElementById("total");
   var bySku = {}; catalog.forEach(function (p) { bySku[p.sku.toLowerCase()] = p; });
-  function num(v) { return Number(String(v || "0").replace(/\./g, "").replace(",", ".")) || 0; }
+  function num(t){t=String(t==null?"":t).replace(/\s/g,"");if(!t)return 0;if(t.indexOf(",")>-1&&t.lastIndexOf(",")>t.lastIndexOf("."))t=t.replace(/\./g,"").replace(",",".");else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t))t=t.replace(/\./g,"");else t=t.replace(/,/g,"");return parseFloat(t)||0;}  /* 60000.00 (from the server) and 60.000 (typed) both read 60000 */
   function fmt(n) { return window.pdMoney ? pdMoney(n) : Math.round(n).toLocaleString("id-ID"); }
   function recalc() {
     var sum = 0;

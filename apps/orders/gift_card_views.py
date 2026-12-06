@@ -8,6 +8,7 @@ from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
+from apps.shops.dates import tgl
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 from apps.shops.tenancy import store_url
@@ -41,7 +42,7 @@ def _email(card):
         send_mail(f"Gift card {store.name} untuk Anda",
             f"Halo {card.recipient_name or ''},\n\nAnda menerima gift card {store.name} senilai "
             f"Rp{card.initial_value:,.0f}".replace(",", ".") + f".\n\nKode: {card.code}\n"
-            + (f"Berlaku sampai {card.expires_on:%d %b %Y}.\n" if card.expires_on else "")
+            + (f"Berlaku sampai {tgl(card.expires_on)}.\n" if card.expires_on else "")
             + f"\nBelanja di {store_url(store)} dan masukkan kode di halaman checkout.\n\n{store.name}",
             settings.DEFAULT_FROM_EMAIL, [card.recipient_email])
     except Exception:  # the code is shown on screen too

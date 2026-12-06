@@ -5,8 +5,9 @@
 <div class="pg-head">
   <div><span class="pg-kicker">Persediaan › <a href="{% url 'merchant-entity-list' 'products' %}">Semua produk</a></span>
     <h1>{% if editing %}{{ product.name }}{% else %}Produk baru{% endif %}</h1>
-    <p>{% if editing %}SKU {{ product.sku }}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Isi nama, SKU dan harga jual. Harga pokok dipakai untuk menghitung HPP dan laba.{% endif %}</p></div>
+    <p>{% if editing %}SKU {{ product.sku }}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
+    {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah lagi</button>{% endif %}
     <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
 </div>
 
@@ -27,9 +28,12 @@
 
 <div class="pf-layout">
   <div class="pf-main">
-    <section class="panel pf-sec" aria-labelledby="pf-s1"><header><h2 id="pf-s1"><span class="pf-num">1</span>Informasi produk</h2></header>
-      <div class="pf-body">
+    <section class="panel pf-sec" aria-labelledby="pf-s1"><header><div><h2 id="pf-s1"><span class="pf-num">1</span>Informasi produk</h2>
+      {% if not editing %}<p>Cukup isi nama, SKU dan harga jual. Bagian bertanda “opsional” boleh dilewati dan diisi kapan saja.</p>{% endif %}</div></header>
+      <div class="pf-body pf-two">
         {% include "merchant/_pf_field.html" with f=form.name wide=1 %}
+        {% include "merchant/_pf_field.html" with f=form.sku %}
+        {% include "merchant/_pf_field.html" with f=form.category %}
         {% include "merchant/_pf_field.html" with f=form.description wide=1 %}
       </div>
     </section>
@@ -41,14 +45,15 @@
           {% if product.primary_image_url %}<figure class="pf-photo main"><img src="{{ product.primary_image_url }}" alt="Foto utama {{ product.name }}"><figcaption>Utama</figcaption></figure>{% endif %}
           {% for image in product.images.all %}<figure class="pf-photo"><img src="{{ image.image_url }}" alt="Foto {{ product.name }}"><a href="{% url 'merchant-entity-edit' 'images' image.id %}">Ubah</a></figure>{% endfor %}
         </div>
-        {% else %}<p class="pf-empty">Belum ada foto produk.</p>{% endif %}
+        {% endif %}
         {% include "merchant/_pf_field.html" with f=form.photos wide=1 %}
       </div>
     </section>
 
     {% if variants is not None %}<section class="panel pf-sec pf-legacy pf-variants" aria-labelledby="pf-s3">{% include "merchant/product_variants.html" %}</section>{% endif %}
-    <section class="panel pf-sec" aria-labelledby="pf-s3b"><header><div><h2 id="pf-s3b"><span class="pf-num">{% if variants is not None %}4{% else %}3{% endif %}</span>Dimensi &amp; atribut</h2>
-      <p>Untuk ongkir, label, katalog dan pencarian. Tidak mengubah harga, stok atau pembukuan.</p></div></header>
+
+    <details class="panel pf-sec pf-fold"{% if form.details_open %} open{% endif %}>
+      <summary><span><b>Dimensi &amp; atribut</b> <small>opsional</small></span><small>Berat, ukuran paket, merek, barcode, bahan. Untuk ongkir dan katalog; tidak mengubah harga, stok atau pembukuan.</small></summary>
       <div class="pf-body">
         {% include "merchant/_pf_field.html" with f=form.weight_grams %}
         <div class="pf-field"><span class="pf-label" id="pf-plt-label">Dimensi P × L × T (cm)</span>
@@ -65,51 +70,49 @@
         {% include "merchant/_pf_field.html" with f=form.material %}
         {% include "merchant/_pf_field.html" with f=form.attributes_text wide=1 %}
       </div>
-    </section>
+    </details>
 
-    <section class="panel pf-sec" aria-labelledby="pf-s4"><header><div><h2 id="pf-s4"><span class="pf-num">{% if variants is not None %}5{% else %}4{% endif %}</span>Detail marketplace</h2>
-      <p>Isian yang diminta Shopee dan Tokopedia / TikTok Shop saat upload produk. Atribut khusus kategori lain tulis di Atribut lain.</p></div></header>
+    <details class="panel pf-sec pf-fold"{% if form.marketplace_open %} open{% endif %}>
+      <summary><span><b>Detail marketplace</b> <small>opsional</small></span><small>Isian yang diminta Shopee dan Tokopedia / TikTok Shop saat upload produk: kondisi, garansi, BPOM, halal, etalase, waktu produksi.</small></summary>
       <div class="pf-body">
         {% for f in form %}{% if f.name in form.MP_FIELDS %}
           {% if f.name == "insurance_required" %}{% include "merchant/_pf_field.html" with f=f check=1 %}
           {% elif f.name == "shopee_category" or f.name == "tokopedia_category" or f.name == "video_url" or f.name == "size_chart_url" %}{% include "merchant/_pf_field.html" with f=f wide=1 %}
           {% else %}{% include "merchant/_pf_field.html" with f=f %}{% endif %}
         {% endif %}{% endfor %}
+        {% include "merchant/_pf_field.html" with f=form.preorder_days %}
       </div>
-    </section>
-
-
+    </details>
   </div>
 
   <aside class="pf-rail" aria-label="Ringkasan produk">
     <section class="panel pf-sec"><header><h2>Harga</h2></header>
       <div class="pf-body pf-one">
         {% include "merchant/_pf_field.html" with f=form.price %}
-        {% include "merchant/_pf_field.html" with f=form.compare_at_price %}
         {% include "merchant/_pf_field.html" with f=form.cost_price %}
         <dl class="pf-margin" id="pf-margin" hidden><div><dt>Laba per unit</dt><dd data-pf-profit></dd></div><div><dt>Margin</dt><dd data-pf-pct></dd></div></dl>
+        {% include "merchant/_pf_field.html" with f=form.compare_at_price %}
       </div>
     </section>
 
-    <section class="panel pf-sec"><header><h2>Identitas &amp; stok</h2></header>
+    {% if form.warehouse or form.initial_stock or form.stock %}<section class="panel pf-sec"><header><h2>Stok</h2></header>
       <div class="pf-body pf-one">
-        {% include "merchant/_pf_field.html" with f=form.sku %}
-        {% include "merchant/_pf_field.html" with f=form.category %}
-        {% include "merchant/_pf_field.html" with f=form.preorder_days %}
-        {% include "merchant/_pf_field.html" with f=form.warehouse %}
         {% include "merchant/_pf_field.html" with f=form.initial_stock %}
+        {% if not form.warehouse.is_hidden %}{% include "merchant/_pf_field.html" with f=form.warehouse %}{% endif %}
         {% include "merchant/_pf_field.html" with f=form.stock %}
         {% if stock_owed %}<p class="pf-help"><span class="stock-minus">Stok minus: -{{ stock_owed }}</span> · sudah terjual sebelum barangnya diterima; penerimaan barang berikutnya menutupnya.</p>{% endif %}
       </div>
-    </section>
+    </section>{% endif %}
 
     <section class="panel pf-sec"><header><h2>Status</h2></header>
       <div class="pf-body pf-one">
         {% include "merchant/_pf_field.html" with f=form.is_active check=1 %}
-        {% include "merchant/_pf_field.html" with f=form.is_featured check=1 %}
+        {% if storefront_enabled %}{% include "merchant/_pf_field.html" with f=form.is_featured check=1 %}{% elif form.is_featured.value %}<input type="hidden" name="is_featured" value="on">{% endif %}
         {% include "merchant/_pf_field.html" with f=form.is_digital check=1 %}
-        {% include "merchant/_pf_field.html" with f=form.digital_file %}
-        {% include "merchant/_pf_field.html" with f=form.digital_url %}
+        <div class="pf-one-inner" data-pf-digital{% if not form.is_digital.value and not form.digital_file.errors %} hidden{% endif %}>
+          {% include "merchant/_pf_field.html" with f=form.digital_file %}
+          {% include "merchant/_pf_field.html" with f=form.digital_url %}
+        </div>
       </div>
     </section>
 
@@ -119,6 +122,7 @@
     </section>
 
     <button form="product-form" class="btn-primary pf-save">Simpan produk</button>
+    {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn pf-save pf-save-more">Simpan &amp; tambah produk lain</button>{% endif %}
   </aside>
 </div>
 </form>
@@ -153,8 +157,10 @@
   var price = el("price"), cost = el("cost_price"), box = document.getElementById("pf-margin");
   if (price && cost && box) {
     var num = function (input) {   /* a number field posts 250000.00; a data-rupiah field shows 250.000 */
-      var v = String(input.value || "");
-      if (input.hasAttribute("data-rupiah")) v = v.replace(/\./g, "").replace(",", ".");
+      var v = String(input.value || "").trim();
+      /* "100000.00" (saved value, before merchant-ui.js formats it) is a plain decimal; "100.000" is formatted */
+      var plain = /^-?\d+(\.\d{1,2})?$/.test(v);
+      if (input.hasAttribute("data-rupiah") && !plain) v = v.replace(/\./g, "").replace(",", ".");
       return parseFloat(v) || 0;
     };
     // pdMoney (merchant-ui.js) loads after this script on a full page load: fall back to the book currency's symbol.
@@ -170,6 +176,12 @@
     price.addEventListener("input", showMargin); cost.addEventListener("input", showMargin);
     showMargin();
   }
+  /* digital file/link only when "Produk digital" is ticked */
+  var digital = el("is_digital"), digitalBox = form.querySelector("[data-pf-digital]");
+  if (digital && digitalBox) digital.addEventListener("change", function () { digitalBox.hidden = !digital.checked; });
+  /* a new product starts in the name box */
+  var nameBox = el("name");
+  if (nameBox && !nameBox.value && !form.querySelector(".pf-err")) nameBox.focus();
   /* Detail / Harga mitra tabs */
   var tabs = document.querySelector("[data-pf-tabs]");
   if (tabs) {

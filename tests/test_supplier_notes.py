@@ -45,6 +45,36 @@ class DebitNoteTests(Base):
         self.assertEqual(self.bill.amount_due, Decimal(1_110_000 - 444_000))
         self.assertEqual(InventoryMovement.objects.filter(kind="purchase_return").get().quantity, 4)
 
+    def test_voiding_a_note_puts_everything_back(self):
+        note = supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 4}, reason="rusak",
+            note_date=self.today, actor=self.owner)
+        supplier_notes.void_debit_note(note, reason="salah ketik jumlah", actor=self.owner)
+        note.refresh_from_db()
+        self.assertEqual((note.status, note.void_reason, note.voided_by), ("void", "salah ketik jumlah", self.owner))
+        self.assertEqual(self.on_hand(self.kabel), 110)                               # the 4 units are back
+        for code in (PAYABLE, INVENTORY, INPUT_VAT):
+            self.assertEqual(self.delta(code), 0, code)                               # entry reversed
+        self.bill.refresh_from_db()
+        self.assertEqual((self.bill.amount_due, self.bill.status), (Decimal(1_110_000), Bill.STATUS_OPEN))
+        self.assertEqual(supplier_notes.returnable(self.item), 10)                    # may be returned again
+        with self.assertRaises(supplier_notes.NoteError):
+            supplier_notes.void_debit_note(note, reason="lagi", actor=self.owner)    # never twice
+
+    def test_voiding_needs_a_reason_and_works_from_the_page(self):
+        note = supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 2}, reason="rusak",
+            note_date=self.today, actor=self.owner)
+        with self.assertRaises(supplier_notes.NoteError):
+            supplier_notes.void_debit_note(note, reason=" ", actor=self.owner)
+        self.client.force_login(self.owner)
+        url = reverse("merchant-debit-note", args=[note.pk])
+        self.assertContains(self.client.get(url), "Batalkan nota debit")
+        self.client.post(url, {"action": "void", "reason": "dobel"})
+        note.refresh_from_db()
+        self.assertEqual(note.status, "void")
+        page = self.client.get(url)
+        self.assertContains(page, "Nota debit ini dibatalkan")
+        self.assertNotContains(page, 'data-open="dn-void"')
+
     def test_cannot_return_more_than_received_or_already_returned(self):
         supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 8}, reason="x", note_date=self.today)
         with self.assertRaises(supplier_notes.NoteError):

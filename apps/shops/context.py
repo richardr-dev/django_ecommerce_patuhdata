@@ -78,6 +78,7 @@ def platform_context(request):
         "platform_tagline": settings.PLATFORM_TAGLINE, "platform_home_url": platform_url("/"),
         "platform_company_name": settings.PLATFORM_COMPANY_NAME,
         "platform_company_url": settings.PLATFORM_COMPANY_URL,
+        "privacy_url": settings.PLATFORM_PRIVACY_URL, "terms_url": settings.PLATFORM_TERMS_URL,
         "platform_support_email": settings.PLATFORM_SUPPORT_EMAIL,
         "platform_sales_url": settings.PLATFORM_SALES_URL or (
             f"mailto:{settings.PLATFORM_SUPPORT_EMAIL}?subject=Paket%20Custom"

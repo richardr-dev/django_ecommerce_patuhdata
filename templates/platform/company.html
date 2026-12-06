@@ -7,7 +7,7 @@
   <p>Kode {{ store.slug }} · pemilik {{ store.owner.username }} · organisasi {{ store.organization.name }} · dipasang {{ store.created_at|date:"d M Y" }}</p></div></div>
   <div class="pa-head-actions"><a class="pa-btn primary" href="#paket">Ubah paket</a></div></div>
 
-<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#paket" class="on">Paket</a><a href="#data">Data perusahaan</a><a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a><a href="#bahaya">Zona bahaya</a></nav>
+<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#paket" class="on">Paket</a><a href="#data">Data perusahaan</a><a href="#api">API</a><a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a><a href="#bahaya">Zona bahaya</a></nav>
 
 <div class="pa-tiles">
   <div class="pa-tile accent"><span>Paket</span><b style="font-size:20px">{% if subscription %}{{ subscription.plan.name }}{% else %}Tanpa paket{% endif %}</b><small>{% if subscription.current_period_end %}berlaku sampai {{ subscription.current_period_end|date:"d M Y" }}{% elif subscription %}tanpa tanggal akhir{% else %}dikelola platform, tanpa batas{% endif %}</small></div>
@@ -74,6 +74,16 @@
   </form>
 </section>
 <div>
+<section class="pa-card" id="api">
+  <div class="pa-card-head"><div><h2>API integrasi</h2><p>Hanya perusahaan yang diaktifkan di sini yang bisa memakai API baca-saja. Mematikan langsung menolak semua kuncinya; kunci tidak dihapus.</p></div>
+    <span class="pa-pill {% if api_access %}paid{% else %}plain off{% endif %}">{% if api_access %}Aktif{% else %}Belum aktif{% endif %}</span></div>
+  <p style="margin:0 0 10px">{{ api_live_keys }} kunci aktif{% if api_access_row.changed_by %} · terakhir diubah {{ api_access_row.changed_at|date:"d M Y H:i" }} oleh {{ api_access_row.changed_by.username }}{% endif %}{% if api_access_row.note %} · {{ api_access_row.note }}{% endif %}</p>
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">{% csrf_token %}
+    {% if api_access %}<input type="hidden" name="section" value="api_off"><input class="pa-input" name="note" maxlength="200" placeholder="Alasan (opsional)" aria-label="Alasan mematikan API" style="flex:1;min-width:180px;width:auto;height:32px">
+    <button class="pa-btn sm danger" data-confirm="Matikan API untuk {{ store.name }}? Semua sistem yang memakai kuncinya langsung ditolak." data-confirm-ok="Matikan API">Matikan API</button>
+    {% else %}<input type="hidden" name="section" value="api_on"><input class="pa-input" name="note" maxlength="200" placeholder="Catatan (opsional), mis. untuk Power BI" aria-label="Catatan" style="flex:1;min-width:180px;width:auto;height:32px">
+    <button class="pa-btn sm primary">Aktifkan API</button>{% endif %}</form>
+</section>
 <section class="pa-card">
   <div class="pa-card-head"><h2>Masa uji coba</h2></div>
   <form method="post" action="{% url 'platform-companies' %}" style="display:flex;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="store" value="{{ store.pk }}"><input type="hidden" name="next" value="company">

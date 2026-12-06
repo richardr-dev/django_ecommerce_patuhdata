@@ -67,6 +67,35 @@ class StyledModelForm(forms.ModelForm):
         for field in self.fields.values():
             field.widget.attrs.setdefault("class", "control")
 
+    def validate_unique(self):
+        """Also check the model's per-company unique rules (store + code, store + sku...). Django skips a constraint
+        whose fields include one the form leaves out, and ``store`` is never a form field, so without this a repeated
+        code reached the database and ended in an error page instead of a message under the field."""
+        super().validate_unique()
+        if not hasattr(self.instance, "store_id"):
+            return
+        store = self.store or (self.instance.store if self.instance.store_id else None)
+        if store is None:
+            return
+        from django.db.models import UniqueConstraint
+        for constraint in self._meta.model._meta.constraints:
+            if not isinstance(constraint, UniqueConstraint) or constraint.condition is not None:
+                continue
+            fields = list(constraint.fields)
+            if len(fields) != 2 or "store" not in fields:
+                continue
+            name = next(field for field in fields if field != "store")
+            if name not in self.fields or name in self.errors or name not in self.cleaned_data:
+                continue
+            value = self.cleaned_data.get(name)
+            if value in (None, ""):
+                continue
+            taken = self._meta.model._default_manager.filter(store=store, **{name: value})
+            if self.instance.pk:
+                taken = taken.exclude(pk=self.instance.pk)
+            if taken.exists():
+                self.add_error(name, f"“{value}” sudah dipakai di perusahaan ini. Pakai {self.fields[name].label or name} lain.")
+
 
 class ProductSkuField(forms.CharField):
     """Pick a product by typing its SKU. A <select> listing every product becomes unusable,
@@ -133,8 +162,9 @@ class ProductForm(StyledModelForm):
         # merged_into is set only by "Gabung jadi varian" (catalog/variant_merge.py), never typed.
         # Colour and size belong to each varian now (Varian & ukuran); the product-level fields stay in the data
         # (Impor produk still fills them) but are not on the page, so saving the page never wipes them.
-        # SEO is not on the product page any more (2026-11-30); the saved text stays, the slug is made from the name.
-        exclude = ("store", "created_at", "merged_into", "color", "size", "seo_description")
+        # SEO and the slug are not on the product page (2026-11-30, 2026-12-06): the saved text stays, a new product's
+        # slug is made from its name in ``clean`` (the storefront address only; nobody types it).
+        exclude = ("store", "created_at", "merged_into", "color", "size", "seo_description", "slug")
         widgets = {"description": forms.Textarea(attrs={"rows": 4}), "seo_description": forms.Textarea(attrs={"rows": 3})}
 
     # Product fields the product page has no input for. A ModelForm treats a field missing from the
@@ -173,11 +203,13 @@ class ProductForm(StyledModelForm):
                 self.fields[name].widget.attrs["data-rupiah"] = ""
         if "is_featured" in self.fields:
             self.fields["is_featured"].help_text = "Tampil di bagian produk unggulan toko online."
-        placeholders = {"brand": "mis. Nike", "barcode": "EAN / UPC", "material": "mis. Kulit sintetis"}
+        placeholders = {"brand": "mis. Nike", "barcode": "EAN / UPC", "material": "mis. Kulit sintetis",
+            "name": "mis. Kaos Polos Hitam", "sku": "mis. KAOS-HTM"}
         for name, text in placeholders.items():
             self.fields[name].widget.attrs.setdefault("placeholder", text)
         self.fields["min_order"].required = False
-        self.fields["slug"].required = False
+        self.fields["sku"].help_text = ("Kode barang Anda sendiri, sama dengan SKU di Shopee / TikTok Shop supaya pesanan "
+            "cocok otomatis.")
         self.fields["condition"].required = False
         self.fields["warranty_type"].required = False
         self.fields["dangerous_goods"].required = False
@@ -187,7 +219,12 @@ class ProductForm(StyledModelForm):
             initial="\n".join(f"{key}: {value}" for key, value in (self.instance.attributes or {}).items()))
         self.fields["category"].queryset = Category.objects.filter(store=self.store).select_related("parent__parent")
         self.fields["category"].label_from_instance = lambda c: c.path
-        self.fields["warehouse"].queryset = Warehouse.objects.filter(store=self.store, is_active=True)
+        self.fields["category"].empty_label = "Tanpa kategori"
+        warehouses = Warehouse.objects.filter(store=self.store, is_active=True).order_by("priority", "id")
+        self.fields["warehouse"].queryset = warehouses
+        self.fields["warehouse"].empty_label = None   # empty meant the first warehouse anyway: show it chosen
+        if len(warehouses) < 2:   # one location: nothing to choose
+            self.fields["warehouse"].widget = forms.HiddenInput()
         self.stock_level = None
         if self.instance.pk:
             self.fields.pop("warehouse")
@@ -300,6 +337,22 @@ class ProductForm(StyledModelForm):
             except stock_adjustments.AdjustmentError as error:
                 raise forms.ValidationError(str(error)) from error
 
+    def clean_sku(self):
+        """A SKU is unique in the company across products and sizes. The (store, sku) constraint is not checked by
+        the form (store is not a field), so without this a repeat SKU ended in a database error page."""
+        sku = " ".join((self.cleaned_data.get("sku") or "").split())
+        if not sku or not self.store or (self.instance.pk and sku == self.instance.sku):
+            return sku   # unchanged: never refuse saving a product over an older look-alike
+        other = Product.objects.filter(store=self.store, sku__iexact=sku).exclude(pk=self.instance.pk).first()
+        if other:
+            raise forms.ValidationError(f"SKU {sku} sudah dipakai produk “{other.name}”.")
+        size = ProductVariant.objects.filter(product__store=self.store, sku__iexact=sku).exclude(
+            product_id=self.instance.pk).select_related("product").first()
+        if size:
+            raise forms.ValidationError(f"SKU {sku} sudah dipakai ukuran/varian “{size.name}” dari produk "
+                f"“{size.product.name}”.")
+        return sku
+
     def clean_digital_file(self):
         upload = self.cleaned_data.get("digital_file")
         if upload and hasattr(upload, "size") and upload.size > 50 * 1024 * 1024:
@@ -310,20 +363,42 @@ class ProductForm(StyledModelForm):
         days = self.cleaned_data.get("preorder_days")
         return 1 if days is None else days
 
-    def clean_slug(self):
-        """Not on the page: a saved product keeps its own; a new one gets one from its name, unique in the company."""
+    def _new_slug(self, name):
+        """A new product's storefront address from its name, unique in the company (kaos-polos, kaos-polos-2)."""
         from django.utils.text import slugify
-        slug = (self.cleaned_data.get("slug") or "").strip() or (self.instance.slug if self.instance.pk else "")
-        if slug:
-            return slug
-        base = slugify(self.data.get("name") or "")[:45] or "produk"
+        base = slugify(name or "")[:45] or "produk"
         slug, n = base, 2
         while Product.objects.filter(store=self.store, slug=slug).exclude(pk=self.instance.pk).exists():
             slug, n = f"{base}-{n}", n + 1
         return slug
 
+    # Optional groups the page folds away; a group opens by itself when it holds data or an error.
+    DETAIL_FIELDS = ("brand", "barcode", "material", "attributes_text")
+
+    def _group_open(self, names, defaults=None):
+        defaults = defaults or {}
+        for name in names:
+            if name not in self.fields:
+                continue
+            if self[name].errors:
+                return True
+            value = self[name].value()
+            if value in (None, "", False, [], 0, "0", "0.00") or str(value) == str(defaults.get(name, "")):
+                continue
+            return True
+        return False
+
+    def details_open(self):
+        return self._group_open(self.DIMENSIONS + self.DETAIL_FIELDS)
+
+    def marketplace_open(self):
+        return self._group_open(self.MP_FIELDS + ("preorder_days",), {"min_order": 1, "condition": "new",
+            "preorder_days": 1})
+
     def clean(self):
         cleaned = super().clean()
+        if not self.instance.slug:
+            self.instance.slug = self._new_slug(cleaned.get("name"))
         for name in self.DIMENSIONS:
             if cleaned.get(name) is None and name not in self.errors:
                 cleaned[name] = 0
@@ -439,16 +514,14 @@ class CustomerRegistrationForm(UserCreationForm):
 
 
 class CategoryForm(StyledModelForm):
-    """A category and, optionally, the one above it (Sepatu › Sneakers). The slug follows the path when left empty."""
+    """A category and, optionally, the one above it (Sepatu › Sneakers). Its slug is made from the path."""
     class Meta:
         model = Category
-        fields = ("name", "parent", "slug", "image")
-        labels = {"name": "Nama kategori", "slug": "Slug (alamat)"}
+        fields = ("name", "parent", "image")   # the slug is made from the path, never typed (2026-12-06)
+        labels = {"name": "Nama kategori"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["slug"].required = False
-        self.fields["slug"].help_text = "Kosongkan: dibuat dari nama dan induknya."
         if self.store and not self.instance.store_id:
             self.instance.store = self.store
         below = set()
@@ -465,13 +538,13 @@ class CategoryForm(StyledModelForm):
     def clean(self):
         from django.utils.text import slugify
         cleaned = super().clean()
-        if not cleaned.get("slug") and cleaned.get("name"):
+        if not self.instance.slug and cleaned.get("name"):
             parent = cleaned.get("parent")
             base = slugify(f"{parent.path if parent else ''} {cleaned['name']}".replace("›", " "))[:45] or "kategori"
             slug, n = base, 2
             while Category.objects.filter(store=self.store, slug=slug).exclude(pk=self.instance.pk).exists():
                 slug, n = f"{base}-{n}", n + 1
-            cleaned["slug"] = slug
+            self.instance.slug = slug
         return cleaned
 
 

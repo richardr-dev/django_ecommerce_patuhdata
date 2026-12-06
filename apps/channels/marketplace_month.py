@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.urls import reverse
 
 from apps.accounting.ledger import locked_through
+from apps.shops.dates import tgl
 
 from . import marketplace_tax
 from .models import ChannelOrder, ImportBatch, SalesChannel, UnmappedSku
@@ -40,7 +41,7 @@ def shop_month(store, channel, start, end, row, locked):
         _step("orders", "Impor pesanan",
             "ok" if order_count else "todo",
             (f"{order_count} pesanan bulan ini" + (f" ({cancelled} dibatalkan)" if cancelled else "") +
-             (f". Impor terakhir {last.imported_at:%d %b %Y}." if last else ".")) if order_count else
+             (f". Impor terakhir {tgl(last.imported_at)}." if last else ".")) if order_count else
             "Belum ada pesanan bulan ini. Unduh laporan pesanan dari Seller Center, lalu impor.",
             import_url, "Impor pesanan"),
         _step("invoices", "Invoice penjualan",
