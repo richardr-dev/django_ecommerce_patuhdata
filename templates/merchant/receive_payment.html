@@ -9,7 +9,7 @@
   <span style="color:var(--pd-faint)">atau</span><input type="search" name="buyer" value="{% if not customer %}{{ buyer }}{% endif %}" placeholder="Nama pembeli (belum ada di Pelanggan)"><button class="btn">Tampilkan</button></form>
 {% if customer or buyer %}
 {% if credit %}<div class="notice info">{% icon "wallet" %}<span>{{ buyer }} punya kredit <b>{{ credit|rp }}</b>. Pakai untuk invoice di <a href="{% url 'merchant-customer-credit' %}" style="text-decoration:underline">Kredit pelanggan</a>.</span></div>{% endif %}
-<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="customer" value="{{ customer.id|default:'' }}"><input type="hidden" name="buyer" value="{% if not customer %}{{ buyer }}{% endif %}">
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="customer" value="{{ customer.id|default:'' }}"><input type="hidden" name="buyer" value="{% if not customer %}{{ buyer }}{% endif %}">
   <div class="form-grid">
     <label class="field"><span>Jumlah diterima</span><input name="amount" id="amount" inputmode="decimal" data-rupiah required placeholder="0" value="{{ post.amount }}"></label>
     <label class="field"><span>Tanggal</span><input type="date" name="date" value="{{ post.date|default:today }}" required></label>

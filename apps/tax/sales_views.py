@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.accounting import bank as bank_service
+from apps.accounting import idempotency
 from apps.accounting.ledger import LedgerError, entries_for
 from apps.catalog.models import Product
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
@@ -168,38 +169,45 @@ def merchant_credit_note_new(request):
     rows = credit_notes.creditable(invoice)
     banks = _banks(store)
     if request.method == "POST":
-        try:
-            lines = []
-            for row in rows:
-                key = str(row["item"].pk)
-                quantity = Decimal(request.POST.get(f"qty_{key}") or 0)
-                if quantity <= 0:
-                    continue
-                lines.append({"item": row["item"], "quantity": quantity,
-                    "unit_price": _amount(request.POST.get(f"price_{key}")
-                        or row["item"].unit_price),
-                    "restock": request.POST.get(f"restock_{key}") == "1"})
-            extra_text, extra_amount = request.POST.get("extra_description", "").strip(), \
-                _amount(request.POST.get("extra_amount"))
-            if extra_amount > 0:
-                lines.append({"item": None, "description": extra_text or "Koreksi harga",
-                    "quantity": 1, "unit_price": extra_amount, "restock": False})
-            note = credit_notes.create_credit_note(invoice, lines=lines,
-                issued_on=_date(request.POST.get("issued_on"), timezone.localdate()),
-                reason=request.POST.get("reason", "return"), notes=request.POST.get("notes", ""),
-                excess_action=request.POST.get("excess_action", "credit"),
-                bank_account=_bank(store, request.POST.get("bank_account")), actor=request.user)
-        except (credit_notes.CreditNoteError, InvalidOperation, ValueError) as error:
-            messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
-        else:
-            _audit(request, store, "credit_note.created", note, total=str(note.total),
-                invoice=invoice.number)
-            messages.success(request, f"Nota kredit {note.number} diterbitkan.")
-            return redirect("merchant-credit-note-detail", note.pk)
+        with idempotency.once(store, "credit_note", request.POST.get("idem")) as run:
+            if run.repeat:
+                messages.info(request, "Nota kredit ini sudah diterbitkan.")
+                return redirect("merchant-credit-note-detail", run.earlier) if run.earlier else redirect(
+                    "merchant-invoice-detail", invoice.pk)
+            try:
+                lines = []
+                for row in rows:
+                    key = str(row["item"].pk)
+                    quantity = Decimal(request.POST.get(f"qty_{key}") or 0)
+                    if quantity <= 0:
+                        continue
+                    lines.append({"item": row["item"], "quantity": quantity,
+                        "unit_price": _amount(request.POST.get(f"price_{key}")
+                            or row["item"].unit_price),
+                        "restock": request.POST.get(f"restock_{key}") == "1"})
+                extra_text, extra_amount = request.POST.get("extra_description", "").strip(), \
+                    _amount(request.POST.get("extra_amount"))
+                if extra_amount > 0:
+                    lines.append({"item": None, "description": extra_text or "Koreksi harga",
+                        "quantity": 1, "unit_price": extra_amount, "restock": False})
+                note = credit_notes.create_credit_note(invoice, lines=lines,
+                    issued_on=_date(request.POST.get("issued_on"), timezone.localdate()),
+                    reason=request.POST.get("reason", "return"), notes=request.POST.get("notes", ""),
+                    excess_action=request.POST.get("excess_action", "credit"),
+                    bank_account=_bank(store, request.POST.get("bank_account")), actor=request.user)
+            except (credit_notes.CreditNoteError, InvalidOperation, ValueError) as error:
+                messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
+            else:
+                run.finish(note.pk)
+                _audit(request, store, "credit_note.created", note, total=str(note.total),
+                    invoice=invoice.number)
+                messages.success(request, f"Nota kredit {note.number} diterbitkan.")
+                return redirect("merchant-credit-note-detail", note.pk)
     return render(request, "merchant/credit_note_new.html", _merchant_context(request, store,
         invoice=invoice, rows=rows, banks=banks, reasons=CreditNote.REASONS,
         today=timezone.localdate().isoformat(), post=request.POST,
         marketplace_channels=CreditNote.MARKETPLACE_CHANNELS,
+        idem_key=request.POST.get("idem") or idempotency.new_key(),
         due=invoice.amount_due, taxed=bool(invoice.tax_rate)))
 
 
@@ -267,27 +275,32 @@ def merchant_receive_payment(request):
     customer, buyer = _resolve_party(store, request)
     invoices = receipts.open_invoices_for(store, customer, buyer) if (customer or buyer) else []
     if request.method == "POST" and (customer or buyer):
-        try:
-            by_id = {str(inv.pk): inv for inv in invoices}
-            def _part(name):
-                value = request.POST.get(name, "").strip()
-                return _amount(value) if value else Decimal(0)
-            allocations = [(inv, _part(f"alloc_{key}"), _part(f"pph_{key}")) for key, inv in by_id.items()]
-            receipt = receipts.receive_payment(store, customer=customer, buyer_name=buyer,
-                date=_date(request.POST.get("date"), timezone.localdate()),
-                amount=_amount(request.POST.get("amount")),
-                method=request.POST.get("method", "transfer"),
-                reference=request.POST.get("reference", ""),
-                bank_account=_bank(store, request.POST.get("bank_account")),
-                note=request.POST.get("note", ""), allocations=allocations,
-                keep_rest=request.POST.get("keep_rest") == "1",
-                advance_vat=request.POST.get("advance_vat") == "1", actor=request.user)
-        except (receipts.ReceiptError, LedgerError, InvalidOperation, ValueError) as error:
-            messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
-        else:
-            _audit(request, store, "receipt.created", receipt, amount=str(receipt.amount))
-            messages.success(request, f"Penerimaan {receipt.number} dicatat.")
-            return redirect("merchant-receipt-detail", receipt.pk)
+        with idempotency.once(store, "receipt", request.POST.get("idem")) as run:
+            if run.repeat:
+                messages.info(request, "Penerimaan ini sudah dicatat.")
+                return redirect("merchant-receipt-detail", run.earlier) if run.earlier else redirect("merchant-receipts")
+            try:
+                by_id = {str(inv.pk): inv for inv in invoices}
+                def _part(name):
+                    value = request.POST.get(name, "").strip()
+                    return _amount(value) if value else Decimal(0)
+                allocations = [(inv, _part(f"alloc_{key}"), _part(f"pph_{key}")) for key, inv in by_id.items()]
+                receipt = receipts.receive_payment(store, customer=customer, buyer_name=buyer,
+                    date=_date(request.POST.get("date"), timezone.localdate()),
+                    amount=_amount(request.POST.get("amount")),
+                    method=request.POST.get("method", "transfer"),
+                    reference=request.POST.get("reference", ""),
+                    bank_account=_bank(store, request.POST.get("bank_account")),
+                    note=request.POST.get("note", ""), allocations=allocations,
+                    keep_rest=request.POST.get("keep_rest") == "1",
+                    advance_vat=request.POST.get("advance_vat") == "1", actor=request.user)
+            except (receipts.ReceiptError, LedgerError, InvalidOperation, ValueError) as error:
+                messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
+            else:
+                run.finish(receipt.pk)
+                _audit(request, store, "receipt.created", receipt, amount=str(receipt.amount))
+                messages.success(request, f"Penerimaan {receipt.number} dicatat.")
+                return redirect("merchant-receipt-detail", receipt.pk)
     customers = Customer.objects.filter(store=store).order_by("name")[:500]
     return render(request, "merchant/receive_payment.html", _merchant_context(request, store,
         customer=customer, buyer=buyer, invoices=invoices, customers=customers, banks=_banks(store),
@@ -295,6 +308,7 @@ def merchant_receive_payment(request):
         credit=receipts.credit_balance(store, customer, buyer) if (customer or buyer) else 0,
         owed=sum((i.amount_due for i in invoices), Decimal(0)),
         today=timezone.localdate().isoformat(), post=request.POST,
+        idem_key=request.POST.get("idem") or idempotency.new_key(),
         is_pkp=__import__("apps.tax.services", fromlist=["tax_profile"]).tax_profile(store).is_pkp,
         tax_rate=store.tax_rate))
 
@@ -351,30 +365,36 @@ def merchant_customer_credit(request):
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
         customer, buyer = _resolve_party(store, request)
-        try:
-            action = request.POST.get("action")
-            if action == "refund":
-                receipts.refund_credit(store, customer, buyer, _amount(request.POST.get("amount")),
-                    _date(request.POST.get("date"), timezone.localdate()),
-                    bank_account=_bank(store, request.POST.get("bank_account")),
-                    actor=request.user)
-                messages.success(request, "Kredit dikembalikan.")
-            elif action == "apply":
-                invoice = get_object_or_404(Invoice, pk=request.POST.get("invoice"), store=store)
-                receipts.apply_credit(invoice, _amount(request.POST.get("amount")),
-                    _date(request.POST.get("date"), timezone.localdate()), actor=request.user)
-                messages.success(request, f"Kredit dipakai untuk invoice {invoice.number}.")
+        with idempotency.once(store, "customer_credit", request.POST.get("idem")) as run:
+            if run.repeat:
+                messages.info(request, "Ini sudah dicatat.")
+                return redirect("merchant-customer-credit")
+            try:
+                action = request.POST.get("action")
+                if action == "refund":
+                    receipts.refund_credit(store, customer, buyer, _amount(request.POST.get("amount")),
+                        _date(request.POST.get("date"), timezone.localdate()),
+                        bank_account=_bank(store, request.POST.get("bank_account")),
+                        actor=request.user)
+                    messages.success(request, "Kredit dikembalikan.")
+                elif action == "apply":
+                    invoice = get_object_or_404(Invoice, pk=request.POST.get("invoice"), store=store)
+                    receipts.apply_credit(invoice, _amount(request.POST.get("amount")),
+                        _date(request.POST.get("date"), timezone.localdate()), actor=request.user)
+                    messages.success(request, f"Kredit dipakai untuk invoice {invoice.number}.")
+                else:
+                    raise Http404
+            except (receipts.ReceiptError, LedgerError, InvalidOperation) as error:
+                messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
             else:
-                raise Http404
-        except (receipts.ReceiptError, LedgerError, InvalidOperation) as error:
-            messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
+                run.finish(action)
         return redirect("merchant-customer-credit")
     rows = receipts.credit_balances(store)
     for row in rows:
         row["invoices"] = receipts.open_invoices_for(store, row["customer"], row["name"])
     return render(request, "merchant/customer_credit.html", _merchant_context(request, store,
         rows=rows, banks=_banks(store), total=sum((r["balance"] for r in rows), Decimal(0)),
-        today=timezone.localdate().isoformat(), can_edit=_can_edit(request, store)))
+        today=timezone.localdate().isoformat(), can_edit=_can_edit(request, store), idem_key=idempotency.new_key()))
 
 
 # ---------------------------------------------------------------------------

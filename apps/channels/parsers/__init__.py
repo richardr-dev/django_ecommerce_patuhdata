@@ -7,7 +7,9 @@ def parse_order_file(platform, upload):
     TikTok Shop and Tokopedia share one export format (Tokopedia sellers moved to the TikTok
     Shop Seller Center), so they share a parser. Platforms without an export parser read the
     Lakuin CSV template."""
-    from apps.channels.services import ChannelImportError, parse_orders_csv
+    from apps.channels.parsing import ChannelImportError
+
+    from .template import parse_orders_csv
 
     name = getattr(upload, "name", "").lower()
     if platform == "lazada" and name.endswith((".xlsx", ".csv")):

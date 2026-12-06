@@ -149,7 +149,7 @@
 
 <dialog id="pay-dialog" class="pd-dialog" aria-labelledby="pay-title">
   <form method="post">
-    {% csrf_token %}<input type="hidden" name="action" value="pay">
+    {% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="idem" value="{{ idem_key }}">
     <header><h2 id="pay-title">Bayar tagihan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div>
       <label class="field"><span>Jumlah dibayar</span><input type="number" name="amount" value="{{ amount_due|floatformat:0 }}" min="1" max="{{ amount_due|floatformat:0 }}" step="1" required></label>

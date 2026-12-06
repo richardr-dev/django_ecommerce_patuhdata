@@ -17,7 +17,7 @@ from apps.shops.audit import trail as audit_trail
 from apps.shops.models import AuditLog
 from apps.shops.permissions import maker_may_not_check, roles
 
-from . import approvals
+from . import approvals, idempotency
 from .attachments import for_record as attachment_list
 from .ledger import account_balances, chart_of_accounts, locked_through
 from .models import (
@@ -477,38 +477,45 @@ def merchant_bill_detail(request, bill_id):
         if action == "pay":
             import datetime
             from decimal import InvalidOperation
-            try:
-                amount = Decimal(request.POST.get("amount", "0").replace(",", ""))
-                paid_on_str = request.POST.get("paid_on", "")
-                paid_on = datetime.date.fromisoformat(paid_on_str) if paid_on_str else datetime.date.today()
-                from .bank import bank_accounts
-                bank = next((b for b in bank_accounts(store)
-                    if str(b.pk) == request.POST.get("bank_account")), None)
-                pph_kind = request.POST.get("pph_kind") or ""
-                pph_rate = request.POST.get("pph_rate") or None
-                if approvals.required(store, "bill_payment", amount, request.user):
-                    approvals.submit(store, "bill_payment", amount,
-                        f"Bayar tagihan {bill.supplier.name} {bill.number}".strip(),
-                        {"bill_id": str(bill.pk), "amount": str(amount), "paid_on": paid_on.isoformat(),
-                         "method": request.POST.get("method", "transfer"),
-                         "reference": request.POST.get("reference", "")[:120],
-                         "pph_kind": pph_kind, "pph_rate": pph_rate,
-                         "bank_account_id": bank.pk if bank else None}, request.user, subject=bill)
-                    messages.info(request, "Pembayaran ini perlu persetujuan orang lain karena nilainya besar. "
-                        "Sudah diajukan di menu Persetujuan.")
+
+            with idempotency.once(store, "bill_payment", request.POST.get("idem")) as run:
+                if run.repeat:
+                    messages.info(request, "Pembayaran ini sudah dicatat.")
                     return redirect("merchant-bill-detail", bill_id=bill.id)
-                if maker_may_not_check(store, request.user, bill.created_by, "books.edit"):
-                    messages.error(request, "Orang yang membuat tagihan tidak boleh membayarnya sendiri. "
-                        "Minta admin atau keuangan lain untuk membayar.")
-                    return redirect("merchant-bill-detail", bill_id=bill.id)
-                pay_bill(bill, amount=amount, paid_on=paid_on,
-                    method=request.POST.get("method", "transfer"),
-                    reference=request.POST.get("reference", "")[:120], actor=request.user,
-                    bank_account=bank, withholding=(pph_kind, pph_rate) if pph_kind else None)
-                audit_log(store, request.user, "bill.paid", bill, amount=amount)
-                messages.success(request, "Pembayaran dicatat.")
-            except (PayableError, InvalidOperation, ValueError) as exc:
-                messages.error(request, f"Gagal: {exc}")
+                try:
+                    amount = Decimal(request.POST.get("amount", "0").replace(",", ""))
+                    paid_on_str = request.POST.get("paid_on", "")
+                    paid_on = datetime.date.fromisoformat(paid_on_str) if paid_on_str else datetime.date.today()
+                    from .bank import bank_accounts
+                    bank = next((b for b in bank_accounts(store)
+                        if str(b.pk) == request.POST.get("bank_account")), None)
+                    pph_kind = request.POST.get("pph_kind") or ""
+                    pph_rate = request.POST.get("pph_rate") or None
+                    if approvals.required(store, "bill_payment", amount, request.user):
+                        approvals.submit(store, "bill_payment", amount,
+                            f"Bayar tagihan {bill.supplier.name} {bill.number}".strip(),
+                            {"bill_id": str(bill.pk), "amount": str(amount), "paid_on": paid_on.isoformat(),
+                             "method": request.POST.get("method", "transfer"),
+                             "reference": request.POST.get("reference", "")[:120],
+                             "pph_kind": pph_kind, "pph_rate": pph_rate,
+                             "bank_account_id": bank.pk if bank else None}, request.user, subject=bill)
+                        run.finish("approval")
+                        messages.info(request, "Pembayaran ini perlu persetujuan orang lain karena nilainya besar. "
+                            "Sudah diajukan di menu Persetujuan.")
+                        return redirect("merchant-bill-detail", bill_id=bill.id)
+                    if maker_may_not_check(store, request.user, bill.created_by, "books.edit"):
+                        messages.error(request, "Orang yang membuat tagihan tidak boleh membayarnya sendiri. "
+                            "Minta admin atau keuangan lain untuk membayar.")
+                        return redirect("merchant-bill-detail", bill_id=bill.id)
+                    pay_bill(bill, amount=amount, paid_on=paid_on,
+                        method=request.POST.get("method", "transfer"),
+                        reference=request.POST.get("reference", "")[:120], actor=request.user,
+                        bank_account=bank, withholding=(pph_kind, pph_rate) if pph_kind else None)
+                    run.finish("paid")
+                    audit_log(store, request.user, "bill.paid", bill, amount=amount)
+                    messages.success(request, "Pembayaran dicatat.")
+                except (PayableError, InvalidOperation, ValueError) as exc:
+                    messages.error(request, f"Gagal: {exc}")
         elif action == "receive":
             try:
                 received = receive_bill(bill, actor=request.user)
@@ -550,7 +557,8 @@ def merchant_bill_detail(request, bill_id):
         amount_paid=amount_paid, amount_due=amount_due, today=today,
         paid_pct=min(100, int(amount_paid * 100 / bill.total)) if bill.total else 0,
         has_goods=bool(goods), to_receive=to_receive,
-        payment_methods=BillPayment.METHOD_CHOICES, banks=_banks(store), pph_kinds=WITHHOLDING_KINDS))
+        payment_methods=BillPayment.METHOD_CHOICES, banks=_banks(store), pph_kinds=WITHHOLDING_KINDS,
+        idem_key=idempotency.new_key()))
 
 
 # ---------------------------------------------------------------------------

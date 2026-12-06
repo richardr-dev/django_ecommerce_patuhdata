@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from apps.accounting import bank
+from apps.accounting import bank, idempotency
 from apps.catalog.models import Product, Warehouse
 from apps.orders.forms import MerchantLoginForm
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
@@ -203,7 +203,7 @@ def merchant_pos_shift(request, shift_id):
         can_shift=permissions.can(request.user, store, "pos.shift"),
         can_void=permissions.can(request.user, store, "pos.void"),
         can_refund=permissions.can(request.user, store, "pos.refund"),
-        history=audit_trail(store, shift)))
+        history=audit_trail(store, shift), idem_key=idempotency.new_key()))
 
 
 @login_required(login_url=LOGIN)
@@ -212,14 +212,18 @@ def merchant_pos_paid_out(request, shift_id):
     store = _staff_store(request)
     _require_roles(request, store, SHIFT_ROLES)
     shift = get_object_or_404(PosShift, pk=shift_id, register__store=store)
-    try:
-        pos.record_paid_out(shift, amount=bank.parse_amount(request.POST.get("amount") or "0") or 0,
-            reason=request.POST.get("reason", ""), category=request.POST.get("category", "6900"),
-            actor=request.user)
-    except pos.PosError as error:
-        messages.error(request, str(error))
-    else:
-        messages.success(request, "Kas keluar dicatat.")
+    with idempotency.once(store, "pos_paid_out", request.POST.get("idem")) as run:
+        if run.repeat:
+            return redirect("merchant-pos-shift", shift.pk)
+        try:
+            pos.record_paid_out(shift, amount=bank.parse_amount(request.POST.get("amount") or "0") or 0,
+                reason=request.POST.get("reason", ""), category=request.POST.get("category", "6900"),
+                actor=request.user)
+        except pos.PosError as error:
+            messages.error(request, str(error))
+        else:
+            run.finish("out")
+            messages.success(request, "Kas keluar dicatat.")
     return redirect("merchant-pos-shift", shift.pk)
 
 
@@ -229,14 +233,18 @@ def merchant_pos_paid_in(request, shift_id):
     store = _staff_store(request)
     _require_roles(request, store, roles("pos.refund"))
     shift = get_object_or_404(PosShift, pk=shift_id, register__store=store)
-    try:
-        pos.record_paid_in(shift, amount=bank.parse_amount(request.POST.get("amount") or "0") or 0,
-            fund_from=_account(store, request.POST.get("fund_from")), reason=request.POST.get("reason", ""),
-            actor=request.user)
-    except pos.PosError as error:
-        messages.error(request, str(error))
-    else:
-        messages.success(request, "Kas masuk dicatat.")
+    with idempotency.once(store, "pos_paid_in", request.POST.get("idem")) as run:
+        if run.repeat:
+            return redirect("merchant-pos-shift", shift.pk)
+        try:
+            pos.record_paid_in(shift, amount=bank.parse_amount(request.POST.get("amount") or "0") or 0,
+                fund_from=_account(store, request.POST.get("fund_from")), reason=request.POST.get("reason", ""),
+                actor=request.user)
+        except pos.PosError as error:
+            messages.error(request, str(error))
+        else:
+            run.finish("in")
+            messages.success(request, "Kas masuk dicatat.")
     return redirect("merchant-pos-shift", shift.pk)
 
 

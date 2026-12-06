@@ -1,10 +1,6 @@
-import csv
-import io
 import logging
-import re
-from collections import OrderedDict
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import F
@@ -12,7 +8,6 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.catalog.models import InventoryLevel, Product, ProductVariant
-from apps.channels.adapters import OrderLine
 from apps.integrations.http import ProviderError
 from apps.integrations.reconciliation import confirm_payment
 from apps.orders.inventory import commit_order_inventory, reserve_from_levels, reserve_variant
@@ -31,16 +26,14 @@ from .adapters import (
 from .lifecycle import ORDER_STATUS, REVERSING, _note, apply_partial_returns, sync_order_state
 from .mapping import MappingError, expand_bundle, find_mapping, note_unmapped
 from .models import ChannelBuyer, ChannelListing, ChannelOrder, ImportBatch, SalesChannel
+from .parsers.template import parse_orders_csv  # noqa: F401  (re-exported)
+from .parsing import ChannelImportError, parse_amount  # noqa: F401  (re-exported)
 
 CSV_COLUMNS = ["order_id", "buyer_name", "phone", "address", "sku", "quantity", "unit_price",
     "shipping_cost", "discount", "courier", "tracking_number"]
 
 
 logger = logging.getLogger(__name__)
-
-
-class ChannelImportError(ValueError):
-    pass
 
 
 class StockShortage(ChannelImportError):
@@ -434,53 +427,6 @@ def _reserve(item, product, variant, quantity):
 def _shortage(sku, wanted, available):
     return (f"Stok SKU {sku} kurang: marketplace menjual {wanted}, tersedia {available}. "
         "Tambah stok lalu impor ulang.")
-
-
-def parse_amount(text):
-    """Rupiah from a spreadsheet cell: "15000", "15.000", "Rp 15.000" or "15000,50"."""
-    text = re.sub(r"(?i)rp|\s", "", str(text or ""))
-    if not text:
-        return Decimal(0)
-    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", text):
-        text = text.replace(".", "")
-    try:
-        return Decimal(text.replace(",", "."))
-    except InvalidOperation as error:
-        raise ChannelImportError(f"Nominal tidak valid: {text}") from error
-
-
-def parse_orders_csv(upload):
-    """Group the Lakuin order template (one row per product line) into MarketplaceOrders."""
-    text = upload.read().decode("utf-8-sig") if hasattr(upload, "read") else upload
-    rows = csv.DictReader(io.StringIO(text))
-    rows.fieldnames = [name.strip().lower() for name in rows.fieldnames or []]
-    missing = {"order_id", "sku", "quantity", "unit_price"} - set(rows.fieldnames)
-    if missing:
-        raise ChannelImportError(f"Kolom wajib tidak ada: {', '.join(sorted(missing))}")
-    grouped = OrderedDict()
-    for number, row in enumerate(rows, start=2):
-        order_id = (row.get("order_id") or "").strip()
-        if not order_id:
-            continue
-        try:
-            quantity = int(parse_amount(row.get("quantity")))
-            if quantity <= 0:
-                raise ChannelImportError("jumlah harus lebih dari 0")
-            line = OrderLine(sku=(row.get("sku") or "").strip(), quantity=quantity,
-                unit_price=parse_amount(row.get("unit_price")))
-        except ChannelImportError as error:
-            raise ChannelImportError(f"Baris {number}: {error}") from error
-        head = grouped.setdefault(order_id, {"row": row, "lines": []})
-        head["lines"].append(line)
-    return [MarketplaceOrder(external_id=order_id[:80],
-        buyer_name=(head["row"].get("buyer_name") or "").strip(),
-        phone=(head["row"].get("phone") or "").strip(),
-        address=(head["row"].get("address") or "").strip(), lines=head["lines"],
-        shipping_cost=parse_amount(head["row"].get("shipping_cost")),
-        discount=parse_amount(head["row"].get("discount")),
-        courier=(head["row"].get("courier") or "").strip(),
-        tracking_number=(head["row"].get("tracking_number") or "").strip(), raw=dict(head["row"]))
-        for order_id, head in grouped.items()]
 
 
 # The states a file import records when it takes finished orders only: the sale is done, or it was

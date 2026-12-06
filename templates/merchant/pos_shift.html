@@ -39,12 +39,12 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
   <p class="shift-note">Tunai masuk ke akun {{ register.cash_account.name }}. Kartu dan QRIS menunggu di Piutang EDC / QRIS (1210) sampai bank mencairkannya.</p>
 </section>
 {% if shift.is_open and can_shift %}<section class="panel"><header class="panel-head"><h2>Kas keluar / masuk</h2></header>
-  <form method="post" action="{% url 'merchant-pos-paid-out' shift.pk %}">{% csrf_token %}
+  <form method="post" action="{% url 'merchant-pos-paid-out' shift.pk %}">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}-out">
     <label class="field"><span>Kas keluar (bensin, parkir, dll.)</span><input name="amount" data-rupiah inputmode="numeric" required></label>
     <label class="field"><span>Keterangan</span><input name="reason" maxlength="200" placeholder="mis. parkir, es batu"></label>
     <button class="btn">Catat kas keluar</button>
   </form>
-  {% if can_refund %}<form method="post" action="{% url 'merchant-pos-paid-in' shift.pk %}" style="margin-top:10px;border-top:1px solid var(--ds-line,#d6e6f0);padding-top:14px">{% csrf_token %}
+  {% if can_refund %}<form method="post" action="{% url 'merchant-pos-paid-in' shift.pk %}" style="margin-top:10px;border-top:1px solid var(--ds-line,#d6e6f0);padding-top:14px">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}-in">
     <label class="field"><span>Kas masuk (tambah modal)</span><input name="amount" data-rupiah inputmode="numeric" required></label>
     <label class="field"><span>Dari rekening</span><select name="fund_from" required><option value="">— pilih —</option>{% for account in accounts %}<option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}</select></label>
     <label class="field"><span>Keterangan</span><input name="reason" maxlength="200" placeholder="mis. tambahan modal siang"></label>

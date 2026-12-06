@@ -5,7 +5,7 @@ import io
 
 import openpyxl
 
-from apps.channels.services import ChannelImportError
+from apps.channels.parsing import ChannelImportError
 
 
 def text(value):

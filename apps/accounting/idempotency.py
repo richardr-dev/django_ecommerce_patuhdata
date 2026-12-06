@@ -56,3 +56,40 @@ def release(store, scope, key):
     """The run failed: free the key so the person can correct the form and submit again."""
     if key:
         IdempotencyKey.objects.filter(store=store, scope=scope, key=key.strip()[:64], result_id="").delete()
+
+
+class _Run:
+    def __init__(self, store, scope, key):
+        self.store, self.scope, self.key = store, scope, (key or "").strip()[:64]
+        self.earlier = claim(store, scope, self.key)
+        self.repeat = self.earlier is not None
+        self.finished = False
+
+    def finish(self, result_id):
+        finish(self.store, self.scope, self.key, result_id)
+        self.finished = True
+
+
+class once:
+    """The pattern above as one block. A repeat (same key) sets ``run.repeat`` and ``run.earlier``; leaving the block
+    by an exception, or without ``run.finish(id)`` (the form was refused and shown again), frees the key so the
+    corrected form can be sent. A form without a key (a page opened before the key existed) is never blocked.
+
+        with idempotency.once(store, "receipt", request.POST.get("idem")) as run:
+            if run.repeat:
+                return redirect(...)
+            receipt = receive_payment(...)
+            run.finish(receipt.pk)
+    """
+
+    def __init__(self, store, scope, key):
+        self.run = _Run(store, scope, key)
+
+    def __enter__(self):
+        return self.run
+
+    def __exit__(self, exc_type, exc, tb):
+        run = self.run
+        if not run.repeat and not run.finished:
+            release(run.store, run.scope, run.key)
+        return False

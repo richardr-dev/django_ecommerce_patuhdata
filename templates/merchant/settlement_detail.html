@@ -33,7 +33,7 @@
       {% if settlement.status == "sent" %}<label class="field"><span>Alasan dispute <em>(bila disputed)</em></span><input name="dispute_reason"></label>{% endif %}
       <button class="btn-primary btn-block">Ubah status</button></form>
     {% else %}<p class="dp-help" style="margin:0">Tidak ada perubahan status yang tersedia untuk “{{ settlement.get_status_display }}”.</p>{% endif %}</div></section>
-  {% if settlement.status in "invoiced,partially_paid,paid" %}<section class="panel"><header><h2>Catat pembayaran</h2></header><div class="dp-card-body"><form method="post" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="record_payment">
+  {% if settlement.status in "invoiced,partially_paid,paid" %}<section class="panel"><header><h2>Catat pembayaran</h2></header><div class="dp-card-body"><form method="post" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="record_payment"><input type="hidden" name="idem" value="{{ idem_key }}">
     <div class="field-row"><label class="field"><span>Jumlah</span><input name="amount" data-rupiah required></label><label class="field"><span>Tanggal</span><input type="date" name="payment_date" value="{{ today }}" required></label></div>
     <label class="field"><span>Metode</span><select name="method">{% for code, label in payment_methods %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></label>
     {% if banks %}<label class="field"><span>Masuk ke rekening</span><select name="bank_account"><option value="">Kas utama</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>{% endif %}

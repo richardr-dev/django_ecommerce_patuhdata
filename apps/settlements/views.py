@@ -7,6 +7,7 @@ from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 
+from apps.accounting import idempotency
 from apps.catalog.views import paginate
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
@@ -193,26 +194,32 @@ def settlement_detail(request, pk):
                 messages.error(request, str(exc))
 
         elif action == "record_payment":
-            try:
-                amount = Decimal(request.POST.get("amount", "0").replace(",", "").replace(".", ""))
-                # Handle Indonesian formatting (1.000.000 or 1000000)
-                raw = request.POST.get("amount", "").strip()
-                # Strip Rp and spaces
-                raw = raw.replace("Rp", "").replace(" ", "").replace(".", "").replace(",", ".")
-                amount = Decimal(raw)
-                payment_date = parse_date(request.POST.get("payment_date", "")) or date.today()
-                method = request.POST.get("method", "bank_transfer")
-                reference = request.POST.get("reference", "").strip()
-                pay_notes = request.POST.get("pay_notes", "").strip()
-                from apps.accounting.bank import bank_accounts
-                bank = next((b for b in bank_accounts(store)
-                    if str(b.pk) == request.POST.get("bank_account")), None)
-                record_payment(settlement, amount, payment_date, method=method,
-                               reference=reference, notes=pay_notes,
-                               recorded_by=request.user, bank_account=bank)
-                messages.success(request, f"Pembayaran Rp{amount:,.0f} dicatat.")
-            except (SettlementError, InvalidOperation) as exc:
-                messages.error(request, f"Gagal mencatat pembayaran: {exc}")
+            with idempotency.once(store, "settlement_payment", request.POST.get("idem")) as run:
+                if run.repeat:
+                    messages.info(request, "Pembayaran ini sudah dicatat.")
+                    return redirect("settlement-detail", pk=settlement.pk)
+                try:
+                    from apps.accounting.bank import parse_amount
+                    amount = parse_amount(request.POST.get("amount"))   # 1.250.000 / 1250000.00 / 1.250.000,50
+                    if amount is None:
+                        raise InvalidOperation("Isi jumlah pembayaran.")
+                    payment_date = parse_date(request.POST.get("payment_date", "")) or date.today()
+                    method = request.POST.get("method", "bank_transfer")
+                    reference = request.POST.get("reference", "").strip()
+                    pay_notes = request.POST.get("pay_notes", "").strip()
+                    from apps.accounting.bank import bank_accounts
+                    bank = next((b for b in bank_accounts(store)
+                        if str(b.pk) == request.POST.get("bank_account")), None)
+                    payment = record_payment(settlement, amount, payment_date, method=method,
+                                   reference=reference, notes=pay_notes,
+                                   recorded_by=request.user, bank_account=bank)
+                    run.finish(getattr(payment, "pk", "paid"))
+                    from apps.shops.audit import log
+                    log(store, request.user, "settlement.payment_recorded", settlement, amount=amount,
+                        reference=reference)
+                    messages.success(request, "Pembayaran dicatat.")
+                except (SettlementError, InvalidOperation) as exc:
+                    messages.error(request, f"Gagal mencatat pembayaran: {exc}")
 
         elif action == "void_payment":
             payment = get_object_or_404(SettlementPayment, pk=request.POST.get("payment_id"), settlement=settlement)
@@ -256,6 +263,7 @@ def settlement_detail(request, pk):
     return render(request, "merchant/settlement_detail.html", _merchant_context(
         request, store,
         settlement=settlement,
+        idem_key=idempotency.new_key(),
         lines=lines,
         payments=payments,
         candidate_orders=candidate_orders,

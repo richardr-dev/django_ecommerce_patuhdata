@@ -20,7 +20,7 @@ from apps.shops.permissions import roles
 
 from . import assets as asset_service
 from . import bank as bank_service
-from . import reports
+from . import idempotency, reports
 from .attachments import for_record as attachment_list
 from .ledger import (
     ACCUMULATED_DEPRECIATION,
@@ -238,36 +238,43 @@ def merchant_cash_new(request):
     if kind not in dict(CashTransaction.KINDS):
         kind = CashTransaction.SPEND
     if request.method == "POST":
-        try:
-            bank = next(b for b in banks if str(b.pk) == request.POST.get("bank_account"))
-            target = next((b for b in banks if str(b.pk) == request.POST.get("to_bank_account")),
-                None)
-            lines = [(code, text, _amount(value)) for code, text, value in zip(
-                request.POST.getlist("account[]"), request.POST.getlist("line_description[]"),
-                request.POST.getlist("amount[]"), strict=False)]
-            txn = bank_service.record_cash_transaction(store, kind=kind, bank_account=bank,
-                date=_date(request.POST.get("date"), timezone.localdate()), lines=lines,
-                contact=request.POST.get("contact", ""), reference=request.POST.get("reference", ""),
-                description=request.POST.get("description", ""), tax=_amount(request.POST.get("tax")),
-                to_bank_account=target, amount=_amount(request.POST.get("amount")),
-                actor=request.user)
-        except StopIteration:
-            messages.error(request, "Pilih rekening.")
-        except (bank_service.BankError, LedgerError, InvalidOperation) as error:
-            messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
-        else:
-            _audit(request, store, "cash.created", txn, kind=kind, total=str(txn.total))
-            messages.success(request, f"{txn.get_kind_display()} Rp{txn.total:,.0f} dicatat."
-                .replace(",", "."))
-            if request.POST.get("next") == "new":
-                return redirect(f"{request.path}?kind={kind}&bank={txn.bank_account_id}")
-            return redirect("merchant-cash-detail", txn.pk)
+        with idempotency.once(store, "cash", request.POST.get("idem")) as run:
+            if run.repeat:
+                messages.info(request, "Transaksi ini sudah dicatat.")
+                return redirect("merchant-cash-detail", run.earlier) if run.earlier else redirect("merchant-bank-accounts")
+            try:
+                bank = next(b for b in banks if str(b.pk) == request.POST.get("bank_account"))
+                target = next((b for b in banks if str(b.pk) == request.POST.get("to_bank_account")),
+                    None)
+                lines = [(code, text, _amount(value)) for code, text, value in zip(
+                    request.POST.getlist("account[]"), request.POST.getlist("line_description[]"),
+                    request.POST.getlist("amount[]"), strict=False)]
+                txn = bank_service.record_cash_transaction(store, kind=kind, bank_account=bank,
+                    date=_date(request.POST.get("date"), timezone.localdate()), lines=lines,
+                    contact=request.POST.get("contact", ""), reference=request.POST.get("reference", ""),
+                    description=request.POST.get("description", ""), tax=_amount(request.POST.get("tax")),
+                    to_bank_account=target, amount=_amount(request.POST.get("amount")),
+                    actor=request.user)
+            except StopIteration:
+                messages.error(request, "Pilih rekening.")
+            except (bank_service.BankError, LedgerError, InvalidOperation) as error:
+                messages.error(request, f"Gagal: {error}" if str(error) else "Jumlah tidak valid.")
+            else:
+                run.finish(txn.pk)
+                _audit(request, store, "cash.created", txn, kind=kind, total=str(txn.total))
+                messages.success(request, f"{txn.get_kind_display()} Rp{txn.total:,.0f} dicatat."
+                    .replace(",", "."))
+                if request.POST.get("next") == "new":
+                    return redirect(f"{request.path}?kind={kind}&bank={txn.bank_account_id}")
+                return redirect("merchant-cash-detail", txn.pk)
     return render(request, "merchant/cash_new.html", _merchant_context(request, store,
         kind=kind, kinds=CashTransaction.KINDS, banks=banks,
         selected_bank=request.GET.get("bank") or request.POST.get("bank_account") or (
             banks[0].pk if banks else ""),
         accounts=_grouped(_posting_accounts(store)), today=timezone.localdate().isoformat(),
         locked_through=locked_through(store), post=request.POST,
+        idem_key=request.POST.get("idem") if request.POST.get("next") != "new" and request.POST.get("idem")
+            else idempotency.new_key(),
         suggested={"receive": EQUITY, "spend": "6900"}.get(kind, "")))
 
 

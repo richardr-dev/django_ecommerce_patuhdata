@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import openpyxl
 
-from apps.channels.services import ChannelImportError, parse_amount
+from apps.channels.parsing import ChannelImportError, parse_amount
 
 ORDER_WORDS = ("no. pesanan", "nomor pesanan", "order id", "order/adjustment id", "order no")
 NET_WORDS = ("total penghasilan", "jumlah dana dilepas", "dana dilepas", "total settlement",

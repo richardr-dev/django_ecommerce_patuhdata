@@ -335,7 +335,29 @@ class EmailBroadcastRecipient(models.Model):
         constraints = [models.UniqueConstraint(fields=["broadcast", "email"], name="one_email_per_broadcast")]
 
 
+class AuditImmutable(Exception):
+    pass
+
+
+class AppendOnlyQuerySet(models.QuerySet):
+    """A log is append-only: nothing rewrites or removes what was recorded. The only update allowed is Django's own
+    bookkeeping when a related row goes: blanking the fields named in the model's ``NULLED_ON_DELETE``
+    (``SET_NULL``). A ``CASCADE`` delete (a company removed on Konsol partner, only when it has no books) deletes
+    without calling this queryset."""
+
+    def update(self, **kwargs):
+        if kwargs and set(kwargs) <= set(self.model.NULLED_ON_DELETE) and all(v is None for v in kwargs.values()):
+            return super().update(**kwargs)
+        raise AuditImmutable("Riwayat aktivitas tidak boleh diubah.")
+
+    def delete(self):
+        raise AuditImmutable("Riwayat aktivitas tidak boleh dihapus.")
+
+
 class AuditLog(models.Model):
+    """What a person did in a company (``shops.audit.log``), shown as each document's history. Append-only."""
+    NULLED_ON_DELETE = ("actor",)
+    objects = AppendOnlyQuerySet.as_manager()
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="audit_logs")
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     action = models.CharField(max_length=100)
@@ -343,6 +365,14 @@ class AuditLog(models.Model):
     object_id = models.CharField(max_length=100)
     details = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise AuditImmutable("Riwayat aktivitas tidak boleh diubah.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AuditImmutable("Riwayat aktivitas tidak boleh dihapus.")
 
 
 class StorePage(models.Model):
@@ -468,7 +498,9 @@ class PlatformSettings(models.Model):
 
 class PlatformLog(models.Model):
     """What the partner changed on the platform, and from what to what: plans and prices, companies, trials,
-    subscriptions, users, platform settings. Rows are only ever added."""
+    subscriptions, users, platform settings. Rows are only ever added (``AppendOnlyQuerySet``)."""
+    NULLED_ON_DELETE = ("actor", "store")
+    objects = AppendOnlyQuerySet.as_manager()
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     actor_name = models.CharField(max_length=150, blank=True)
     action = models.CharField(max_length=60, db_index=True)
@@ -480,3 +512,11 @@ class PlatformLog(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise AuditImmutable("Riwayat platform tidak boleh diubah.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AuditImmutable("Riwayat platform tidak boleh dihapus.")

@@ -814,8 +814,21 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   into Utang usaha and books only the price difference to Selisih harga pembelian (5150); voiding that bill
   reopens the receipt. The warehouse role may receive goods but not bill them. `controls.grni_tie` checks it.
 - **Double submits**: forms that create money documents carry `<input name="idem" value="{{ idem_key }}">`
-  and call `idempotency.claim / finish / release` (a claim older than two minutes with no result is stale).
-  A new create form for an invoice, bill, receipt, payment or transfer must do the same.
+  and claim it. New code uses `with idempotency.once(store, scope, request.POST.get("idem")) as run:` (`run.repeat` /
+  `run.earlier` on a resubmit, `run.finish(id)` on success; a refusal or exception frees the key so the corrected form
+  goes through; no key = never blocked). Several forms on one page each get their own key (`{{ idem_key }}-r{{ n }}`).
+  Until 2026-12-07 Terima pembayaran, Kas & bank, Nota kredit, Bayar tagihan, settlement payment, kredit pelanggan
+  and POS kas masuk/keluar had none; `tests/test_architecture.py` now fails for any POST view that calls a money
+  service (`MONEY_CALLS`) without `idempotency`, unless the service refuses a second run itself (`NATURALLY_ONCE`).
+- **Architecture fitness tests** (`tests/test_architecture.py`, 2026-12-07): (1) **parsers are pure**: everything in
+  `apps/channels/parsers/`, `parsing.py` and `adapters.py` imports only those three and the standard library / openpyxl,
+  never models, services or `django.db`; the shared error and amount reader live in `channels/parsing.py`
+  (`parse_amount` reads both locales: "15,000" and "15.000" are 15000; `services` re-exports both), the template CSV
+  parser in `parsers/template.py`. (2) money forms idempotent (above). (3) **logs are append-only**: `AuditLog` and
+  `PlatformLog` use `AppendOnlyQuerySet` + `save`/`delete` guards (`AuditImmutable`); only `NULLED_ON_DELETE` fields
+  may be blanked by Django's `SET_NULL`, a company's own log goes with it by `CASCADE`. (4) **history is never
+  destroyed**: no migration may `RemoveField` / `DeleteModel` / `RenameField` / `RenameModel` (keep the column and stop
+  using it) unless listed with its reason in `ALLOWED_DESTRUCTIVE`, and every `RunPython` / `RunSQL` has a reverse.
 - **Intercompany** (`accounting/intercompany.py`): brands of one Organization are separate legal entities.
   A transfer moves stock out of one store and into the other at the transfer price and posts one entry in
   each book (seller: 1260 Piutang antar perusahaan / 4150 Penjualan antar perusahaan and HPP / Persediaan;

@@ -17,7 +17,7 @@ from apps.channels.adapters import (
     normalize_state,
     parse_marketplace_time,
 )
-from apps.channels.services import ChannelImportError, parse_amount
+from apps.channels.parsing import ChannelImportError, parse_amount
 
 from ._sheet import get as _cell
 from ._sheet import rows_of
