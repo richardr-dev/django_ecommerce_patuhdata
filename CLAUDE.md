@@ -444,6 +444,20 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   **Beranda** (`recon.todo_items`, added to "Perlu tindakan" for anyone with `channels.income`, Starter too): marketplace
   orders not released after `LATE_DAYS`, and (full books only, since matching needs Kas & bank) withdrawals not on
   the bank statement after `LATE_TRANSFER` days, both linking Rekonsiliasi marketplace.
+- **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
+  `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
+  `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission
+  `channels.income` to change, `books.view` to read, audit `marketplace.fees_saved`; tests `tests/test_margin_guard.py`
+  with the worked example). Platforms Shopee, TikTok Shop, Tokopedia, Lazada, Blibli (Blibli has no import yet). The
+  cut per marketplace: admin/komisi, program & layanan, transaksi, afiliasi, iklan (% of the price), a fixed fee per
+  order, PPh %, target margin; from the company's table, else rough `DEFAULTS` shown as "perkiraan". **Tarif nyata**
+  (`real_rates`): what released orders of the last 90 days actually lost (`ChannelOrderIncome` / goods value =
+  order total − shipping), shown beside the table, "Pakai tarif nyata" copies it. Price = (HPP + fixed) ÷ ((1 − PPh −
+  margin) ÷ (1 + PPN) − cut), rounded up to Rp100 (`price_for`; margin 0 = harga impas); PKP: price includes PPN, margin
+  on the DPP. Every active product / size is checked at its average price actually sold on that marketplace (else the
+  catalog price): Rugi / Tipis / Tanpa HPP / Aman, losses first. Beranda (`recon.todo_items`) warns about products that
+  **sold at a loss** in the last 90 days (`losing_sales`, only what sold, so it stays quick). The quick calculator's
+  script mirrors `price_for`. Not built: per-category fees, a partner-wide default table, pushing prices to the API.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

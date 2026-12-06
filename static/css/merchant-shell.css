@@ -2078,3 +2078,27 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #f2f4f7; }
 .api-scopes label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; }
 .api-scopes input[type=checkbox] { width: auto; height: auto; margin-top: 2px; }
 .api-scopes select { max-width: 220px; }
+
+/* Kalkulator harga marketplace (templates/merchant/margin_calculator.html) */
+.mg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.mg-calc { display: grid; gap: 16px; padding: 16px 18px 18px; }
+.mg-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mg-inputs .field { margin: 0; }
+.mg-out { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.mg-out > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 12px;
+  border-radius: 10px; background: #f4f8fb; }
+.mg-out dt { font-size: 12.5px; color: var(--ds-muted, #5b7186); }
+.mg-out dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ds-ink, #012441); }
+.mg-out .mg-key { background: #eaf7fe; box-shadow: inset 0 0 0 1px #bfe8fb; }
+.mg-out .mg-key dd { color: var(--ds-primary, #0b6fb8); font-size: 16px; }
+.mg-note { margin: 0; font-size: 13px; font-weight: 600; color: var(--ds-bad, #c92a2a); }
+.mg-rates { padding: 0 0 16px; }
+.mg-rates input { width: 92px; min-height: 34px; padding: 4px 10px; border: 1px solid #9fbfd6; border-radius: 8px; text-align: right;
+  font: inherit; font-variant-numeric: tabular-nums; }
+.mg-rates input[readonly] { background: #f4f8fb; border-color: var(--ds-line, #d6e6f0); }
+.mg-rates .mg-up { color: var(--ds-bad, #c92a2a); font-weight: 700; }
+.mg-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 14px 18px 0; }
+.mg-tiles { margin: 20px 0; }
+.mg-tiles a.tile { text-decoration: none; color: inherit; }
+@media (max-width: 1100px) { .mg-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .mg-inputs, .mg-out { grid-template-columns: 1fr; } }

@@ -1,0 +1,99 @@
+{% extends "merchant/base.html" %}{% load books icons %}{% block title %}Kalkulator harga marketplace{% endblock %}{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Kalkulator harga marketplace</h1>
+  <p>Berapa yang benar-benar Anda terima setelah potongan {{ platform_label }}, iklan dan pajak, dan harga minimal supaya margin tetap terjaga. Produk yang rugi atau marginnya tipis ada di atas.</p></div>
+  <div class="dp-actions"><a class="btn" href="?mp={{ platform }}{% if status %}&status={{ status }}{% endif %}&format=csv" data-no-soft>{% icon "download" %} Unduh CSV</a></div></div>
+
+<nav class="tabs" aria-label="Marketplace">{% for code, label, has_shop in platforms %}<a href="?mp={{ code }}"{% if code == platform %} class="on" aria-current="page"{% endif %}>{{ label }}{% if not has_shop %} <small class="muted">· belum ada toko</small>{% endif %}</a>{% endfor %}</nav>
+
+{% if rates.source == "default" %}<div class="notice">{% icon "alert" %}<span><b>Tarif {{ platform_label }} di bawah masih perkiraan.</b> Potongan marketplace berbeda per kategori, jenis toko (biasa, Star, Mall) dan program yang diikuti, dan sering berubah. {% if real %}Tekan <b>Pakai tarif nyata</b> untuk memakai potongan yang benar-benar terjadi di {{ real.orders }} pesanan Anda {{ real.days }} hari terakhir.{% else %}Samakan dengan Seller Center Anda, atau impor Penghasilan supaya tarif nyata terhitung otomatis.{% endif %}</span></div>{% endif %}
+
+<div class="mg-grid">
+  <section class="panel"><header><div><h2>Hitung satu produk</h2><p>Ketik harga pokok; harga jual boleh dikosongkan.</p></div></header>
+    <div class="mg-calc" data-mg-calc data-fee="{{ rates.fee_pct|stringformat:'s' }}" data-ads="{{ rates.ads_pct|stringformat:'s' }}" data-fixed="{{ rates.fixed_fee|stringformat:'s' }}" data-pph="{{ rates.pph_pct|stringformat:'s' }}" data-vat="{{ check.vat|stringformat:'s' }}">
+      <div class="mg-inputs">
+        <label class="field"><span>Harga pokok (HPP) per unit</span><input data-rupiah inputmode="numeric" data-mg="cost" placeholder="mis. 60.000"></label>
+        <label class="field"><span>Target margin %</span><input inputmode="decimal" data-mg="target" value="{{ rates.target_pct|floatformat:'-2' }}"></label>
+        <label class="field"><span>Harga jual di {{ platform_label }} (opsional)</span><input data-rupiah inputmode="numeric" data-mg="price" placeholder="kosongkan = pakai saran"></label>
+      </div>
+      <dl class="mg-out">
+        <div><dt>Harga impas (laba 0)</dt><dd data-mg-out="even">–</dd></div>
+        <div class="mg-key"><dt>Harga minimal untuk target</dt><dd data-mg-out="target">–</dd></div>
+        <div><dt>Potongan marketplace + iklan</dt><dd data-mg-out="cut">–</dd></div>
+        <div><dt>PPh{% if check.is_pkp %} + PPN{% endif %}</dt><dd data-mg-out="tax">–</dd></div>
+        <div><dt>Uang diterima per unit</dt><dd data-mg-out="received">–</dd></div>
+        <div class="mg-key"><dt>Laba per unit</dt><dd data-mg-out="profit">–</dd></div>
+        <div><dt>Margin</dt><dd data-mg-out="margin">–</dd></div>
+      </dl>
+      <p class="muted mg-note" data-mg-out="note"></p>
+    </div>
+  </section>
+
+  <section class="panel"><header><div><h2>Potongan {{ platform_label }}</h2><p>{% if rates.source == "own" %}Tarif milik perusahaan ini.{% else %}Perkiraan awal.{% endif %}{% if real %} Kolom <b>Nyata</b>: rata-rata {{ real.orders }} pesanan yang dananya cair {{ real.days }} hari terakhir.{% endif %}</p></div></header>
+    <form method="post" class="mg-rates">{% csrf_token %}<input type="hidden" name="mp" value="{{ platform }}">
+      <table class="tbl"><thead><tr><th>Potongan</th><th class="num">Dipakai %</th>{% if real %}<th class="num">Nyata %</th>{% endif %}</tr></thead><tbody>
+      {% for name, label, value, actual in parts %}<tr><td>{{ label }}</td><td class="num"><input name="{{ name }}" inputmode="decimal" value="{{ value|floatformat:'-2' }}" aria-label="{{ label }} %"{% if not can_edit %} readonly{% endif %}></td>{% if real %}<td class="num{% if actual > value %} mg-up{% endif %}">{{ actual|floatformat:'-2' }}</td>{% endif %}</tr>{% endfor %}
+      <tr><td>Biaya tetap per pesanan</td><td class="num"><input name="fixed_fee" data-rupiah inputmode="numeric" value="{{ rates.fixed_fee|floatformat:'0' }}" aria-label="Biaya tetap per pesanan"{% if not can_edit %} readonly{% endif %}></td>{% if real %}<td class="num muted">–</td>{% endif %}</tr>
+      <tr><td>PPh (final UMKM / PPh 22 marketplace)</td><td class="num"><input name="pph_pct" inputmode="decimal" value="{{ rates.pph_pct|floatformat:'-2' }}" aria-label="PPh %"{% if not can_edit %} readonly{% endif %}></td>{% if real %}<td class="num">{{ real.pph_pct|floatformat:'-2' }}</td>{% endif %}</tr>
+      <tr><td><b>Target margin</b></td><td class="num"><input name="target_pct" inputmode="decimal" value="{{ rates.target_pct|floatformat:'-2' }}" aria-label="Target margin %"{% if not can_edit %} readonly{% endif %}></td>{% if real %}<td></td>{% endif %}</tr>
+      <tr><td><b>Total potongan</b> (tanpa PPh)</td><td class="num"><b>{{ rates.cut_pct|floatformat:'-2' }}%</b></td>{% if real %}<td class="num"><b>{{ real.cut_pct|floatformat:'-2' }}%</b></td>{% endif %}</tr>
+      </tbody></table>
+      {% if can_edit %}<div class="mg-actions"><button class="btn-primary" name="action" value="save">Simpan tarif</button>{% if real %}<button class="btn" name="action" value="use_real" data-confirm="Ganti tarif {{ platform_label }} dengan potongan nyata {{ real.days }} hari terakhir? Biaya tetap dan target margin tidak berubah." data-confirm-tone="neutral" data-confirm-ok="Pakai tarif nyata">Pakai tarif nyata</button>{% endif %}</div>{% endif %}
+    </form>
+  </section>
+</div>
+
+<div class="tiles mg-tiles">
+  {% for key, label in statuses %}{% if key %}<a class="tile{% if status == key %} accent{% endif %}" href="?mp={{ platform }}&status={{ key }}"><small>{{ label }}</small><strong>{% if key == "loss" %}{{ check.counts.loss }}{% elif key == "thin" %}{{ check.counts.thin }}{% elif key == "nocost" %}{{ check.counts.nocost }}{% else %}{{ check.counts.ok }}{% endif %}</strong><span>{% if key == "loss" %}rugi per unit terjual{% elif key == "thin" %}margin di bawah {{ rates.target_pct|floatformat:'-2' }}%{% elif key == "nocost" %}harga pokok belum diisi{% else %}margin terjaga{% endif %}</span></a>{% endif %}{% endfor %}
+</div>
+
+<section class="panel"><header><div><h2>Semua produk di {{ platform_label }}</h2><p>Dihitung dari harga rata-rata yang benar-benar terjual di {{ platform_label }} 90 hari terakhir; produk yang belum terjual memakai harga jual di katalog. {% if check.is_pkp %}Harga termasuk PPN {{ vat_pct|floatformat:'-2' }}%; margin dihitung dari DPP.{% endif %}</p></div>
+  {% if status %}<a class="btn" href="?mp={{ platform }}">Tampilkan semua</a>{% endif %}</header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Produk</th><th class="num">HPP</th><th class="num">Harga dipakai</th><th class="num">Diterima</th><th class="num">Laba / unit</th><th class="num">Margin</th><th>Status</th><th class="num">Harga impas</th><th class="num">Harga target</th></tr></thead><tbody>
+  {% for row in rows %}<tr>
+    <td><a href="{% url 'merchant-entity-edit' 'products' row.product.pk %}"><b>{{ row.name }}</b></a><br><small><code>{{ row.sku }}</code>{% if row.sold_units %} · terjual {{ row.sold_units }}{% endif %}</small></td>
+    <td class="num">{% if row.cost %}{{ row.cost|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
+    <td class="num">{{ row.basis|rp }}{% if row.sold_avg %}<br><small class="muted">rata-rata terjual</small>{% elif row.sold_units == 0 %}<br><small class="muted">harga katalog</small>{% endif %}</td>
+    <td class="num">{% if row.quote %}{{ row.quote.received|rp }}{% else %}–{% endif %}</td>
+    <td class="num">{% if row.quote %}<b{% if row.quote.profit < 0 %} class="stock-minus"{% endif %}>{{ row.quote.profit|rp }}</b>{% else %}–{% endif %}</td>
+    <td class="num">{% if row.quote %}{{ row.quote.margin|floatformat:'1' }}%{% else %}–{% endif %}</td>
+    <td><span class="pill {% if row.status == 'loss' %}pill-overdue{% elif row.status == 'thin' %}pill-pending{% elif row.status == 'ok' %}pill-paid{% else %}pill-void{% endif %}">{{ row.label }}</span></td>
+    <td class="num">{% if row.break_even %}{{ row.break_even|rp }}{% else %}–{% endif %}</td>
+    <td class="num">{% if row.suggested %}<b>{{ row.suggested|rp }}</b>{% elif row.quote %}<small class="muted">potongan terlalu besar</small>{% else %}<a href="{% url 'merchant-entity-edit' 'products' row.product.pk %}">Isi HPP</a>{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="9">Tidak ada produk{% if status %} dengan status ini{% endif %}.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if total_rows > 500 %}<p class="muted" style="margin-top:8px">Menampilkan 500 dari {{ total_rows }} baris. Unduh CSV untuk semuanya.</p>{% endif %}
+</section>
+
+<script>
+(function () {
+  var box = document.querySelector("[data-mg-calc]");
+  if (!box) return;
+  function num(t){t=String(t==null?"":t).replace(/\s/g,"");if(!t)return 0;if(t.indexOf(",")>-1&&t.lastIndexOf(",")>t.lastIndexOf("."))t=t.replace(/\./g,"").replace(",",".");else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t))t=t.replace(/\./g,"");else t=t.replace(/,/g,"");return parseFloat(t)||0;}
+  var fee = num(box.dataset.fee), ads = num(box.dataset.ads), fixed = num(box.dataset.fixed), pph = num(box.dataset.pph), vat = num(box.dataset.vat);
+  function money(n) { return window.pdMoney ? window.pdMoney(Math.round(n)) : Math.round(n).toLocaleString("id-ID"); }
+  function input(name) { return box.querySelector('[data-mg="' + name + '"]'); }
+  function out(name, text) { box.querySelector('[data-mg-out="' + name + '"]').textContent = text; }
+  function priceFor(cost, margin) {   /* same formula as margin_guard.price_for */
+    var d = (1 - (pph + margin) / 100) / (1 + vat) - (fee + ads) / 100;
+    return d > 0 ? Math.ceil((cost + fixed) / d / 100) * 100 : null;
+  }
+  function show() {
+    var cost = num(input("cost").value), target = num(input("target").value), typed = num(input("price").value);
+    if (!cost) { ["even", "target", "cut", "tax", "received", "profit", "margin"].forEach(function (k) { out(k, "–"); }); out("note", ""); return; }
+    var even = priceFor(cost, 0), aim = priceFor(cost, target);
+    out("even", even ? money(even) : "tidak mungkin");
+    out("target", aim ? money(aim) : "tidak mungkin");
+    var price = typed || aim || 0, dpp = price / (1 + vat);
+    var cut = price * (fee + ads) / 100 + fixed, tax = dpp * pph / 100 + (price - dpp);
+    var profit = dpp - cut - dpp * pph / 100 - cost;
+    out("cut", money(cut)); out("tax", money(tax)); out("received", money(price - cut - dpp * pph / 100));
+    out("profit", money(profit)); out("margin", dpp ? (profit / dpp * 100).toLocaleString("id-ID", {maximumFractionDigits: 1}) + "%" : "–");
+    out("note", !aim ? "Potongan marketplace, PPh dan target margin sudah 100% atau lebih: turunkan target atau potongan." :
+      typed && profit < 0 ? "Di harga ini Anda rugi " + money(-profit) + " per unit." :
+      typed && typed < aim ? "Di bawah target margin. Naikkan ke " + money(aim) + " untuk margin " + target + "%." : "");
+  }
+  box.querySelectorAll("input").forEach(function (el) { el.addEventListener("input", show); });
+  show();
+})();
+</script>
+{% endblock %}

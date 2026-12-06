@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 from django.db import models
 
@@ -344,3 +345,23 @@ class OrderImportJob(models.Model):
     @property
     def running(self):
         return self.status in (self.QUEUED, self.RUNNING)
+
+
+class MarketplaceFeeProfile(models.Model):
+    """A company's own table of what one marketplace takes (Kalkulator harga marketplace, ``margin_guard.py``):
+    percentages of the price, a fixed fee per order, PPh, and the margin the company wants to keep there."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="marketplace_fee_profiles")
+    platform = models.CharField(max_length=20)
+    admin_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    service_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    payment_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    affiliate_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    ads_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    fixed_fee = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    pph_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.5"))
+    target_pct = models.DecimalField(max_digits=5, decimal_places=2, default=20)
+    updated_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["store", "platform"], name="unique_store_marketplace_fees")]

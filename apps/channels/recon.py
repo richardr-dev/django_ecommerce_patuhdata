@@ -248,6 +248,14 @@ def todo_items(store, today=None, *, full_books=True):
     if count:
         items.append({"count": count, "label": f"pesanan marketplace belum cair lewat {LATE_DAYS} hari "
             f"({_rp(total)})", "url": url, "action": "Periksa →", "icon": "alert", "tone": "warn"})
+    from .margin_guard import LABELS, losing_sales
+    losing = losing_sales(store, today)
+    if losing:
+        where = ", ".join(sorted({LABELS[row["platform"]] for row in losing}))
+        items.append({"count": len(losing), "label": f"produk terjual rugi di {where} 90 hari terakhir "
+            f"(rugi {_rp(sum(row['loss'] for row in losing))})",
+            "url": reverse("merchant-margin-calculator") + f"?mp={losing[0]['platform']}&status=loss",
+            "action": "Atur harga →", "icon": "alert", "tone": "bad"})
     if full_books:
         late = 0
         for channel in shops(store):

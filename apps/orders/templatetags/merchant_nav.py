@@ -163,6 +163,7 @@ NAV = [
             Link("Impor pesanan", "merchant-import"),
             Link("Penghasilan & biaya", "merchant-income-import"),
             Link("Rekonsiliasi marketplace", "merchant-marketplace-recon"),
+            Link("Kalkulator harga", "merchant-margin-calculator"),
             Link("Pemetaan SKU", "merchant-sku-map"),
             Link("Stok per channel", "merchant-channel-stock"),
             Link("Pembeli marketplace", "merchant-channel-buyers"),
