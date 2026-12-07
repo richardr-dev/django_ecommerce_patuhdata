@@ -198,19 +198,6 @@ def _sheet_date(value, months):
     return shown, fixed
 
 
-# Remarks a book writes in Ongkir or Keterangan: "Return" (the order came back), "Barang dari gudang Abshop" (sent from
-# that location), "Kirim ke ABShop" (taken to a mitra or another warehouse: not a sale to a buyer, asked).
-RETURN_REMARK = re.compile(r"retur", re.IGNORECASE)
-FROM_REMARK = re.compile(r"\b(?:dari|di)\s*(?:gudang|gdg)\s*(.+)", re.IGNORECASE)
-TO_REMARK = re.compile(r"(?:^|kirim\s*)ke\s*(?:gudang|gdg)?\s*(.+)", re.IGNORECASE)
-
-
-def _remark(row, raw_fee):
-    """The row's remark text: Keterangan plus any words typed in the Ongkir cell."""
-    words = [row.get("description", "")] + ([raw_fee] if raw_fee and _number(raw_fee) is None else [])
-    return " · ".join(w.strip() for w in words if w and w.strip())
-
-
 def _workbook_sales_rows(upload):
     """Every month sheet of a hand-kept sales book (one sheet per month, title rows above the header, a hint row
     under it, merged cells over an order's items) as one list of row dicts, plus ``merges`` and notes. A sheet
@@ -385,7 +372,6 @@ def invoice_rows(store, upload):
             raise ValueError("Kolom wajib: Tanggal, SKU, Jumlah, Nama Pelanggan (atau Date, SKU, Qty, Customer Name). "
                              "Gunakan template yang bisa diunduh di halaman ini.")
         cut, text_fees, empty_qty, samples, unnamed = 0, 0, 0, 0, 0
-        from_rows, sent_rows, unsold = [], [], []
         order_col = _order_header(headers)
         grouped = _group_merged_orders(rows, merges, order_col)
         if grouped:
@@ -406,36 +392,16 @@ def invoice_rows(store, upload):
                 samples += 1
             qty = row.get("qty", "")
             where = f"{row['_sheet']} baris {row['_row']}" if "_sheet" in row else ""
-            remark = _remark(row, row.get("ongkir") or row.get("ongkos kirim") or "") if where else ""
-            came_back = bool(remark and RETURN_REMARK.search(remark))
             if not qty:
                 # a hand-kept book: an empty Qty is asked, never guessed; the error names the sheet and its row
                 qty = f"- ({where})" if where else "1"
-                empty_qty += bool(where) and not came_back
+                empty_qty += bool(where)
             if where:
                 day = _first(row, "date", "tanggal")
                 if not day:
                     row["date"] = f"kosong ({where})"          # never today's date for a sale in a book
                 elif day.endswith(")"):
                     row["date"] = f"{day[:-1]} · {where})"
-            from_place = ""
-            if remark:
-                from apps.channels.status_choice import SALE, sheet_guess
-                if came_back and sheet_guess(status) == SALE and qty.startswith("- ("):
-                    # "Return" with the Qty emptied: the order came back before it was a sale. Nothing sold,
-                    # nothing to credit; left out (Status di file can still change it).
-                    status = row["status"] = "Tidak terjual (kembali, Qty kosong)"
-                    unsold.append(where)
-                elif came_back and sheet_guess(status) == SALE:
-                    # "Return" written beside a Sales status: the order came back. Shown as its own status in
-                    # Status di file, so the person may still call it a sale.
-                    status = row["status"] = "Retur (ditulis di Ongkir/Keterangan)"
-                found = FROM_REMARK.search(remark)
-                if found:
-                    from_place = found.group(1).split("·")[0].strip(" .,")
-                    from_rows.append(where)
-                elif TO_REMARK.search(remark) and not RETURN_REMARK.search(remark):
-                    sent_rows.append(f"{where} ({remark})")
             for fee_col in ("ongkir", "ongkos kirim"):
                 if row.get(fee_col) and _number(row[fee_col]) is None:
                     row[fee_col] = ""                     # "Ke Gudang AB Shop": a remark, not an amount
@@ -462,7 +428,7 @@ def invoice_rows(store, upload):
                         _first(row, "sku", "barang"), qty, price, discount,
                         _first(row, "phone number", "telepon", "phone"), place,
                         _first(row, "sales channel", "saluran"), _first(row, "ongkir ditagih"),
-                        _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status, net, from_place])
+                        _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status, net])
         from apps.channels.status_choice import RETURN, SKIP, sheet_guess
         guessed = [sheet_guess(row.get("status", "")) for row in rows]
         if guessed.count(SKIP):
@@ -471,23 +437,6 @@ def invoice_rows(store, upload):
         if guessed.count(RETURN):
             notes.append(f"{guessed.count(RETURN)} baris Retur: penjualannya dibuat lalu langsung dibuatkan nota kredit "
                          "(barang kembali ke stok, ongkirnya tetap dicatat sebagai biaya).")
-        if unsold:
-            notes.append(f"{len(unsold)} baris bertuliskan Return dengan Qty kosong ({'; '.join(unsold)}): dianggap "
-                "tidak terjual, tidak dijadikan invoice dan stok tidak berubah. Bila barangnya sempat terjual lalu "
-                "kembali, isi Qty-nya: baris itu dicatat sebagai penjualan lalu nota kredit (barang kembali ke stok).")
-        if from_rows:
-            from .invoice_batch import warehouse_for
-            places = sorted({line[15] for line in out if line[15]})
-            missing = [p for p in places if warehouse_for(store, p) is None]
-            notes.append(f"{len(from_rows)} baris dikirim dari gudang lain ({', '.join(places)}): stoknya diambil dari "
-                "gudang itu." + (f" Gudang {', '.join(missing)} belum ada di Persediaan › Gudang, jadi barang ini "
-                "diambil dari gudang yang dipilih di halaman ini; buat gudangnya dulu bila stoknya dicatat terpisah."
-                if missing else ""))
-        if sent_rows:
-            shown = "; ".join(sent_rows[:8]) + (f"; dan {len(sent_rows) - 8} lagi" if len(sent_rows) > 8 else "")
-            notes.append(f"{len(sent_rows)} baris bertuliskan kirim ke gudang/mitra lain: {shown}. Baris ini tetap "
-                "dicatat sebagai penjualan. Bila barangnya hanya dipindah (belum terjual ke pembeli), hapus barisnya "
-                "dan catat lewat Kelola stok › Pindah gudang, atau kirim ke mitra di menu Mitra.")
         if unnamed:
             notes.append(f"{unnamed} baris marketplace tanpa nama pembeli dicatat atas nama “Pembeli <saluran>” (mis. "
                 "Pembeli Tokopedia ABShop), satu invoice per baris.")
@@ -562,45 +511,3 @@ def receipt_rows(upload):
     if not out:
         raise ValueError("Tidak ada baris pembayaran yang bisa dibaca di file ini.")
     return "\n".join("\t".join(_clean(cell) for cell in line) for line in out), notes
-
-
-CURRENT_STOCK = ("current stock", "stok akhir", "stock akhir", "sisa stok", "stok sekarang")
-OPENING_STOCK = ("stock awal", "stok awal")
-
-
-def book_stock(upload):
-    """The stock sheet of a hand-kept book ("Sales Nov": SKU, Size, Stock Awal 1/11/26, Current Stock, sales per day):
-    ``{"sheet", "rows": [[sku, opening, current]]}``, or None when the file has no such sheet. Read only to compare
-    with the system (``invoice_batch.book_stock_check``); nothing is booked from it."""
-    import io
-
-    from openpyxl import load_workbook
-    if not upload.name.lower().endswith(".xlsx"):
-        return None
-    upload.seek(0)
-    try:
-        book = load_workbook(io.BytesIO(upload.read()), data_only=True, read_only=True)
-    except Exception:  # noqa: BLE001 - the sales rows were read already; a stock sheet is optional
-        return None
-    for sheet in book.worksheets:
-        table = [list(row) for row in sheet.iter_rows(values_only=True)]
-        for at, row in enumerate(table[:15]):
-            headers = [_header_name(c) for c in row]
-            if "sku" not in headers or {"qty", "jumlah"} & set(headers):
-                continue
-            current = next((i for i, h in enumerate(headers) if h in CURRENT_STOCK), None)
-            opening = next((i for i, h in enumerate(headers) if any(h.startswith(w) for w in OPENING_STOCK)), None)
-            if current is None:
-                continue
-            sku_at, rows = headers.index("sku"), []
-            for cells in table[at + 1:]:
-                cells = cells + [None] * (len(headers) - len(cells))
-                sku = str(cells[sku_at] or "").strip()
-                now = _number(str(cells[current])) if cells[current] is not None else None
-                if not sku or now is None:
-                    continue
-                start = _number(str(cells[opening])) if opening is not None and cells[opening] is not None else None
-                rows.append([sku, _paste_number(start) if start is not None else "", _paste_number(now)])
-            if rows:
-                return {"sheet": sheet.title, "rows": rows}
-    return None

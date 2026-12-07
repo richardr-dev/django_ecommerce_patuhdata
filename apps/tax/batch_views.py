@@ -1,7 +1,6 @@
 """Buat banyak invoice (``tax/invoice_batch.py``): paste rows from Excel, or bill the same lines to many
 customers. "Periksa" shows what will be made; "Buat" plans again from what was typed (the server decides,
 never the preview) and makes every invoice or none."""
-import json
 from decimal import Decimal
 
 from django.contrib import messages
@@ -145,9 +144,6 @@ def merchant_invoice_batch(request):
             if not upload:
                 raise ValueError("Pilih file Excel atau CSV terlebih dahulu.")
             post["rows"], notes = sheet_import.invoice_rows(store, upload)
-            # The book's stock sheet ("Sales Nov") travels with the rows so every later check compares with it.
-            sheet = sheet_import.book_stock(upload)
-            post["book_stock"] = json.dumps(sheet) if sheet else ""
             post["action"], mode = "preview", "tempel"
             for note in notes:
                 messages.info(request, note)
@@ -173,20 +169,13 @@ def merchant_invoice_batch(request):
             messages.error(request, str(exc))
         post = post.copy()
         post["action"] = "preview"
-    stock, unknown, book = None, [], None
+    stock, unknown = None, []
     if post is not None:
         try:
             plans = _plan(store, post, mode, status_map)
             warehouse = _warehouse(store, post.get("warehouse"))
             stock = batch.stock_check(store, plans, actor=request.user, warehouse=warehouse)
             unknown = batch.unknown_rows(store, plans)
-            try:
-                sheet = json.loads(post.get("book_stock") or "null")
-            except ValueError:
-                sheet = None
-            if sheet:
-                book = batch.book_stock_check(store, sheet.get("rows", []), plans)
-                book["sheet"] = sheet.get("sheet", "")
         except InvoiceError as exc:
             error = str(exc)
         if plans is not None and not error and post.get("action") == "create":
@@ -237,7 +226,7 @@ def merchant_invoice_batch(request):
         strict=False)] if post is not None and mode == "pelanggan" else []
     return render(request, "merchant/invoice_batch.html", _merchant_context(request, store,
         modes=MODES, mode=mode, plans=plans, summary=batch.summary(plans) if plans else None,
-        stock=stock, unknown=unknown, book=book, catalog_codes=batch.catalog_codes(store) if unknown else [],
+        stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),
             status_map) if post is not None and mode == "tempel" else [],
         status_choices=status_choice.SHEET,

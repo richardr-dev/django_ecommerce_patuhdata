@@ -184,15 +184,6 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   invoice (`_group_merged_orders`); a marketplace row without buyer is "Pembeli <saluran>"; text in Ongkir is a remark;
   "Slaes" (letters of a sale word) sells; Sample rows are skipped with a note to use Penyesuaian stok "sampel";
   `channel_for` compares squashed text ("Toko Pedia", "TVABShop").
-  **Remarks and the stock sheet** (2026-12-07, same tests): words in Ongkir/Keterangan are read (`_remark`): "Return" on a
-  Sales row → status "Retur (ditulis di Ongkir/Keterangan)" (invoice + nota kredit), but "Return" with the Qty emptied →
-  "Tidak terjual (kembali, Qty kosong)", skipped (the client's book empties Qty for orders that came back); "Barang dari
-  gudang X" → paste column 16 "Dari gudang" → `Planned.warehouse` (`warehouse_for`: name/code, squashed), used by
-  `create_all` and `stock_check` per location (a missing warehouse: page warehouse + note); "Kirim ke ABShop" stays a sale
-  and is listed in a note (a move or a mitra delivery is the person's call). A sheet with SKU + "Current Stock"
-  (`sheet_import.book_stock`, e.g. "Sales Nov") travels as hidden `book_stock` JSON and `invoice_batch.book_stock_check`
-  shows per SKU: file current vs system now − sold by the file (returns put back), and the stock the system should hold
-  before the file. `suggest_sku` also offers the only catalog SKU that starts with the code (M2601-41 → M2601-41-Black).
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker
