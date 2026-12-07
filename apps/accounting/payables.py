@@ -208,8 +208,8 @@ def pay_bill(bill, *, amount=None, paid_on, method="transfer", reference="", act
         base = (amount * bill.subtotal / bill.total).quantize(Decimal(1)) if bill.total else amount
         try:
             held = pph.record(bill.store, kind=kind, date=paid_on, base=base, rate=rate,
-                payee_name=bill.supplier.name, payee_npwp=bill.supplier.npwp, source_type="bill_payment",
-                source_id=payment.pk, actor=actor)
+                payee_name=bill.supplier.name, payee_npwp=_payee_id(bill.supplier, kind), source_type="bill_payment",
+                source_id=payment.pk, actor=actor, payee_country=bill.supplier.country)
         except pph.WithholdingError as error:
             raise PayableError(str(error)) from error
         if held.amount >= amount:
@@ -226,22 +226,42 @@ def pay_bill(bill, *, amount=None, paid_on, method="transfer", reference="", act
     return payment
 
 
+def _payee_id(supplier, kind):
+    """PPh 26 names the payee by its tax number abroad; every other kind by NPWP/NIK."""
+    return (supplier.tax_id or supplier.npwp) if kind == "pph26" else supplier.npwp
+
+
 def _pay_foreign(bill, *, foreign_amount, rate, paid_on, method, reference, actor, bank_account, withholding):
     from . import fx
-    if withholding:
-        raise PayableError("PPh atas tagihan mata uang asing (PPh 26) belum didukung: catat lewat Kas & bank.")
+    if withholding and withholding[0] != "pph26":
+        raise PayableError("Tagihan mata uang asing hanya bisa dipotong PPh 26 (penerima di luar negeri).")
     if foreign_amount is None:
         raise PayableError(f"Tagihan {bill.number or ''} dalam {bill.currency}: bayar dari halaman tagihannya, dengan "
             f"jumlah {bill.currency} dan kurs hari bayar.")
     if rate is None or Decimal(rate) <= 0:
         raise PayableError(f"Isi kurs {bill.currency} pada tanggal bayar.")
     try:
-        carrying, _cash, difference = fx.settle(bill, foreign_amount or 0, rate)
+        carrying, cash, difference = fx.settle(bill, foreign_amount or 0, rate)
     except fx.FxError as error:
         raise PayableError(str(error)) from error
     payment = BillPayment.objects.create(bill=bill, paid_on=paid_on, amount=carrying, method=method,
         reference=reference, recorded_by=actor, bank_account=bank_account, foreign_amount=foreign_amount,
         rate=Decimal(rate), fx_difference=difference)
+    if withholding:
+        # PPh 26 on the part before PPN, in the book currency at the day's rate (what the payee is paid in rupiah).
+        from . import withholding as pph
+        kind, pph_rate = withholding
+        base = (cash * bill.subtotal / bill.total).quantize(Decimal(1)) if bill.total else cash
+        try:
+            held = pph.record(bill.store, kind=kind, date=paid_on, base=base, rate=pph_rate,
+                payee_name=bill.supplier.name, payee_npwp=_payee_id(bill.supplier, kind),
+                payee_country=bill.supplier.country, source_type="bill_payment", source_id=payment.pk, actor=actor)
+        except pph.WithholdingError as error:
+            raise PayableError(str(error)) from error
+        if held.amount >= cash:
+            raise PayableError("PPh yang dipotong tidak boleh sebesar pembayaran.")
+        payment.withheld = held.amount
+        payment.save(update_fields=["withheld"])
     try:
         post_bill(bill, actor=actor)
         post_bill_payment(payment, strict=True, actor=actor)

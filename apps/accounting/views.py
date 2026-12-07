@@ -283,6 +283,8 @@ def merchant_suppliers(request):
                 "email": request.POST.get("email", "")[:254],
                 "address": request.POST.get("address", ""),
                 "npwp": request.POST.get("npwp", "")[:20],
+                "country": request.POST.get("country", "").strip()[:60],
+                "tax_id": request.POST.get("tax_id", "").strip()[:40],
                 "notes": request.POST.get("notes", ""),
             })
             if created:
@@ -318,6 +320,8 @@ def merchant_supplier_detail(request, supplier_id):
             supplier.email = request.POST.get("email", supplier.email)[:254]
             supplier.address = request.POST.get("address", supplier.address)
             supplier.npwp = request.POST.get("npwp", supplier.npwp)[:20]
+            supplier.country = request.POST.get("country", supplier.country).strip()[:60]
+            supplier.tax_id = request.POST.get("tax_id", supplier.tax_id).strip()[:40]
             supplier.notes = request.POST.get("notes", supplier.notes)
             supplier.save()
             messages.success(request, "Supplier diperbarui.")

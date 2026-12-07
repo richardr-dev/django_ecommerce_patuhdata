@@ -160,6 +160,9 @@
         <label class="field"><span>Kurs per 1 {{ bill.currency }} hari bayar</span><input name="rate" inputmode="decimal" placeholder="kurs bank" required></label>
       </div>
       <p class="dp-help">Sisa {{ bill.currency }} {{ fx_open|floatformat:2 }} tercatat {{ amount_due|rp }} (kurs tagihan {{ bill.rate|floatformat:"-2" }}). Selisih dengan kurs hari bayar dibukukan ke Laba/Rugi selisih kurs.</p>
+      <div class="field-row"><label class="field"><span>Potong PPh 26 <em>(jasa, royalti, bunga ke luar negeri)</em></span><select name="pph_kind" id="pph-kind"><option value="">Tidak ada (pembelian barang)</option><option value="pph26" data-rate="20">PPh 26</option></select></label>
+        <label class="field"><span>Tarif (%)</span><input name="pph_rate" id="pph-rate" inputmode="decimal" placeholder="20"></label></div>
+      <p class="dp-help" id="pph-help" hidden>20%, atau tarif perjanjian pajak (P3B) bila supplier memberi Form DGT yang berlaku. Dihitung dalam rupiah dengan kurs hari bayar dari nilai sebelum PPN; bank membayar sisanya, PPh 26 disetor lewat Setor PPh.{% if not bill.supplier.country %} Isi negara dan TIN supplier di halaman supplier untuk bukti potongnya.{% endif %}</p>
       {% else %}
       <label class="field"><span>Jumlah dibayar</span><input type="number" name="amount" value="{{ amount_due|floatformat:0 }}" min="1" max="{{ amount_due|floatformat:0 }}" step="1" required></label>
       {% endif %}

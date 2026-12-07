@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}e-Bupot Coretax{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>e-Bupot Coretax</h1><p>Bukti potong bulan ini dari pembukuan: BPPU (PPh 23 dan 4(2) dari pembayaran supplier dan biaya) dan BPMP (PPh 21 pegawai tetap dari penggajian).</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>e-Bupot Coretax</h1><p>Bukti potong bulan ini dari pembukuan: BPPU (PPh 23 dan 4(2) dari pembayaran supplier dan biaya), BPMP (PPh 21 pegawai tetap dari penggajian), dan BPNR (PPh 26 ke penerima luar negeri).</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-withholdings' %}">PPh dipotong</a><a class="btn" href="{% url 'merchant-a1-list' %}?year={{ a1_year }}">1721-A1 karyawan</a><a class="btn-primary" href="?month={{ year }}-{{ month|stringformat:'02d' }}&format=xlsx" data-no-soft>{% icon "download" %} Excel e-Bupot</a></div></div>
 
 <form method="get" class="toolbar no-print"><label class="field"><span>Masa pajak</span><input type="month" name="month" value="{{ year }}-{{ month|stringformat:'02d' }}" onchange="this.form.submit()"></label></form>
@@ -27,6 +27,11 @@
 <div class="scroll-x"><table class="tbl"><thead><tr><th>Pegawai</th><th>PTKP</th><th>Metode</th><th class="num">Bruto</th><th class="num">Tarif</th><th class="num">PPh 21</th><th>Setor</th></tr></thead><tbody>
 {% for s in bpmp %}<tr><td><b>{{ s.payee }}</b><small>NIK {{ s.tin|default:"—" }}</small></td><td>{{ s.ptkp }}</td><td>{{ s.method }}</td><td class="num">{{ s.base|rp }}</td><td class="num">{{ s.rate|floatformat:"-2" }}%</td><td class="num"><b>{{ s.amount|rp }}</b></td><td>{% if s.deposited %}<span class="pill pill-paid">{{ s.ntpn|default:"Disetor" }}</span>{% elif s.amount %}<span class="pill pill-pending">Belum</span>{% else %}—{% endif %}</td></tr>
 {% empty %}<tr><td colspan="7" class="!py-8 text-center text-slate-400">Belum ada penggajian yang diposting untuk masa ini.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% if bpnr %}<section class="panel"><header><div><h2>BPNR · PPh 26 penerima luar negeri</h2></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Bukti potong</th><th>Penerima</th><th>Negara</th><th class="num">DPP</th><th class="num">Tarif</th><th class="num">PPh 26</th><th>Setor</th></tr></thead><tbody>
+{% for s in bpnr %}<tr><td>{{ s.number }}<small>{{ s.date|date:"d M Y" }}</small></td><td><b>{{ s.payee }}</b><small>TIN {{ s.tin|default:"—" }}</small></td><td>{{ s.country|default:"—" }}</td><td class="num">{{ s.base|rp }}</td><td class="num">{{ s.rate|floatformat:"-2" }}%{% if s.rate < 20 %}<small>P3B</small>{% endif %}</td><td class="num"><b>{{ s.amount|rp }}</b></td><td>{% if s.deposited %}<span class="pill pill-paid">{{ s.ntpn|default:"Disetor" }}</span>{% else %}<span class="pill pill-pending">Belum</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
 
 <section class="panel" id="kode"><header><div><h2>Kode objek pajak dan NITKU</h2><p>Diisi sekali. PPh 23 jasa punya banyak objek (jasa teknik, manajemen, konsultan, dll.): pilih kodenya dari daftar Kode Objek Pajak di Coretax.</p></div></header>
 <form method="post" class="p-5 grid gap-4 md:grid-cols-2">{% csrf_token %}<input type="hidden" name="month" value="{{ year }}-{{ month|stringformat:'02d' }}">

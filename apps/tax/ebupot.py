@@ -6,6 +6,8 @@ Three documents come out of the books:
   (``Withholding`` rows of those kinds), one row each with the payee's NPWP, the Kode Objek Pajak, DPP, rate, PPh
   and the document the payment was for.
 * **BPMP** (bukti potong bulanan pegawai tetap): PPh 21 of each posted payroll line of the month.
+* **BPNR** (bukti potong non-residen): PPh 26 held back when paying a party abroad, with its country and TIN; a
+  rate below 20% (tax treaty) needs the payee's Form DGT, which the Periksa sheet reminds.
 * **1721-A1** per employee per year: the yearly statement built from the year's payroll lines with the same
   December recalculation as ``pph21.annual``.
 
@@ -143,6 +145,33 @@ def unified(store, year, month):
     return out
 
 
+def non_residents(store, year, month):
+    """BPNR slips of the month: PPh 26."""
+    first, last = month_range(year, month)
+    code = codes(store).get("pph26", "")
+    out = []
+    for row in Withholding.objects.filter(store=store, kind="pph26", date__gte=first, date__lte=last
+            ).select_related("deposit").order_by("date", "id"):
+        doc_type, doc_number, doc_date = _document(row)
+        slip = Slip(number=row.number, date=row.date, kind=row.kind, code=code, payee=row.payee_name,
+            tin=(row.payee_npwp or "").strip(), base=row.base, rate=row.rate, amount=row.amount, doc_type=doc_type,
+            doc_number=doc_number, doc_date=doc_date, deposited=bool(row.deposit_id),
+            ntpn=row.deposit.reference if row.deposit_id else "")
+        slip.country = row.payee_country
+        if not row.payee_country:
+            slip.problems.append("negara penerima belum diisi (halaman supplier)")
+        if not slip.tin:
+            slip.problems.append("TIN penerima di luar negeri belum diisi (halaman supplier)")
+        if row.rate < 20:
+            slip.problems.append(f"tarif {row.rate:g}% di bawah 20%: lampirkan Form DGT penerima yang berlaku")
+        if not code:
+            slip.problems.append("kode objek pajak PPh 26 belum diisi")
+        if not slip.deposited:
+            slip.problems.append("belum disetor (setor sebelum tanggal 15 bulan berikutnya)")
+        out.append(slip)
+    return out
+
+
 def monthly_employees(store, year, month):
     """BPMP slips: PPh 21 of each employee on the month's posted payroll."""
     code = codes(store).get("pph21", "")
@@ -214,6 +243,9 @@ def a1_employees(store, year):
 BPPU_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "NPWP/NIK Penerima", "Nama Penerima", "NITKU Pemotong",
     "Kode Objek Pajak", "Jenis", "DPP", "Tarif (%)", "PPh Dipotong", "Jenis Dokumen", "Nomor Dokumen",
     "Tanggal Dokumen", "Tanggal Pemotongan", "No. Bukti Potong (aplikasi)", "Disetor", "NTPN"]
+BPNR_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "TIN Penerima", "Nama Penerima", "Negara", "NITKU Pemotong",
+    "Kode Objek Pajak", "DPP", "Tarif (%)", "PPh 26 Dipotong", "Form DGT", "Jenis Dokumen", "Nomor Dokumen",
+    "Tanggal Dokumen", "Tanggal Pemotongan", "No. Bukti Potong (aplikasi)", "Disetor", "NTPN"]
 BPMP_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "NIK Pegawai", "Nama Pegawai", "Status PTKP", "NITKU Pemotong",
     "Kode Objek Pajak", "Penghasilan Bruto", "Metode", "Tarif (%)", "PPh 21 Dipotong", "Tanggal Pemotongan",
     "Disetor", "NTPN"]
@@ -226,6 +258,7 @@ def workbook(store, year, month):
 
     own_nitku = nitku(store)
     bppu, bpmp = unified(store, year, month), monthly_employees(store, year, month)
+    bpnr = non_residents(store, year, month)
     book = Workbook()
     sheet = book.active
     sheet.title = "BPPU"
@@ -239,15 +272,21 @@ def workbook(store, year, month):
     for number, s in enumerate(bpmp, start=1):
         sheet2.append([number, month, year, s.tin, s.payee, s.ptkp, own_nitku, s.code, s.base, s.method, s.rate,
             s.amount, s.date, "Ya" if s.deposited else "Belum", s.ntpn])
+    sheet3 = book.create_sheet("BPNR")
+    sheet3.append(BPNR_HEAD)
+    for number, s in enumerate(bpnr, start=1):
+        sheet3.append([number, month, year, s.tin, s.payee, s.country, own_nitku, s.code, s.base, s.rate, s.amount,
+            "Ya" if s.rate < 20 else "Tidak", s.doc_type, s.doc_number, s.doc_date, s.date, s.number,
+            "Ya" if s.deposited else "Belum", s.ntpn])
     check = book.create_sheet("Periksa")
     check.append(["Bukti potong", "Yang perlu dilengkapi sebelum diunggah"])
     if not own_nitku:
         check.append(["Perusahaan", "NPWP perusahaan / NITKU belum diisi (Pajak › PPh dipotong › Kode objek pajak)"])
-    for who, text in problems(bppu + bpmp):
+    for who, text in problems(bppu + bpmp + bpnr):
         check.append([who, text])
     check.append([])
     check.append(["", LIMITATION])
-    for ws in (sheet, sheet2, check):
+    for ws in (sheet, sheet2, sheet3, check):
         for cell in ws[1]:
             cell.font = Font(bold=True)
         for column in ws.columns:
@@ -259,4 +298,4 @@ def workbook(store, year, month):
                     cell.number_format = "DD/MM/YYYY"
                 elif isinstance(cell.value, Decimal):
                     cell.number_format = "#,##0"
-    return book, len(bppu) + len(bpmp)
+    return book, len(bppu) + len(bpmp) + len(bpnr)

@@ -52,12 +52,14 @@ def merchant_ebupot(request):
         audit_log(store, request.user, "tax.ebupot_exported", store, period=f"{year}-{month:02d}", count=count)
         return response
     bppu, bpmp = ebupot.unified(store, year, month), ebupot.monthly_employees(store, year, month)
+    bpnr = ebupot.non_residents(store, year, month)
     setting = ebupot.settings_for(store)
     own = ebupot.codes(store)
     kinds = [(kind, label, own.get(kind, ""), (setting.codes or {}).get(kind, ""))
         for kind, label in ebupot.KIND_LABELS.items() if kind != "lainnya"]
     return render(request, "merchant/ebupot.html", _merchant_context(request, store, year=year, month=month,
-        month_label=datetime.date(year, month, 1), bppu=bppu, bpmp=bpmp, problems=ebupot.problems(bppu + bpmp),
+        month_label=datetime.date(year, month, 1), bppu=bppu, bpmp=bpmp, bpnr=bpnr,
+        problems=ebupot.problems(bppu + bpmp + bpnr),
         nitku=ebupot.nitku(store), own_nitku=setting.nitku, kinds=kinds, limitation=ebupot.LIMITATION,
         a1_year=year if month == 12 else year - 1 if month < 3 else year,
         can_edit=permissions.can(request.user, store, "tax.edit")))

@@ -37,7 +37,7 @@ def compute(kind, base, rate=None):
 
 
 def record(store, *, kind, date, base, rate, payee_name, payee_npwp="", source_type, source_id, actor=None,
-        amount=None):
+        amount=None, payee_country=""):
     """Create the withholding and its bukti potong number. Returns it. ``amount`` is given only when it is not
     rate × base: PPh 21 of December, recalculated over the year, which is negative when too much was withheld
     (lebih potong, returned to the employee and set off in the same month's deposit)."""
@@ -47,7 +47,8 @@ def record(store, *, kind, date, base, rate, payee_name, payee_npwp="", source_t
     else:
         rate, amount = Decimal(rate or 0), Decimal(amount)
     withholding = Withholding.objects.create(store=store, kind=kind, date=date, base=base, rate=rate,
-        amount=amount, payee_name=payee_name[:160], payee_npwp=(payee_npwp or "")[:20],
+        amount=amount, payee_name=payee_name[:160], payee_npwp=(payee_npwp or "")[:40],
+        payee_country=(payee_country or "")[:60],
         number=next_number(store, "BP", date), source_type=source_type, source_id=str(source_id))
     audit_log(store, actor, "withholding.recorded", withholding, tax=withholding.tax_name, amount=amount)
     return withholding

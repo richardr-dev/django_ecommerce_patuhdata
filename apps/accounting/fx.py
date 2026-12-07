@@ -18,8 +18,9 @@ pays Rp6.400.000, the bill falls by Rp6.200.000, rugi kurs Rp200.000. At month e
 Rp9.480.000 vs Rp9.300.000 carried → rugi kurs belum terealisasi Rp180.000, reversed the next day. The rest paid
 USD 600 at 15.000: bank Rp9.000.000, the bill's last Rp9.300.000 cleared, laba kurs Rp300.000.
 
-Not built: foreign-currency sales invoices, foreign-currency bank accounts, debit notes on a foreign bill, PPh
-withheld on a foreign bill (PPh 26), and fetching the rate (type the bank's rate or the Kurs Pajak KMK).
+PPh 26 may be held back when paying (``pay_bill(withholding=("pph26", rate))``): on the part before PPN at the
+day's rate; the bank pays the rest. Not built: foreign-currency sales invoices, foreign-currency bank accounts, debit
+notes on a foreign bill, gross-up (the company bearing the PPh 26), and fetching the rate (type the bank's rate or the Kurs Pajak KMK).
 """
 import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -28,7 +29,7 @@ from django.db import transaction
 
 from apps.shops.audit import log as audit_log
 
-from .ledger import FX_GAIN, FX_LOSS, PAYABLE, LedgerError, money, post_entry
+from .ledger import FX_GAIN, FX_LOSS, PAYABLE, WITHHELD, LedgerError, money, post_entry
 from .models import Bill, FxRevaluation
 
 ZERO = Decimal(0)
@@ -103,7 +104,9 @@ def settle(bill, foreign_amount, rate):
 def payment_amounts(payment, bank_code):
     """The payment entry of a foreign bill: bank out at the day's rate, the bill cleared at its own, the rest kurs."""
     difference = payment.fx_difference
-    amounts = {PAYABLE: payment.amount, bank_code: -(payment.amount + difference)}
+    # PPh 26 held back stays with us as Utang PPh; the bank pays the supplier the rest.
+    amounts = {PAYABLE: payment.amount, bank_code: -(payment.amount + difference - payment.withheld),
+        WITHHELD: -payment.withheld}
     if difference:
         amounts[FX_LOSS if difference > 0 else FX_GAIN] = difference
     return amounts

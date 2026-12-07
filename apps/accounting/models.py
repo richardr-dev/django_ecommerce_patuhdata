@@ -201,6 +201,9 @@ class Supplier(models.Model):
     email = models.EmailField(blank=True)
     address = models.TextField(blank=True)
     npwp = models.CharField(max_length=20, blank=True)
+    # A supplier abroad (PPh 26): its country and the tax number there (TIN), used on the bukti potong non-residen.
+    country = models.CharField("Negara", max_length=60, blank=True)
+    tax_id = models.CharField("Nomor pajak luar negeri (TIN)", max_length=40, blank=True)
     notes = models.TextField(blank=True)
     # The supplier's number in the old system (Accurate "V.00001"): imported bills name their supplier by it.
     code = models.CharField("Kode supplier", max_length=40, blank=True, db_index=True)
@@ -600,6 +603,9 @@ WITHHOLDING_KINDS = [
     ("pph4_2_sewa", "PPh 4(2) · sewa tanah/bangunan (10%)", "PPh 4(2)", Decimal(10)),
     ("pph4_2_konstruksi", "PPh 4(2) · jasa konstruksi kecil (1,75%)", "PPh 4(2)", Decimal("1.75")),
     ("pph21", "PPh 21 · gaji, honorarium, jasa perorangan", "PPh 21", Decimal(5)),
+    # Paid to a party abroad (jasa, royalti, bunga, sewa harta selain tanah/bangunan): 20%, or the tax-treaty rate
+    # when the payee gave a valid Form DGT (SKD). Reported in Coretax as bukti potong non-residen (BPNR).
+    ("pph26", "PPh 26 · jasa, royalti, bunga ke luar negeri (20% atau tarif P3B)", "PPh 26", Decimal(20)),
     ("lainnya", "PPh lain dari saldo awal (belum disetor)", "PPh", Decimal(0)),
 ]
 
@@ -625,7 +631,8 @@ class Withholding(models.Model):
     rate = models.DecimalField(max_digits=5, decimal_places=2)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     payee_name = models.CharField(max_length=160)
-    payee_npwp = models.CharField(max_length=20, blank=True)
+    payee_npwp = models.CharField(max_length=40, blank=True)       # NPWP/NIK, or the TIN abroad for PPh 26
+    payee_country = models.CharField(max_length=60, blank=True)    # PPh 26: the payee's country
     number = models.CharField(max_length=40, blank=True)           # nomor bukti potong
     source_type = models.CharField(max_length=20)                  # bill_payment | expense
     source_id = models.CharField(max_length=64)

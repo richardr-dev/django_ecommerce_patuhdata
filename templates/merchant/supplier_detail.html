@@ -62,6 +62,10 @@
           <label class="field"><span>NPWP</span><input name="npwp" value="{{ supplier.npwp }}" maxlength="20"></label>
         </div>
         <label class="field"><span>Email</span><input type="email" name="email" value="{{ supplier.email }}"></label>
+        <div class="field-row">
+          <label class="field"><span>Negara <em>(supplier luar negeri)</em></span><input name="country" value="{{ supplier.country }}" maxlength="60" placeholder="mis. Singapura"></label>
+          <label class="field"><span>TIN luar negeri <em>(PPh 26)</em></span><input name="tax_id" value="{{ supplier.tax_id }}" maxlength="40"></label>
+        </div>
         <label class="field"><span>Alamat</span><textarea name="address" rows="3">{{ supplier.address }}</textarea></label>
         <label class="field"><span>Catatan <em>(internal)</em></span><textarea name="notes" rows="2">{{ supplier.notes }}</textarea></label>
         <button type="submit" class="btn-primary btn-block">Simpan perubahan</button>

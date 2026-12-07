@@ -854,7 +854,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
     `pay_bill(foreign_amount=, rate=)` settles the same share at the bill's rate (the last payment clears what is left);
     bank out = foreign × day rate; the difference is realised kurs in the payment entry. `fx.revalue(date, rates)`
     restates open foreign bills (`FxRevaluation`, `("fx_revalue", id)`) and reverses the next day
-    (`("fx_revalue_reversal", id)`). Refused on a foreign bill: PPh withholding (PPh 26), debit note, goods receipt /
+    (`("fx_revalue_reversal", id)`). **PPh 26** (2026-12-07, `Pph26Tests` in `tests/test_fx.py`, migration `accounting/0044`): kind `pph26` (20%, or the typed treaty rate with a Form DGT), `Supplier.country` / `tax_id` (TIN abroad), `Withholding.payee_country`; on a foreign bill only PPh 26 may be held back, on the part before PPN at the day's rate (bank pays the rest, Utang PPh 2150 holds it, deposited through Setor PPh); e-Bupot puts it on its own **BPNR** sheet (country, TIN, Form DGT reminder below 20%). Gross-up (company bears the PPh 26) is not built. Refused on a foreign bill: other PPh kinds, debit note, goods receipt /
     saldo awal bills, the multi-bill payment (pay from the bill page). Not built: foreign sales invoices, foreign bank
     accounts, fetching rates.
   - **Mutasi otomatis** (`accounting/bank_feeds.py`, `views_feeds.py`, `BankFeed` (migration `accounting/0043`); Brick

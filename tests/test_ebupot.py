@@ -77,7 +77,7 @@ class EbupotTests(Base):
         response = self.client.get(reverse("merchant-ebupot") + f"?month={month}&format=xlsx")
         book = load_workbook(io.BytesIO(b"".join(response.streaming_content if response.streaming else
             [response.content])))
-        self.assertEqual(book.sheetnames, ["BPPU", "BPMP", "Periksa"])
+        self.assertEqual(book.sheetnames, ["BPPU", "BPMP", "BPNR", "Periksa"])
         rows = list(book["BPPU"].iter_rows(min_row=2, values_only=True))
         self.assertEqual((rows[0][3], rows[0][8], rows[0][10]), ("0123456789012345", 10_000_000, 200_000))
         saved = self.client.post(reverse("merchant-ebupot"), {"month": month, "code_pph23_jasa": "24-104-01",

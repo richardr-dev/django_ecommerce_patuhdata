@@ -70,7 +70,7 @@ class ForeignBillTests(Base):
             pay_bill(self.bill, foreign_amount=D(1001), rate=D(16_000), paid_on=self.today)
         with self.assertRaises(PayableError):
             pay_bill(self.bill, amount=D(1_000_000), paid_on=self.today)            # needs USD and a rate
-        with self.assertRaises(PayableError):
+        with self.assertRaises(PayableError):                                      # abroad: only PPh 26
             pay_bill(self.bill, foreign_amount=D(100), rate=D(16_000), paid_on=self.today,
                 withholding=("pph23_jasa", None))
         with self.assertRaises(PayableError):
@@ -101,3 +101,40 @@ class ForeignBillTests(Base):
         self.assertEqual(bill.payments.get().fx_difference, D(6_250))
         overview = self.client.get(reverse("merchant-fx"))
         self.assertContains(overview, "PI-88")
+
+
+class Pph26Tests(Base):
+    """A Singapore consultant bills USD 1.000 at 15.500 (Rp15.500.000). Paid in full at 16.000 with PPh 26 20%:
+    money out Rp16.000.000 of which PPh 26 Rp3.200.000 stays as Utang PPh, the bank pays Rp12.800.000, the bill
+    is cleared at Rp15.500.000, rugi kurs Rp500.000. The slip lands on the BPNR sheet of e-Bupot."""
+
+    def test_worked_example_and_bpnr(self):
+        from apps.accounting.ledger import WITHHELD
+        from apps.accounting.models import Withholding
+        from apps.tax import ebupot
+        supplier = Supplier.objects.create(store=self.store, name="SG Advisory", country="Singapura",
+            tax_id="201912345K")
+        bill = create_bill(self.store, supplier=supplier, number="SG-1", lines=[{"description": "Konsultasi",
+            "qty": 1, "unit_price": D(1000)}], bill_date=self.today, category="6900", currency="USD",
+            rate=D(15_500))
+        payment = pay_bill(bill, foreign_amount=D(1000), rate=D(16_000), paid_on=self.today,
+            bank_account=self.main, withholding=("pph26", None))
+        self.assertEqual((payment.amount, payment.withheld, payment.fx_difference),
+            (D(15_500_000), D(3_200_000), D(500_000)))
+        lines = {l.account.code: (l.debit, l.credit) for l in live_entry(self.store, "bill_payment", payment.pk)
+            .lines.select_related("account")}
+        self.assertEqual(lines, {PAYABLE: (D(15_500_000), 0), FX_LOSS: (D(500_000), 0),
+            WITHHELD: (0, D(3_200_000)), self.main.account.code: (0, D(12_800_000))})
+        slip = Withholding.objects.get(kind="pph26")
+        self.assertEqual((slip.payee_npwp, slip.payee_country, slip.base), ("201912345K", "Singapura", D(16_000_000)))
+        rows = ebupot.non_residents(self.store, self.today.year, self.today.month)
+        self.assertEqual([(r.payee, r.amount) for r in rows], [("SG Advisory", D(3_200_000))])
+        self.assertFalse(ebupot.unified(self.store, self.today.year, self.today.month))
+        treaty = create_bill(self.store, supplier=supplier, number="SG-2", lines=[{"description": "Royalti",
+            "qty": 1, "unit_price": D(100)}], bill_date=self.today, category="6900", currency="USD", rate=D(16_000))
+        pay_bill(treaty, foreign_amount=D(100), rate=D(16_000), paid_on=self.today, withholding=("pph26", "10"))
+        notes = " ".join(ebupot.non_residents(self.store, self.today.year, self.today.month)[1].problems)
+        self.assertIn("Form DGT", notes)
+        book, count = ebupot.workbook(self.store, self.today.year, self.today.month)
+        self.assertEqual(book.sheetnames, ["BPPU", "BPMP", "BPNR", "Periksa"])
+        self.assertEqual(count, 2)
