@@ -16,7 +16,7 @@
   <div class="dp-card-body"><label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".csv,.xlsx" required><small><b>Penjualan</b> (Sales) adalah total harga baris itu (harga satuan = Penjualan ÷ Jumlah); selisih dengan <b>Penjualan Bersih</b> (Net Sales) menjadi diskon. <b>Ongkir</b> dicatat sebagai biaya kirim yang dibayar perusahaan. <b>Sales Channel</b> yang memuat nama mitra dicatat atas mitra itu. Satu <b>No. Pesanan</b> = satu invoice. Setelah diunggah, setiap <b>Status</b> di file bisa Anda pilih: penjualan, retur (nota kredit), atau dibatalkan / lewati. Petunjuk lengkap ada di sheet "Petunjuk" template.</small></label></div>
   <footer><button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></footer></form>
 {% endif %}
-<form method="post" data-unsaved class="ib-grid" id="ib-form">{% csrf_token %}<input type="hidden" name="cara" value="{{ mode }}"><input type="hidden" name="idem" value="{{ idem_key }}">
+<form method="post" data-unsaved class="ib-grid" id="ib-form">{% csrf_token %}<input type="hidden" name="cara" value="{{ mode }}"><input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="book_stock" value="{{ post.book_stock|default:'' }}">
   <div class="ib-main">
   {% if mode == "tempel" %}
     <section class="panel">
@@ -118,6 +118,17 @@
 </section>
 {% endif %}
 
+{% if book %}
+<section class="panel" id="ib-book-stock">
+  <header><div><h2>Stok di sheet “{{ book.sheet }}” dibanding sistem</h2><p>Stok akhir di file dibanding stok sistem sekarang dikurangi yang dijual file ini (retur dikembalikan). Hanya dibandingkan, tidak ada yang dicatat.{% if book.different %} Kolom “Stok sistem seharusnya” adalah stok yang perlu ada di sistem sebelum impor ini agar akhirnya sama dengan file: catat lewat Persediaan › Penyesuaian stok, atau Saldo awal › Stok per gudang bila pembukuan belum mulai.{% endif %}</p></div>
+    <span class="pill {% if book.different or book.unknown %}pill-warn{% else %}pill-paid{% endif %}">{{ book.matched }} cocok{% if book.different %} · {{ book.different|length }} selisih{% endif %}{% if book.unknown %} · {{ book.unknown|length }} SKU tidak dikenal{% endif %}</span></header>
+  {% if book.different or book.unknown %}<div class="scroll-x"><table class="tbl"><thead><tr><th>SKU di sheet</th><th>Barang</th><th class="num">Stok awal di file</th><th class="num">Stok akhir di file</th><th class="num">Stok sistem sekarang</th><th class="num">Keluar lewat file ini</th><th class="num">Sistem setelah impor</th><th class="num">Selisih</th><th class="num">Stok sistem seharusnya</th></tr></thead><tbody>
+  {% for r in book.different %}<tr><td><b>{{ r.sku }}</b></td><td>{{ r.label }}</td><td class="num">{{ r.opening|floatformat:"-2"|default:"—" }}</td><td class="num">{{ r.current|floatformat:"-2" }}</td><td class="num">{{ r.system|floatformat:"-2" }}</td><td class="num">{{ r.sold|floatformat:"-2" }}</td><td class="num">{{ r.after|floatformat:"-2" }}</td><td class="num"><b>{{ r.difference|floatformat:"-2" }}</b></td><td class="num">{{ r.needed_start|floatformat:"-2" }}</td></tr>{% endfor %}
+  {% for r in book.unknown %}<tr><td><b>{{ r.sku }}</b></td><td><span class="pill pill-warn">tidak ada di katalog</span></td><td class="num">{{ r.opening|floatformat:"-2"|default:"—" }}</td><td class="num">{{ r.current|floatformat:"-2" }}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
+{% endif %}
+
 {% if plans %}
 <section class="panel">
   <header><div><h2>Pratinjau</h2><p>{% if summary.existing %}{{ summary.existing }} pesanan sudah punya invoice dan dilewati (tidak dibuat dua kali). {% endif %}{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi. Tidak ada invoice yang dibuat sebelum semuanya benar.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
@@ -125,7 +136,7 @@
     <thead><tr><th>Ref</th><th>Pelanggan</th><th>Tanggal</th><th>Jatuh tempo</th><th>Isi</th><th class="num">DPP</th><th class="num">PPN</th><th class="num">Total</th><th>Status</th></tr></thead>
     <tbody>{% for p in plans %}<tr>
       <td style="white-space:nowrap">{{ p.reference|default:"—" }}</td>
-      <td><b>{{ p.buyer_name|default:"—" }}</b>{% if p.new_customer %} <span class="pill pill-info">baru</span>{% endif %}{% if p.partner %}<div class="ib-item">Mitra {{ p.partner.name }}{% if p.channel_text %} · {{ p.channel_text }}{% endif %}</div>{% elif p.channel_text %}<div class="ib-item">{{ p.channel_text }}</div>{% endif %}</td>
+      <td><b>{{ p.buyer_name|default:"—" }}</b>{% if p.new_customer %} <span class="pill pill-info">baru</span>{% endif %}{% if p.partner %}<div class="ib-item">Mitra {{ p.partner.name }}{% if p.channel_text %} · {{ p.channel_text }}{% endif %}</div>{% elif p.channel_text %}<div class="ib-item">{{ p.channel_text }}</div>{% endif %}{% if p.warehouse %}<div class="ib-item">Dikirim dari {{ p.warehouse.name }}</div>{% endif %}</td>
       <td>{{ p.issued_on|date:"d M Y" }}</td>
       <td>{{ p.due_date|date:"d M Y"|default:"Saat diterima" }}</td>
       <td>{% for line in p.lines %}<div class="ib-item">{{ line.qty|floatformat:"-2" }} × {% if line.product %}{{ line.product.name }}{% if line.variant %} · {{ line.variant.name }}{% endif %}{% else %}{{ line.description }} <span class="pill pill-info">jasa, tanpa stok</span>{% endif %}{% if line.discount %} · diskon {{ line.discount|rp }}{% endif %}</div>{% endfor %}{% if p.shipping %}<div class="ib-item">Ongkir ditagih {{ p.shipping|rp }}</div>{% endif %}{% if p.marketplace %}<div class="ib-item"><span class="pill pill-info">lunas lewat marketplace</span>{% if p.fee %} komisi {{ p.fee|rp }}{% endif %}{% if p.shipping_cost %} · ongkir {{ p.shipping_cost|rp }}{% endif %}</div>{% elif p.shipping_cost %}<div class="ib-item">Ongkir dibayar {{ p.shipping_cost|rp }} (biaya)</div>{% endif %}{% if p.returned %}<div class="ib-item"><span class="pill pill-warn">retur</span> nota kredit {{ p.returned_total|rp }}, barang kembali ke stok</div>{% endif %}</td>

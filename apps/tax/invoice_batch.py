@@ -45,7 +45,8 @@ ZERO = Decimal(0)
 MAX_INVOICES = 300
 HEADER_WORDS = {"no", "no.", "ref", "referensi", "no ref", "no. ref", "nomor", "kelompok"}
 COLUMNS = ["No. ref", "Pelanggan", "Tanggal", "Jatuh tempo", "Barang (SKU) atau jasa", "Jumlah", "Harga",
-    "Diskon", "Telepon", "Alamat", "Saluran", "Ongkir ditagih", "Ongkir dibayar", "Status", "Penjualan bersih"]
+    "Diskon", "Telepon", "Alamat", "Saluran", "Ongkir ditagih", "Ongkir dibayar", "Status", "Penjualan bersih",
+    "Dari gudang"]
 MARKETPLACES = {"shopee", "tokopedia", "tiktok_shop", "lazada"}
 SHIPPING_COST_CATEGORY = "6700"   # Transportasi & ongkos kirim
 # Order.channel for the words a sales sheet uses ("Shopee Toko Mitra", "Tokopedia", "TikTok"...).
@@ -94,6 +95,7 @@ class Planned:
     existing: str = ""                             # number of the live invoice this No. Pesanan already has
     fee: Decimal = ZERO                            # marketplace cut (Penjualan less Penjualan bersih), a cost
     unknown: list = field(default_factory=list)    # codes that look like SKUs but are not in the catalog
+    warehouse: object = None                       # "Barang dari gudang X": the location the goods leave from
 
     @property
     def marketplace(self):
@@ -136,6 +138,21 @@ def _products(store, *, aliases=True):
 
 def _squash(text):
     return "".join(ch for ch in (text or "").lower() if ch.isalnum())
+
+
+def warehouse_for(store, text, warehouses=None):
+    """The active warehouse a remark names ("Gudang Abshop", "AB Shop", its code), else None."""
+    from apps.catalog.models import Warehouse
+    wanted = _squash(text).removeprefix("gudang").removeprefix("gdg")
+    if len(wanted) < 2:
+        return None
+    if warehouses is None:
+        warehouses = list(Warehouse.objects.filter(store=store, is_active=True))
+    for warehouse in warehouses:
+        names = {_squash(warehouse.name), _squash(warehouse.name).removeprefix("gudang"), _squash(warehouse.code)}
+        if wanted in names or any(len(n) >= 3 and (n in wanted or wanted in n) for n in names):
+            return warehouse
+    return None
 
 
 def _partners(store):
@@ -235,15 +252,17 @@ def parse_paste(store, text, *, inclusive=False, status_map=None):
     """Pasted rows → ``[Planned]`` in the order their references first appear. Each row's status becomes a
     sale, a return (invoiced, then credited back) or is left out: ``status_map`` (the person's choice per status
     text, ``status_choice.SHEET``) else the guess from the words."""
+    from apps.catalog.models import Warehouse
     from apps.channels.status_choice import RETURN, SHEET_KIND, SKIP, resolve
     products, plans, order, partners = _products(store), {}, [], _partners(store)
+    warehouses = list(Warehouse.objects.filter(store=store, is_active=True))
     for number, raw in enumerate((text or "").splitlines(), start=1):
         if not raw.strip():
             continue
         cells = [c.strip() for c in (raw.split("\t") if "\t" in raw else raw.split(";"))]
         if not order and cells and cells[0].lower() in HEADER_WORDS:
             continue
-        cells += [""] * (15 - len(cells))
+        cells += [""] * (16 - len(cells))
         ref, name, issued, due, item, qty, price, discount, phone, address, channel, ongkir, paid, status, net = cells[:15]
         kind = resolve(SHEET_KIND, status, status_map or {})
         if kind == SKIP:
@@ -264,6 +283,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None):
                 planned.errors.append(f"baris {number}: tanggal “{issued}” tidak terbaca (pakai 31/12/2025)")
             if due and planned.due_date is None:
                 planned.errors.append(f"baris {number}: jatuh tempo “{due}” tidak terbaca")
+            if cells[15]:
+                planned.warehouse = warehouse_for(store, cells[15], warehouses)
             plans[key] = planned
             order.append(key)
         elif name and name.lower() not in {planned.buyer_name.lower(), (planned.customer.company_name.lower()
@@ -366,7 +387,12 @@ def suggest_sku(code, catalog):
         return same[0]
     starts = [sku for sku in catalog if lowered.startswith(sku) and lowered[len(sku):len(sku) + 1] in {"-", "_", " ",
         ".", "/"}]
-    return max(starts, key=len) if starts else ""
+    if starts:
+        return max(starts, key=len)
+    # The other way round: the book writes M2601-41 for the only catalog item M2601-41-Black.
+    longer = [sku for sku in catalog if sku.startswith(lowered) and sku[len(lowered):len(lowered) + 1] in {"-", "_",
+        " ", ".", "/"}]
+    return longer[0] if len(longer) == 1 else ""
 
 
 def catalog_codes(store):
@@ -430,11 +456,18 @@ def stock_check(store, plans, *, actor=None, warehouse=None):
 
     from .sales import _variant_shortages, _wants
     live = [p for p in plans if p.ok and not p.existing]
-    lines = [line for planned in live for line in planned.lines if line.get("product")]
-    if not lines:
+    by_place = {}
+    for planned in live:      # a sale "dari gudang X" is counted against X's shelf, the rest against the page's
+        place = planned.warehouse or warehouse
+        by_place.setdefault(place.pk if place else None, (place, []))[1].extend(
+            line for line in planned.lines if line.get("product"))
+    if not any(lines for _place, lines in by_place.values()):
         return {"short": [], "allowed": False}
-    short_products = stock_shortages(store, _wants(lines), warehouse)
-    short_sizes = _variant_shortages(lines, warehouse)
+    short_products, short_sizes = [], []
+    for place, lines in by_place.values():
+        if lines:
+            short_products += stock_shortages(store, _wants(lines), place)
+            short_sizes += _variant_shortages(lines, place)
     short = [(p.name, p.sku, wanted, available) for p, wanted, available in short_products] + [
         (str(v), v.sku, wanted, available) for v, wanted, available in short_sizes]
     allowed = bool(short) and may_sell_short(store, actor)
@@ -534,7 +567,7 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
                 phone=customer.phone or planned.phone or "-", address=customer.address or planned.address or "-",
                 channel=planned.channel, issued_on=planned.issued_on,
                 due_date=planned.due_date, on_credit=True, external_order_id=planned.reference,
-                discount=planned.discount, shipping=planned.shipping, rounding=planned.rounding, warehouse=warehouse, actor=actor,
+                discount=planned.discount, shipping=planned.shipping, rounding=planned.rounding, warehouse=planned.warehouse or warehouse, actor=actor,
                 credit_check=credit_check and not settled, prices_include_tax=planned.inclusive,
                 partner=planned.partner, notes=notes))
             invoice = created[-1]
@@ -721,3 +754,57 @@ def run_jobs(*, seconds=45):
         _run_job(job, deadline)
         done += 1
     return done
+
+
+@dataclass
+class BookStockRow:
+    sku: str
+    label: str = ""
+    opening: Decimal | None = None      # the sheet's "Stock Awal"
+    current: Decimal = ZERO             # the sheet's "Current Stock"
+    system: Decimal | None = None       # what the system shows now (None: SKU not in the catalog)
+    sold: Decimal = ZERO                # what this file takes out (sold less returned)
+
+    @property
+    def after(self):
+        return None if self.system is None else self.system - self.sold
+
+    @property
+    def difference(self):
+        return None if self.after is None else self.current - self.after
+
+    @property
+    def needed_start(self):
+        """The stock the system should hold before this file for its end to match the sheet."""
+        return self.current + self.sold
+
+
+def book_stock_check(store, rows, plans):
+    """The book's stock sheet against the system after this file: ``{"sheet", "rows", "matched", "different",
+    "unknown"}``. A row matches when Current Stock = stock now − what the file sells (returns put back). Reads only."""
+    from apps.catalog.models import annotate_stock_shown
+    if not rows:
+        return None
+    products = _products(store)
+    sold = {}
+    for planned in plans:
+        if not planned.ok or planned.existing:
+            continue
+        for index, line in enumerate(planned.lines):
+            item = line.get("variant") or line.get("product")
+            if item is not None and index not in planned.returned:
+                sold[item] = sold.get(item, ZERO) + Decimal(line["qty"])
+    shown = dict(annotate_stock_shown(Product.objects.filter(store=store)).values_list("pk", "stock_shown"))
+    out = []
+    for sku, opening, current in rows:
+        row = BookStockRow(sku=sku, opening=parse_amount(opening) if opening else None,
+            current=parse_amount(current) or ZERO)
+        item = products.get(sku.lower())
+        if item is not None:
+            row.label = str(item) if isinstance(item, ProductVariant) else item.name
+            row.system = Decimal(item.stock_shown if isinstance(item, ProductVariant) else shown.get(item.pk, 0))
+            row.sold = sold.get(item, ZERO)
+        out.append(row)
+    known = [r for r in out if r.system is not None]
+    return {"rows": out, "matched": sum(1 for r in known if r.difference == 0),
+        "different": [r for r in known if r.difference != 0], "unknown": [r for r in out if r.system is None]}
