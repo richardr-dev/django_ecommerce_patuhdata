@@ -18,13 +18,14 @@ def _cell(value):
     return str(value).strip()
 
 
-def read_rows(upload, *, max_rows=10000, merges=None):
+def read_rows(upload, *, max_rows=10000, merges=None, numbers=None):
     """Rows of ``upload`` (.csv or .xlsx) as dicts. Raises ValueError with a message for the screen.
 
     Pass a dict as ``merges`` to read an Excel sheet with merged cells: a cell merged over several rows (an order's
     date or buyer written once beside its items) gives its value to every row it covers, and ``merges`` receives
     ``{header: [[row index, ...], ...]}`` for each such block (indexes into the returned rows), so a caller can
-    tell an amount written once for the whole block from one repeated on each row."""
+    tell an amount written once for the whole block from one repeated on each row. Pass a list as ``numbers`` to
+    receive each returned row's line number in the file (Excel's row number), for messages the person can find."""
     if upload.size > MAX_BYTES:
         raise ValueError("Ukuran file maksimal 10 MB.")
     name = upload.name.lower()
@@ -68,6 +69,8 @@ def read_rows(upload, *, max_rows=10000, merges=None):
         raise ValueError("File tidak berisi data di bawah judul kolom.")
     if len(rows) > max_rows:
         raise ValueError(f"Maksimal {max_rows:,} baris per impor.".replace(",", "."))
+    if numbers is not None:
+        numbers.extend(r + 1 for r in kept)
     if merges is not None:
         position = {r: n for n, r in enumerate(kept)}
         for top, bottom, left, right in spans:

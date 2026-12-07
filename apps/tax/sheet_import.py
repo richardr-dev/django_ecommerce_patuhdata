@@ -65,11 +65,12 @@ SALES_ALIASES = {
     "sku": ("kode barang", "kode produk", "sku produk"),
     "qty": ("jumlah", "kuantitas", "jumlah barang"),
     "customer name": ("nama pelanggan", "nama pembeli", "pembeli"),
-    "address": ("alamat", "alamat kirim", "alamat pengiriman"),
+    "address": ("alamat", "alamat kirim", "alamat pengiriman", "adress"),
     "phone number": ("no. hp", "no hp", "nomor hp", "no. whatsapp", "whatsapp", "telepon", "no. telepon"),
     "district": ("kecamatan", "kota", "kabupaten/kota", "kota/kabupaten", "kecamatan/kota"),
     "province": ("provinsi",),
-    "sales channel": ("saluran penjualan", "saluran", "channel"),
+    "sales channel": ("saluran penjualan", "saluran", "channel", "sales chanel", "sales chanel (pilih salah satu)",
+                      "sales channel (pilih salah satu)", "saluran penjualan (pilih salah satu)"),
     "sales": ("penjualan", "total penjualan", "harga jual total"),
     "net sales": ("penjualan bersih", "diterima", "net"),
     "unit price": ("harga satuan",),
@@ -158,7 +159,8 @@ def invoice_rows(store, upload):
       sale under that mitra. The Status text is kept in the paste's status column; what each status becomes
       (sale, return = invoiced and credited back, or left out) is decided by ``invoice_batch.parse_paste``."""
     merges = {}
-    headers, rows = read_rows(upload, merges=merges)
+    numbers = []
+    headers, rows = read_rows(upload, merges=merges, numbers=numbers)
     notes, out = [], []
     if "item:item no" in headers:
         names, unknown, skipped, shipping_rows, charge_rows = _customer_names(store), [], 0, 0, 0
@@ -216,17 +218,26 @@ def invoice_rows(store, upload):
         merges = {dict(zip(headers, renamed)).get(h, h): blocks for h, blocks in merges.items()}
         headers = renamed
         _split_merged(store, rows, merges, notes)
-        from .sales_template import HEAD, check
+        from .sales_template import HEAD, check, is_sales_row
         order_col = _order_header(headers)
         present = {"Tanggal": "date", "No. Pesanan": order_col, "SKU": "sku", "Jumlah": "qty",
                    "Nama Pelanggan": "customer name", "Saluran Penjualan": "sales channel", "Status": "status"}
         missing = [name for name, key in present.items() if not key or key not in headers]
-        if not ({"sales", "unit price"} & set(headers)):
-            missing.append("Penjualan")
         if missing:
             raise ValueError(f"File belum sesuai template: kolom {', '.join(missing)} tidak ada. Unduh template "
                              f"penjualan di halaman ini (kolom: {', '.join(HEAD)}) dan isi sesuai petunjuknya.")
-        check(rows, order_col)
+        # A line under the titles that names no item, amount or ongkir (the sheet's own hint, e.g. the list of
+        # channels to pick from) is not a sale: left out before the check, so it is neither refused nor invoiced.
+        kept = [(row, number) for row, number in zip(rows, numbers) if is_sales_row(row)]
+        rows, numbers = [row for row, _ in kept], [number for _, number in kept]
+        if not rows:
+            raise ValueError("Tidak ada baris penjualan yang bisa dibaca di file ini.")
+        check(rows, order_col, numbers=numbers)
+        unpriced = sum(1 for row in rows if (row.get("sku") or "").strip()
+                       and not (_first(row, "unit price", "harga satuan", "harga") or row.get("sales")))
+        if unpriced:
+            notes.append(f"{unpriced} baris tanpa Penjualan: harganya diambil dari harga jual produk di katalog "
+                         "(daftar harga pelanggan bila ada) × Jumlah. Periksa totalnya sebelum membuat invoice.")
         cut = 0
         order_col = _order_header(headers)
         if not order_col and len(rows) > 1:

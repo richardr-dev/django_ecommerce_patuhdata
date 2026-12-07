@@ -292,6 +292,42 @@ class InvoiceSheetTests(Base):
                       message)
         self.assertIn("Penjualan “seratus” bukan angka", message)
 
+    def stock_keluar(self, rows):
+        """The owner's own Stock Keluar layout: rows 1-2 empty, English titles on row 3 (with "Adress" and
+        "Sales Chanel (Pilih Salah Satu)"), a hint line on row 4, sales from row 5, and no Penjualan column."""
+        book = Workbook()
+        sheet = book.active
+        lines = [["Date", "No Order", "SKU", "Qty", "Customer Name", "Phone Number", "Adress", "Provinsi",
+                  "Sales Chanel (Pilih Salah Satu)", "Status", "Description (Isi Jika ada)", "Ongkir"],
+                 ["", "", "", "", "", "", "", "", "Direct/ Shopee/ Tokopedia"], *rows]
+        for number, line in enumerate(lines, 3):
+            for column, value in enumerate(line, 1):
+                sheet.cell(number, column, value if value != "" else None)
+        buffer = io.BytesIO()
+        book.save(buffer)
+        return SimpleUploadedFile("Stock Keluar.xlsx", buffer.getvalue())
+
+    def test_the_owners_stock_keluar_layout_uploads_priced_from_the_catalog(self):
+        text, notes = sheet_import.invoice_rows(self.store, self.stock_keluar([
+            ["05/08/2026", "SK-1", "KBL", 2, "Aidil", "0812", "Jl. Mawar 1", "Jawa Barat", "Langsung", "Sales", "", ""],
+            ["05/08/2026", "SK-1", "LMP", 1, "Aidil", "0812", "Jl. Mawar 1", "Jawa Barat", "Langsung", "Sales", "", ""],
+        ]))
+        plans = batch.parse_paste(self.store, text)
+        kbl, lmp = self.kabel, self.lampu
+        self.assertEqual((len(plans), plans[0].reference, plans[0].errors, plans[0].subtotal),
+                         (1, "SK-1", [], kbl.price * 2 + lmp.price))
+        self.assertTrue(any("2 baris tanpa Penjualan" in note for note in notes))
+
+    def test_a_stock_keluar_mistake_is_named_by_its_excel_row(self):
+        with self.assertRaises(ValueError) as refused:
+            sheet_import.invoice_rows(self.store, self.stock_keluar([
+                ["05/08/2026", "SK-1", "KBL", 1, "Aidil", "", "", "", "Langsung", "Sales", "", ""],
+                [],
+                ["06/08/2026", "SK-2", "KBL", "", "", "", "", "", "Langsung", "Sample", "", ""],
+            ]))
+        self.assertIn("Perbaiki 1 baris", str(refused.exception))
+        self.assertIn("Baris 7: Jumlah kosong, Nama Pelanggan kosong, Status “Sample”", str(refused.exception))
+
     def test_a_pasted_ongkir_that_is_not_a_number_is_named(self):
         plans = batch.parse_paste(self.store, "A;Budi;03/08/2026;;KBL;1;100000;;;;;;abc")
         self.assertIn("ongkir dibayar “abc” tidak terbaca", plans[0].errors[0])

@@ -189,7 +189,12 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   Saluran Penjualan and Status from sheet "Pilihan" = `channel_choices`: marketplaces, own channels, each mitra and
   "<marketplace> <mitra>"; Status Penjualan / Retur / Batal; Tanggal a date up to today; Jumlah whole ≥ 1; amounts ≥ 0).
   Every sales-sheet upload must have the columns Tanggal, No. Pesanan, SKU, Jumlah, Nama Pelanggan, Saluran Penjualan,
-  Status, Penjualan (or Harga satuan) and pass `sales_template.check`: the whole file is refused, listing "Baris n: …"
+  Status and pass `sales_template.check`. **Penjualan is optional** (user decision 2026-12-07, "use catalog price"): an
+  empty one is priced by `parse_paste` at the customer's price list else retail × Jumlah, with a note in Periksa.
+  The owner's own "Stock Keluar" layout is accepted as it is (one sheet per upload, the first; English titles incl.
+  "Adress", "Sales Chanel (Pilih Salah Satu)", "No Order"; a hint line under the titles is dropped by
+  `is_sales_row`), and errors name the **Excel row** (`read_rows(numbers=)`); tests `test_the_owners_stock_keluar_*`.
+  The check: the whole file is refused, listing "Baris n: …"
   for every row with an empty or wrong required cell (date unreadable or after today, Jumlah not a whole number, an
   unknown status, an amount that is not a number); nothing is guessed (no "empty date = today", no "empty Jumlah = 1"
   for files; a typed paste keeps those). A row with only an ongkir (no SKU) is exempt. Accurate's invoice file is the

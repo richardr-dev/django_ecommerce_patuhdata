@@ -16,7 +16,7 @@ from django.utils import timezone
 
 HEAD = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan", "Provinsi",
         "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
-REQUIRED = {"Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status", "Penjualan"}
+REQUIRED = {"Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status"}
 STATUSES = ["Penjualan", "Retur", "Batal"]
 MARKETPLACES = ["Shopee", "Tokopedia", "TikTok Shop", "Lazada"]
 OTHER_CHANNELS = ["Langsung", "WhatsApp", "Website", "Toko offline"]
@@ -42,7 +42,8 @@ HELP = [
      "WhatsApp, Website, Toko offline: penjualan sendiri.")),
     ("Status *", ("Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. Batal: "
      "dilewati (tidak ada invoice, stok tidak berubah).")),
-    ("Penjualan *", "Total harga jual baris itu sebelum potongan (harga satuan = Penjualan ÷ Jumlah)."),
+    ("Penjualan", ("Total harga jual baris itu sebelum potongan (harga satuan = Penjualan ÷ Jumlah). Boleh kosong: "
+                   "harga jual produk di katalog (atau daftar harga pelanggan) × Jumlah dipakai.")),
     ("Penjualan Bersih", ("Opsional. Yang diterima setelah potongan marketplace atau mitra. Di marketplace selisihnya "
      "dicatat sebagai biaya komisi; di mitra atau penjualan sendiri sebagai diskon baris.")),
     ("Ongkir", ("Opsional. Ongkos kirim yang dibayar perusahaan, sekali per pesanan (baris pertama). Dicatat sebagai "
@@ -204,13 +205,21 @@ def _number_or_blank(text):
     return True if not text else _number(text) is not None and _number(text) >= 0
 
 
-def check(rows, order_col, first_row=2):
+def is_sales_row(row):
+    """A row naming an item, a quantity, an amount or an ongkir. Anything else under the titles (a hint line such
+    as the list of channels to pick from) is not a sale."""
+    return any((row.get(key) or "").strip() for key in ("sku", "qty", "sales", "unit price", "net sales", "ongkir",
+                                                         "ongkos kirim"))
+
+
+def check(rows, order_col, first_row=2, numbers=None):
     """Refuse a sales sheet that does not follow the template: ``ValueError`` listing "Baris n: …" for every row
     that misses a required cell or holds a value the template would not accept. ``rows`` are the reader's dicts
     with English keys (``sheet_import._sales_headers``); ``order_col`` the No. Pesanan header found. A row with no SKU but an Ongkir is the order's ongkir
     on its own row and needs only its No. Pesanan."""
     problems, today = [], timezone.localdate()
-    for number, row in enumerate(rows, first_row):
+    numbers = numbers or range(first_row, first_row + len(rows))
+    for number, row in zip(numbers, rows):
         sku = (row.get("sku") or "").strip()
         if not sku and (row.get("ongkir") or row.get("ongkos kirim")):
             continue
@@ -238,8 +247,6 @@ def check(rows, order_col, first_row=2):
         status = (row.get("status") or "").strip()
         if status.lower() not in {"penjualan", "sales", "retur", "return", "batal", "cancel", "dibatalkan"}:
             wrong.append("Status kosong" if not status else f"Status “{status}” (pilih Penjualan, Retur atau Batal)")
-        if not ((row.get("sales") or "").strip() or (row.get("unit price") or "").strip()):
-            wrong.append("Penjualan kosong")
         for key, label in (("sales", "Penjualan"), ("unit price", "Harga satuan"), ("net sales", "Penjualan Bersih"),
                            ("ongkir", "Ongkir")):
             if not _number_or_blank(row.get(key, "")):
