@@ -882,6 +882,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   Reservations and other zero-delta rows are left out, except **`return_kept`** (new kind, migration `orders/0056`):
   `returns.log_kept_units` writes one per credit-note line that did not go back on the shelf (Rusak or **Untuk
   promosi**), quantity shown, delta 0, so a promo return is traceable in the stock log beside its HPP → 6250 entry.
+  **ERP-grade records** (2026-12-08, user: "not as good as erp in general"): every log line names its document with
+  number (`inventory_reports.documents` / `document_label`: "Invoice INV/…", "Penyesuaian stok PS/…", one query per
+  type, `DOC_MODELS` / `SOURCE_LABELS`) and its value (`MOVE_COST`: the movement's own unit_cost, else the HPP its
+  sale booked `OrderItem.unit_cost`, else today's cost price, marked * as estimated); `log_totals` gives masuk / keluar
+  / bersih in units and rupiah for the filter. **Kartu stok is the kartu persediaan** (Masuk qty/harga/jumlah, Keluar
+  qty/harga/jumlah, Saldo qty/rata-rata/nilai, moving average; opening and closing value; Excel the same).
+  **Posisi stok per tanggal** (`inventory_reports.stock_position`, `/books/stock/posisi/` `merchant_stock_position`,
+  `?tanggal=&gudang=&q=&nol=1`, Excel): units per SKU × warehouse at the end of a day from `LEDGER_DELTA` (open minus
+  negative), valued at today's cost (book value at that date is on Kartu stok / Mutasi persediaan).
   Kartu stok takes a variant SKU (that size's card), `?gudang=` and size chips. The stok opname page says what approval
   updates (selisih on today's stock at that warehouse, one `opname` movement per differing SKU, 6960 / 1400).
 - **Stock movements are append-only** (`InventoryMovement`): `save` on an existing row, `delete`, and the

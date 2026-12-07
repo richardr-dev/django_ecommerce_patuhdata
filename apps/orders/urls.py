@@ -102,6 +102,7 @@ urlpatterns = [
     path("books/stock/permintaan/<int:request_id>/", stock_request_views.merchant_stock_request, name="merchant-stock-request"),
     path("books/stock/minus/", deficit_views.merchant_stock_minus, name="merchant-stock-minus"),
     path("books/stock/riwayat/", views_inventory.merchant_stock_log, name="merchant-stock-log"),
+    path("books/stock/posisi/", views_inventory.merchant_stock_position, name="merchant-stock-position"),
     path("books/stock/satuan/", unit_views.merchant_units, name="merchant-units"),
     path("books/stock/gabung-varian/", variant_merge_views.merchant_variant_merge, name="merchant-variant-merge"),
     path("books/stock/produk/cek-sku/", variant_group_views.merchant_sku_check, name="merchant-sku-check"),

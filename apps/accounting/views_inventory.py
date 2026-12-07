@@ -43,12 +43,20 @@ def merchant_stock_card(request):
         from openpyxl import Workbook
         wb = Workbook()
         title = f"{variant.sku} · {product.name} · {variant.name}" if variant else f"{product.sku} · {product.name}"
+        if place:
+            title += f" · {place.name}"
         sheet = exports.Sheet(wb, "Kartu stok", store, title, first=True)
-        sheet.header("Tanggal", "Gudang", "Jenis", "Keterangan", "Masuk", "Keluar", "Saldo")
-        sheet.add("", "", "Saldo awal", "", "", "", card["opening"], fmt="#,##0")
+        sheet.header("Tanggal", "Dokumen", "SKU", "Gudang", "Jenis", "Masuk (qty)", "Masuk (nilai)", "Keluar (qty)",
+            "Keluar (nilai)", "Harga pokok/unit", "Saldo (qty)", "Saldo (nilai)", "Rata-rata", "Keterangan")
+        sheet.add("", "Saldo awal", "", "", "", "", "", "", "", "", card["opening"], card["opening_value"], "", "",
+            fmt="#,##0", bold=True)
         for r in card["rows"]:
-            sheet.add(r["date"], r["warehouse"], r["move"].get_kind_display(), r["move"].reason, r["in"], r["out"], r["balance"], fmt="#,##0")
-        sheet.finish("A5")
+            sheet.add(r["date"], r["document"], r["sku"], r["warehouse"], r["move"].get_kind_display(), r["in"] or "",
+                r["value_in"] or "", r["out"] or "", r["value_out"] or "", r["cost"], r["balance"], r["value"],
+                r["avg"] or "", r["move"].reason, fmt="#,##0")
+        sheet.add("", "Jumlah", "", "", "", card["total_in"], card["value_in"], card["total_out"], card["value_out"], "",
+            card["closing"], card["closing_value"], "", "", fmt="#,##0", total=True)
+        sheet.finish("B5")
         return exports.response(wb, f"kartu-stok-{product.sku or product.pk}.xlsx")
     candidates = Product.objects.filter(store=store, name__icontains=query).order_by("name")[:8] if query and not product else []
     sizes = list(product.variants.order_by("name")) if product and not variant else []
@@ -82,20 +90,55 @@ def merchant_stock_log(request):
         from openpyxl import Workbook
         wb = Workbook()
         sheet = exports.Sheet(wb, "Riwayat stok", store, "Riwayat stok (masuk / keluar)", first=True)
-        sheet.header("Waktu", "SKU", "Barang", "Gudang", "Jenis", "Masuk", "Keluar", "Stok setelah", "Keterangan",
-            "Oleh")
-        for move in moves[:20000]:
-            row = inventory_reports.log_row(move)
-            sheet.add(timezone.localtime(move.created_at).strftime("%d/%m/%Y %H:%M"), row["sku"], row["name"],
-                row["warehouse"], move.get_kind_display(), row["in"], row["out"], row["after"], move.reason,
-                move.actor.username if move.actor_id else "", fmt="#,##0")
-        sheet.finish("A5")
+        sheet.header("Waktu", "Dokumen", "SKU", "Barang", "Gudang", "Jenis", "Masuk", "Keluar", "Stok setelah",
+            "Harga pokok/unit", "Nilai", "Keterangan", "Oleh")
+        chunk = list(moves[:20000])
+        docs = inventory_reports.documents(chunk)
+        for move in chunk:
+            row = inventory_reports.log_row(move, docs)
+            sheet.add(timezone.localtime(move.created_at).strftime("%d/%m/%Y %H:%M"), row["document"], row["sku"],
+                row["name"], row["warehouse"], move.get_kind_display(), row["in"] or "", row["out"] or "", row["after"],
+                row["cost"] if row["cost"] is not None else "", row["value"] if row["value"] is not None else "",
+                move.reason, move.actor.username if move.actor_id else "", fmt="#,##0")
+        sheet.finish("B5")
         return exports.response(wb, "riwayat-stok.xlsx")
     page, page_range, page_query = paginate(request, moves, LOG_PAGE)
-    rows = [inventory_reports.log_row(move) for move in page.object_list]
+    page_moves = list(page.object_list)
+    docs = inventory_reports.documents(page_moves)
+    rows = [inventory_reports.log_row(move, docs) for move in page_moves]
+    totals = inventory_reports.log_totals(moves)
     return render(request, "merchant/stock_log.html", _merchant_context(request, store, rows=rows, page_obj=page,
         page_range=page_range, page_query=page_query, warehouses=warehouses, place=place, direction=direction,
-        kinds=kinds, kind=kind, start=start, end=end, query=query, source=source,
+        kinds=kinds, kind=kind, start=start, end=end, query=query, source=source, totals=totals,
+        export_query=request.GET.urlencode()))
+
+
+@login_required(login_url=LOGIN)
+def merchant_stock_position(request):
+    """Posisi stok per tanggal: units per SKU and warehouse at the end of a chosen day, from the movement ledger."""
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    get = request.GET
+    today = timezone.localdate()
+    on = min(_date(get.get("tanggal")) or today, today)
+    warehouses = Warehouse.objects.filter(store=store).order_by("priority", "id")
+    place = warehouses.filter(pk=get.get("gudang")).first() if get.get("gudang", "").isdigit() else None
+    query = get.get("q", "").strip()[:80]
+    report = inventory_reports.stock_position(store, on, warehouse=place, query=query, show_zero=get.get("nol") == "1")
+    if get.get("format") == "xlsx":
+        from openpyxl import Workbook
+        wb = Workbook()
+        where = f" · {place.name}" if place else " · semua gudang"
+        sheet = exports.Sheet(wb, "Posisi stok", store, f"Posisi stok per {on:%d/%m/%Y}{where}", first=True)
+        sheet.header("SKU", "Barang", "Gudang", "Jumlah", "Harga pokok/unit", "Nilai")
+        for r in report["rows"]:
+            sheet.add(r["sku"], r["name"], r["warehouse"], r["units"], r["cost"] if r["cost"] is not None else "",
+                r["value"] if r["value"] is not None else "", fmt="#,##0;[Red]-#,##0")
+        sheet.add("", "Jumlah", "", report["units"], "", report["value"], fmt="#,##0;[Red]-#,##0", total=True)
+        sheet.finish("A5")
+        return exports.response(wb, f"posisi-stok-{on:%Y%m%d}.xlsx")
+    return render(request, "merchant/stock_position.html", _merchant_context(request, store, report=report, on=on,
+        today=today, warehouses=warehouses, place=place, query=query, show_zero=get.get("nol") == "1",
         export_query=request.GET.urlencode()))
 
 

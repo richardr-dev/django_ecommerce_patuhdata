@@ -1,10 +1,13 @@
 """Inventory reports that read straight from the movement ledger and the books: the stock card of an
 item, slow-moving stock, and the inventory close picture (everything that must be settled before the
 books of a month are locked)."""
+from collections import defaultdict
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Case, F, IntegerField, Max, Q, Value, When
+from django.apps import apps as django_apps
+from django.db.models import Case, DecimalField, F, IntegerField, Max, Q, Sum, Value, When
+from django.db.models.functions import Coalesce
 
 from apps.catalog.models import InventoryLevel
 from apps.orders.models import InventoryMovement
@@ -24,6 +27,15 @@ LEDGER_DELTA = Case(
     default=F("new_on_hand") - F("previous_on_hand"), output_field=IntegerField())
 
 
+# The cost of one unit of a movement: what it carried (a receipt's price, an adjustment's average), else the HPP its
+# sale booked (``OrderItem.unit_cost``), else today's cost price of the SKU (then ``cost_known`` is empty: estimated).
+MONEY = DecimalField(max_digits=14, decimal_places=2)
+MOVE_COST = Coalesce("unit_cost", "order_item__unit_cost", "variant__cost_price", "variant__product__cost_price",
+    "inventory_level__product__cost_price", output_field=MONEY)
+COST_KNOWN = Coalesce("unit_cost", "order_item__unit_cost", output_field=MONEY)
+CENT = Decimal("0.01")
+
+
 def ledger_moves(queryset):
     """The movements that change the counted stock (see ``LEDGER_DELTA``), annotated with ``ledger_delta``."""
     return (queryset.filter(~Q(new_on_hand=F("previous_on_hand")) | Q(kind__in=("deficit", "deficit_release")))
@@ -31,34 +43,48 @@ def ledger_moves(queryset):
 
 
 def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=None):
-    """Every movement that changed the count of ``product`` (reservations do not), oldest first, with the signed
-    quantity and the running total across all warehouses (``LEDGER_DELTA``: a sale beyond the shelf counts on its
-    invoice date, so the balance can go below zero). ``opening`` is the stock before ``start``. ``variant`` narrows it
-    to that one SKU, ``warehouse`` to one location."""
+    """The kartu persediaan of ``product``: every movement that changed its count (reservations do not), oldest
+    first, as Masuk / Keluar / Saldo in units and in rupiah. Units follow ``LEDGER_DELTA`` (a sale beyond the shelf
+    counts on its invoice date, so the balance can go below zero); each movement is valued at ``MOVE_COST`` (a sale at
+    the HPP it booked, a receipt at its price), so the running value is the moving-average book value and ``avg`` the
+    average cost after the movement. ``opening`` / ``opening_value`` are the figures before ``start``. ``variant``
+    narrows it to that one SKU, ``warehouse`` to one location."""
     scope = Q(variant=variant) if variant is not None else (
         Q(inventory_level__product=product) | Q(variant__product=product))
     moves = InventoryMovement.objects.filter(store=store).filter(scope)
     if warehouse is not None:
         moves = moves.filter(Q(inventory_level__warehouse=warehouse) | Q(warehouse=warehouse))
-    moves = (ledger_moves(moves)
-        .select_related("inventory_level__warehouse", "warehouse", "actor", "order_item__order__invoice")
+    moves = (ledger_moves(moves).annotate(move_cost=MOVE_COST, cost_known=COST_KNOWN)
+        .select_related("inventory_level__warehouse", "inventory_level__product", "warehouse", "actor", "variant",
+            "order_item__order__invoice")
         .order_by("created_at", "id"))
-    rows, running, opening = [], 0, 0
+    moves = list(moves)
+    docs = documents(moves)
+    rows, running, value, opening, opening_value = [], 0, ZERO, 0, ZERO
     for move in moves:
         delta = move.ledger_delta
         day = move.created_at.date()
-        if start and day < start:
-            running += delta
-            opening = running
-            continue
+        cost = move.move_cost if move.move_cost is not None else ZERO
+        amount = (cost * delta).quantize(CENT, ROUND_HALF_UP)
         if end and day > end:
             continue
         running += delta
-        rows.append({"move": move, "date": day, "url": document_url(move), "in": max(0, delta), "out": -delta if delta < 0 else 0,
-            "balance": running, "warehouse": move.inventory_level.warehouse.name if move.inventory_level_id else (
-                move.warehouse.name if move.warehouse_id else "varian")})
-    return {"rows": rows, "opening": opening, "closing": running,
-        "total_in": sum(r["in"] for r in rows), "total_out": sum(r["out"] for r in rows)}
+        value += amount
+        if start and day < start:
+            opening, opening_value = running, value
+            continue
+        rows.append({"move": move, "date": day, "url": document_url(move), "document": document_label(move, docs),
+            "in": max(0, delta), "out": -delta if delta < 0 else 0, "cost": cost,
+            "value_in": amount if delta > 0 else ZERO, "value_out": -amount if delta < 0 else ZERO,
+            "estimated": move.cost_known is None, "balance": running, "value": value,
+            "avg": (value / running).quantize(CENT, ROUND_HALF_UP) if running > 0 else None,
+            "sku": move.variant.sku if move.variant_id else product.sku,
+            "warehouse": move.inventory_level.warehouse.name if move.inventory_level_id else (
+                move.warehouse.name if move.warehouse_id else "Tanpa lokasi")})
+    return {"rows": rows, "opening": opening, "opening_value": opening_value, "closing": running, "closing_value": value,
+        "total_in": sum(r["in"] for r in rows), "total_out": sum(r["out"] for r in rows),
+        "value_in": sum((r["value_in"] for r in rows), ZERO), "value_out": sum((r["value_out"] for r in rows), ZERO),
+        "estimated": sum(1 for r in rows if r["estimated"])}
 
 
 # Movements that only hold or free units for an order: they change no count, so the stock log leaves them out.
@@ -85,7 +111,8 @@ def movement_log(store, *, query="", warehouse=None, direction="", kind="", star
         moves = moves.filter(created_at__date__lte=end)
     if source:
         moves = moves.filter(source_type=source[0], source_id=str(source[1]))
-    moves = moves.annotate(ledger_delta=LEDGER_DELTA).exclude(Q(ledger_delta=0) & ~Q(kind="return_kept"))
+    moves = (moves.annotate(ledger_delta=LEDGER_DELTA, move_cost=MOVE_COST, cost_known=COST_KNOWN)
+        .exclude(Q(ledger_delta=0) & ~Q(kind="return_kept")))
     if direction == "in":
         moves = moves.filter(ledger_delta__gt=0)
     elif direction == "out":
@@ -94,23 +121,118 @@ def movement_log(store, *, query="", warehouse=None, direction="", kind="", star
         "warehouse", "actor", "order_item__order__invoice").order_by("-created_at", "-id"))
 
 
-def log_row(move):
-    """One stock log row as the page and the export show it."""
+def log_totals(moves):
+    """Units and value in and out over a filtered ``movement_log``: the summary above Riwayat stok."""
+    signed = F("ledger_delta") * F("move_cost")
+    data = moves.order_by().aggregate(
+        units_in=Sum("ledger_delta", filter=Q(ledger_delta__gt=0)), units_out=Sum("ledger_delta", filter=Q(ledger_delta__lt=0)),
+        value_in=Sum(signed, filter=Q(ledger_delta__gt=0), output_field=MONEY),
+        value_out=Sum(signed, filter=Q(ledger_delta__lt=0), output_field=MONEY))
+    return {"units_in": data["units_in"] or 0, "units_out": -(data["units_out"] or 0),
+        "value_in": data["value_in"] or ZERO, "value_out": -(data["value_out"] or ZERO),
+        "net_units": (data["units_in"] or 0) + (data["units_out"] or 0),
+        "net_value": (data["value_in"] or ZERO) + (data["value_out"] or ZERO)}
+
+
+def log_row(move, docs=None):
+    """One stock log row as the page and the export show it: SKU, location, document, units and value."""
     product = move.variant.product if move.variant_id else (move.inventory_level.product if move.inventory_level_id
         else None)
     place = move.inventory_level.warehouse if move.inventory_level_id else move.warehouse
     delta = move.ledger_delta
+    cost = getattr(move, "move_cost", None)
+    amount = (cost * delta).quantize(CENT, ROUND_HALF_UP) if cost is not None else None
     return {"move": move, "sku": move.variant.sku if move.variant_id else (product.sku if product else ""),
         "name": (f"{product.name} · {move.variant.name}" if move.variant_id else (product.name if product else "")),
         "product": product, "warehouse": place.name if place else "", "in": max(0, delta),
         "out": -delta if delta < 0 else 0, "after": move.new_on_hand, "url": document_url(move),
+        "document": document_label(move, docs or {}), "cost": cost, "value": amount,
+        "estimated": getattr(move, "cost_known", None) is None,
         "kept": move.kind == "return_kept", "short": move.kind == "deficit"}
+
+
+# The documents behind movements that no sale caused: how they are named on a stock line, and where their number is.
+SOURCE_LABELS = {"goods_receipt": "Penerimaan barang", "bill": "Tagihan pembelian", "stock_adjustment": "Penyesuaian stok",
+    "stock_count": "Stok opname", "credit_note": "Nota kredit", "delivery": "Surat jalan", "debit_note": "Nota debit",
+    "debit_note_void": "Batal nota debit", "stock_request": "Permintaan stok", "ic_transfer": "Transfer antar perusahaan",
+    "ic_in": "Transfer antar perusahaan", "ic_out": "Transfer antar perusahaan", "setup": "Stok awal",
+    "product_import": "Impor produk", "variant_merge": "Gabung varian", "transfer": "Pindah gudang",
+    "sales_order": "Pesanan penjualan", "marketplace_hold": "Pesanan marketplace", "consignment": "Konsinyasi mitra",
+    "deficit": "Stok minus", "return": "Retur pelanggan", "opname": "Stok opname"}
+DOC_MODELS = {"stock_adjustment": "accounting.StockAdjustment", "stock_count": "accounting.StockCount",
+    "goods_receipt": "accounting.GoodsReceipt", "bill": "accounting.Bill", "credit_note": "tax.CreditNote",
+    "delivery": "tax.Delivery", "debit_note": "accounting.DebitNote", "debit_note_void": "accounting.DebitNote",
+    "stock_request": "orders.StockRequest", "ic_transfer": "accounting.IntercompanyTransfer"}
+
+
+def documents(moves):
+    """``{(source_type, source_id): number}`` for the documents behind ``moves``: one query per document type."""
+    wanted = defaultdict(set)
+    for move in moves:
+        if move.source_type in DOC_MODELS and str(move.source_id).isdigit():
+            wanted[move.source_type].add(int(move.source_id))
+    found = {}
+    for source_type, ids in wanted.items():
+        model = django_apps.get_model(DOC_MODELS[source_type])
+        for pk, number in model.objects.filter(pk__in=ids).values_list("pk", "number"):
+            found[(source_type, str(pk))] = number or f"#{pk}"
+    return found
+
+
+def document_label(move, docs):
+    """What a stock line names as its document: "Invoice INV/2026/0012", "Penyesuaian stok PS/2026/0003"..."""
+    if move.order_item_id:
+        order = move.order_item.order
+        invoice = getattr(order, "invoice", None)
+        return f"Invoice {invoice.number}" if invoice else f"Pesanan #{order.pk}"
+    if not move.source_type:
+        return ""
+    label = SOURCE_LABELS.get(move.source_type, move.source_type.replace("_", " ").capitalize())
+    number = docs.get((move.source_type, str(move.source_id)))
+    return f"{label} {number}" if number else label
+
+
+def stock_position(store, on, *, warehouse=None, query="", show_zero=False):
+    """Posisi stok per tanggal: units per SKU and location at the end of day ``on``, summed from the movement ledger
+    (``LEDGER_DELTA``, so open stok minus shows as a negative figure), valued at today's cost price. Movements of a
+    variant stocked before locations existed fall under "Tanpa lokasi"."""
+    from apps.catalog.models import Product, ProductVariant, Warehouse
+    moves = ledger_moves(InventoryMovement.objects.filter(store=store, created_at__date__lte=on))
+    if warehouse is not None:
+        moves = moves.filter(Q(inventory_level__warehouse=warehouse) | Q(warehouse=warehouse))
+    if query:
+        moves = moves.filter(Q(inventory_level__product__sku__icontains=query)
+            | Q(inventory_level__product__name__icontains=query) | Q(variant__sku__icontains=query)
+            | Q(variant__product__name__icontains=query) | Q(variant__name__icontains=query))
+    grouped = (moves.annotate(item=Coalesce("variant__product_id", "inventory_level__product_id"),
+            place=Coalesce("inventory_level__warehouse_id", "warehouse_id"))
+        .values("item", "variant_id", "place").annotate(units=Sum("ledger_delta")).order_by())
+    grouped = [g for g in grouped if show_zero or g["units"]]
+    products = Product.objects.in_bulk({g["item"] for g in grouped})
+    variants = ProductVariant.objects.in_bulk({g["variant_id"] for g in grouped if g["variant_id"]})
+    places = Warehouse.objects.in_bulk({g["place"] for g in grouped if g["place"]})
+    rows = []
+    for g in grouped:
+        product, variant = products.get(g["item"]), variants.get(g["variant_id"])
+        if product is None:
+            continue
+        cost = (variant.cost_price if variant and variant.cost_price is not None else product.cost_price)
+        place = places.get(g["place"])
+        rows.append({"sku": variant.sku if variant else product.sku, "product": product, "variant": variant,
+            "name": f"{product.name} · {variant.name}" if variant else product.name,
+            "warehouse": place.name if place else "Tanpa lokasi", "units": g["units"], "cost": cost,
+            "value": (cost * g["units"]).quantize(CENT, ROUND_HALF_UP) if cost is not None else None})
+    rows.sort(key=lambda r: (r["sku"].lower(), r["warehouse"]))
+    return {"rows": rows, "on": on, "units": sum(r["units"] for r in rows),
+        "value": sum((r["value"] for r in rows if r["value"] is not None), ZERO),
+        "no_cost": sum(1 for r in rows if r["cost"] is None), "minus": sum(1 for r in rows if r["units"] < 0)}
 
 
 DOCUMENT_URLS = {"stock_adjustment": "merchant-stock-adjustment", "stock_count": "merchant-stock-count",
     "goods_receipt": "merchant-goods-receipt", "bill": "merchant-bill-detail", "credit_note": "merchant-credit-note-detail",
     "delivery": "merchant-delivery-detail", "debit_note": "merchant-debit-note", "stock_request": "merchant-stock-request",
-    "ic_transfer": "merchant-intercompany-detail"}
+    "ic_transfer": "merchant-intercompany-detail",
+    "debit_note_void": "merchant-debit-note"}
 
 
 def document_url(move):

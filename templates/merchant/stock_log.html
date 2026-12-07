@@ -1,10 +1,11 @@
-{% extends "merchant/base.html" %}{% load icons %}
+{% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Riwayat stok{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Riwayat stok</h1>
   <p>Setiap barang masuk dan keluar, dari yang terbaru: SKU, gudang, jumlah, stok setelahnya, siapa, alasannya, dan dokumennya. Catatan ini tidak bisa diubah atau dihapus; koreksi selalu menjadi baris baru.</p></div>
   <div class="dp-actions"><a class="btn" href="?{{ export_query }}{% if export_query %}&amp;{% endif %}format=xlsx" data-no-soft>{% icon "download" %} Excel</a>
-    <a class="btn" href="{% url 'merchant-stock-card' %}">Kartu stok per SKU</a></div></div>
+    <a class="btn" href="{% url 'merchant-stock-card' %}">Kartu stok per SKU</a>
+    <a class="btn" href="{% url 'merchant-stock-position' %}">Posisi stok per tanggal</a></div></div>
 
 {% if source %}<div class="notice info"><span>Hanya pergerakan dari satu dokumen. <a href="{% url 'merchant-stock-log' %}">Tampilkan semua</a></span></div>{% endif %}
 
@@ -23,26 +24,32 @@
   </div><button class="btn-primary" style="margin-left:auto">Tampilkan</button></div></div>
 </form>
 
+<div class="tiles"><div class="tile accent"><small>Masuk</small><strong>{{ totals.units_in }}</strong><span>unit · {{ totals.value_in|rp }}</span></div>
+  <div class="tile"><small>Keluar</small><strong>{{ totals.units_out }}</strong><span>unit · {{ totals.value_out|rp }}</span></div>
+  <div class="tile"><small>Bersih</small><strong>{{ totals.net_units }}</strong><span>unit · {{ totals.net_value|rp }}</span></div></div>
 <section class="panel"><div class="scroll-x"><table class="tbl sl-table">
-  <thead><tr><th>Waktu</th><th>SKU · barang</th><th>Gudang</th><th>Jenis</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Stok setelah</th><th>Keterangan</th><th>Oleh</th></tr></thead>
+  <thead><tr><th>Waktu</th><th>Dokumen</th><th>SKU · barang</th><th>Gudang</th><th>Jenis</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Stok setelah</th><th class="num">Harga pokok</th><th class="num">Nilai</th><th>Keterangan</th><th>Oleh</th></tr></thead>
   <tbody>{% for r in rows %}<tr>
     <td class="sl-time">{{ r.move.created_at|date:"d M Y" }}<small>{{ r.move.created_at|date:"H:i" }}</small></td>
+    <td class="sl-doc">{% if r.url %}<a href="{{ r.url }}">{{ r.document|default:"Buka" }}</a>{% else %}{{ r.document|default:"—" }}{% endif %}</td>
     <td><b class="sl-sku">{{ r.sku|default:"—" }}</b><small>{{ r.name }}</small></td>
     <td>{{ r.warehouse|default:"—" }}</td>
     <td><span class="pill {% if r.in %}pill-paid{% elif r.out %}pill-overdue{% else %}pill-draft{% endif %}">{{ r.move.get_kind_display }}</span></td>
     <td class="num">{% if r.in %}<b class="sl-in">+{{ r.in }}</b>{% endif %}</td>
     <td class="num">{% if r.out %}<b class="sl-out">−{{ r.out }}</b>{% endif %}{% if r.kept %}<small>{{ r.move.quantity }} unit tidak masuk stok</small>{% endif %}{% if r.short %}<small>dijual melebihi stok</small>{% endif %}</td>
     <td class="num">{{ r.after }}</td>
-    <td>{% if r.url %}<a href="{{ r.url }}">{{ r.move.reason|default:"Buka dokumen"|truncatechars:70 }}</a>{% else %}{{ r.move.reason|truncatechars:70 }}{% endif %}</td>
+    <td class="num">{% if r.cost is not None %}{{ r.cost|rp }}{% if r.estimated %}*{% endif %}{% else %}—{% endif %}</td>
+    <td class="num">{% if r.value %}<span class="{% if r.value < 0 %}sl-out{% else %}sl-in{% endif %}">{{ r.value|signed_rp }}</span>{% elif r.kept %}—{% endif %}</td>
+    <td>{{ r.move.reason|truncatechars:70 }}</td>
     <td>{{ r.move.actor.username|default:"sistem" }}</td>
-  </tr>{% empty %}<tr><td colspan="9" style="padding:32px;text-align:center;color:var(--ds-muted)">Belum ada pergerakan stok yang cocok dengan filter ini.</td></tr>{% endfor %}</tbody>
+  </tr>{% empty %}<tr><td colspan="12" style="padding:32px;text-align:center;color:var(--ds-muted)">Belum ada pergerakan stok yang cocok dengan filter ini.</td></tr>{% endfor %}</tbody>
 </table></div>
-<footer style="padding:12px 18px"><p class="dp-help" style="margin:0 0 8px">{{ page_obj.paginator.count }} pergerakan{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}. Stok setelah = jumlah di lokasi itu (untuk varian: total SKU itu) sesudah pergerakan. Penjualan melebihi stok tercatat keluar walau rak sudah 0: lihat <a href="{% url 'merchant-stock-minus' %}">Stok minus</a>.</p>
+<footer style="padding:12px 18px"><p class="dp-help" style="margin:0 0 8px">{{ page_obj.paginator.count }} pergerakan{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}. Stok setelah = jumlah di lokasi itu sesudah pergerakan. Nilai = jumlah × harga pokok: penjualan pada HPP yang dibukukan, penerimaan pada harga belinya; * = belum ada harga pokok tercatat, dinilai pada harga pokok saat ini. Penjualan melebihi stok tercatat keluar walau rak sudah 0: lihat <a href="{% url 'merchant-stock-minus' %}">Stok minus</a>.</p>
 {% include "storefront/pagination.html" with label="Halaman riwayat stok" %}</footer></section>
 <style>
 .sl-table td small { display: block; font-size: 11.5px; color: var(--ds-muted, #5b7186); }
 .sl-sku { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 .sl-in { color: #0d7a3e; } .sl-out { color: #c92a2a; }
-.sl-time { white-space: nowrap; }
+.sl-time, .sl-doc { white-space: nowrap; }
 </style>
 {% endblock %}

@@ -1,0 +1,32 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Posisi stok per tanggal{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Posisi stok per tanggal</h1>
+  <p>Jumlah setiap SKU di setiap gudang pada akhir hari yang dipilih, dihitung dari riwayat masuk / keluar. Stok minus yang belum tertutup tampil sebagai angka negatif.</p></div>
+  <div class="dp-actions"><a class="btn" href="?{{ export_query }}{% if export_query %}&amp;{% endif %}format=xlsx" data-no-soft>{% icon "download" %} Excel</a>
+    <a class="btn" href="{% url 'merchant-stock-log' %}">Riwayat stok</a></div></div>
+
+<form method="get" class="bb-filter"><div class="bb-filter-top">
+  <label class="field"><span>Per tanggal</span><input type="date" name="tanggal" value="{{ on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+  <label class="field" style="flex:1;min-width:220px"><span>Cari SKU atau nama barang</span><input name="q" value="{{ query }}"></label>
+  <label class="field"><span>Gudang</span><select name="gudang"><option value="">Semua gudang</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if place and w.pk == place.pk %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>
+  <label class="field" style="flex-direction:row;align-items:center;gap:6px;align-self:end"><input type="checkbox" name="nol" value="1"{% if show_zero %} checked{% endif %}> <span>Tampilkan yang nol</span></label>
+  <button class="btn-primary" style="align-self:end">Tampilkan</button></div></form>
+
+<div class="tiles"><div class="tile accent"><small>Per {{ on|date:"d M Y" }}{% if place %} · {{ place.name }}{% endif %}</small><strong>{{ report.units }}</strong><span>unit di {{ report.rows|length }} baris SKU · lokasi</span></div>
+  <div class="tile"><small>Nilai</small><strong>{{ report.value|rp }}</strong><span>pada harga pokok rata-rata saat ini</span></div>
+  <div class="tile{% if report.minus %} warn{% endif %}"><small>Stok minus</small><strong>{{ report.minus }}</strong><span>baris di bawah nol</span></div>
+  <div class="tile{% if report.no_cost %} warn{% endif %}"><small>Tanpa harga pokok</small><strong>{{ report.no_cost }}</strong><span>baris tidak bernilai</span></div></div>
+
+<section class="panel"><div class="scroll-x"><table class="tbl">
+  <thead><tr><th>SKU</th><th>Barang</th><th>Gudang</th><th class="num">Jumlah</th><th class="num">Harga pokok</th><th class="num">Nilai</th><th></th></tr></thead>
+  <tbody>{% for r in report.rows %}<tr>
+    <td><b style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">{{ r.sku|default:"—" }}</b></td><td>{{ r.name }}</td><td>{{ r.warehouse }}</td>
+    <td class="num"><b{% if r.units < 0 %} class="stock-minus"{% endif %}>{{ r.units }}</b></td>
+    <td class="num">{% if r.cost is not None %}{{ r.cost|rp }}{% else %}—{% endif %}</td><td class="num">{% if r.value is not None %}{{ r.value|rp }}{% else %}—{% endif %}</td>
+    <td data-no-row><a href="{% url 'merchant-stock-card' %}?sku={{ r.sku|urlencode }}&amp;end={{ on|date:'Y-m-d' }}">Kartu stok</a></td></tr>
+  {% empty %}<tr><td colspan="7" style="padding:32px;text-align:center;color:var(--ds-muted)">Tidak ada stok pada tanggal ini.</td></tr>{% endfor %}
+  {% if report.rows %}<tr style="background:#f4f8fb"><td colspan="3"><b>Jumlah</b></td><td class="num"><b>{{ report.units }}</b></td><td></td><td class="num"><b>{{ report.value|rp }}</b></td><td></td></tr>{% endif %}</tbody>
+</table></div>
+<footer style="padding:12px 18px"><p class="dp-help" style="margin:0">Hari ini, jumlahnya sama dengan Kelola stok (termasuk stok minus). Untuk tanggal lampau, nilainya memakai harga pokok rata-rata saat ini; nilai buku pada tanggal itu ada di Kartu stok per SKU dan di Mutasi persediaan. "Tanpa lokasi": varian yang distok sebelum stok per gudang ada.</p></footer></section>
+{% endblock %}

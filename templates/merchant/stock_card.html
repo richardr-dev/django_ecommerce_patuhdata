@@ -9,15 +9,34 @@
   <label class="field"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label><button class="btn-primary">Tampilkan</button></form>
 {% if query and not product %}<div class="notice">{% icon "alert" %}<span>Barang “{{ query }}” tidak ditemukan.</span></div>{% endif %}
 {% if card %}
-<div class="tiles"><div class="tile accent"><small>{% if variant %}{{ variant.sku }} · {{ product.name }} · {{ variant.name }}{% else %}{{ product.sku }} · {{ product.name }}{% if sizes %} · semua varian{% endif %}{% endif %}{% if place %} · {{ place.name }}{% endif %}</small><strong>{{ card.closing }}</strong><span>unit di akhir periode · saldo awal {{ card.opening }}</span></div>
-  <div class="tile"><small>Masuk</small><strong>{{ card.total_in }}</strong><span>unit</span></div><div class="tile"><small>Keluar</small><strong>{{ card.total_out }}</strong><span>unit</span></div></div>
+<div class="tiles"><div class="tile accent"><small>{% if variant %}{{ variant.sku }} · {{ product.name }} · {{ variant.name }}{% else %}{{ product.sku }} · {{ product.name }}{% if sizes %} · semua varian{% endif %}{% endif %}{% if place %} · {{ place.name }}{% endif %}</small><strong>{{ card.closing }}</strong><span>unit di akhir periode · nilai {{ card.closing_value|rp }}</span></div>
+  <div class="tile"><small>Saldo awal</small><strong>{{ card.opening }}</strong><span>{{ card.opening_value|rp }}</span></div>
+  <div class="tile"><small>Masuk</small><strong>{{ card.total_in }}</strong><span>{{ card.value_in|rp }}</span></div>
+  <div class="tile"><small>Keluar</small><strong>{{ card.total_out }}</strong><span>{{ card.value_out|rp }}</span></div></div>
 {% if sizes or variant %}<div class="toolbar" style="flex-wrap:wrap;gap:6px"><span class="dp-help" style="margin:0">Kartu per SKU varian:</span>
   {% if variant %}<a class="btn" href="?sku={{ product.sku|urlencode }}{% if place %}&gudang={{ place.pk }}{% endif %}">Semua varian</a>{% endif %}
   {% for v in sizes %}<a class="btn" href="?sku={{ v.sku|urlencode }}{% if place %}&gudang={{ place.pk }}{% endif %}">{{ v.name }} · {{ v.sku }}</a>{% endfor %}</div>{% endif %}
-<section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Gudang</th><th>Jenis</th><th>Keterangan</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo</th></tr></thead><tbody>
-  <tr><td colspan="6"><b>Saldo awal</b></td><td class="num"><b>{{ card.opening }}</b></td></tr>
-  {% for r in card.rows %}<tr><td>{{ r.date|date:"d M Y" }}</td><td>{{ r.warehouse }}</td><td><span class="pill pill-info">{{ r.move.get_kind_display }}</span></td><td>{% if r.url %}<a href="{{ r.url }}">{{ r.move.reason|truncatechars:60 }}</a>{% else %}{{ r.move.reason|truncatechars:60 }}{% endif %}</td>
-    <td class="num">{% if r.in %}+{{ r.in }}{% endif %}</td><td class="num">{% if r.out %}−{{ r.out }}{% endif %}</td><td class="num"><b>{{ r.balance }}</b></td></tr>
-  {% empty %}<tr><td colspan="7" class="!py-8 text-center text-slate-400">Tidak ada pergerakan pada periode ini.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel"><header><div><h2>Kartu persediaan</h2><p>Metode rata-rata bergerak. Keluar dinilai pada HPP yang dibukukan saat itu; masuk pada harga beli atau harga pokok dokumennya.{% if card.estimated %} {{ card.estimated }} baris tanpa harga pokok tercatat dinilai pada harga pokok saat ini (tanda *).{% endif %}</p></div></header>
+<div class="scroll-x"><table class="tbl sc-table"><thead>
+  <tr><th rowspan="2">Tanggal</th><th rowspan="2">Dokumen · keterangan</th><th rowspan="2">Gudang</th><th colspan="3" class="sc-grp">Masuk</th><th colspan="3" class="sc-grp">Keluar</th><th colspan="3" class="sc-grp">Saldo</th></tr>
+  <tr><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th><th class="num">Qty</th><th class="num">Harga</th><th class="num">Jumlah</th><th class="num">Qty</th><th class="num">Rata-rata</th><th class="num">Nilai</th></tr></thead><tbody>
+  <tr class="sc-open"><td>{% if start %}{{ start|date:"d M Y" }}{% endif %}</td><td colspan="8"><b>Saldo awal</b></td><td class="num"><b>{{ card.opening }}</b></td><td></td><td class="num"><b>{{ card.opening_value|rp }}</b></td></tr>
+  {% for r in card.rows %}<tr>
+    <td class="sc-nowrap">{{ r.move.created_at|date:"d M Y" }}<small>{{ r.move.created_at|date:"H:i" }}</small></td>
+    <td>{% if r.url %}<a href="{{ r.url }}">{{ r.document|default:r.move.get_kind_display }}</a>{% else %}{{ r.document|default:r.move.get_kind_display }}{% endif %}
+      <small>{{ r.move.get_kind_display }}{% if variant is None and r.sku %} · {{ r.sku }}{% endif %}{% if r.move.reason %} · {{ r.move.reason|truncatechars:60 }}{% endif %}</small></td>
+    <td>{{ r.warehouse }}</td>
+    {% if r.in %}<td class="num sc-in">{{ r.in }}</td><td class="num">{{ r.cost|rp }}{% if r.estimated %}*{% endif %}</td><td class="num">{{ r.value_in|rp }}</td>{% else %}<td></td><td></td><td></td>{% endif %}
+    {% if r.out %}<td class="num sc-out">{{ r.out }}</td><td class="num">{{ r.cost|rp }}{% if r.estimated %}*{% endif %}</td><td class="num">{{ r.value_out|rp }}</td>{% else %}<td></td><td></td><td></td>{% endif %}
+    <td class="num"><b{% if r.balance < 0 %} class="stock-minus"{% endif %}>{{ r.balance }}</b></td><td class="num">{% if r.avg %}{{ r.avg|rp }}{% else %}—{% endif %}</td><td class="num">{{ r.value|rp }}</td></tr>
+  {% empty %}<tr><td colspan="12" style="padding:32px;text-align:center;color:var(--ds-muted)">Tidak ada pergerakan pada periode ini.</td></tr>{% endfor %}
+  <tr class="sc-total"><td colspan="3"><b>Jumlah</b></td><td class="num"><b>{{ card.total_in }}</b></td><td></td><td class="num"><b>{{ card.value_in|rp }}</b></td><td class="num"><b>{{ card.total_out }}</b></td><td></td><td class="num"><b>{{ card.value_out|rp }}</b></td><td class="num"><b>{{ card.closing }}</b></td><td></td><td class="num"><b>{{ card.closing_value|rp }}</b></td></tr>
+</tbody></table></div></section>
+<style>
+.sc-table th.sc-grp { text-align: center; border-bottom: 1px solid var(--ds-line, #d6e6f0); }
+.sc-table td small { display: block; font-size: 11.5px; color: var(--ds-muted, #5b7186); }
+.sc-nowrap { white-space: nowrap; } .sc-in { color: #0d7a3e; font-weight: 600; } .sc-out { color: #c92a2a; font-weight: 600; }
+.sc-open td, .sc-total td { background: #f4f8fb; }
+</style>
 {% elif candidates %}<section class="panel"><header><h2>Maksud Anda?</h2></header><div class="dp-card-body">{% for c in candidates %}<a class="btn" href="?sku={{ c.sku }}">{{ c.name }} · {{ c.sku }}</a> {% endfor %}</div></section>{% endif %}
 {% endblock %}
