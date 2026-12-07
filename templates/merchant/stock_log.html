@@ -1,0 +1,48 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Riwayat stok{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Riwayat stok</h1>
+  <p>Setiap barang masuk dan keluar, dari yang terbaru: SKU, gudang, jumlah, stok setelahnya, siapa, alasannya, dan dokumennya. Catatan ini tidak bisa diubah atau dihapus; koreksi selalu menjadi baris baru.</p></div>
+  <div class="dp-actions"><a class="btn" href="?{{ export_query }}{% if export_query %}&amp;{% endif %}format=xlsx" data-no-soft>{% icon "download" %} Excel</a>
+    <a class="btn" href="{% url 'merchant-stock-card' %}">Kartu stok per SKU</a></div></div>
+
+{% if source %}<div class="notice info"><span>Hanya pergerakan dari satu dokumen. <a href="{% url 'merchant-stock-log' %}">Tampilkan semua</a></span></div>{% endif %}
+
+<form method="get" class="bb-filter">
+  <div class="bb-filter-top">
+    <label class="field" style="flex:1;min-width:220px"><span>Cari SKU atau nama barang</span><input name="q" value="{{ query }}" placeholder="mis. M2601-BLK-41"></label>
+    <label class="field"><span>Gudang</span><select name="gudang"><option value="">Semua gudang</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if place and w.pk == place.pk %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Jenis</span><select name="jenis"><option value="">Semua jenis</option>{% for k, label in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <span class="bb-range"><label class="field"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label></span>
+    {% if source %}<input type="hidden" name="sumber" value="{{ source.0 }}"><input type="hidden" name="dok" value="{{ source.1 }}">{% endif %}
+  </div>
+  <div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Arah</span><div class="bb-chips">
+    <label><input class="peer sr-only" type="radio" name="arah" value=""{% if not direction %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
+    <label><input class="peer sr-only" type="radio" name="arah" value="in"{% if direction == "in" %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Masuk</span></label>
+    <label><input class="peer sr-only" type="radio" name="arah" value="out"{% if direction == "out" %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Keluar</span></label>
+  </div><button class="btn-primary" style="margin-left:auto">Tampilkan</button></div></div>
+</form>
+
+<section class="panel"><div class="scroll-x"><table class="tbl sl-table">
+  <thead><tr><th>Waktu</th><th>SKU · barang</th><th>Gudang</th><th>Jenis</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Stok setelah</th><th>Keterangan</th><th>Oleh</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="sl-time">{{ r.move.created_at|date:"d M Y" }}<small>{{ r.move.created_at|date:"H:i" }}</small></td>
+    <td><b class="sl-sku">{{ r.sku|default:"—" }}</b><small>{{ r.name }}</small></td>
+    <td>{{ r.warehouse|default:"—" }}</td>
+    <td><span class="pill {% if r.in %}pill-paid{% elif r.out %}pill-overdue{% else %}pill-draft{% endif %}">{{ r.move.get_kind_display }}</span></td>
+    <td class="num">{% if r.in %}<b class="sl-in">+{{ r.in }}</b>{% endif %}</td>
+    <td class="num">{% if r.out %}<b class="sl-out">−{{ r.out }}</b>{% endif %}{% if r.kept %}<small>{{ r.move.quantity }} unit tidak masuk stok</small>{% endif %}{% if r.short %}<small>dijual melebihi stok</small>{% endif %}</td>
+    <td class="num">{{ r.after }}</td>
+    <td>{% if r.url %}<a href="{{ r.url }}">{{ r.move.reason|default:"Buka dokumen"|truncatechars:70 }}</a>{% else %}{{ r.move.reason|truncatechars:70 }}{% endif %}</td>
+    <td>{{ r.move.actor.username|default:"sistem" }}</td>
+  </tr>{% empty %}<tr><td colspan="9" style="padding:32px;text-align:center;color:var(--ds-muted)">Belum ada pergerakan stok yang cocok dengan filter ini.</td></tr>{% endfor %}</tbody>
+</table></div>
+<footer style="padding:12px 18px"><p class="dp-help" style="margin:0 0 8px">{{ page_obj.paginator.count }} pergerakan{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}. Stok setelah = jumlah di lokasi itu (untuk varian: total SKU itu) sesudah pergerakan. Penjualan melebihi stok tercatat keluar walau rak sudah 0: lihat <a href="{% url 'merchant-stock-minus' %}">Stok minus</a>.</p>
+{% include "storefront/pagination.html" with label="Halaman riwayat stok" %}</footer></section>
+<style>
+.sl-table td small { display: block; font-size: 11.5px; color: var(--ds-muted, #5b7186); }
+.sl-sku { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.sl-in { color: #0d7a3e; } .sl-out { color: #c92a2a; }
+.sl-time { white-space: nowrap; }
+</style>
+{% endblock %}

@@ -30,12 +30,17 @@ def ledger_moves(queryset):
         .exclude(kind="deficit_cover").annotate(ledger_delta=LEDGER_DELTA))
 
 
-def stock_card(store, product, *, start=None, end=None):
+def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=None):
     """Every movement that changed the count of ``product`` (reservations do not), oldest first, with the signed
     quantity and the running total across all warehouses (``LEDGER_DELTA``: a sale beyond the shelf counts on its
-    invoice date, so the balance can go below zero). ``opening`` is the stock before ``start``."""
-    moves = (ledger_moves(InventoryMovement.objects.filter(store=store).filter(
-        Q(inventory_level__product=product) | Q(variant__product=product)))
+    invoice date, so the balance can go below zero). ``opening`` is the stock before ``start``. ``variant`` narrows it
+    to that one SKU, ``warehouse`` to one location."""
+    scope = Q(variant=variant) if variant is not None else (
+        Q(inventory_level__product=product) | Q(variant__product=product))
+    moves = InventoryMovement.objects.filter(store=store).filter(scope)
+    if warehouse is not None:
+        moves = moves.filter(Q(inventory_level__warehouse=warehouse) | Q(warehouse=warehouse))
+    moves = (ledger_moves(moves)
         .select_related("inventory_level__warehouse", "warehouse", "actor", "order_item__order__invoice")
         .order_by("created_at", "id"))
     rows, running, opening = [], 0, 0
@@ -54,6 +59,52 @@ def stock_card(store, product, *, start=None, end=None):
                 move.warehouse.name if move.warehouse_id else "varian")})
     return {"rows": rows, "opening": opening, "closing": running,
         "total_in": sum(r["in"] for r in rows), "total_out": sum(r["out"] for r in rows)}
+
+
+# Movements that only hold or free units for an order: they change no count, so the stock log leaves them out.
+RESERVATION_KINDS = ("reserve", "release")
+
+
+def movement_log(store, *, query="", warehouse=None, direction="", kind="", start=None, end=None, source=None):
+    """Every stock movement of the company, newest first: the masuk / keluar log of Riwayat stok. Each row carries its
+    SKU, the signed quantity that changed the count (``LEDGER_DELTA``: a sale beyond the shelf is keluar on its date),
+    the location's figure after it, who, why and the document. Reservations are left out (they change no count);
+    a return kept off the shelf (rusak / promosi) is listed with nothing in or out. ``direction`` "in" / "out"."""
+    moves = InventoryMovement.objects.filter(store=store).exclude(kind__in=RESERVATION_KINDS)
+    if query:
+        moves = moves.filter(Q(inventory_level__product__sku__icontains=query)
+            | Q(inventory_level__product__name__icontains=query) | Q(variant__sku__icontains=query)
+            | Q(variant__product__name__icontains=query) | Q(variant__name__icontains=query))
+    if warehouse is not None:
+        moves = moves.filter(Q(inventory_level__warehouse=warehouse) | Q(warehouse=warehouse))
+    if kind:
+        moves = moves.filter(kind=kind)
+    if start:
+        moves = moves.filter(created_at__date__gte=start)
+    if end:
+        moves = moves.filter(created_at__date__lte=end)
+    if source:
+        moves = moves.filter(source_type=source[0], source_id=str(source[1]))
+    moves = moves.annotate(ledger_delta=LEDGER_DELTA).exclude(Q(ledger_delta=0) & ~Q(kind="return_kept"))
+    if direction == "in":
+        moves = moves.filter(ledger_delta__gt=0)
+    elif direction == "out":
+        moves = moves.filter(ledger_delta__lt=0)
+    return (moves.select_related("inventory_level__product", "inventory_level__warehouse", "variant__product",
+        "warehouse", "actor", "order_item__order__invoice").order_by("-created_at", "-id"))
+
+
+def log_row(move):
+    """One stock log row as the page and the export show it."""
+    product = move.variant.product if move.variant_id else (move.inventory_level.product if move.inventory_level_id
+        else None)
+    place = move.inventory_level.warehouse if move.inventory_level_id else move.warehouse
+    delta = move.ledger_delta
+    return {"move": move, "sku": move.variant.sku if move.variant_id else (product.sku if product else ""),
+        "name": (f"{product.name} · {move.variant.name}" if move.variant_id else (product.name if product else "")),
+        "product": product, "warehouse": place.name if place else "", "in": max(0, delta),
+        "out": -delta if delta < 0 else 0, "after": move.new_on_hand, "url": document_url(move),
+        "kept": move.kind == "return_kept", "short": move.kind == "deficit"}
 
 
 DOCUMENT_URLS = {"stock_adjustment": "merchant-stock-adjustment", "stock_count": "merchant-stock-count",

@@ -113,6 +113,7 @@ NAV = [
         ]),
         Group("Laporan persediaan", "layers", [
             Link("Nilai persediaan", "merchant-inventory-value"),
+            Link("Riwayat stok (masuk / keluar)", "merchant-stock-log"),
             Link("Kartu stok", "merchant-stock-card"),
             Link("Mutasi persediaan", "merchant-inventory-mutation"),
             Link("Stok lambat bergerak", "merchant-slow-moving"),
@@ -233,6 +234,7 @@ CORE = {
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},
     "Kas & bank": {"Kas & bank", "Biaya operasional", "Pencairan dana"},
     "Stok & Produk": {"Semua produk", "Kategori", "Stok gudang", "Impor produk"},
+    "Laporan persediaan": {"Riwayat stok (masuk / keluar)", "Kartu stok"},
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
     "Pajak": {"PPN & PPh", "Pajak marketplace"},
     "Marketplace": {"Bulan marketplace", "Toko marketplace", "Impor pesanan", "Penghasilan & biaya",

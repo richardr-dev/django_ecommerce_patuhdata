@@ -873,6 +873,17 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   field layout is not confirmed in this repo. `tax/faktur.py` therefore produces a checked worksheet (per
   line, buyer NPWP/NIK flagged) and says so; do not claim it is an importable XML until the current DJP
   template (pajak.go.id, Coretax, Template XML dan Converter) has been read and the format tested.
+- **Riwayat stok (masuk / keluar log)** (2026-12-08, user: "inventory standard where there is a log for keluar, masuk";
+  `inventory_reports.movement_log` / `log_row`, page Laporan persediaan › Riwayat stok `/books/stock/riwayat/`
+  `views_inventory.merchant_stock_log`, `templates/merchant/stock_log.html`, Excel `?format=xlsx`, 50 per page): every
+  movement newest first with SKU (variant SKU when it is a size), gudang, jenis, Masuk / Keluar (`LEDGER_DELTA`, so a
+  sale beyond the shelf counts out in full), stok setelah, keterangan linking the document, who; filters q / gudang /
+  arah / jenis / dates, and `?sumber=<source_type>&dok=<id>` for one document (the approved stok opname links it).
+  Reservations and other zero-delta rows are left out, except **`return_kept`** (new kind, migration `orders/0056`):
+  `returns.log_kept_units` writes one per credit-note line that did not go back on the shelf (Rusak or **Untuk
+  promosi**), quantity shown, delta 0, so a promo return is traceable in the stock log beside its HPP → 6250 entry.
+  Kartu stok takes a variant SKU (that size's card), `?gudang=` and size chips. The stok opname page says what approval
+  updates (selisih on today's stock at that warehouse, one `opname` movement per differing SKU, 6960 / 1400).
 - **Stock movements are append-only** (`InventoryMovement`): `save` on an existing row, `delete`, and the
   queryset `update`/`delete` raise `MovementImmutable`, and on PostgreSQL a trigger refuses raw UPDATE and
   DELETE too (migration `orders/0041`; only deleting a user may blank `actor`). A mistake is a new movement.

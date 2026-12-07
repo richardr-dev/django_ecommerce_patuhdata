@@ -136,12 +136,47 @@ def settle_refund(ret, *, quantities, issued_on, excess_action="credit", bank_ac
         raise ReturnError(str(error)) from error
     ret.credit_note, ret.status, ret.settled_at = note, "refunded", timezone.now()
     ret.save(update_fields=["credit_note", "status", "settled_at", "updated_at"])
+    if not good:
+        log_kept_units(note, ret.condition, actor=actor)
     if ret.condition == "promo":
         try:
             post_promo(note, strict=True, actor=actor)
         except LedgerError as error:
             raise ReturnError(str(error)) from error
     return note
+
+
+KEPT_WORDS = {"damaged": "rusak, tidak masuk stok jual", "promo": "dipakai untuk promosi / sampel"}
+
+
+def log_kept_units(note, condition, *, actor=None):
+    """Goods returned but not put back on the shelf (rusak / promosi) still leave a line in the stock log and the
+    stock card (kind ``return_kept``, nothing in or out), so the return can be traced from the item: what came back,
+    when, why, and its credit note. The money side is the credit note (and, for promosi, HPP → 6250)."""
+    from apps.catalog.models import InventoryLevel
+    from apps.orders.inventory import record_movement
+
+    from .credit_notes import _unit_cost
+    reason = f"Retur {note.number}: {KEPT_WORDS.get(condition, 'tidak masuk stok')}"
+    place = getattr(note.invoice, "warehouse", None)
+    for line in note.items.filter(restock=False).exclude(product=None).select_related("invoice_item__variant"):
+        units = int(line.quantity * line.unit_factor)
+        variant = line.invoice_item.variant if line.invoice_item_id else None
+        cost = _unit_cost(note.invoice, line.invoice_item)[0] if line.invoice_item_id else None
+        if variant is not None:
+            record_movement(store=note.store, kind="return_kept", quantity=units, reason=reason, variant=variant,
+                previous_on_hand=variant.stock, new_on_hand=variant.stock, previous_reserved=variant.reserved,
+                new_reserved=variant.reserved, actor=actor, source_type="credit_note", source_id=note.pk,
+                unit_cost=cost, warehouse=place)
+            continue
+        levels = InventoryLevel.objects.filter(product_id=line.product_id).select_related("warehouse")
+        level = (levels.filter(warehouse=place).first() if place else None) or levels.order_by(
+            "warehouse__priority", "warehouse_id").first()
+        if level is None:
+            continue   # an untracked product: no stock to log against
+        record_movement(store=note.store, kind="return_kept", quantity=units, reason=reason, inventory_level=level,
+            previous_on_hand=level.on_hand, new_on_hand=level.on_hand, previous_reserved=level.reserved,
+            new_reserved=level.reserved, actor=actor, source_type="credit_note", source_id=note.pk, unit_cost=cost)
 
 
 PROMO_SOURCE = "credit_note_promo"   # the 6250 entry of a return kept for promotion, keyed by its credit note

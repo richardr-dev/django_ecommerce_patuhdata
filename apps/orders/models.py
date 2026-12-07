@@ -430,7 +430,9 @@ class InventoryMovement(models.Model):
         ("consign_out", "Kirim ke mitra"), ("consign_in", "Kembali dari mitra"),
         ("opname", "Stok opname"), ("deficit", "Jual melebihi stok"), ("purchase_return", "Retur ke supplier"),
         ("deficit_cover", "Tutup stok minus"), ("issue", "Barang keluar (surat jalan)"),
-        ("deficit_release", "Stok minus dibatalkan")]
+        ("deficit_release", "Stok minus dibatalkan"),
+        # A return whose goods stay off the shelf (rusak / dipakai promosi): logged, nothing in or out.
+        ("return_kept", "Retur tidak masuk stok")]
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="inventory_movements")
     order_item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name="inventory_movements",
         null=True, blank=True)
