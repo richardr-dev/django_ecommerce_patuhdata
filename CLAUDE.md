@@ -174,6 +174,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `for_customers` → `Planned` with errors per invoice); "Buat" plans again on the server and `create_all` makes every
   invoice through `create_sales_invoice(on_credit=True, credit_check=…)` in one transaction, or none (numbers roll back
   too). Unknown customer names are added. Idempotency scope `invoice_batch`; up to `DIRECT_LIMIT` (40) made in the request; permission `sales.edit`.
+  **A hand-kept sales book** (2026-12-07, the client's "Stock Keluar.xlsx"; `sheet_import._workbook_sales_rows`, tests
+  `tests/test_sales_book_import.py`): an .xlsx is read sheet by sheet (any sheet with SKU + Qty/Jumlah headers in its
+  first 15 rows; others such as a stock summary are left out; a file without one falls back to the first-sheet reader).
+  Headers lose "(…)" ("Sales Chanel (Pilih Salah Satu)"; aliases "adress", "sales chanel"); rows without SKU (hint row,
+  totals) are skipped. Dates: Excel's day/month swap is put back by the sheet's month name (`_sheet_months`, "Juni-Juli");
+  text 16//8/26 is read; a date outside the sheet's month, after today, or empty is an **error naming "<sheet> baris
+  <n>"**, never guessed (same for an empty Qty: never 1). A buyer cell merged over items without No. Pesanan = one
+  invoice (`_group_merged_orders`); a marketplace row without buyer is "Pembeli <saluran>"; text in Ongkir is a remark;
+  "Slaes" (letters of a sale word) sells; Sample rows are skipped with a note to use Penyesuaian stok "sampel";
+  `channel_for` compares squashed text ("Toko Pedia", "TVABShop").
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

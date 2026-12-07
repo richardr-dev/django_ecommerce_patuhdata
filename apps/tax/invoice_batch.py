@@ -54,7 +54,7 @@ CHANNEL_WORDS = (("shopee", "shopee"), ("tokopedia", "tokopedia"), ("tiktok", "t
 
 
 def channel_for(text):
-    text = (text or "").lower()
+    text = _squash(text)      # "Toko Pedia AB Shop" and "TVABShop" read like "Tokopedia" and "TV"
     return next((code for word, code in CHANNEL_WORDS if word in text), "manual")
 
 
@@ -173,6 +173,8 @@ def _line(text, qty, price, discount, *, products, customer):
         product, variant = product.product, product
     elif product is not None and product.variants.filter(is_active=True).exists():
         return None, f"{product.sku} punya varian; tulis SKU variannya (ukuran/warna)"
+    if (qty or "").strip().startswith("- ("):
+        return None, f"Qty kosong di file {qty.strip()[2:]}: isi jumlahnya"
     qty_value = parse_amount(qty) if (qty or "").strip() else Decimal(1)
     if qty_value is None or qty_value <= 0:
         return None, f"jumlah “{qty}” tidak terbaca"
