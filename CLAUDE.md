@@ -1101,13 +1101,20 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   own address redirects to `/login/` (or the dashboard when signed in), and the storefront gate lets
   it through. A store's own subdomain or custom domain, and `?store=slug` links ("Lihat toko"), keep the
   storefront; `/start/` and `/stores/` stay reachable. Tests run with it off (`tests/conftest.py`).
-- **The SKU rule (retail standard, user decision 2026-12-07: "parent SKU and variant SKU", like Shopee / TikTok Shop /
-  Shopify):** every item that is sold and counted has exactly **one SKU** with its stock. A product without variants is
-  that item. A product with variants has a **SKU induk** (the model code, `Product.sku`, labelled "SKU induk" on the
-  product page and Kelola stok) that holds **no stock and is never sold**, and **one SKU per colour × size**
-  (`ProductVariant.sku`). The varian (colour / model, `VariantGroup`) is only a name, photo and fields: it has **no SKU of
-  its own** (`VariantGroup.sku` is kept for old rows, written "" and never shown; the dialogs and new-product rows have no
-  "SKU varian" box; `create_group(sku=)` / `update_group(sku=)` ignore it). Never add a second SKU level again.
+- **The SKU rule (retail standard, user decisions 2026-12-07: "parent SKU and variant SKU", then "a variant is SKU +
+  Nama Varian; the parent SKU is needed only without variants and hidden once variants are active; call it SKU"):** every
+  item that is sold and counted has exactly **one SKU** with its stock. A product without variants is that item (its
+  "SKU" is required). A product with variants is sold only through its variant rows; its own `Product.sku` is **hidden**
+  on the page (kept, or made by `views._parent_code` from what the variant SKUs share, e.g. M2601, else the name; never
+  typed, never stocked, never sold). **The product page's Varian section** (`product_variants.html`,
+  `product_variant_row.html`, `ProductVariantFormSet` prefix `variants`, saved with the product) is one row per variant:
+  **Nama varian** (e.g. "Hitam / 41", "Merah / L", "Merah"), **SKU** (required, typed, never built from the size),
+  barcode, harga jual (empty = product price), harga pokok, stok (total; per warehouse in Kelola stok), aktif, ×.
+  "Buat varian sekaligus" turns colours × sizes into rows named "Hitam / S" with the SKU left to type. The name's first
+  part before "/" is the varian (`VariantGroup`, for Kelola stok grouping and photos), the rest the size
+  (`ProductVariantRowForm.clean`). `views._settle_product_sku` refuses a product with neither SKU nor variants. The
+  varian dialogs (`_variant_group_dialogs.html`, `merchant-variant-group`) are no longer on the page (the view stays for
+  old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again.
   **Impor produk with sizes** (`setup_views.split_rows` / `plan_variants` / `apply_variants`, tests `VariantImportTests`
   in `tests/test_product_import.py`): column `sku_induk` (aliases sku induk, kode induk, parent sku); a row whose
   sku_induk differs from its sku is one size of that product (`color` = varian, `size` = ukuran; empty → Standar / All

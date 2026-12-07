@@ -1,138 +1,105 @@
-{# Step 3 of the product page: one row per varian (Black, White) with its photo and sizes; every size has its own SKU (the varian has none). Adding and changing happen in the varian dialog (catalog/variant_groups.py); stock is kept apart (Kelola stok, receipts) and only shown here. #}
-<section class="variant-card" id="variants">
-  <header class="vg-sec-head"><div><h2 id="pf-s3"><span class="pf-num">3</span>Varian</h2>
-    <p>Mis. varian <b>Black</b> dan <b>White</b>, masing-masing dengan ukurannya. <b>Setiap ukuran punya satu SKU</b> (sama dengan SKU variasi di marketplace) dan stoknya sendiri; SKU di atas menjadi <b>SKU induk</b> (kode model) tanpa stok. Stok diisi lewat Kelola stok atau Terima barang.</p></div>
-    {% if form.instance.pk %}<button type="button" class="btn" data-open="vg-add">+ Tambah varian</button>
-    {% else %}<button type="button" class="btn" data-vn-add>+ Tambah varian</button>{% endif %}
+{% comment %}Step 3 of the product page: the product's variants, one row per item sold (retail standard, user decision
+2026-12-07). A row is Nama varian + SKU (+ barcode, price, cost, stock, active); the product's own SKU is used only
+while there are no variants and is hidden once a row exists. "Buat varian sekaligus" turns colours × sizes into rows
+named "Hitam / 41"; every SKU is typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and are
+saved with the product.{% endcomment %}
+<section class="variant-card pv" id="variants" data-pv>
+  <header class="vg-sec-head"><div><h2 id="pf-s3"><span class="pf-num">3</span>Varian <small class="pv-opt">opsional</small></h2>
+    <p>Punya warna atau ukuran? Tambahkan satu baris per barang yang dijual, mis. <b>Hitam / 41</b> atau <b>Merah / L</b>, masing-masing dengan <b>SKU</b> sendiri (sama dengan SKU variasi di Shopee / TikTok Shop) dan stoknya. Begitu ada varian, SKU produk di atas tidak dipakai lagi.</p></div>
   </header>
 
-  {% if not form.instance.pk %}
-  {% comment %}A new product: varian rows travel with the product form and are made when it is saved. Attribute columns the
-     person adds (Bahan, Motif...) are listed in vg_attr_keys; each row's value is vg_attr_<row>_<column>.{% endcomment %}
-  <input type="hidden" name="vg_attr_keys" value="{{ new_varian_keys_json|default:'[]' }}" data-vn-keys>
-  <div class="vn-table" data-vn-table {% if not new_varian_rows %}hidden{% endif %}>
-    <div class="vn-row vn-head" data-vn-head><span>Foto</span><span>Nama varian</span><span>Ukuran</span></div>
-    <div data-vn-rows>
-    {% for r in new_varian_rows %}<div class="vn-row" data-vn-row data-index="{{ r.index }}">
-      {% include "merchant/_photo_tile.html" with name="vg_photo_"|add:r.index label="Foto varian" url="" remove="" %}
-      <input name="vg_name_{{ r.index }}" value="{{ r.name }}" maxlength="80" placeholder="mis. Black" aria-label="Nama varian" data-vn-name>
-      <input name="vg_sizes_{{ r.index }}" value="{{ r.sizes }}" placeholder="39-50 atau S, M, L" aria-label="Ukuran" data-size-input data-size-name="vg_size_{{ r.index }}" data-sku-name="vg_size_sku_{{ r.index }}" autocomplete="off">
-      {% for value in r.values %}<input name="vg_attr_{{ r.index }}_{{ forloop.counter0 }}" value="{{ value }}" maxlength="80" data-vn-attr>{% endfor %}
-      <button type="button" class="vn-remove" data-vn-remove aria-label="Hapus varian ini">&times;</button>
-      <div class="vg-size-skus" data-size-skus data-sku-check-url="{% url 'merchant-sku-check' %}">{% for size, sku in r.size_skus %}<input type="hidden" data-size-sku data-size="{{ size }}" value="{{ sku }}">{% endfor %}</div>
-    </div>{% endfor %}
+  {{ variants.management_form }}
+  {% if variants.non_form_errors %}<div class="notice" role="alert"><span>{{ variants.non_form_errors|join:" " }}</span></div>{% endif %}
+
+  <details class="pv-quick" data-pv-quick>
+    <summary>Buat varian sekaligus <small>warna × ukuran, untuk baju, sepatu, celana…</small></summary>
+    <div class="pv-quick-body">
+      <label class="field"><span>Warna / model</span><input data-pv-colors placeholder="mis. Hitam, Putih, Navy" autocomplete="off"></label>
+      <label class="field"><span>Ukuran <em>(opsional)</em></span><input data-pv-sizes placeholder="mis. S, M, L, XL atau 39-44" autocomplete="off"></label>
+      <button type="button" class="btn" data-pv-generate>Buat baris</button>
+      <p class="pv-hint">Nama tiap baris dibuat otomatis (Hitam / S, Hitam / M, …). Isi SKU tiap baris sendiri.</p>
+    </div>
+  </details>
+
+  <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>
+    <div class="pv-row pv-head" aria-hidden="true"><span>Nama varian</span><span>SKU</span><span>Barcode</span><span>Harga jual</span><span>Harga pokok</span><span>Stok</span><span>Aktif</span><span></span></div>
+    <div data-pv-rows>
+    {% for row in variants.forms %}{% include "merchant/product_variant_row.html" %}{% endfor %}
     </div>
   </div>
-  <p class="vg-empty" data-vn-empty {% if new_varian_rows %}hidden{% endif %}>Belum ada varian. Tekan <b>+ Tambah varian</b> bila produk ini punya warna/model dan ukuran; varian dibuat saat produk disimpan.</p>
-  <div class="vn-tools">
-    <span class="vn-newkey"><label class="sr-only" for="vn-newkey">Nama kolom atribut</label><input id="vn-newkey" maxlength="40" placeholder="mis. Bahan" data-vn-newkey><button type="button" class="btn" data-vn-addkey>+ Kolom atribut</button></span>
-  </div>
-  <template data-vn-template><div class="vn-row" data-vn-row data-index="__i__">
-      {% include "merchant/_photo_tile.html" with name="vg_photo___i__" label="Foto varian" url="" remove="" %}
-      <input name="vg_name___i__" maxlength="80" placeholder="mis. Black" aria-label="Nama varian" data-vn-name>
-      <input name="vg_sizes___i__" placeholder="39-50 atau S, M, L" aria-label="Ukuran" data-size-input data-size-name="vg_size___i__" data-sku-name="vg_size_sku___i__" autocomplete="off">
-      <button type="button" class="vn-remove" data-vn-remove aria-label="Hapus varian ini">&times;</button>
-      <div class="vg-size-skus" data-size-skus data-sku-check-url="{% url 'merchant-sku-check' %}" hidden></div>
-    </div></template>
+  <p class="vg-empty" data-pv-empty {% if variants.forms %}hidden{% endif %}>Belum ada varian. Produk ini dijual dengan satu SKU di atas.</p>
+  <div class="pv-tools"><button type="button" class="btn" data-pv-add>+ Tambah varian</button>
+    <small class="pv-hint">Harga kosong = harga produk. Stok di sini adalah total; stok per gudang diatur di Kelola stok.</small></div>
+  <template data-pv-template>{% with row=variants.empty_form %}{% include "merchant/product_variant_row.html" %}{% endwith %}</template>
+
   <script>
   (function () {
-    var table = document.querySelector("[data-vn-table]"), box = document.querySelector("[data-vn-rows]"),
-        head = document.querySelector("[data-vn-head]"), tpl = document.querySelector("[data-vn-template]"),
-        empty = document.querySelector("[data-vn-empty]"), add = document.querySelector("[data-vn-add]"),
-        keysInput = document.querySelector("[data-vn-keys]"), newKey = document.querySelector("[data-vn-newkey]");
-    if (!box || !tpl || !add) return;
-    var keys = []; try { keys = JSON.parse(keysInput.value || "[]"); } catch (e) { keys = []; }
-    var next = 0; box.querySelectorAll("[data-vn-row]").forEach(function (r) { next = Math.max(next, +r.dataset.index + 1); });
-    function columns() {   // the grid: photo, name, sizes, one column per attribute, remove
-      var cols = "64px minmax(100px,1.1fr) minmax(120px,1.3fr)" + " minmax(80px,1fr)".repeat(keys.length) + " 28px";
-      [head].concat([].slice.call(box.querySelectorAll("[data-vn-row]"))).forEach(function (r) { r.style.gridTemplateColumns = cols; });
-      keysInput.value = JSON.stringify(keys);
-    }
-    function renderHead() {   // Foto, Nama, Ukuran, then one heading per attribute column (× removes it)
-      while (head.children.length > 3) head.removeChild(head.lastChild);
-      keys.forEach(function (key, k) {
-        var cell = document.createElement("span"); cell.className = "vn-keyhead";
-        cell.appendChild(document.createTextNode(key));
-        var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Hapus kolom " + key);
-        x.addEventListener("click", function () { removeKey(k); });
-        cell.appendChild(x); head.appendChild(cell);
-      });
-      head.appendChild(document.createElement("span"));
-    }
-    function cellsFor(row) {   // one input per attribute column, named by the column's position
-      var values = [].map.call(row.querySelectorAll("[data-vn-attr]"), function (i) { return i.value; });
-      row.querySelectorAll("[data-vn-attr]").forEach(function (i) { i.remove(); });
-      var before = row.querySelector("[data-vn-remove]");
-      keys.forEach(function (key, k) {
-        var input = document.createElement("input"); input.maxLength = 80; input.dataset.vnAttr = "1";
-        input.name = "vg_attr_" + row.dataset.index + "_" + k; input.value = values[k] || ""; input.placeholder = key;
-        input.setAttribute("aria-label", key); row.insertBefore(input, before);
-      });
-    }
-    function redraw() { box.querySelectorAll("[data-vn-row]").forEach(cellsFor); renderHead(); columns(); }
-    function removeKey(k) {
-      box.querySelectorAll("[data-vn-row]").forEach(function (row) {
-        var cells = row.querySelectorAll("[data-vn-attr]"); if (cells[k]) cells[k].remove();
-      });
-      keys.splice(k, 1); redraw();
-    }
-    function sync() {
-      var has = box.querySelectorAll("[data-vn-row]").length > 0;
+    var card = document.querySelector("[data-pv]");
+    if (!card) return;
+    var form = card.closest("form"), rows = card.querySelector("[data-pv-rows]"), table = card.querySelector("[data-pv-table]"),
+        empty = card.querySelector("[data-pv-empty]"), tpl = card.querySelector("[data-pv-template]"),
+        total = form.querySelector('input[name="variants-TOTAL_FORMS"]');
+    function field(row, name) { return row.querySelector('[name$="-' + name + '"]'); }
+    function live() { return [].filter.call(rows.querySelectorAll("[data-variant-row]"), function (r) { return !r.hidden && !(field(r, "DELETE") || {}).checked; }); }
+    function refresh() {
+      var has = live().length > 0;
       table.hidden = !has; empty.hidden = has;
-      // With variants the product's own SKU is only the SKU induk (model code): sold and counted are the sizes' SKUs.
-      var skuBox = document.querySelector('#product-form [name="sku"]'), skuWrap = skuBox && skuBox.closest(".pf-field");
-      if (skuWrap) {
-        var label = skuWrap.querySelector("label"), help = skuWrap.querySelector(".pf-help");
-        if (label && label.firstChild) label.firstChild.nodeValue = has ? "SKU induk " : "SKU ";
-        if (help) { help.dataset.plain = help.dataset.plain || help.textContent;
-          help.textContent = has ? "Kode model (SKU Induk di marketplace). Tidak punya stok: yang dijual dan dihitung stoknya adalah SKU tiap ukuran di bawah." : help.dataset.plain; }
-      }
-      // A product with varian keeps its stock per size: the single "Stok awal" field would only confuse.
-      ["initial_stock", "warehouse"].forEach(function (name) {
-        var input = document.querySelector('#product-form [name="' + name + '"]'), wrap = input && input.closest(".pf-field");
+      // With variants the product's own SKU and its single stock are not used: each variant has its own.
+      ["sku", "initial_stock", "warehouse", "stock"].forEach(function (name) {
+        var input = form.querySelector('.pf-main [name="' + name + '"], .pf-rail [name="' + name + '"]'),
+            wrap = input && input.closest(".pf-field");
         if (wrap) wrap.hidden = has;
-        if (input) input.disabled = has;
+        if (input && name !== "sku") input.disabled = has;
+        if (input && name === "sku") input.required = !has;
       });
+      var stockCard = form.querySelector("[data-pf-stock]");
+      if (stockCard) stockCard.hidden = has;
     }
-    add.addEventListener("click", function () {
-      var holder = document.createElement("div");
-      holder.innerHTML = tpl.innerHTML.replace(/__i__/g, String(next++));
-      var row = holder.firstElementChild; box.appendChild(row); cellsFor(row); columns(); sync();
-      row.querySelector("[data-vn-name]").focus();
+    function addRow(values) {
+      var index = Number(total.value), holder = document.createElement("div");
+      holder.innerHTML = tpl.innerHTML.replace(/__prefix__/g, String(index));
+      var row = holder.firstElementChild;
+      Object.keys(values || {}).forEach(function (name) { var input = field(row, name); if (input) input.value = values[name]; });
+      var active = field(row, "is_active"); if (active) active.checked = true;
+      rows.appendChild(row); total.value = String(index + 1); refresh();
+      return row;
+    }
+    function list(text) {   // "S, M, L" or "39-44" → values, no repeats
+      var out = [];
+      (text || "").split(/[,;\n]+/).forEach(function (part) {
+        var v = part.trim(), span = v.match(/^(\d{1,3})\s*-\s*(\d{1,3})$/);
+        if (span && +span[1] < +span[2] && +span[2] - +span[1] < 40) { for (var n = +span[1]; n <= +span[2]; n++) if (out.indexOf(String(n)) < 0) out.push(String(n)); }
+        else if (v && out.indexOf(v) < 0) out.push(v);
+      });
+      return out;
+    }
+    card.querySelector("[data-pv-generate]").addEventListener("click", function () {
+      var colors = list(card.querySelector("[data-pv-colors]").value), sizes = list(card.querySelector("[data-pv-sizes]").value);
+      if (!colors.length && !sizes.length) { card.querySelector("[data-pv-colors]").focus(); return; }
+      var names = [];
+      (colors.length ? colors : [""]).forEach(function (c) { (sizes.length ? sizes : [""]).forEach(function (s) { names.push([c, s].filter(Boolean).join(" / ")); }); });
+      var have = live().map(function (r) { return (field(r, "name").value || "").trim().toLowerCase(); }), first = null;
+      names.slice(0, 100).forEach(function (name) {
+        if (have.indexOf(name.toLowerCase()) > -1) return;
+        var row = addRow({ name: name, stock: "0" }); first = first || row;
+      });
+      if (first) field(first, "sku").focus();
     });
-    document.querySelector("[data-vn-addkey]").addEventListener("click", function () {
-      var key = newKey.value.trim().slice(0, 40);
-      if (!key || keys.indexOf(key) > -1 || /^(varian|ukuran)$/i.test(key)) { newKey.focus(); return; }
-      keys.push(key); newKey.value = "";
-      if (!box.querySelector("[data-vn-row]")) add.click();
-      redraw();
+    card.querySelector("[data-pv-add]").addEventListener("click", function () { field(addRow({ stock: "0" }), "name").focus(); });
+    rows.addEventListener("click", function (e) {
+      var button = e.target.closest("[data-pv-remove]"); if (!button) return;
+      var row = button.closest("[data-variant-row]"), del = field(row, "DELETE");
+      if (del) del.checked = true;   // keep the row in the formset, marked deleted
+      row.hidden = true; refresh();
     });
-    newKey.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); document.querySelector("[data-vn-addkey]").click(); } });
-    box.addEventListener("click", function (e) {
-      if (e.target.matches("[data-vn-remove]")) { e.target.closest("[data-vn-row]").remove(); sync(); }
+    // Enter in a row moves to the next box instead of saving the whole page.
+    rows.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+      e.preventDefault();
+      var boxes = [].slice.call(rows.querySelectorAll("[data-variant-row]:not([hidden]) input:not([type=hidden]):not([type=checkbox])"));
+      var next = boxes[boxes.indexOf(e.target) + 1]; if (next) next.focus();
     });
-    redraw(); sync();
+    refresh();
   })();
   </script>
-  {% else %}
-  <div class="vl-list">
-    {% for g in form.instance.variant_groups.all %}
-    <article class="vl-row">
-      <div class="vl-photo"><span>{{ g.name|slice:":1"|upper }}</span>{% if g.image_url %}<img src="{{ g.image_url }}" alt="" onerror="this.remove()">{% endif %}</div>
-      <div class="vl-main">
-        <div class="vl-name"><b>{{ g.name }}</b>{% for k, v in g.attributes.items %}<em class="vl-attr">{{ k }}: <b>{{ v }}</b></em>{% endfor %}</div>
-        <div class="vl-sizes">{% for v in g.sizes.all %}<span class="{% if not v.is_active %}off{% elif v.stock_shown < 0 %}minus{% elif v.stock_shown == 0 %}empty{% endif %}" title="SKU {{ v.sku }} · stok {{ v.stock_shown }}">{{ v.size|default:v.name }}<small>{{ v.stock_shown }}</small><code class="vl-sku">{{ v.sku }}</code></span>{% empty %}<small class="muted">Belum ada ukuran</small>{% endfor %}</div>
-      </div>
-      <button type="button" class="btn vl-edit" data-open="vg-edit-{{ g.pk }}">Ubah</button>
-    </article>
-    {% endfor %}
-    {% if ungrouped_sizes %}<article class="vl-row">
-      <div class="vl-photo"><span>–</span></div>
-      <div class="vl-main"><div class="vl-name"><b>Tanpa varian</b><small>ukuran lama</small></div>
-        <div class="vl-sizes">{% for v in ungrouped_sizes %}<span class="{% if not v.is_active %}off{% elif v.stock_shown < 0 %}minus{% elif v.stock_shown == 0 %}empty{% endif %}" title="SKU {{ v.sku }} · stok {{ v.stock_shown }}">{{ v.name }}<small>{{ v.stock_shown }}</small><code class="vl-sku">{{ v.sku }}</code></span>{% endfor %}</div></div>
-    </article>{% endif %}
-    {% if not form.instance.variant_groups.exists and not ungrouped_sizes %}<p class="vg-empty">Belum ada varian. Tekan <b>Tambah varian</b>.</p>{% endif %}
-  </div>
-  <p class="vl-legend">Di bawah tiap ukuran: SKU-nya. Angka kecil = stok. Minus (mis. −2) berarti sudah terjual sebelum barangnya diterima; penerimaan berikutnya menutupnya.</p>
-  {% endif %}
 </section>

@@ -5,7 +5,7 @@
 <div class="pg-head">
   <div><span class="pg-kicker">Persediaan › <a href="{% url 'merchant-entity-list' 'products' %}">Semua produk</a></span>
     <h1>{% if editing %}{{ product.name }}{% else %}Produk baru{% endif %}</h1>
-    <p>{% if editing %}{% if form.has_variants %}SKU induk {{ product.sku }} · {{ product.variants.count }} SKU varian{% else %}SKU {{ product.sku }}{% endif %}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
+    <p>{% if editing %}{% if form.has_variants %}{{ product.variants.count }} varian, masing-masing dengan SKU sendiri{% else %}SKU {{ product.sku }}{% endif %}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
     {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah lagi</button>{% endif %}
     <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
@@ -29,7 +29,7 @@
 <div class="pf-layout">
   <div class="pf-main">
     <section class="panel pf-sec" aria-labelledby="pf-s1"><header><div><h2 id="pf-s1"><span class="pf-num">1</span>Informasi produk</h2>
-      {% if not editing %}<p>Cukup isi nama, SKU dan harga jual. Bagian bertanda “opsional” boleh dilewati dan diisi kapan saja.</p>{% endif %}</div></header>
+      {% if not editing %}<p>Cukup isi nama, SKU dan harga jual (produk dengan varian: SKU diisi per varian di bagian 3). Bagian bertanda “opsional” boleh dilewati dan diisi kapan saja.</p>{% endif %}</div></header>
       <div class="pf-body pf-two">
         {% include "merchant/_pf_field.html" with f=form.name wide=1 %}
         {% include "merchant/_pf_field.html" with f=form.sku %}
@@ -95,7 +95,7 @@
       </div>
     </section>
 
-    {% if form.warehouse or form.initial_stock or form.stock %}<section class="panel pf-sec"><header><h2>Stok</h2></header>
+    {% if form.warehouse or form.initial_stock or form.stock %}<section class="panel pf-sec" data-pf-stock><header><h2>Stok</h2></header>
       <div class="pf-body pf-one">
         {% include "merchant/_pf_field.html" with f=form.initial_stock %}
         {% if not form.warehouse.is_hidden %}{% include "merchant/_pf_field.html" with f=form.warehouse %}{% endif %}
@@ -126,7 +126,6 @@
   </aside>
 </div>
 </form>
-{% include "merchant/_variant_group_dialogs.html" %}
 </div>
 
 {% if editing %}<div data-pf-pane="mitra" hidden>

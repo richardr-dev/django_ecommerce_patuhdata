@@ -209,14 +209,11 @@ class ProductForm(StyledModelForm):
             self.fields[name].widget.attrs.setdefault("placeholder", text)
         self.fields["min_order"].required = False
         self.fields["sku"].help_text = ("Kode barang Anda sendiri, sama dengan SKU di Shopee / TikTok Shop supaya pesanan "
-            "cocok otomatis. Bila produk punya varian, ini menjadi SKU induk dan setiap ukuran punya SKU sendiri.")
+            "cocok otomatis. Produk dengan varian tidak memakai SKU ini: setiap varian punya SKU sendiri.")
         self.has_variants = bool(self.instance.pk and self.instance.variants.filter(is_active=True).exists())
-        if self.has_variants:
-            # Retail rule: with variants the product's own SKU is only the model code (SKU Induk); each size is
-            # the SKU that is sold and counted, so the parent holds no stock.
-            self.fields["sku"].label = "SKU induk"
-            self.fields["sku"].help_text = ("Kode model (SKU Induk di marketplace). Tidak punya stok dan tidak dijual "
-                "sendiri: invoice, stok dan marketplace memakai SKU tiap ukuran di bagian Varian.")
+        # Needed only while the product has no variants; with variants each row has its own SKU and this one is
+        # hidden (the view keeps or makes an internal code, ``views._parent_code``).
+        self.fields["sku"].required = False
         self.fields["condition"].required = False
         self.fields["warranty_type"].required = False
         self.fields["dangerous_goods"].required = False
@@ -603,13 +600,14 @@ class InventoryForm(ProductSkuFormMixin, StyledModelForm):
 
 
 class ProductVariantRowForm(StyledModelForm):
-    """One variant row inside the product page: its own name, SKU, price and stock."""
+    """One variant row inside the product page: Nama varian + its own SKU, barcode, price, cost and stock (the retail
+    standard: one SKU per item sold). "Hitam / 41" puts the row under varian Hitam, size 41 (photo, Kelola stok)."""
 
     class Meta:
         model = ProductVariant
         fields = ("name", "sku", "attributes", "price", "cost_price", "stock", "barcode",
             "weight_grams", "is_active")
-        labels = {"name": "Nama", "sku": "SKU", "price": "Harga", "cost_price": "Harga pokok",
+        labels = {"name": "Nama varian", "sku": "SKU", "price": "Harga jual", "cost_price": "Harga pokok",
             "stock": "Stok", "barcode": "Barcode", "weight_grams": "Berat (gram)",
             "is_active": "Aktif"}
         widgets = {"attributes": forms.HiddenInput}
@@ -631,9 +629,15 @@ class ProductVariantRowForm(StyledModelForm):
         self.fields["variant_name"].widget.attrs.update(placeholder="mis. Black", list="vg-names")
         self.fields["size"].widget.attrs["placeholder"] = "mis. 41"
         self.fields["name"].required = False
+        self.fields["name"].widget.attrs.update(placeholder="mis. Hitam / 41", maxlength=160)
+        self.fields["sku"].widget.attrs.update(placeholder="SKU varian", autocomplete="off")
+        self.fields["sku"].error_messages["required"] = "Isi SKU varian (sama dengan SKU variasi di marketplace)."
+        self.fields["barcode"].widget.attrs["placeholder"] = "opsional"
         self.fields["attributes"].required = False
         self.fields["price"].widget.attrs["placeholder"] = "Harga produk"
         self.fields["cost_price"].widget.attrs["placeholder"] = "Harga pokok produk"
+        for name in ("price", "cost_price"):
+            self.fields[name].widget.attrs.update({"data-rupiah": "", "inputmode": "numeric"})
         self.fields["weight_grams"].widget.attrs["placeholder"] = "Berat produk"
         self.fields["is_active"].initial = True
         reserved = self.instance.reserved if self.instance.pk else 0
@@ -656,6 +660,13 @@ class ProductVariantRowForm(StyledModelForm):
     def clean(self):
         cleaned = super().clean()
         posted = cleaned.get("attributes") or {}
+        typed = " ".join((cleaned.get("name") or "").split())
+        if typed and not cleaned.get("variant_name") and not cleaned.get("size"):
+            # The page has one "Nama varian" box: "Hitam / 41" is varian Hitam, size 41; "Merah" is varian Merah.
+            parts = [part.strip() for part in typed.split("/") if part.strip()]
+            cleaned["variant_name"] = parts[0] if parts else ""
+            cleaned["size"] = " / ".join(parts[1:])
+            posted = {k: v for k, v in posted.items() if k not in self.RESERVED}
         # A post without the columns (an older page or a script) may still carry them inside the attributes.
         varian = " ".join((cleaned.get("variant_name") or posted.get("Varian") or "").split())
         size = " ".join((cleaned.get("size") or posted.get("Ukuran") or "").split()).upper()
@@ -666,8 +677,10 @@ class ProductVariantRowForm(StyledModelForm):
             **({"Ukuran": size} if size else {})}
         if not cleaned.get("name"):
             cleaned["name"] = " / ".join(part for part in (varian, size) if part)
+        if typed:
+            cleaned["name"] = typed
         if not cleaned.get("name") and not self.cleaned_data.get("DELETE"):
-            self.add_error("variant_name", "Isi varian atau ukuran.")
+            self.add_error("name", "Isi nama varian, mis. Hitam / 41.")
         return cleaned
 
     def clean_stock(self):
@@ -711,14 +724,12 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         for form in self.live_forms():
             combo = (form.cleaned_data.get("variant_name", "").lower(), form.cleaned_data.get("size", ""))
             if any(combo) and combo in combos:
-                form.add_error("size", "Varian dan ukuran ini sudah ada di baris lain.")
+                form.add_error("name", "Nama varian ini sudah ada di baris lain.")
             combos.add(combo)
             sku = form.cleaned_data.get("sku")
             if not sku:
                 continue
-            if self.product_sku and sku == self.product_sku:
-                form.add_error("sku", "SKU varian tidak boleh sama dengan SKU produk.")
-            elif sku in seen:
+            if sku in seen:
                 form.add_error("sku", "SKU ini dipakai dua kali di produk ini.")
             seen[sku] = form
         if not seen or not self.store:

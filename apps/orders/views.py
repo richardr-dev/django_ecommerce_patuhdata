@@ -2628,6 +2628,54 @@ def _create_typed_varian(request, product):
             raise ValidationError(f"Varian {row['name'] or '(tanpa nama)'}: {error}") from error
 
 
+def _parent_code(store, name, skus, product_id=None):
+    """An internal code for a product sold only through its variants (its SKU is hidden on the page): the part the
+    variant SKUs share (M2601-BLK-41, M2601-WHT-42 → M2601), else the name's letters, made free in the company."""
+    from apps.catalog.models import ensure_store_sku_available
+    skus = [sku for sku in skus if sku]
+    prefix = skus[0] if skus else ""
+    for sku in skus[1:]:
+        while prefix and not sku.upper().startswith(prefix.upper()):
+            prefix = prefix[:-1]
+    # Cut back to a whole part: "M2601-BLK-4" → "M2601-BLK", "M2601-BLK-41" (one variant) → "M2601-BLK".
+    cut = re.match(r"^(.*?)[-_./ ]+[^-_./ ]*$", prefix)
+    stem = (cut.group(1) if cut else "").rstrip("-_./ ")
+    if len(stem) < 3:
+        stem = re.sub(r"[^A-Z0-9]+", "-", (name or "").upper()).strip("-")[:24] or "PRODUK"
+    taken = {sku.upper() for sku in skus}
+    candidate, n = stem[:76], 2
+    while True:
+        if candidate.upper() not in taken:
+            try:
+                ensure_store_sku_available(store.id, candidate, product_id=product_id)
+                return candidate
+            except ValidationError:
+                pass
+        candidate, n = f"{stem[:72]}-{n}", n + 1
+
+
+def _settle_product_sku(store, form, instance, variants):
+    """The product's SKU is needed only without variants. With variant rows it is hidden: keep the saved one (or
+    the typed one) unless a variant now uses it, else make an internal code. Returns whether the form may save."""
+    rows = variants.live_forms() if variants is not None and variants.is_bound else []
+    if variants is None or not variants.is_bound:
+        has_rows = bool(instance and instance.variants.filter(is_active=True).exists())
+    else:
+        has_rows = bool(rows)
+    typed = form.cleaned_data.get("sku") or (instance.sku if instance else "")
+    if not has_rows:
+        if not typed:
+            form.add_error("sku", "Isi SKU produk, atau tambahkan varian (setiap varian punya SKU sendiri).")
+            return False
+        form.instance.sku = typed
+        return True
+    skus = [row.cleaned_data.get("sku", "") for row in rows]
+    if not typed or typed.upper() in {sku.upper() for sku in skus if sku}:
+        typed = _parent_code(store, form.cleaned_data.get("name", ""), skus, product_id=instance.pk if instance else None)
+    form.instance.sku = typed
+    return True
+
+
 @login_required(login_url="/login/")
 def merchant_entity_edit(request, section, object_id=None):
     store = _staff_store(request)
@@ -2659,6 +2707,8 @@ def merchant_entity_edit(request, section, object_id=None):
     if variants is not None and variants.is_bound:
         variants.product_sku = form.cleaned_data.get("sku") if form_ok else None
         form_ok = variants.is_valid() and form_ok
+    if form_ok and entity is Product:
+        form_ok = _settle_product_sku(store, form, instance, variants)
     if form_ok:
         try:
             with transaction.atomic():
