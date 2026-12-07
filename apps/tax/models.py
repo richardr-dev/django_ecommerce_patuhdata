@@ -122,6 +122,14 @@ class Invoice(models.Model):
     # so it may change after the amounts lock (tax/salespeople.py).
     salesperson = models.ForeignKey("Salesperson", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="invoices")
+    # Made by Impor penjualan dari Excel: a digest of the rows it came from. The same No. Pesanan uploaded again
+    # with the same rows is left alone; with other rows (buyer, items, date...) the invoice is replaced
+    # (tax/invoice_batch.py). Empty for every other invoice.
+    import_fingerprint = models.CharField(max_length=40, blank=True, default="")
+    # The invoice that took this one's place when its No. Pesanan was uploaded again with other rows. This one is
+    # void; the money it had (a marketplace payment) moved to the replacement.
+    replaced_by = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="replaced")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

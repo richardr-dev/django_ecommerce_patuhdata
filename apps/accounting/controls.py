@@ -851,8 +851,9 @@ def backdated_entries(store, today, ledger):
 def voids_after_payment(store, today, ledger):
     """An invoice cancelled after money was received needs an explanation."""
     from apps.tax.models import Invoice, InvoicePayment
-    paid = set(InvoicePayment.objects.filter(invoice__store=store, invoice__status=Invoice.STATUS_VOID
-        ).values_list("invoice__number", flat=True))
+    # An invoice an upload replaced (same No. Pesanan, other rows) passed its money to the replacement.
+    paid = set(InvoicePayment.objects.filter(invoice__store=store, invoice__status=Invoice.STATUS_VOID,
+        invoice__replaced_by__isnull=True).values_list("invoice__number", flat=True))
     if not paid:
         return Check("voids_after_payment", "Invoice dibatalkan setelah dibayar", OK,
             "Tidak ada invoice yang dibatalkan setelah menerima pembayaran.")

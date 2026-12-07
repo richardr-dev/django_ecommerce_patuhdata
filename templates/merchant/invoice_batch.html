@@ -120,7 +120,7 @@
 
 {% if plans %}
 <section class="panel">
-  <header><div><h2>Pratinjau</h2><p>{% if summary.existing %}{{ summary.existing }} pesanan sudah punya invoice dan dilewati (tidak dibuat dua kali). {% endif %}{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi. Tidak ada invoice yang dibuat sebelum semuanya benar.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
+  <header><div><h2>Pratinjau</h2><p>{% if summary.replaced %}{{ summary.replaced }} no. pesanan sudah punya invoice dengan isi lain: invoice lamanya dibatalkan dan diganti isi baru saat Anda menekan Buat. {% endif %}{% if summary.existing %}{{ summary.existing }} pesanan sudah punya invoice dan dilewati{% if summary.locked %} ({{ summary.locked|length }} tidak bisa diganti, lihat alasannya){% endif %}. {% endif %}{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi. Tidak ada invoice yang dibuat sebelum semuanya benar.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
   <div class="scroll-x"><table class="tbl">
     <thead><tr><th>Ref</th><th>Pelanggan</th><th>Tanggal</th><th>Jatuh tempo</th><th>Isi</th><th class="num">DPP</th><th class="num">PPN</th><th class="num">Total</th><th>Status</th></tr></thead>
     <tbody>{% for p in plans %}<tr>
@@ -132,7 +132,7 @@
       <td class="num">{% if p.ok and not p.existing %}{{ p.subtotal|rp }}{% endif %}</td>
       <td class="num">{% if p.ok and not p.existing %}{{ p.tax|rp }}{% endif %}</td>
       <td class="num"><b>{% if p.ok and not p.existing %}{{ p.total|rp }}{% endif %}</b></td>
-      <td>{% if p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">No. pesanan ini sudah diinvoice di {{ p.existing }}; dilewati.{% if p.returned %} Returnya dicatat lewat Retur / tukar di invoice itu.{% endif %}</div>{% elif p.ok %}<span class="pill pill-paid">siap</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% endif %}</td>
+      <td>{% if p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">{% if p.keep_reason == "isinya sama" %}Sama dengan {{ p.existing }}; dilewati.{% else %}Sudah diinvoice di {{ p.existing }} dan tidak diganti: {{ p.keep_reason }}.{% endif %}</div>{% elif p.ok and p.replaces %}<span class="pill pill-partial">ganti</span><div class="ib-item">Menggantikan {{ p.replaces.number }} (dibatalkan saat Buat; pembeli, barang dan jumlah mengikuti file).</div>{% elif p.ok %}<span class="pill pill-paid">siap</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
   <p class="dp-help" style="padding:0 20px 16px">Stok dan batas kredit diperiksa lagi saat invoice dibuat.</p>

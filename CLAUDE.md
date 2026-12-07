@@ -168,9 +168,23 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   "Retur" row is invoiced and then credited (`invoice_batch._credit_returns`: one credit note, restocked, on the invoice date; paste
   column 14 "Status"); other non-Sales statuses are skipped. Rows sharing a No. Pesanan are one invoice (user decision). The order column is found by `sheet_import.ORDER_HEADERS`
   (No. Pesanan, No. Order, ID Pesanan, Order SN, Ref…, compared letters/digits only; without one, a note says every row
-  is its own invoice). A No. Pesanan that already has a live invoice (`invoice_batch._already_invoiced`, by
-  `Order.external_order_id`, marketplace imports included) is shown "sudah ada" and skipped by `create_all`, never
-  invoiced twice. **Merged cells** (`tabular.read_rows(merges={})`, full workbook load only then): a cell merged
+  is its own invoice). **No. Pesanan is the key; a re-upload replaces** (user decision 2026-12-07: "if there is
+  duplicated id it should be replaced with the new one and the new customer name"; `invoice_batch._already_invoiced`,
+  `_locked`, `_retire`; tests `test_the_same_rows_*`, `test_a_no_pesanan_uploaded_with_other_rows_*`,
+  `test_a_marketplace_sale_with_a_return_*`, `test_an_invoice_paid_or_changed_since_*`). Every invoice made by an
+  upload keeps `Invoice.import_fingerprint` (sha1 of buyer, date, channel, lines, amounts, returns; migration
+  `tax/0029`). A No. Pesanan with a live invoice and the **same** rows is "sudah ada" and skipped (so re-uploading a
+  file, or finishing a stopped background run, changes nothing); with **other** rows it is "ganti": at Buat the old
+  invoice's import retur notes are voided, then the invoice (`void_invoice`: stock back, sale, payment and
+  marketplace cost reversed), and a new invoice is made with the new buyer, items and date under the same No.
+  Pesanan (new number; `Invoice.replaced_by` links them, audit `invoice.replaced_by_import` / `replaces_by_import`,
+  both invoice pages say so; `controls.voids_after_payment` leaves replaced invoices out). **Not replaced** (skipped
+  with the reason, `_locked`): an invoice from a marketplace order file (`channel_order`), a payment other than the
+  import's own (method marketplace or note `IMPORT_PAYMENT_NOTE`), a payment matched in bank reconciliation, a credit
+  note other than the import's retur, an exchange, or an ongkir expense booked at another amount (same amount: the
+  expense stays and is not made again). A void above the `invoice_void` approval threshold stops Buat and says to
+  void on the invoice page. Rows without No. Pesanan get `AUTO-` numbers from date + customer + channel, so a changed
+  buyer name there is a new order, not a replacement. **Merged cells** (`tabular.read_rows(merges={})`, full workbook load only then): a cell merged
   over an order's item rows gives its text to every row (date, buyer, status: a merged "Retur" returns every item);
   a merged Penjualan / Penjualan Bersih / Diskon is the order's figure, shared over the items by catalog price x qty
   (`sheet_import._split_merged`, last item takes the rest, note shown); a merged ongkir stays on the first row.

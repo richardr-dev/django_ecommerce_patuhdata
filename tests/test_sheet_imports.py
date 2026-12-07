@@ -199,24 +199,76 @@ class InvoiceSheetTests(Base):
         self.assertTrue(any("dari 2 sheet" in n for n in notes))
         self.assertTrue(any(n.startswith("Sheet Bukan penjualan dilewati: kolom Tanggal, Nama Pelanggan") for n in notes))
 
-    def test_an_order_already_invoiced_is_skipped_on_the_next_upload(self):
-        head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Sales"]
-        first = xlsx([head, ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", 100000],
-            ["02/10/2026", "261002HDV75HDU", "LMP", 1, "drskhariri", 50000]])
-        text, _ = sheet_import.invoice_rows(self.store, first)
-        made = batch.create_all(self.store, batch.parse_paste(self.store, text))
-        self.assertEqual(len(made), 1)
-        text, _ = sheet_import.invoice_rows(self.store, xlsx([head,
-            ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", 100000],
-            ["03/10/2026", "SHP-NEW", "LMP", 1, "Budi", 50000]]))
-        plans = batch.parse_paste(self.store, text)
-        self.assertEqual([p.existing for p in plans], [made[0].number, ""])
-        self.assertEqual((batch.summary(plans)["count"], batch.summary(plans)["existing"]), (1, 1))
+    def upload(self, *rows):
+        head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Sales Channel", "Status", "Sales", "Ongkir"]
+        text, _notes = sheet_import.invoice_rows(self.store, xlsx([head, *rows]))
+        return batch.parse_paste(self.store, text)
+
+    def test_the_same_rows_uploaded_again_change_nothing(self):
+        rows = (["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", "Langsung", "Penjualan", 100000, ""],
+                ["02/10/2026", "261002HDV75HDU", "LMP", 1, "drskhariri", "Langsung", "Penjualan", 50000, ""])
+        made = batch.create_all(self.store, self.upload(*rows))
+        plans = self.upload(*rows, ["03/10/2026", "SHP-NEW", "LMP", 1, "Budi", "Langsung", "Penjualan", 50000, ""])
+        self.assertEqual([(p.existing, p.keep_reason, p.replaces) for p in plans],
+                         [(made[0].number, "isinya sama", None), ("", "", None)])
         again = batch.create_all(self.store, plans)
         self.assertEqual([i.order.external_order_id for i in again], ["SHP-NEW"])
         self.assertEqual(Invoice.objects.filter(order__external_order_id="261002HDV75HDU").count(), 1)
-        with self.assertRaises(batch.BatchError):
-            batch.create_all(self.store, [p for p in batch.parse_paste(self.store, text) if p.existing])
+        with self.assertRaisesRegex(batch.BatchError, "sudah punya invoice"):
+            batch.create_all(self.store, self.upload(*rows))
+
+    def test_a_no_pesanan_uploaded_with_other_rows_replaces_its_invoice(self):
+        """No. Pesanan is the key: new rows (another buyer, other items) replace the invoice. The old one is voided
+        by reversal (stock back, sale reversed), the new one takes its stock and keeps the No. Pesanan."""
+        old, = batch.create_all(self.store, self.upload(
+            ["02/10/2026", "ORD-7", "KBL", 2, "drskhariri", "Langsung", "Penjualan", 200000, ""]))
+        self.assertEqual((self.on_hand(self.kabel), self.on_hand(self.lampu)), (98, 100))
+        plans = self.upload(["02/10/2026", "ORD-7", "LMP", 3, "Sari Dewi", "Langsung", "Penjualan", 150000, ""])
+        self.assertEqual((plans[0].replaces, plans[0].existing), (old, ""))
+        self.assertEqual(batch.summary(plans)["replaced"], 1)
+        new, = batch.create_all(self.store, plans, actor=self.owner)
+        old.refresh_from_db()
+        self.assertEqual((old.status, old.replaced_by), (Invoice.STATUS_VOID, new))
+        self.assertEqual((new.buyer_name, new.order.external_order_id, [i.quantity for i in new.items.all()]),
+                         ("Sari Dewi", "ORD-7", [3]))
+        self.assertEqual((self.on_hand(self.kabel), self.on_hand(self.lampu)), (100, 97))
+        self.assertEqual(Invoice.objects.filter(order__external_order_id="ORD-7").exclude(
+            status=Invoice.STATUS_VOID).count(), 1)
+        self.assertEqual(self.upload(["02/10/2026", "ORD-7", "LMP", 3, "Sari Dewi", "Langsung", "Penjualan", 150000,
+                                      ""])[0].keep_reason, "isinya sama")      # the new rows again: left alone
+        page = self.client
+        page.force_login(self.owner)
+        self.assertContains(page.get(reverse("merchant-invoice-detail", args=[old.pk])), "diganti <a")
+        self.assertContains(page.get(reverse("merchant-invoice-detail", args=[new.pk])), "Menggantikan <a")
+
+    def test_a_marketplace_sale_with_a_return_is_replaced_cleanly(self):
+        from apps.accounting.controls import voids_after_payment
+        from apps.tax.models import CreditNote
+        old, = batch.create_all(self.store, self.upload(
+            ["02/10/2026", "SHP-5", "KBL", 1, "Budi", "Shopee", "Penjualan", 100000, ""],
+            ["02/10/2026", "SHP-5", "LMP", 1, "Budi", "Shopee", "Retur", 50000, ""]))
+        self.assertEqual(old.credit_notes.count(), 1)
+        new, = batch.create_all(self.store, self.upload(
+            ["02/10/2026", "SHP-5", "KBL", 2, "Budi Santoso", "Shopee", "Penjualan", 200000, ""]), actor=self.owner)
+        self.assertEqual(old.credit_notes.get().status, CreditNote.STATUS_VOID)
+        self.assertEqual((self.on_hand(self.kabel), self.on_hand(self.lampu)), (98, 100))
+        new.refresh_from_db()
+        self.assertEqual(new.status, Invoice.STATUS_PAID)                 # paid through Shopee again
+        from test_books import balance
+
+        from apps.tax.marketplace_costs import owed_on_invoices
+        self.assertEqual(owed_on_invoices(self.store), new.total)        # only the new sale is owed by Shopee
+        self.assertEqual(balance(self.store, "1300"), new.total)          # and the books say the same
+        self.assertEqual(voids_after_payment(self.store, None, None).status, "ok")
+
+    def test_an_invoice_paid_or_changed_since_is_not_replaced(self):
+        from apps.tax.services import record_payment
+        old, = batch.create_all(self.store, self.upload(
+            ["02/10/2026", "ORD-8", "KBL", 1, "Budi", "Langsung", "Penjualan", 100000, ""]))
+        record_payment(old, D(50000), old.issued_on, "transfer", bank_account=self.main)
+        plans = self.upload(["02/10/2026", "ORD-8", "KBL", 2, "Budi", "Langsung", "Penjualan", 200000, ""])
+        self.assertEqual((plans[0].existing, plans[0].replaces), (old.number, None))
+        self.assertIn("sudah ada pembayaran", plans[0].keep_reason)
 
     def merged_sheet(self, *, sales_merged, status="Sales"):
         """An order written the way sellers keep it in Excel: date, buyer, address, channel, status (and maybe the

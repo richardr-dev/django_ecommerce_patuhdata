@@ -91,7 +91,11 @@ class Planned:
     phone: str = ""                                # optional: for a customer that is not in the CRM yet
     address: str = ""
     channel: str = "manual"
-    existing: str = ""                             # number of the live invoice this No. Pesanan already has
+    existing: str = ""                             # number of the live invoice left as it is (same rows, or locked)
+    keep_reason: str = ""                          # why that invoice is left as it is
+    replaces: object = None                        # the live invoice this No. Pesanan's new rows will replace
+    keep_expense: bool = False                     # its ongkir expense stands for the new invoice too
+    fingerprint: str = ""
     fee: Decimal = ZERO                            # marketplace cut (Penjualan less Penjualan bersih), a cost
     unknown: list = field(default_factory=list)    # codes that look like SKUs but are not in the catalog
 
@@ -323,22 +327,84 @@ def for_customers(store, customers, *, items, issued_on, due_date=None, referenc
     return found
 
 
+def fingerprint(planned):
+    """A digest of what the rows of one No. Pesanan say: buyer, date, channel, lines, amounts, returns. Equal digests
+    mean the same rows were uploaded again."""
+    import hashlib
+    lines = [(getattr(line.get("product"), "pk", None), getattr(line.get("variant"), "pk", None),
+              line.get("description", ""), str(line.get("qty")), str(line.get("unit_price")), str(line.get("discount")),
+              str(line.get("_net", ""))) for line in planned.lines]
+    parts = [" ".join(planned.buyer_name.lower().split()), str(planned.issued_on), str(planned.due_date or ""),
+             planned.channel, planned.channel_text.lower(), str(getattr(planned.partner, "pk", "")),
+             planned.phone, " ".join(planned.address.split()), lines, str(planned.shipping), str(planned.shipping_cost),
+             str(planned.fee), str(planned.discount), sorted(planned.returned), planned.inclusive]
+    return hashlib.sha1(repr(parts).encode()).hexdigest()
+
+
+IMPORT_PAYMENT_NOTE = "Dibayar saat impor penjualan"
+IMPORT_RETURN_NOTE = "Retur dari impor penjualan"
+
+
 def _already_invoiced(store, plans):
-    """A No. Pesanan that already has a live invoice (an earlier upload, an overlapping month, or the same
-    marketplace order imported from its own file) is shown as "sudah ada" and left out, never invoiced twice."""
+    """No. Pesanan is the key of an uploaded sale. A No. Pesanan that already has a live invoice is:
+    - left as it is ("sudah ada") when its rows are the same as when that invoice was made, so the same file
+      uploaded twice changes nothing and a stopped background run picks up where it stopped;
+    - replaced by the new rows (buyer, items, date...) otherwise: the old invoice is voided by reversal when Buat
+      runs and a new one is made under the same No. Pesanan (``create_all``);
+    - left as it is, with the reason, when something happened to it since (a payment, a return or exchange, a
+      bank match, an ongkir already booked at another amount) or it came from a marketplace order file."""
     from .models import Invoice
     refs = {p.reference for p in plans if p.reference}
     if not refs:
         return
     found = {}
-    for number, ref in Invoice.objects.filter(store=store, order__external_order_id__in=refs).exclude(
-            status=Invoice.STATUS_VOID).values_list("number", "order__external_order_id"):
-        found.setdefault(ref, number)
+    invoices = (Invoice.objects.filter(store=store, order__external_order_id__in=refs)
+                .exclude(status=Invoice.STATUS_VOID).select_related("order").order_by("pk"))
+    for invoice in invoices:
+        found.setdefault(invoice.order.external_order_id, invoice)
     for planned in plans:
-        planned.existing = found.get(planned.reference, "")
+        invoice = found.get(planned.reference)
+        if invoice is None:
+            continue
+        if planned.ok:
+            planned.fingerprint = fingerprint(planned)
+            if invoice.import_fingerprint and invoice.import_fingerprint == planned.fingerprint:
+                planned.existing, planned.keep_reason = invoice.number, "isinya sama"
+                continue
+        reason = _locked(invoice, planned)
+        if reason:
+            planned.existing, planned.keep_reason = invoice.number, reason
+        else:
+            planned.replaces = invoice
 
 
-# ── Unknown SKUs: one list for the whole file, matched once and remembered (SkuAlias) ──
+def _locked(invoice, planned):
+    """Why an earlier invoice of this No. Pesanan cannot be replaced by new rows, or ""."""
+    from apps.accounting.models import BankStatementLine, Expense
+
+    from .models import InvoiceExchange
+    if hasattr(invoice.order, "channel_order"):
+        return "dibuat dari impor pesanan marketplace; ubah lewat impor pesanan itu"
+    payments = list(invoice.payments.all())
+    if any(p.method != InvoicePayment.METHOD_MARKETPLACE and p.note != IMPORT_PAYMENT_NOTE for p in payments):
+        return "sudah ada pembayaran yang dicatat sesudahnya; batalkan pembayarannya dulu bila ingin mengganti"
+    if BankStatementLine.objects.filter(matched_line__entry__source_type="invoice_payment",
+            matched_line__entry__source_id__in=[str(p.pk) for p in payments]).exists():
+        return "pembayarannya sudah dicocokkan di rekonsiliasi bank"
+    if invoice.credit_notes.exclude(status=CreditNote.STATUS_VOID).exclude(notes=IMPORT_RETURN_NOTE).exists():
+        return "punya nota kredit atau retur yang dibuat sesudahnya"
+    if InvoiceExchange.objects.filter(original_invoice=invoice).exists():
+        return "barangnya sudah ditukar"
+    expense = Expense.objects.filter(store=invoice.store, category=SHIPPING_COST_CATEGORY,
+        description__startswith=f"Ongkir {invoice.number} ·").first()
+    if expense is not None:
+        if expense.amount != planned.shipping_cost:
+            return (f"ongkir dibayar {expense.amount:,.0f} sudah dibukukan sebagai biaya; ongkir di file "
+                    f"{planned.shipping_cost:,.0f}. Samakan, atau ganti invoicenya lewat halaman invoice"
+                    ).replace(",", ".")
+        planned.keep_expense = True
+    return ""
+
 
 def unknown_skus(plans):
     """``[(code, rows)]`` of every unknown SKU in the plans, in the order first met."""
@@ -467,7 +533,6 @@ def _split_net(planned):
 
 
 def _finish(store, plans, *, inclusive):
-    _already_invoiced(store, plans)
     for planned in plans:
         _split_net(planned)
         if not planned.lines and not planned.errors:
@@ -478,6 +543,7 @@ def _finish(store, plans, *, inclusive):
             planned.errors.append("jatuh tempo sebelum tanggal invoice")
         if not planned.errors:
             _price(store, planned, inclusive=inclusive)
+    _already_invoiced(store, plans)
 
 
 def summary(plans):
@@ -485,6 +551,8 @@ def summary(plans):
     plans = [p for p in plans if not p.existing]
     good = [p for p in plans if p.ok]
     return {"count": len(plans), "ready": len(good), "bad": len(plans) - len(good), "existing": len(existing),
+        "replaced": sum(1 for p in plans if p.replaces is not None),
+        "locked": [p for p in existing if p.keep_reason != "isinya sama"],
         "shipping_cost": sum((p.shipping_cost for p in good), ZERO),
         "marketplace": sum(1 for p in good if p.marketplace), "fees": sum((p.fee for p in good), ZERO),
         "marketplace_shipping": sum((p.shipping_cost for p in good if p.marketplace), ZERO),
@@ -517,6 +585,13 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
         raise BatchError(f"{_label(bad[0])}: {bad[0].errors[0]}.")
     created, added = [], {}
     for planned in plans:
+        old = None
+        if planned.replaces is not None:
+            try:
+                old = _retire(store, planned.replaces, actor)
+            except (LedgerError, CreditNoteError, BatchError) as error:
+                raise BatchError(f"{_label(planned)}: invoice lama {planned.replaces.number} tidak bisa diganti: "
+                                 f"{error}") from error
         customer = planned.customer or added.get(planned.buyer_name.lower())
         if customer is None:
             customer = Customer.objects.create(store=store, name=planned.buyer_name, address=planned.address,
@@ -536,6 +611,10 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
                 credit_check=credit_check and not settled, prices_include_tax=planned.inclusive,
                 partner=planned.partner, notes=notes))
             invoice = created[-1]
+            invoice.import_fingerprint = planned.fingerprint or fingerprint(planned)
+            invoice.save(update_fields=["import_fingerprint"])
+            if old is not None:
+                _link_replacement(store, old, invoice, actor)
             if planned.marketplace:
                 _settle(invoice, InvoicePayment.METHOD_MARKETPLACE, None, actor)
                 from .marketplace_costs import record as record_cost
@@ -544,7 +623,7 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
                 if paid_account is not None:
                     _settle(invoice, InvoicePayment.METHOD_CASH if paid_account.kind == "cash"
                         else InvoicePayment.METHOD_TRANSFER, paid_account, actor)
-                if planned.shipping_cost:
+                if planned.shipping_cost and not planned.keep_expense:   # kept: the courier was paid once
                     _shipping_expense(store, invoice, planned.shipping_cost, cost_account, actor)
             if planned.returned:
                 if planned.marketplace:
@@ -557,6 +636,37 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
         except (InvoiceError, LedgerError, CreditNoteError) as error:
             raise BatchError(f"{_label(planned)}: {error}") from error
     return created
+
+
+def _retire(store, invoice, actor):
+    """Void an invoice an upload replaces, by reversal: the returns the import credited first (their units leave
+    the shelf again), then the invoice (its units come back, its sale, payment and marketplace cost reversed).
+    Above the store's threshold a void needs a second person, so the upload stops and says where to do it."""
+    from apps.accounting import approvals
+
+    from .credit_notes import void_credit_note
+    from .models import Invoice
+    from .posting import void_invoice
+    invoice = Invoice.objects.select_for_update(of=("self",)).get(pk=invoice.pk)
+    if invoice.status == Invoice.STATUS_VOID:
+        raise BatchError("invoice itu sudah dibatalkan; periksa lagi")
+    if actor is not None and approvals.required(store, "invoice_void", invoice.total, actor):
+        raise BatchError("membatalkannya perlu persetujuan orang lain. Batalkan lewat halaman invoice itu "
+                         "(tombol Batalkan), lalu unggah lagi")
+    for note in invoice.credit_notes.exclude(status=CreditNote.STATUS_VOID):
+        void_credit_note(note, actor=actor)
+    return void_invoice(invoice, actor=actor)
+
+
+def _link_replacement(store, old, new, actor):
+    from apps.shops.audit import log as audit_log
+
+    from .models import Invoice
+    Invoice.objects.filter(pk=old.pk).update(replaced_by=new)
+    audit_log(store, actor, "invoice.replaced_by_import", old, replaced_by=new.number,
+              order=old.order.external_order_id)
+    audit_log(store, actor, "invoice.replaces_by_import", new, replaces=old.number,
+              order=new.order.external_order_id)
 
 
 def _credit_price(line):
@@ -572,7 +682,7 @@ def _settle(invoice, method, bank_account, actor):
     invoice.refresh_from_db()
     if invoice.amount_due > 0:
         record_payment(invoice, invoice.amount_due, invoice.issued_on, method, user=actor,
-            bank_account=bank_account, note="Dibayar saat impor penjualan")
+            bank_account=bank_account, note=IMPORT_PAYMENT_NOTE)
 
 
 def _credit_returns(invoice, indexes, actor, *, excess_action=None, bank_account=None):
@@ -582,7 +692,7 @@ def _credit_returns(invoice, indexes, actor, *, excess_action=None, bank_account
         "unit_price": _credit_price({"qty": items[i].quantity, "unit_price": items[i].unit_price,
             "discount": items[i].discount})} for i in indexes]
     note = create_credit_note(invoice, lines=lines, issued_on=invoice.issued_on, reason="return",
-        notes="Retur dari impor penjualan", actor=actor,
+        notes=IMPORT_RETURN_NOTE, actor=actor,
         excess_action=excess_action or CreditNote.EXCESS_CREDIT, bank_account=bank_account)
     if len(indexes) == len(items):   # everything came back: the order is a return, not a sale
         from apps.orders.models import Order, OrderStatusEvent

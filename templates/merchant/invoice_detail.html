@@ -166,7 +166,9 @@
       </div>
     </div>
     {% if b.footer %}<div class="dp-notes" style="padding:0 32px 22px"><h4>Info pembayaran &amp; syarat</h4><p>{{ b.footer }}</p></div>{% endif %}
-    {% if swap.swaps or swap.replaces %}<div class="dp-notes dp-history" style="padding:0 32px 18px"><h4>Riwayat dokumen</h4>
+    {% if swap.swaps or swap.replaces or invoice.replaced_by_id or invoice.replaced.all %}<div class="dp-notes dp-history" style="padding:0 32px 18px"><h4>Riwayat dokumen</h4>
+      {% if invoice.replaced_by_id %}<p>No. pesanan {{ invoice.order.external_order_id }} diunggah lagi dengan isi lain: invoice ini dibatalkan dan diganti <a href="{% url 'merchant-invoice-detail' invoice.replaced_by_id %}">{{ invoice.replaced_by.number }}</a> (Impor penjualan dari Excel)</p>{% endif %}
+      {% for old in invoice.replaced.all %}<p>Menggantikan <a href="{% url 'merchant-invoice-detail' old.pk %}">{{ old.number }}</a> (dibatalkan): no. pesanan yang sama diunggah lagi dengan isi lain</p>{% endfor %}
       {% for x in swap.swaps %}<p>{{ x.credit_note.issued_on|date:"d M Y" }} · Ditukar {{ x.quantity|floatformat:"-2" }} × {{ x.original_item.sku|default:x.original_item.description }} → {{ x.replacement_sku }} · nota kredit {{ x.credit_note.number }} · invoice pengganti <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a></p>{% endfor %}
       {% if swap.replaces %}<p>{{ invoice.issued_on|date:"d M Y" }} · Pengganti dari <a href="{% url 'merchant-invoice-detail' swap.replaces.original_invoice.pk %}">{{ swap.replaces.original_invoice.number }}</a> · nota kredit {{ swap.replaces.credit_note.number }}</p>{% endif %}
     </div>{% endif %}
