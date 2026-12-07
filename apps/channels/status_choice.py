@@ -30,7 +30,6 @@ SHEET = [
 SHEET_KIND = "sheet"
 RETURN_WORDS = ("retur", "return", "dikembalikan", "pengembalian", "refund")
 SALE_WORDS = {"", "sales", "sale", "penjualan", "selesai", "lunas", "terjual", "completed", "berhasil"}
-SALE_LETTERS = [sorted(word) for word in SALE_WORDS if len(word) >= 4]
 
 
 def key(text):
@@ -45,9 +44,7 @@ def sheet_guess(text):
     word = key(text)
     if any(part in word for part in RETURN_WORDS):
         return RETURN
-    if word in SALE_WORDS or sorted(word) in SALE_LETTERS:      # "Slaes": the letters of "sales" typed out of order
-        return SALE
-    return SKIP
+    return SALE if word in SALE_WORDS else SKIP
 
 
 def choices_for(kind):

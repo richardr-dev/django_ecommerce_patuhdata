@@ -5,8 +5,6 @@ show what is wrong before anything is saved."""
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.utils import timezone
-
 from apps.shops.models import Customer
 from apps.shops.tabular import read_rows
 
@@ -67,12 +65,11 @@ SALES_ALIASES = {
     "sku": ("kode barang", "kode produk", "sku produk"),
     "qty": ("jumlah", "kuantitas", "jumlah barang"),
     "customer name": ("nama pelanggan", "nama pembeli", "pembeli"),
-    "address": ("alamat", "alamat kirim", "alamat pengiriman", "adress", "addres", "alamat lengkap"),
+    "address": ("alamat", "alamat kirim", "alamat pengiriman"),
     "phone number": ("no. hp", "no hp", "nomor hp", "no. whatsapp", "whatsapp", "telepon", "no. telepon"),
     "district": ("kecamatan", "kota", "kabupaten/kota", "kota/kabupaten", "kecamatan/kota"),
     "province": ("provinsi",),
-    "sales channel": ("saluran penjualan", "saluran", "channel", "sales chanel", "sales channels", "chanel"),
-    "description": ("keterangan", "deskripsi", "catatan"),
+    "sales channel": ("saluran penjualan", "saluran", "channel"),
     "sales": ("penjualan", "total penjualan", "harga jual total"),
     "net sales": ("penjualan bersih", "diterima", "net"),
     "unit price": ("harga satuan",),
@@ -145,149 +142,6 @@ def _split_merged(store, rows, merges, notes):
                      "Periksa harga per barang di pratinjau.")
 
 
-# Month words in a sheet's name ("Agustus", "Juni-Juli", "Sep 26"): a hand-kept sales book has one sheet per month.
-MONTH_WORDS = {"januari": 1, "jan": 1, "februari": 2, "feb": 2, "maret": 3, "mar": 3, "april": 4, "apr": 4,
-    "mei": 5, "juni": 6, "jun": 6, "juli": 7, "jul": 7, "agustus": 8, "agu": 8, "agt": 8, "ags": 8,
-    "september": 9, "sep": 9, "sept": 9, "oktober": 10, "okt": 10, "november": 11, "nov": 11, "nop": 11,
-    "desember": 12, "des": 12}
-
-
-def _sheet_months(title):
-    return {MONTH_WORDS[w] for w in re.split(r"[^a-z]+", (title or "").lower()) if w in MONTH_WORDS}
-
-
-def _header_name(value):
-    """A header as the reader compares it: lower case, "(Pilih Salah Satu)" and other brackets dropped."""
-    return " ".join(re.sub(r"\(.*?\)", " ", str(value or "")).lower().split())
-
-
-def _sheet_date(value, months):
-    """``(dd/mm/yyyy text, corrected)``. Excel on a US setting stores 3/8/26 typed for 3 August as 8 March: on a
-    sheet named after its month, a date whose month is not that month but whose day is gets its day and month
-    swapped back. Text dates take 24/6/26, 24/6/2026 and a doubled slash (1/9//2026)."""
-    import datetime
-    if isinstance(value, datetime.time):
-        return "", False      # a date cell holding only 00:00: nothing was typed as the date
-    if isinstance(value, datetime.datetime):
-        value = value.date()
-    fixed = False
-    if isinstance(value, datetime.date):
-        if months and value.month not in months and value.day in months:
-            try:
-                value, fixed = datetime.date(value.year, value.day, value.month), True
-            except ValueError:
-                pass
-        day = value
-    else:
-        text, day = re.sub(r"[/.\-]+", "/", str(value or "").strip()), None
-        for fmt in ("%d/%m/%Y", "%d/%m/%y"):
-            try:
-                day = datetime.datetime.strptime(text, fmt).date()
-                break
-            except ValueError:
-                continue
-        if day is None:
-            return str(value or "").strip(), False
-    shown = day.strftime("%d/%m/%Y")
-    # Never guessed: a date outside the sheet's month (11/01 on the Oktober sheet) or after today (14/11/2029 from
-    # dragging a cell down) stays an error on its row, so the person corrects the file.
-    if months and day.month not in months:
-        return f"{shown} (di luar bulan sheet)", fixed
-    if day > timezone.localdate():
-        return f"{shown} (belum terjadi)", fixed
-    return shown, fixed
-
-
-def _workbook_sales_rows(upload):
-    """Every month sheet of a hand-kept sales book (one sheet per month, title rows above the header, a hint row
-    under it, merged cells over an order's items) as one list of row dicts, plus ``merges`` and notes. A sheet
-    without SKU and Qty headers (a stock summary, an empty month) is left out. Rows of one merged buyer cell
-    without a No. Pesanan become one invoice."""
-    import io
-
-    from openpyxl import load_workbook
-
-    from apps.shops.tabular import MAX_BYTES, _cell
-    if upload.size > MAX_BYTES:
-        raise ValueError("Ukuran file maksimal 10 MB.")
-    upload.seek(0)
-    try:
-        book = load_workbook(io.BytesIO(upload.read()), data_only=True)
-    except Exception:  # noqa: BLE001 - any unreadable workbook is the same message
-        raise ValueError("File Excel tidak dapat dibaca.") from None
-    all_rows, merges, used, swapped, headers_seen = [], {}, [], 0, []
-    for sheet in book.worksheets:
-        table = [list(row) for row in sheet.iter_rows(values_only=True)]
-        head_at = next((i for i, row in enumerate(table[:15]) if {"sku"} <= {_header_name(c) for c in row}
-            and {_header_name(c) for c in row} & {"qty", "jumlah", "kuantitas"}), None)
-        if head_at is None:
-            continue
-        spans = []
-        for block in sheet.merged_cells.ranges:
-            top, left = block.min_row - 1, block.min_col - 1
-            value = table[top][left] if top < len(table) and left < len(table[top]) else None
-            for r in range(top, min(block.max_row, len(table))):
-                table[r].extend([None] * (block.max_col - len(table[r])))
-                for c in range(left, block.max_col):
-                    table[r][c] = value
-            if block.max_row > block.min_row and top > head_at:
-                spans.append((top, block.max_row - 1, left, block.max_col - 1))
-        headers = [_header_name(h) for h in table[head_at]]
-        months, start, kept = _sheet_months(sheet.title), len(all_rows), {}
-        for r in range(head_at + 1, len(table)):
-            cells = table[r] + [None] * (len(headers) - len(table[r]))
-            row = {}
-            for i, header in enumerate(headers):
-                if not header:
-                    continue
-                if header in {"date", "tanggal", "tgl"} and cells[i] not in (None, ""):
-                    row[header], fixed = _sheet_date(cells[i], months)
-                    swapped += fixed
-                else:
-                    row[header] = _cell(cells[i])
-            if not row.get("sku") and not (_first(row, "customer name", "pelanggan")
-                    and _number(row.get("ongkir", "") or "")):
-                continue      # the "(Pilih Salah Satu)" hint under the header, a sheet's Qty total, an empty line
-            row["_sheet"], row["_row"] = sheet.title, r + 1
-            kept[r] = len(all_rows)
-            all_rows.append(row)
-        if len(all_rows) > start:
-            used.append(sheet.title)
-            headers_seen.append(headers)
-        for top, bottom, left, right in spans:
-            covered = [kept[r] for r in range(top, bottom + 1) if r in kept]
-            if len(covered) < 2:
-                continue
-            for c in range(left, right + 1):
-                if c < len(headers) and headers[c]:
-                    merges.setdefault(headers[c], []).append(covered)
-    if not all_rows:
-        raise ValueError("Tidak ada sheet dengan kolom SKU dan Qty/Jumlah di file ini.")
-    notes = []
-    if len(used) > 1:
-        notes.append(f"{len(used)} sheet dibaca: {', '.join(used)}.")
-    if swapped:
-        notes.append(f"{swapped} tanggal tertukar hari dan bulannya oleh Excel (mis. 3 Agustus tersimpan sebagai 8 "
-            "Maret) dan dibetulkan menurut nama sheet. Periksa tanggal di pratinjau.")
-    merged_headers = sorted({h for hs in headers_seen for h in hs if h})
-    return merged_headers, all_rows, merges, notes
-
-
-def _group_merged_orders(rows, merges, order_col):
-    """Item rows under one merged buyer cell are one order: when they have no No. Pesanan, they share a made-up
-    one ("<sheet>-<first row>") so they become one invoice."""
-    blocks = merges.get("customer name", []) or merges.get("nama pelanggan", [])
-    grouped = 0
-    for block in blocks:
-        if order_col and any(rows[i].get(order_col) for i in block):
-            continue
-        ref = f"{rows[block[0]].get('_sheet', 'XLS')}-{rows[block[0]].get('_row', block[0])}"
-        for index in block:
-            rows[index]["_ref"] = ref
-        grouped += 1
-    return grouped
-
-
 def invoice_rows(store, upload):
     """``(text, notes)``: paste rows for Buat banyak invoice.
 
@@ -306,11 +160,6 @@ def invoice_rows(store, upload):
     merges = {}
     headers, rows = read_rows(upload, merges=merges)
     notes, out = [], []
-    if "item:item no" not in headers and upload.name.lower().endswith(".xlsx"):
-        try:      # every month sheet of a hand-kept book; a plain one-sheet file reads the same way
-            headers, rows, merges, notes = _workbook_sales_rows(upload)
-        except ValueError:
-            pass  # no sheet with SKU and Qty headers: the first sheet as read above
     if "item:item no" in headers:
         names, unknown, skipped, shipping_rows, charge_rows = _customer_names(store), [], 0, 0, 0
         code = number = date = due = ""
@@ -371,12 +220,8 @@ def invoice_rows(store, upload):
         if not need.issubset(headers) or not ({"customer name", "pelanggan"} & set(headers)):
             raise ValueError("Kolom wajib: Tanggal, SKU, Jumlah, Nama Pelanggan (atau Date, SKU, Qty, Customer Name). "
                              "Gunakan template yang bisa diunduh di halaman ini.")
-        cut, text_fees, empty_qty, samples, unnamed = 0, 0, 0, 0, 0
+        cut = 0
         order_col = _order_header(headers)
-        grouped = _group_merged_orders(rows, merges, order_col)
-        if grouped:
-            notes.append(f"{grouped} pesanan tanpa No. Pesanan dengan nama pembeli digabung (merge) di beberapa baris "
-                "dijadikan satu invoice per pesanan.")
         if not order_col and len(rows) > 1:
             notes.append("Tidak ada kolom No. Pesanan: setiap baris menjadi satu invoice. Tambahkan kolom No. Pesanan "
                          "agar beberapa barang dalam satu pesanan menjadi satu invoice.")
@@ -384,28 +229,7 @@ def invoice_rows(store, upload):
             # The row's own status text travels to the paste: the page lists every status with what it becomes
             # (Penjualan, Retur, Dibatalkan / lewati) and the person may choose otherwise (status_choice.SHEET).
             status = " ".join(row.get("status", "").split())
-            channel_text = _first(row, "sales channel", "saluran penjualan")
-            if "_sheet" in row and not _first(row, "customer name", "pelanggan") and channel_text:
-                row["customer name"] = f"Pembeli {channel_text}"[:120]   # a marketplace order, buyer not written
-                unnamed += 1
-            if status.lower().startswith("sampl"):
-                samples += 1
-            qty = row.get("qty", "")
-            where = f"{row['_sheet']} baris {row['_row']}" if "_sheet" in row else ""
-            if not qty:
-                # a hand-kept book: an empty Qty is asked, never guessed; the error names the sheet and its row
-                qty = f"- ({where})" if where else "1"
-                empty_qty += bool(where)
-            if where:
-                day = _first(row, "date", "tanggal")
-                if not day:
-                    row["date"] = f"kosong ({where})"          # never today's date for a sale in a book
-                elif day.endswith(")"):
-                    row["date"] = f"{day[:-1]} · {where})"
-            for fee_col in ("ongkir", "ongkos kirim"):
-                if row.get(fee_col) and _number(row[fee_col]) is None:
-                    row[fee_col] = ""                     # "Ke Gudang AB Shop": a remark, not an amount
-                    text_fees += 1
+            qty = row.get("qty", "") or "1"
             price = _first(row, "unit price", "harga satuan", "harga")
             if not price and row.get("sales"):
                 total, count = _number(row["sales"]), _number(qty)
@@ -422,8 +246,7 @@ def invoice_rows(store, upload):
             address = row.get("address", "")
             place = ", ".join([address] + [x for x in (row.get("district", ""), row.get("province", ""))
                                            if x and x.lower() not in address.lower()]).strip(", ")
-            out.append([((row.get(order_col) or "").strip() if order_col else "") or row.get("_ref", ""),
-                        _first(row, "customer name", "pelanggan"),
+            out.append([(row.get(order_col) or "").strip() if order_col else "", _first(row, "customer name", "pelanggan"),
                         _first(row, "date", "tanggal"), _first(row, "due date", "jatuh tempo"),
                         _first(row, "sku", "barang"), qty, price, discount,
                         _first(row, "phone number", "telepon", "phone"), place,
@@ -437,20 +260,6 @@ def invoice_rows(store, upload):
         if guessed.count(RETURN):
             notes.append(f"{guessed.count(RETURN)} baris Retur: penjualannya dibuat lalu langsung dibuatkan nota kredit "
                          "(barang kembali ke stok, ongkirnya tetap dicatat sebagai biaya).")
-        if unnamed:
-            notes.append(f"{unnamed} baris marketplace tanpa nama pembeli dicatat atas nama “Pembeli <saluran>” (mis. "
-                "Pembeli Tokopedia ABShop), satu invoice per baris.")
-        if text_fees:
-            notes.append(f"{text_fees} sel Ongkir berisi tulisan, bukan angka (mis. “Ke Gudang AB Shop”): tidak "
-                "dicatat sebagai biaya ongkir.")
-        if empty_qty:
-            notes.append(f"{empty_qty} baris tanpa Qty: isi jumlahnya di file (tidak ditebak 1).")
-        if samples:
-            notes.append(f"{samples} baris berstatus Sample bukan penjualan dan tidak dijadikan invoice. Catat barang "
-                "keluar itu lewat Persediaan › Penyesuaian stok dengan alasan Sampel (akun 6250).")
-        if not any(row.get("sales") or row.get("unit price") for row in rows):
-            notes.append("File tidak punya kolom harga (Penjualan / Harga satuan): setiap barang memakai daftar harga "
-                "pelanggan, atau harga jual di katalog. Periksa harga di pratinjau.")
         if cut:
             notes.append(f"{cut} baris punya Penjualan Bersih di bawah Penjualan. Penjualan di marketplace (Shopee, "
                          "Tokopedia, TikTok, Lazada) dicatat penuh dan selisihnya menjadi biaya komisi marketplace (6110); "
