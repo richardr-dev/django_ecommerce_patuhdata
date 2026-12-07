@@ -10,9 +10,9 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.catalog.models import Product, ProductVariant, Warehouse
+from apps.catalog.models import Product, ProductVariant
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import permissions, sites
 from apps.shops.audit import trail as audit_trail
 
 from . import idempotency, stock_adjustments
@@ -79,7 +79,7 @@ def _lines(store, reason, rows):
 def merchant_stock_adjustments(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
-    rows = StockAdjustment.objects.filter(store=store).select_related("warehouse", "created_by")
+    rows = sites.scope(StockAdjustment.objects.filter(store=store), request.user, store).select_related("warehouse", "created_by")
     reason = request.GET.get("alasan", "")
     if reason in stock_adjustments.REASONS:
         rows = rows.filter(reason=reason)
@@ -95,7 +95,7 @@ def merchant_stock_adjustments(request):
 def merchant_stock_adjustment_new(request):
     store = _staff_store(request)
     _require_roles(request, store, MAKE)
-    warehouses = list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id"))
+    warehouses = list(sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id"))
     today = timezone.localdate()
     post = request.POST if request.method == "POST" else {}
     if request.method == "POST":
@@ -112,6 +112,7 @@ def merchant_stock_adjustment_new(request):
             warehouse = next((w for w in warehouses if str(w.pk) == post.get("warehouse")), None)
             if warehouse is None and len(warehouses) == 1:
                 warehouse = warehouses[0]
+            warehouse = sites.resolve_site(request.user, store, warehouse)
             reason = post.get("reason", "")
             result = stock_adjustments.post_adjustment(store, warehouse=warehouse, adjusted_on=when, reason=reason,
                 lines=_lines(store, reason, _rows(post)), notes=post.get("notes", "").strip(), actor=request.user)

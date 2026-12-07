@@ -22,7 +22,7 @@ from apps.accounting import bank, idempotency
 from apps.catalog.models import Product, Warehouse
 from apps.orders.forms import MerchantLoginForm
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import permissions, sites
 from apps.shops.audit import trail as audit_trail
 from apps.shops.auth import sign_out
 from apps.shops.models import Customer
@@ -71,7 +71,7 @@ def merchant_pos(request):
     shifts = PosShift.objects.filter(register__in=registers, status=PosShift.CLOSED).select_related(
         "register__outlet", "closed_by")[:30]
     return render(request, "merchant/pos.html", _merchant_context(request, store, rows=rows, shifts=shifts,
-        outlets=Warehouse.objects.filter(store=store, is_active=True, is_outlet=True),
+        outlets=sites.warehouses(request.user, store).filter(is_active=True, is_outlet=True),
         outlet_settings=[pos.settings_for(outlet) for outlet in {row["register"].outlet for row in rows}],
         rounding_choices=pos.PosOutletSettings.ROUNDING,
         accounts=[a for a in bank.bank_accounts(store) if a.id not in drawers],
@@ -85,7 +85,7 @@ def merchant_pos(request):
 def merchant_pos_register_new(request):
     store = _staff_store(request)
     _require_roles(request, store, SETTINGS_ROLES)
-    outlet = Warehouse.objects.filter(store=store, pk=request.POST.get("outlet") or 0).first()
+    outlet = sites.warehouses(request.user, store).filter(pk=request.POST.get("outlet") or 0).first()
     try:
         register = pos.create_register(store, outlet=outlet, code=request.POST.get("code"),
             name=request.POST.get("name", ""), actor=request.user)

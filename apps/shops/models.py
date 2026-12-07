@@ -221,6 +221,10 @@ class StoreStaff(models.Model):
     outlet = models.ForeignKey("catalog.Warehouse", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="pinned_staff", verbose_name="Outlet",
         help_text="Kasir hanya melayani register di outlet ini.")
+    # Lokasi (site) access, see ``shops/sites.py``: empty means every location of the company (the default, so
+    # nobody loses access); otherwise this person sees and changes only these warehouses and outlets.
+    sites = models.ManyToManyField("catalog.Warehouse", blank=True, related_name="site_staff",
+        verbose_name="Lokasi", help_text="Kosong = semua lokasi.")
     class Meta:
         constraints = [models.UniqueConstraint(fields=["store", "user"], name="unique_store_staff")]
 

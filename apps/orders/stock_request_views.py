@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.accounting import idempotency
 from apps.catalog.models import Warehouse
-from apps.shops import permissions
+from apps.shops import permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -30,7 +30,7 @@ def merchant_stock_requests(request):
     store = _staff_store(request)
     _require_roles(request, store, ALL_ROLES)
     show = request.GET.get("show", "open")
-    rows = StockRequest.objects.filter(store=store).select_related("from_warehouse", "to_warehouse", "requested_by")
+    rows = sites.scope(StockRequest.objects.filter(store=store), request.user, store, "from_warehouse", "to_warehouse").select_related("from_warehouse", "to_warehouse", "requested_by")
     if show == "open":
         rows = rows.filter(status__in=[StockRequest.REQUESTED, StockRequest.APPROVED, StockRequest.SENT])
     return render(request, "merchant/stock_requests.html", _merchant_context(request, store, rows=rows[:200], show=show,
@@ -53,6 +53,8 @@ def merchant_stock_request_new(request):
             target = next((w for w in warehouses if str(w.pk) == request.POST.get("to_warehouse")), None)
             if not source or not target:
                 raise stock_requests.RequestError("Pilih gudang asal dan tujuan.")
+            if not sites.may(request.user, store, target):   # a location asks for goods for itself
+                raise stock_requests.RequestError("Gudang tujuan harus lokasi Anda.")
             lines = [{"sku": sku, "qty": Decimal((qty or "0").replace(".", "").replace(",", ".") or "0")}
                 for sku, qty in zip(request.POST.getlist("sku[]"), request.POST.getlist("qty[]"), strict=False) if sku.strip()]
             created = stock_requests.create_request(store, from_warehouse=source, to_warehouse=target, lines=lines,

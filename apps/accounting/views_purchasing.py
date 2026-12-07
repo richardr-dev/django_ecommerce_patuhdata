@@ -9,9 +9,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.catalog.models import Warehouse
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -32,7 +31,7 @@ def merchant_purchase_orders(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
     show = request.GET.get("show", "open")
-    rows = PurchaseOrder.objects.filter(store=store).select_related("supplier").prefetch_related("lines")
+    rows = sites.scope(PurchaseOrder.objects.filter(store=store), request.user, store).select_related("supplier").prefetch_related("lines")
     if show == "open":
         rows = rows.filter(status__in=[PurchaseOrder.OPEN, PurchaseOrder.PARTIAL])
     rows = list(rows[:300])
@@ -64,7 +63,9 @@ def merchant_purchase_order_new(request):
                 request.POST.getlist("sku[]"), request.POST.getlist("qty[]"), request.POST.getlist("unit_cost[]"),
                 strict=False)) if sku.strip()]
             expected = request.POST.get("expected_on")
-            po = purchasing.create_po(store, supplier=supplier, lines=lines, actor=request.user,
+            destination = sites.resolve_site(request.user, store, sites.warehouses(request.user, store).filter(
+                is_active=True, pk=request.POST.get("warehouse") or 0).first())
+            po = purchasing.create_po(store, supplier=supplier, lines=lines, actor=request.user, warehouse=destination,
                 order_date=datetime.date.fromisoformat(request.POST.get("order_date") or timezone.localdate().isoformat()),
                 expected_on=datetime.date.fromisoformat(expected) if expected else None,
                 notes=request.POST.get("notes", "")[:300])
@@ -76,8 +77,11 @@ def merchant_purchase_order_new(request):
             audit_log(store, request.user, "purchase_order.created", po, supplier=supplier.name, value=po.value)
             messages.success(request, f"Pesanan {po.number} dibuat. Catat barangnya saat tiba lewat \"Terima barang\".")
             return redirect("merchant-purchase-order", po_id=po.pk)
+    destinations = list(sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id"))
     return render(request, "merchant/purchase_order_new.html", _merchant_context(request, store, suppliers=suppliers,
-        today=timezone.localdate().isoformat(), idem_key=idempotency.new_key()))
+        warehouses=destinations if len(destinations) > 1 else [],
+        destination_optional=not sites.limited(request.user, store), today=timezone.localdate().isoformat(),
+        idem_key=idempotency.new_key()))
 
 
 @login_required(login_url=LOGIN)
@@ -109,7 +113,9 @@ def merchant_purchase_order(request, po_id):
                     expiry = request.POST.get(f"exp_{line.pk}", "").strip()
                     lots[line.pk] = (request.POST.get(f"lot_{line.pk}", "").strip(),
                         datetime.date.fromisoformat(expiry) if expiry else None)
-                warehouse = Warehouse.objects.filter(store=store, pk=request.POST.get("warehouse") or 0).first()
+                warehouse = sites.warehouses(request.user, store).filter(pk=request.POST.get("warehouse") or 0).first()
+                if sites.limited(request.user, store):   # into one of their locations, the order's by default
+                    warehouse = sites.resolve_site(request.user, store, warehouse or po.warehouse)
                 try:
                     receipt = purchasing.receive_po(po, quantities=quantities, warehouse=warehouse, actor=request.user,
                         lots=lots,
@@ -130,6 +136,6 @@ def merchant_purchase_order(request, po_id):
         line.billed = line.billed_quantity
     return render(request, "merchant/purchase_order_detail.html", _merchant_context(request, store, po=po, lines=lines,
         receipts=po.receipts.select_related("bill"), audit=audit_trail(store, po), today=timezone.localdate().isoformat(),
-        warehouses=Warehouse.objects.filter(store=store), idem_key=idempotency.new_key(),
+        warehouses=sites.warehouses(request.user, store), idem_key=idempotency.new_key(),
         can_order=permissions.can(request.user, store, "purchase.order"),
         can_receive=permissions.can(request.user, store, "stock.receive")))

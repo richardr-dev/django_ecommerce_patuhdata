@@ -114,7 +114,8 @@ def registers_for(store, user):
     member = store.staff_members.filter(user=user).first()
     if member and member.outlet_id:
         registers = registers.filter(outlet_id=member.outlet_id)
-    return registers
+    from apps.shops import sites
+    return sites.scope(registers, user, store, "outlet")   # a person limited to some locations: theirs only
 
 
 def drawer_balance(register):

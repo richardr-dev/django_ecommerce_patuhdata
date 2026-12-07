@@ -64,6 +64,7 @@ from apps.integrations.platform_balance import balance as platform_balance
 from apps.integrations.platform_balance import platform_orders
 from apps.integrations.reconciliation import confirm_payment
 from apps.integrations.shipping import BiteshipProvider, RajaOngkirProvider, shipping_origin
+from apps.shops import sites
 from apps.shops.availability import preview_url, store_state
 from apps.shops.models import (
     AuditLog,
@@ -2062,7 +2063,7 @@ def merchant_stock(request):
                     # A product that has no stock entry yet starts one in the main warehouse.
                     product = get_object_or_404(Product, id=request.POST.get("target_id"),
                         store=store, is_active=True)
-                    warehouse = Warehouse.objects.filter(store=store, is_active=True).order_by(
+                    warehouse = sites.warehouses(request.user, store).filter(is_active=True).order_by(
                         "priority", "id").first()
                     if warehouse is None:
                         messages.error(request, "Tambahkan gudang terlebih dahulu.")
@@ -2076,6 +2077,7 @@ def merchant_stock(request):
                     level = get_object_or_404(InventoryLevel.objects.select_for_update().select_related(
                         "product", "warehouse"), id=level.id if level else request.POST.get("target_id"),
                         warehouse__store=store)
+                    sites.require(request.user, store, level.warehouse)
                     if level.safety_stock != safety_stock:
                         level.safety_stock = safety_stock
                         level.save(update_fields=["safety_stock", "updated_at"])
@@ -2085,7 +2087,8 @@ def merchant_stock(request):
                 elif target_type == "variant":
                     variant = get_object_or_404(ProductVariant.objects.select_for_update().select_related("product"),
                         id=request.POST.get("target_id"), product__store=store)
-                    location = Warehouse.objects.filter(store=store, pk=request.POST.get("warehouse") or 0).first()
+                    location = sites.resolve_site(request.user, store, sites.warehouses(request.user, store).filter(
+                        pk=request.POST.get("warehouse") or 0).first())
                     result = stock_adjustments.set_quantity(store, variant=variant, new_quantity=new_stock,
                         warehouse=location, reason=reason_code, notes=notes, actor=request.user)
                     label = f"{variant} · {location.name}" if location else str(variant)
@@ -2094,7 +2097,7 @@ def merchant_stock(request):
                 AuditLog.objects.create(store=store, actor=request.user, action="inventory.adjusted",
                     object_type=target_type, object_id=request.POST.get("target_id", ""),
                     details={"label": label, "new_stock": new_stock, "reason": notes or reason_code})
-        except stock_adjustments.AdjustmentError as error:
+        except (stock_adjustments.AdjustmentError, sites.SiteError) as error:
             messages.error(request, str(error))
             return redirect(back)
         if isinstance(result, ApprovalRequest):
@@ -2107,7 +2110,7 @@ def merchant_stock(request):
             return redirect(back)
         messages.success(request, f"Stok {label} berhasil diperbarui.")
         return redirect(back)
-    levels = InventoryLevel.objects.filter(warehouse__store=store).select_related(
+    levels = sites.scope(InventoryLevel.objects.filter(warehouse__store=store), request.user, store).select_related(
         "product", "warehouse").order_by("product__name", "warehouse__priority", "id")
     # Sizes that belong to a varian are edited in "Stok per varian" (one row of boxes per varian); the flat list
     # keeps only variants without one.
@@ -2129,7 +2132,7 @@ def merchant_stock(request):
     variants, variant_range, variant_query = paginate(request, variants, MERCHANT_PAGE_SIZE,
         param="vpage")
     from .variant_stock import locations
-    warehouses = list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id"))
+    warehouses = list(sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id"))
     names = {w.pk: w for w in warehouses}
     for variant in variants:
         # One row per location that holds units (the first warehouse when none does yet).
@@ -2188,7 +2191,10 @@ def _save_varian_stock(request, store, back):
 
     from .variant_stock import at
     group = get_object_or_404(VariantGroup, pk=request.POST.get("group") or 0, product__store=store)
-    place = Warehouse.objects.filter(store=store, is_active=True, pk=request.POST.get("warehouse") or 0).first()
+    place = sites.warehouses(request.user, store).filter(is_active=True, pk=request.POST.get("warehouse") or 0).first()
+    if place is None and sites.limited(request.user, store):   # never the company-wide count
+        messages.error(request, "Pilih lokasi Anda.")
+        return redirect(back)
     reason_code = request.POST.get("reason_code") or "correction"
     if reason_code not in stock_adjustments.REASONS:
         reason_code = "correction"
@@ -2243,7 +2249,7 @@ def _move_stock(request, store, back):
     if not permissions.can(request.user, store, "stock.send"):
         raise Http404
     active = Warehouse.objects.filter(store=store, is_active=True)
-    source = active.filter(pk=request.POST.get("source") or 0).first()
+    source = sites.warehouses(request.user, store, active).filter(pk=request.POST.get("source") or 0).first()   # out of theirs
     target = active.filter(pk=request.POST.get("target") or 0).first()
     try:
         quantity = int(request.POST.get("quantity", "0"))

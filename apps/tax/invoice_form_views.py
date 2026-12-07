@@ -305,7 +305,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}],
         catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
         may_override_credit=can(request.user, store, "sales.credit"),
-        today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store),
+        today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store, request.user),
         draft=draft, drafts=[] if editing else invoice_drafts.InvoiceDraft.objects.filter(store=store)
             .select_related("created_by")))
 
@@ -329,7 +329,7 @@ def create_from_post(store, post, *, actor, override=False):
     return create_sales_invoice(store, lines=lines, address=post.get("address", "-"),
         channel=post.get("channel", "manual"), external_order_id=post.get("reference", ""),
         discount=discount, shipping=_number(post.get("shipping")), rounding=rounding,
-        warehouse=_warehouse(store, post.get("warehouse")), on_credit=on_credit, due_date=due, actor=actor,
+        warehouse=_warehouse(store, post.get("warehouse"), actor), on_credit=on_credit, due_date=due, actor=actor,
         buyer_name=post.get("buyer_name", "").strip() or (customer.name if customer else "Pelanggan"),
         company_name=post.get("company_name", ""), buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")),
         phone=post.get("phone", "-"), customer=customer, issued_on=issued_on, notes=post.get("notes", ""),
@@ -493,7 +493,7 @@ def _multi(request, store):
         cards=cards, error_key=error_key, vat_rate=vat_rate, today=timezone.localdate().isoformat(),
         catalog=_catalog(store), terms=TERMS, idem_key=idempotency.new_key(),
         price_lists=__import__("apps.tax.pricing", fromlist=["lists_for_form"]).lists_for_form(store),
-        channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}], warehouses=_warehouses(store),
+        channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}], warehouses=_warehouses(store, request.user),
         shared={name: shared.get(name, "") for name in invoice_drafts.SHARED},
         may_override_credit=can(request.user, store, "sales.credit"), max_cards=invoice_drafts.MAX_CARDS,
         banks=__import__("apps.accounting.bank", fromlist=["bank_accounts"]).bank_accounts(store),
@@ -550,21 +550,35 @@ def merchant_invoice_drafts(request):
     return redirect("merchant-invoice-new")
 
 
-def _warehouses(store):
-    """Locations to sell from; the choice is offered only when there is more than one."""
+def _warehouses(store, user=None):
+    """Locations to sell from; the choice is offered only when there is more than one, or always to a person
+    limited to some locations (they sell from theirs only)."""
     from apps.catalog.models import Warehouse
+    from apps.shops import sites
     found = list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id"))
+    if user is not None and sites.limited(user, store):
+        return list(sites.warehouses(user, store, Warehouse.objects.filter(pk__in=[w.pk for w in found]))
+            .order_by("priority", "id"))
     return found if len(found) > 1 else []
 
 
-def _warehouse(store, value):
-    """The chosen location, or None: the store's locations in priority order."""
+def _warehouse(store, value, actor=None):
+    """The chosen location, or None: the store's locations in priority order. A person limited to some locations
+    always sells from one of theirs (their only one when the form leaves it empty)."""
+    from apps.shops import sites
+    limited = actor is not None and sites.limited(actor, store)
+    if not value and limited:
+        value = sites.default_site(actor, store)
+        if value is None:
+            raise InvoiceError("Pilih lokasi penjualan (Jual dari gudang).")
     if not value:
         return None
     from apps.catalog.models import Warehouse
     found = Warehouse.objects.filter(store=store, is_active=True, pk=value).first() if str(value).isdigit() else None
     if found is None:
         raise InvoiceError("Gudang tidak ditemukan.")
+    if limited and not sites.may(actor, store, found):
+        raise InvoiceError("Lokasi itu di luar akses Anda.")
     return found
 
 

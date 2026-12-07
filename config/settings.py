@@ -84,6 +84,7 @@ MIDDLEWARE = [
     "apps.shops.middleware.StorefrontGateMiddleware",
     "apps.shops.trial.TrialLockMiddleware",
     "apps.billing.modules.PlanModulesMiddleware",
+    "apps.shops.sites.SiteScopeMiddleware",
     "apps.shops.middleware.SellerShortcutMiddleware",
     "apps.shops.middleware.PrivatePagesMiddleware",
     "apps.shops.middleware.CampaignAttributionMiddleware",

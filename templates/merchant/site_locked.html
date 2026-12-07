@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Khusus akses semua lokasi · {{ platform_name }}</title><meta name="robots" content="noindex">
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/login.css' %}">
+<style>
+.tr-back{position:fixed;inset:0;background:rgba(1,36,65,.45);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.tr-dialog{width:100%;max-width:440px;background:#fff;border-radius:24px;padding:28px 24px;box-shadow:0 24px 60px -12px rgba(1,36,65,.35);text-align:center}
+.tr-badge{width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:#eaf7fe;color:#0b6fb8;display:flex;align-items:center;justify-content:center;font-size:26px}
+.tr-dialog h1{margin:0 0 8px;font-size:21px;color:#012441}.tr-dialog p{margin:0 0 16px;color:#5b7186;font-size:14px;line-height:1.55}
+.tr-act{display:flex;flex-direction:column;gap:8px}
+.tr-btn{display:flex;align-items:center;justify-content:center;height:46px;border:0;border-radius:99px;background:#0b6fb8;color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.tr-act a.tr-btn,.tr-act button.tr-btn{color:#fff;text-decoration:none}
+.tr-btn:hover{background:#095f9e}
+.tr-act a.tr-btn.soft,.tr-act button.tr-btn.soft{background:#eaf7fe;color:#0b6fb8}.tr-act a.tr-btn.soft:hover,.tr-act button.tr-btn.soft:hover{background:#dcedf9}
+</style></head>
+<body class="ln"><div class="tr-back"><div class="tr-dialog" role="alertdialog" aria-modal="true" aria-labelledby="tr-title">
+  <div class="tr-badge" aria-hidden="true">🔒</div>
+  <h1 id="tr-title">Halaman ini untuk akses semua lokasi</h1>
+  <p>Akses Anda di <b>{{ store.name }}</b> dibatasi ke lokasi tertentu. Halaman ini menjumlahkan data seluruh lokasi perusahaan (misalnya buku besar, laporan, kas &amp; bank, pajak, atau pengaturan), jadi hanya pemilik dan staf dengan akses semua lokasi yang bisa membukanya. Minta pemilik perusahaan bila Anda memerlukannya.</p>
+  <div class="tr-act">
+    <a class="tr-btn" href="{% url 'merchant-sales-invoices' %}" data-no-soft>Ke invoice penjualan</a>
+    <a class="tr-btn soft" href="{% url 'merchant-stock' %}" data-no-soft>Ke stok gudang</a>
+  </div>
+</div></div></body></html>

@@ -9,8 +9,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.catalog.models import Warehouse
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.permissions import roles
@@ -36,7 +36,7 @@ def merchant_goods_receipts(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
     show = request.GET.get("show", "waiting")
-    rows = GoodsReceipt.objects.filter(store=store).select_related("supplier").prefetch_related("lines")
+    rows = sites.scope(GoodsReceipt.objects.filter(store=store), request.user, store).select_related("supplier").prefetch_related("lines")
     if show == "waiting":
         rows = rows.filter(bill__isnull=True)
     rows = list(rows[:300])
@@ -74,7 +74,8 @@ def merchant_goods_receipt_new(request):
                 if sku.strip():   # lot and expiry count only for a product that tracks lots (orders/lots.py)
                     lines.append({"sku": sku, "qty": _number(qty), "unit_cost": _number(cost), "lot": codes[index],
                         "expiry": datetime.date.fromisoformat(dates[index]) if dates[index] else None})
-            warehouse = Warehouse.objects.filter(store=store, pk=request.POST.get("warehouse") or 0).first()
+            warehouse = sites.resolve_site(request.user, store,
+                sites.warehouses(request.user, store).filter(pk=request.POST.get("warehouse") or 0).first())
             receipt = receipts.create_receipt(store, supplier=supplier, lines=lines,
                 received_on=datetime.date.fromisoformat(request.POST.get("received_on") or timezone.localdate().isoformat()),
                 number=request.POST.get("number", "")[:40], warehouse=warehouse,
@@ -88,7 +89,7 @@ def merchant_goods_receipt_new(request):
             messages.success(request, "Barang diterima dan masuk stok. Utangnya dicatat di GRNI sampai tagihan datang.")
             return redirect("merchant-goods-receipt", receipt_id=receipt.pk)
     return render(request, "merchant/goods_receipt_new.html", _merchant_context(request, store, suppliers=suppliers,
-        warehouses=Warehouse.objects.filter(store=store), today=timezone.localdate().isoformat(),
+        warehouses=sites.warehouses(request.user, store), today=timezone.localdate().isoformat(),
         idem_key=idempotency.new_key(), receipt_catalog=_receipt_catalog(store),
         supplier_list=[{"id": str(s.pk), "name": s.name, "phone": getattr(s, "phone", "") or "",
             "code": getattr(s, "code", "") or ""} for s in suppliers.order_by("name")[:3000]]))

@@ -66,7 +66,10 @@ class InviteForm(forms.Form):
 def _can_manage(request, store):
     if store.owner_id == request.user.id:
         return True
-    return store.staff_members.filter(user=request.user, role="admin").exists()
+    from apps.shops import sites
+    # A branch admin (limited to some locations) does not manage the company's staff.
+    return (store.staff_members.filter(user=request.user, role="admin").exists()
+        and not sites.limited(request.user, store))
 
 
 def _find_user(contact):
@@ -104,7 +107,10 @@ def merchant_staff(request):
         if user.id == store.owner_id:
             messages.info(request, "Itu akun pemilik perusahaan.")
             return redirect("merchant-staff")
-        StoreStaff.objects.update_or_create(store=store, user=user, defaults={"role": role})
+        member, _ = StoreStaff.objects.update_or_create(store=store, user=user, defaults={"role": role})
+        if request.POST.getlist("sites"):
+            from apps.shops import sites
+            sites.set_sites(store, member, request.POST.getlist("sites"), actor=request.user)
         AuditLog.objects.create(store=store, actor=request.user, action="staff.invited",
             object_type="User", object_id=str(user.id), details={"role": role, "new": created})
         if created or not user.has_usable_password():
@@ -120,9 +126,12 @@ def merchant_staff(request):
         if not invite:
             return redirect("merchant-staff")
         form = InviteForm()
-    staff = store.staff_members.select_related("user").order_by("user__first_name", "user__username")
+    staff = store.staff_members.select_related("user").prefetch_related("sites").order_by(
+        "user__first_name", "user__username")
+    from apps.catalog.models import Warehouse
     return render(request, "merchant/staff.html", _merchant_context(request, store,
         title="Staf", section="staff", form=form, staff=staff, invite=invite,
+        locations=list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id")),
         roles=[(code, label, ROLE_HELP.get(code, "")) for code, label in
             StoreStaff._meta.get_field("role").choices]))
 
@@ -161,6 +170,15 @@ def merchant_staff_update(request, staff_id):
     elif request.POST.get("action") == "link" and not member.user.has_usable_password():
         messages.success(request, f"Link baru untuk {member.user.get_full_name() or member.user.username}: "
             f"{invite_link(member.user)}")
+    elif request.POST.get("action") == "sites":
+        from apps.shops import sites
+        try:
+            chosen = sites.set_sites(store, member, request.POST.getlist("sites"), actor=request.user)
+        except sites.SiteError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, "Lokasi " + (member.user.get_full_name() or member.user.username) + ": "
+                + (", ".join(w.name for w in chosen) if chosen else "semua lokasi") + ".")
     elif request.POST.get("role") in ROLE_HELP:
         member.role = request.POST["role"]
         member.save(update_fields=["role"])

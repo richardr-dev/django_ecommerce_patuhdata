@@ -6,6 +6,7 @@
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-staff' %}">{% icon "users" %} Kelola staf</a></div></div>
 
 <div class="notice">{% icon "check-circle" %}<span><b>Pemisahan tugas:</b> orang yang membuat tagihan tidak boleh membayarnya sendiri bila ada admin atau keuangan lain. Nilai besar juga memerlukan persetujuan orang kedua di menu Persetujuan. Perusahaan dengan satu orang tidak pernah terkunci.</span></div>
+<div class="notice">{% icon "check-circle" %}<span><b>Akses per lokasi:</b> peran menentukan <i>apa</i> yang boleh dilakukan, lokasi menentukan <i>di mana</i>. Staf yang dibatasi ke gudang, cabang, atau outlet tertentu hanya melihat dan mengubah invoice, kasir, stok, penerimaan, dan pesanan pembelian lokasinya, dan tidak membuka halaman yang menjumlahkan semua lokasi (buku besar, laporan, kas &amp; bank, pajak, pengaturan). Pemilik dan staf tanpa batas lokasi melihat semuanya. Atur lokasinya di <a href="{% url 'merchant-staff' %}">Staf &amp; akses</a>.</span></div>
 
 <section class="panel"><header><h2>Matriks peran</h2><p>Tanda centang berarti peran itu boleh melakukan tindakan tersebut.</p></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Tindakan</th>{% for code, label in role_order %}<th class="num" style="text-align:center">{{ label }}</th>{% endfor %}</tr></thead><tbody>

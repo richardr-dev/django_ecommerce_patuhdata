@@ -15,6 +15,7 @@ from apps.accounting.templatetags.books import rp
 from apps.billing.plans import channel_limit_error
 from apps.catalog.views import paginate
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import sites
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 
@@ -569,6 +570,8 @@ def merchant_sales_invoices(request):
     # Bulk issue invoices for all uninvoiced orders
     if request.method == "POST":
         _require_roles(request, store, CHANNEL_ROLES)
+        if request.POST.get("action") == "bulk_issue" and sites.limited(request.user, store):
+            raise Http404     # issues invoices for every site's orders
         if request.POST.get("action") == "bulk_issue":
             from apps.orders.models import Order as _Ord
             from apps.tax.services import issue_invoice_for_order
@@ -614,7 +617,8 @@ def merchant_sales_invoices(request):
     )
 
     params = request.GET
-    qs = Order.objects.filter(store=store).select_related("invoice", "customer").order_by("-created_at")
+    qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
+        "invoice", "customer").order_by("-created_at")
     qs, active_filters = apply_filters(qs, params, _dt.date.today())
     channel_filter, status_filter = values(params, "channel"), params.get("status", "")
     inv_filter = params.get("inv", "")
@@ -679,14 +683,15 @@ def merchant_sales_invoices(request):
     filter_query = urlencode([(key, value) for key in KEYS
         for value in (values(params, key) if key in ("channel", "mitra") else [params.get(key, "")]) if value])
 
-    chip_rows = (_Inv.objects.filter(store=store).exclude(status__in=(_Inv.STATUS_DRAFT,
+    chip_rows = (sites.scope(_Inv.objects.filter(store=store), request.user, store).exclude(status__in=(_Inv.STATUS_DRAFT,
         _Inv.STATUS_VOID)).values("order__channel").annotate(n=Count("id")).order_by("-n"))
     channel_chips = [{"code": r["order__channel"], "label": channel_label_map.get(
         r["order__channel"], r["order__channel"]), "count": r["n"],
         "active": r["order__channel"] in channel_filter} for r in chip_rows]
     channel_total = sum(chip["count"] for chip in channel_chips)
     # Mitra / non-mitra chips, counted within the chosen channels (so "Shopee": mitra 3 · bukan mitra 120).
-    kind_base = _Inv.objects.filter(store=store).exclude(status__in=(_Inv.STATUS_DRAFT, _Inv.STATUS_VOID))
+    kind_base = sites.scope(_Inv.objects.filter(store=store), request.user, store).exclude(
+        status__in=(_Inv.STATUS_DRAFT, _Inv.STATUS_VOID))
     if channel_filter:
         kind_base = kind_base.filter(order__channel__in=channel_filter)
     with_mitra = kind_base.filter(order__consignment_partner__isnull=False).count()
@@ -1118,7 +1123,8 @@ def merchant_invoices_csv(request):
     _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
 
     from .invoice_filters import apply_filters, apply_tab
-    qs = Order.objects.filter(store=store).select_related("invoice", "customer").order_by("-created_at")
+    qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
+        "invoice", "customer").order_by("-created_at")
     qs, _active = apply_filters(qs, request.GET)
     qs = apply_tab(qs, request.GET.get("inv", ""))
 
@@ -1364,7 +1370,7 @@ def _resolve_invoice_qs(request, store):
     """Return Invoice queryset from ?ids=... or current filter params (channel/month/status/date/q)."""
     from apps.tax.models import Invoice
     ids_param = request.GET.get("ids", "").strip()
-    qs = Invoice.objects.filter(store=store).select_related(
+    qs = sites.scope(Invoice.objects.filter(store=store), request.user, store).select_related(
         "store", "order"
     ).prefetch_related("items")
     if ids_param:

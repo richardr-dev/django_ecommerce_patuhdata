@@ -891,6 +891,25 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
 - **PostgreSQL is the production database**; develop and test on it too. `select_for_update` with
   `select_related` over a nullable relation needs `of=("self",)` (SQLite hides this). The customer key
   migration (`shops/0024`) rebuilds the key in SQL on PostgreSQL.
+- **Akses per lokasi (site)** (2026-12-07, user: RBAC segmented per site for owner and admin; `apps/shops/sites.py`,
+  `StoreStaff.sites` M2M to `catalog.Warehouse` (migration `shops/0042`), `SiteScopeMiddleware` after the plan lock,
+  page `merchant/site_locked.html`; tests `tests/test_sites.py`). Roles say *what*, sites say *where*. A site is a
+  warehouse, branch or outlet. Empty `sites` = every site (owner, superuser and existing staff: nobody lost access); a
+  cashier with `outlet` counts as limited to it. A limited person: (1) opens only `SITE_LINKS` pages (invoices, Kasir,
+  Stok gudang, stok opname, penyesuaian, permintaan stok, pesanan pembelian, penerimaan barang, produk) plus
+  `SITE_PAGES`; everything company-wide (ledger, reports, kas & bank, pajak, tutup buku, pengaturan, marketplace,
+  piutang/utang, Beranda → invoices) answers 403 and is hidden from the sidebar and Buat baru; `SITE_CLOSED` lists
+  pages under an open link that act on many sites (Banyak invoice, drafts, gabungan, impor produk, outlet settings);
+  (2) any URL naming a document (`DOCUMENTS`: invoice_id, po_id, count_id, adjustment_id, register_id, shift_id,
+  sale_id, outlet_id; `NAMED_DOCUMENTS` for receipt_id / request_id) of another site, or with no site, answers 404
+  centrally; (3) lists use `sites.scope(qs, user, store, field…)`, pickers `sites.warehouses(user, store)`, and a new
+  document's location goes through `sites.resolve_site` (their only site when left empty, refused outside theirs);
+  the invoice form's `_warehouse(store, value, actor)` does the same. A stock request may come from any location but
+  must go to theirs. Only an every-site admin or the owner manages staff and sets sites (`set_sites`, audit
+  `staff.sites_changed`; Staf page column Lokasi + invite checkboxes). **A new page is closed to limited people until
+  it is added to `SITE_LINKS`/`SITE_PAGES` and its list and pickers are scoped.** Not yet site-aware (closed to them):
+  quotes, sales orders, surat jalan, returns, Pesanan, cash per outlet, per-site reports (cost centre per warehouse
+  exists: `Warehouse.cost_center`).
 - **Roles come from one table** (`shops/permissions.py`: `MATRIX`, `roles("books.edit")`). A view never
   declares its own role set (`tests/test_permissions.py` fails if one does, and pins the matrix); the
   "Hak akses" page prints the same table. The accountant reads and never writes. **Segregation of duties:**

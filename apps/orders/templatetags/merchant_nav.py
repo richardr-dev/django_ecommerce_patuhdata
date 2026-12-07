@@ -338,6 +338,9 @@ def build_nav(context):
     refused = REFUSED.get(context.get("merchant_real_role", ""), frozenset())
     from apps.billing.modules import full_books, link_open
     everything = full_books(store)
+    from apps.shops import sites
+    user = getattr(request, "user", None)
+    site_only = bool(store and user and sites.limited(user, store))   # limited to some locations: site pages only
     sections, best, active = [], 0, None
     for title, groups in NAV:
         built_groups = []
@@ -351,6 +354,8 @@ def build_nav(context):
                 if link_key(link) in refused:
                     continue
                 if not everything and not link_open(group.label, link):
+                    continue
+                if site_only and link_key(link) not in sites.SITE_LINKS:
                     continue
                 if link.when and not flags.get(link.when):
                     continue
@@ -398,12 +403,18 @@ def merchant_create_menu(context):
     role = context.get("merchant_real_role", "")
     role = "admin" if role == "owner" else role
     from apps.billing.modules import full_books, path_open
-    everything = full_books(context.get("merchant_store"))
+    store = context.get("merchant_store")
+    everything = full_books(store)
+    from apps.shops import sites
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    site_only = bool(store and user and sites.limited(user, store))
     groups = []
     for title, entries in CREATE:
         items = [{"label": label, "href": href + (f"?{query}" if query else ""), "icon": icon}
             for label, name, icon, args, query, permission in entries
-            if holds(role, permission) and (href := _url(name, args)) and (everything or path_open(href))]
+            if holds(role, permission) and (href := _url(name, args)) and (everything or path_open(href))
+            and (not site_only or sites.page_open(href, name))]
         if items:
             groups.append({"title": title, "items": items})
     return {"groups": groups}

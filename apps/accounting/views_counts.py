@@ -8,9 +8,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.catalog.models import Warehouse
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -29,7 +28,7 @@ def merchant_stock_counts(request):
     _require_roles(request, store, VIEW_ROLES)
     if request.method == "POST":
         _require_roles(request, store, permissions.roles("stock.count"))
-        warehouse = Warehouse.objects.filter(store=store, pk=request.POST.get("warehouse") or 0).first()
+        warehouse = sites.warehouses(request.user, store).filter(pk=request.POST.get("warehouse") or 0).first()
         try:
             if not warehouse:
                 raise stock_counts.CountError("Pilih gudang yang akan dihitung.")
@@ -42,8 +41,8 @@ def merchant_stock_counts(request):
             return redirect("merchant-stock-count", count_id=count.pk)
         return redirect("merchant-stock-counts")
     return render(request, "merchant/stock_counts.html", _merchant_context(request, store,
-        rows=StockCount.objects.filter(store=store).select_related("warehouse", "created_by")[:200],
-        warehouses=Warehouse.objects.filter(store=store, is_active=True), today=timezone.localdate().isoformat(),
+        rows=sites.scope(StockCount.objects.filter(store=store), request.user, store).select_related("warehouse", "created_by")[:200],
+        warehouses=sites.warehouses(request.user, store).filter(is_active=True), today=timezone.localdate().isoformat(),
         can_count=permissions.can(request.user, store, "stock.count")))
 
 
