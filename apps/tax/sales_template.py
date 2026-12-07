@@ -1,4 +1,4 @@
-"""The standard sales template (``template-penjualan.xlsx``) for Buat banyak invoice, and the check an uploaded sales
+"""The standard sales template (``template-penjualan.xlsx``) for Impor penjualan dari Excel, and the check an uploaded sales
 sheet must pass.
 
 The template is the standard, not a suggestion: a company fills it in and uploads it, and every invoice, stock
@@ -25,8 +25,8 @@ WIDTHS = [12, 20, 20, 8, 24, 44, 16, 18, 18, 24, 12, 14, 16, 11]
 
 HELP = [
     ("Cara pakai", ("Isi sheet Penjualan: satu baris per barang. Kolom berwarna biru tua wajib diisi. SKU, Saluran "
-     "Penjualan dan Status dipilih dari daftar. Simpan, lalu unggah di Penjualan › Buat banyak invoice › Unggah "
-     "file, tekan Periksa, lalu Buat. Invoice, stok keluar, HPP dan jurnal dibuat sekaligus.")),
+     "Penjualan dan Status dipilih dari daftar. Simpan, lalu unggah di Penjualan › Buat baru › Impor penjualan "
+     "dari Excel, tekan Periksa, lalu Buat. Invoice, stok keluar, HPP dan jurnal dibuat sekaligus.")),
     ("Tanggal *", "Tanggal penjualan (hari/bulan/tahun), mis. 03/08/2026. Tidak boleh setelah hari ini."),
     ("No. Pesanan *", ("Nomor pesanan (Shopee, Tokopedia, nota sendiri). Barang dengan nomor yang sama menjadi satu "
      "invoice; tulis nomornya di setiap baris barang. Nomor yang sudah punya invoice dilewati saat diunggah lagi, "
