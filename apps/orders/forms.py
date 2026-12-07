@@ -214,6 +214,8 @@ class ProductForm(StyledModelForm):
         # Needed only while the product has no variants; with variants each row has its own SKU and this one is
         # hidden (the view keeps or makes an internal code, ``views._parent_code``).
         self.fields["sku"].required = False
+        # Same for the price: with variants each row has its own price and the product's is their lowest (views).
+        self.fields["price"].required = False
         self.fields["condition"].required = False
         self.fields["warranty_type"].required = False
         self.fields["dangerous_goods"].required = False
@@ -638,8 +640,15 @@ class ProductVariantRowForm(StyledModelForm):
         self.fields["sku"].error_messages["required"] = "Isi SKU varian (sama dengan SKU variasi di marketplace)."
         self.fields["barcode"].widget.attrs["placeholder"] = "opsional"
         self.fields["attributes"].required = False
-        self.fields["price"].widget.attrs["placeholder"] = "Harga produk"
-        self.fields["cost_price"].widget.attrs["placeholder"] = "Harga pokok produk"
+        # Every variant has its own selling price (the product's price is only the lowest of them).
+        self.fields["price"].required = True
+        self.fields["price"].error_messages["required"] = "Isi harga jual varian."
+        self.fields["price"].widget.attrs["placeholder"] = "wajib"
+        self.fields["cost_price"].widget.attrs["placeholder"] = "opsional"
+        if self.instance.pk and self.instance.price is None and self.instance.product_id:
+            self.initial["price"] = self.instance.product.price   # it followed the product's price until now
+        if self.instance.pk and self.instance.cost_price is None and self.instance.product_id:
+            self.initial["cost_price"] = self.instance.product.cost_price
         for name in ("price", "cost_price"):
             self.fields[name].widget.attrs.update({"data-rupiah": "", "inputmode": "numeric"})
         self.fields["weight_grams"].widget.attrs["placeholder"] = "Berat produk"

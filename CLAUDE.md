@@ -1115,7 +1115,12 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   from the columns ("Hitam / 41 / Katun", `ProductVariantRowForm.clean`); Warna is the `VariantGroup` (Kelola stok
   grouping, photos); a repeated name is refused. "Buat varian sekaligus" (Warna × Ukuran, chips for Baju S–XL, XS–XXL,
   Celana 28–34, Sepatu 36–45, All Size) fills rows with the SKU left to type; "+ Tambah varian" starts on the colour
-  above. An older row named "Hitam / 41" without parts shows them split. On phones each row is a card. `views._settle_product_sku` refuses a product with neither SKU nor variants. The
+  above. An older row named "Hitam / 41" without parts shows them split. On phones each row is a card. **Price per
+  variant** (2026-12-08, user: "does the parent price still needed?"): each row's Harga jual is required (an older row
+  that followed the product shows the product's price); with variants the product's Harga panel is hidden and
+  `Product.price` = the lowest variant price ("mulai dari", set by `_settle_product_sku`); without variants SKU and
+  price are required there. **Pages of 20 rows** in the browser (`paginate` in `product_variants.html`): every row
+  stays in the form, new rows open the last page, a refused save opens the first page with an error. `views._settle_product_sku` refuses a product with neither SKU nor variants. The
   varian dialogs (`_variant_group_dialogs.html`, `merchant-variant-group`) are no longer on the page (the view stays for
   old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again.
   **Impor produk with sizes** (`setup_views.split_rows` / `plan_variants` / `apply_variants`, tests `VariantImportTests`

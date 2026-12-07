@@ -2170,3 +2170,11 @@ input.is-bad { outline: 2px solid #c92a2a; outline-offset: -1px; background: #ff
   .pv-table .pv-c-x { justify-self: end; align-self: end; }
   .pv-err-row { display: block; }
 }
+
+/* Variant table pages (2026-12-08): rows off the page stay in the form, only hidden. */
+.pv-table .pv-off-page { display: none !important; }
+.pv-pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
+.pv-pager span { font-size: 12.5px; color: var(--ds-muted, #5b7186); margin-right: 6px; }
+.pv-page { min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid #9fbfd6; border-radius: 8px; background: #fff; color: var(--ds-primary, #0b6fb8); cursor: pointer; font-variant-numeric: tabular-nums; }
+.pv-page.on { background: var(--ds-primary, #0b6fb8); border-color: var(--ds-primary, #0b6fb8); color: #fff; }
+.pv-page:disabled { opacity: .4; cursor: default; }

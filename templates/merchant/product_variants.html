@@ -30,18 +30,19 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
   <input type="hidden" data-pv-keys value="">
   <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>
     <table>
-      <thead><tr data-pv-head><th>Warna</th><th>Ukuran</th><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th>Barcode</th><th>Harga jual</th><th>Harga pokok</th><th>Stok</th><th>Aktif</th><th></th></tr></thead>
+      <thead><tr data-pv-head><th>Warna</th><th>Ukuran</th><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th>Barcode</th><th>Harga jual <b class="pf-req" aria-hidden="true">*</b></th><th>Harga pokok</th><th>Stok</th><th>Aktif</th><th></th></tr></thead>
       <tbody data-pv-rows>
       {% for row in variants.forms %}{% include "merchant/product_variant_row.html" %}{% endfor %}
       </tbody>
     </table>
   </div>
+  <nav class="pv-pager" data-pv-pager aria-label="Halaman varian" hidden></nav>
   <p class="vg-empty" data-pv-empty {% if variants.forms %}hidden{% endif %}>Belum ada varian. Produk ini dijual dengan satu SKU di atas. Pakai <b>Buat varian sekaligus</b> atau <b>+ Tambah varian</b> bila ada warna / ukuran.</p>
   <div class="pv-tools">
     <button type="button" class="btn" data-pv-add>+ Tambah varian</button>
     <span class="pv-newkey"><label class="sr-only" for="pv-newkey">Nama kolom atribut</label><input id="pv-newkey" maxlength="40" placeholder="mis. Bahan, Motif" data-pv-newkey><button type="button" class="btn" data-pv-addkey>+ Kolom atribut</button></span>
   </div>
-  <p class="pv-hint">Harga kosong = harga produk. Stok di sini adalah total; stok per gudang diatur di Kelola stok. Enter pindah ke kotak berikutnya.</p>
+  <p class="pv-hint">Setiap varian punya harga jual sendiri; harga produk otomatis mengikuti varian termurah. Stok di sini adalah total; stok per gudang diatur di Kelola stok. Enter pindah ke kotak berikutnya.</p>
   <template data-pv-template>{% with row=variants.empty_form %}{% include "merchant/product_variant_row.html" %}{% endwith %}</template>
 
   <script>
@@ -113,6 +114,44 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       });
       var stockCard = form.querySelector("[data-pf-stock]");
       if (stockCard) stockCard.hidden = has;
+      // With variants the price lives on each row: the product's Harga panel gives way to a note.
+      var priceCard = form.querySelector("[data-pf-price]"), priceNote = form.querySelector("[data-pf-varprice]");
+      if (priceCard) priceCard.hidden = has;
+      if (priceNote) priceNote.hidden = !has;
+      var priceBox = form.querySelector('.pf-rail [name="price"]');
+      if (priceBox) priceBox.required = !has;
+      paginate();
+    }
+    // Pages of PAGE rows, so a product with many colours × sizes stays easy to work with. Every row stays in the
+    // form (the formset posts them all); only the shown page changes.
+    var PAGE = 20, page = 0, pager = card.querySelector("[data-pv-pager]");
+    function paginate(goTo) {
+      var shown = live(), pages = Math.max(1, Math.ceil(shown.length / PAGE));
+      if (goTo === "last") page = pages - 1; else if (typeof goTo === "number") page = goTo;
+      page = Math.min(Math.max(page, 0), pages - 1);
+      allRows().forEach(function (row) { row.classList.toggle("pv-off-page", true); });
+      shown.forEach(function (row, i) {
+        var on = Math.floor(i / PAGE) === page;
+        row.classList.toggle("pv-off-page", !on);
+        var err = row.nextElementSibling; if (err && err.hasAttribute("data-err-for")) err.classList.toggle("pv-off-page", !on);
+      });
+      pager.hidden = pages < 2;
+      pager.innerHTML = "";
+      if (pages < 2) return;
+      var info = document.createElement("span");
+      info.textContent = (page * PAGE + 1) + "–" + Math.min(shown.length, (page + 1) * PAGE) + " dari " + shown.length + " varian";
+      pager.appendChild(info);
+      function button(label, target, current, aria) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = "pv-page" + (current ? " on" : "");
+        if (aria) b.setAttribute("aria-label", aria);
+        if (current) b.setAttribute("aria-current", "page");
+        b.disabled = target < 0 || target >= pages;
+        b.addEventListener("click", function () { paginate(target); table.scrollIntoView({ block: "nearest" }); });
+        pager.appendChild(b);
+      }
+      button("‹", page - 1, false, "Halaman sebelumnya");
+      for (var n = 0; n < pages; n++) button(String(n + 1), n, n === page);
+      button("›", page + 1, false, "Halaman berikutnya");
     }
     function addRow(values) {
       var index = Number(total.value), holder = document.createElement("tbody");
@@ -120,7 +159,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       var row = holder.querySelector("[data-variant-row]");
       Object.keys(values || {}).forEach(function (name) { var input = field(row, name); if (input) input.value = values[name]; });
       var active = field(row, "is_active"); if (active) active.checked = true;
-      rows.appendChild(row); total.value = String(index + 1); renderCells(row); refresh();
+      rows.appendChild(row); total.value = String(index + 1); renderCells(row); refresh(); paginate("last");
       return row;
     }
     function list(text) {   // "S, M, L" or "39-44" → values, no repeats
@@ -145,7 +184,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
           var row = addRow({ variant_name: c, size: s, stock: "0" }); first = first || row; made++;
         });
       });
-      if (first) field(first, "sku").focus();
+      if (first) { paginate(Math.floor(live().indexOf(first) / PAGE)); field(first, "sku").focus(); }
       if (window.pdToast && made) window.pdToast(made + " varian dibuat. Isi SKU tiap baris.", "success");
     });
     card.querySelector("[data-pv-add]").addEventListener("click", function () {
@@ -175,6 +214,14 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       var next = boxes[boxes.indexOf(e.target) + 1]; if (next) next.focus();
     });
     redraw(); refresh();
+    // After a refused save, open the page holding the first row with an error.
+    var bad = live().filter(function (r) { return r.classList.contains("has-errors"); })[0];
+    if (bad) paginate(Math.floor(live().indexOf(bad) / PAGE));
+    // Enter from the last box of a page continues on the next page.
+    rows.addEventListener("focusin", function (e) {
+      var row = e.target.closest("[data-variant-row]");
+      if (row && row.classList.contains("pv-off-page")) paginate(Math.floor(live().indexOf(row) / PAGE));
+    });
   })();
   </script>
 </section>

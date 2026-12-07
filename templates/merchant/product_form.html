@@ -86,7 +86,10 @@
   </div>
 
   <aside class="pf-rail" aria-label="Ringkasan produk">
-    <section class="panel pf-sec"><header><h2>Harga</h2></header>
+    <section class="panel pf-sec pf-varprice" data-pf-varprice hidden><header><h2>Harga</h2></header>
+      <div class="pf-body pf-one"><p class="pf-help">Produk ini punya varian: harga jual dan harga pokok diisi per varian di bagian 3. Harga produk otomatis mengikuti harga varian termurah.</p></div>
+    </section>
+    <section class="panel pf-sec" data-pf-price><header><h2>Harga</h2></header>
       <div class="pf-body pf-one">
         {% include "merchant/_pf_field.html" with f=form.price %}
         {% include "merchant/_pf_field.html" with f=form.cost_price %}

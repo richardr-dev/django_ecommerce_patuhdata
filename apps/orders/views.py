@@ -2655,8 +2655,9 @@ def _parent_code(store, name, skus, product_id=None):
 
 
 def _settle_product_sku(store, form, instance, variants):
-    """The product's SKU is needed only without variants. With variant rows it is hidden: keep the saved one (or
-    the typed one) unless a variant now uses it, else make an internal code. Returns whether the form may save."""
+    """The product's SKU and price are needed only without variants. With variant rows both are hidden: the SKU is
+    kept (or the typed one) unless a variant now uses it, else made internally; the price is the lowest variant price.
+    Returns whether the form may save."""
     rows = variants.live_forms() if variants is not None and variants.is_bound else []
     if variants is None or not variants.is_bound:
         has_rows = bool(instance and instance.variants.filter(is_active=True).exists())
@@ -2664,11 +2665,20 @@ def _settle_product_sku(store, form, instance, variants):
         has_rows = bool(rows)
     typed = form.cleaned_data.get("sku") or (instance.sku if instance else "")
     if not has_rows:
+        ok = True
         if not typed:
             form.add_error("sku", "Isi SKU produk, atau tambahkan varian (setiap varian punya SKU sendiri).")
-            return False
+            ok = False
+        if form.cleaned_data.get("price") is None:
+            form.add_error("price", "Isi harga jual, atau tambahkan varian (setiap varian punya harga sendiri).")
+            ok = False
         form.instance.sku = typed
-        return True
+        return ok
+    # With variants the product's price is the lowest variant price ("mulai dari"), kept for lists and the shop.
+    prices = [row.cleaned_data.get("price") for row in rows if row.cleaned_data.get("price") is not None]
+    if not prices and instance is not None:
+        prices = [v.price for v in instance.variants.filter(is_active=True) if v.price is not None]
+    form.instance.price = min(prices) if prices else (instance.price if instance else 0)
     skus = [row.cleaned_data.get("sku", "") for row in rows]
     if not typed or typed.upper() in {sku.upper() for sku in skus if sku}:
         typed = _parent_code(store, form.cleaned_data.get("name", ""), skus, product_id=instance.pk if instance else None)
