@@ -197,7 +197,7 @@ class InvoiceSheetTests(Base):
         plans = batch.parse_paste(self.store, text)
         self.assertEqual((len(plans), [p.errors for p in plans]), (2, [[], []]))
         self.assertTrue(any("dari 2 sheet" in n for n in notes))
-        self.assertTrue(any(n.startswith("Sheet Bukan penjualan dilewati: kolom Tanggal, Nama Pelanggan") for n in notes))
+        self.assertTrue(any(n.startswith("Sheet Bukan penjualan dilewati: kolom tanggal, nama_pelanggan") for n in notes))
 
     def upload(self, *rows):
         head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Sales Channel", "Status", "Sales", "Ongkir"]
@@ -353,8 +353,11 @@ class InvoiceSheetTests(Base):
         self.client.force_login(self.owner)
         response = self.client.get(reverse("merchant-invoice-batch-template"))
         book = load_workbook(io.BytesIO(response.content))
-        self.assertEqual([c.value for c in book["Penjualan"][1]][:5], ["Tanggal", "No. Pesanan", "SKU", "Jumlah",
-            "Nama Pelanggan"])
+        self.assertEqual([c.value for c in book["Penjualan"][1]], ["tanggal", "no_pesanan", "sku", "jumlah",
+            "nama_pelanggan", "alamat", "no_hp", "kecamatan", "provinsi", "saluran_penjualan", "status", "penjualan",
+            "penjualan_bersih", "ongkir"])
+        self.assertEqual(book["Penjualan"]["E1"].font.color.rgb[-6:], "FFFFFF")     # required: white on dark blue
+        self.assertIn("nama_pelanggan *", [c.value for c in book["Petunjuk"]["A"]])
         self.assertEqual(book.sheetnames, ["Penjualan", "Contoh", "Daftar SKU", "Pilihan", "Petunjuk"])
         self.assertEqual(book["Penjualan"].max_row, 2001)            # empty rows, formatted: no example to invoice
         sample = [[c.value for c in row] for row in book["Contoh"].iter_rows(min_row=2)]

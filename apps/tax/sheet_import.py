@@ -79,7 +79,12 @@ SALES_ALIASES = {
 
 
 def _sales_headers(headers, rows):
-    """Rename Indonesian headers to the English names; a header already in English is left as it is."""
+    """Rename Indonesian headers to the English names; a header already in English is left as it is. A header
+    written with "_" for a space (the template's ``nama_pelanggan``) reads like "nama pelanggan"."""
+    spaced = [h.replace("_", " ").strip() for h in headers]
+    if spaced != list(headers):
+        rows = [{key.replace("_", " ").strip(): value for key, value in row.items()} for row in rows]
+        headers = spaced
     rename = {}
     for english, names in SALES_ALIASES.items():
         if english in headers:
@@ -146,8 +151,8 @@ def _split_merged(store, rows, merges, notes):
 ORDER_KEY = "no. pesanan"
 # Sheets of the downloaded template that only help filling it in.
 TEMPLATE_SHEETS = {"petunjuk", "daftar sku", "pilihan", "contoh"}
-SALES_COLUMNS = {"Tanggal": "date", "SKU": "sku", "Jumlah": "qty", "Nama Pelanggan": "customer name",
-                 "Saluran Penjualan": "sales channel"}
+SALES_COLUMNS = {"tanggal": "date", "sku": "sku", "jumlah": "qty", "nama_pelanggan": "customer name",
+                 "saluran_penjualan": "sales channel"}
 
 
 def _sales_sheets(store, upload, notes):

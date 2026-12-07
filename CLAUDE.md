@@ -216,7 +216,11 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   sale (`is_sales_row`); text in Ongkir ("COD") is a remark, not an amount (note lists the rows). Still refused, row by
   row (`sales_template.check`, all or nothing): empty or unreadable or future date, empty SKU / Jumlah / Nama
   Pelanggan / Saluran, a non-number in Penjualan / Penjualan Bersih. The owner's "Stock Keluar" titles ("Adress",
-  "Sales Chanel (Pilih Salah Satu)", "No Order") are read. **Sheet "Contoh"** (2026-12-07, user: "generate the example
+  "Sales Chanel (Pilih Salah Satu)", "No Order") are read. **Headers lower case with "_"** (2026-12-07, user
+  decision): the template writes `sales_template.HEAD` = `snake(TITLES)` (tanggal, no_pesanan, sku, jumlah,
+  nama_pelanggan, alamat, no_hp, kecamatan, provinsi, saluran_penjualan, status, penjualan, penjualan_bersih, ongkir;
+  Petunjuk and the Contoh sheet use them too; module code keeps the `TITLES`); `_sales_headers` reads "_" as a space,
+  so old files with "Nama Pelanggan" still import; missing-column messages use the snake names. **Sheet "Contoh"** (2026-12-07, user: "generate the example
   for the new template"; `sales_template.examples`, second sheet of the download): one row per case (marketplace order
   of two items with Penjualan Bersih + ongkir, own sale without No. Pesanan / Status / Penjualan, a second row grouped
   with it, a mitra's sale, Retur, Batal) with a "Penjelasan contoh" column, built from the company's own SKUs (repeated

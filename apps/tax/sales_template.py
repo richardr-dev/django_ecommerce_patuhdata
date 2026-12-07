@@ -14,8 +14,18 @@ import re
 
 from django.utils import timezone
 
-HEAD = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan", "Provinsi",
-        "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
+# The columns by their names in this module; the file writes them lower case with "_" for a space (``snake``):
+# tanggal, no_pesanan, sku, jumlah, nama_pelanggan... The upload reads both ways.
+TITLES = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan", "Provinsi",
+          "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
+
+
+def snake(title):
+    """"No. Pesanan" → "no_pesanan", "Nama Pelanggan" → "nama_pelanggan": the header the file shows."""
+    return "_".join(re.sub(r"[^a-z0-9 ]", "", title.lower()).split())
+
+
+HEAD = [snake(title) for title in TITLES]
 REQUIRED = {"Tanggal", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan"}
 STATUSES = ["Penjualan", "Retur", "Batal"]
 MARKETPLACES = ["Shopee", "Tokopedia", "TikTok Shop", "Lazada"]
@@ -137,17 +147,17 @@ def build(store):
     sheet.append(HEAD)
     required_fill, optional_fill = PatternFill("solid", fgColor="0B6FB8"), PatternFill("solid", fgColor="BFE8FB")
     helps = {name.rstrip(" *"): text for name, text in HELP}
-    for cell in sheet[1]:
-        required = cell.value in REQUIRED
+    for cell, title in zip(sheet[1], TITLES, strict=True):
+        required = title in REQUIRED
         cell.font = Font(bold=True, color="FFFFFF" if required else "012441")
         cell.fill = required_fill if required else optional_fill
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        text = helps.get(cell.value) or next((t for n, t in HELP if cell.value in n), "")
+        text = helps.get(title) or next((t for n, t in HELP if title in n), "")
         cell.comment = Comment(("Wajib. " if required else "Opsional. ") + text, "Patuhdata", width=320, height=140)
     for index, width in enumerate(WIDTHS, start=1):
         sheet.column_dimensions[sheet.cell(1, index).column_letter].width = width
     sheet.row_dimensions[1].height = 30
-    column = {name: sheet.cell(1, i + 1).column_letter for i, name in enumerate(HEAD)}
+    column = {name: sheet.cell(1, i + 1).column_letter for i, name in enumerate(TITLES)}
     for row in range(2, ROWS + 2):
         # Tanggal is text on purpose: an Excel set to month/day would turn a typed 12/10/2026 into 10 December;
         # as text it stays what was typed and the upload reads it day/month/year.
@@ -202,7 +212,7 @@ def build(store):
               "Angka tidak benar", "Isi angka rupiah tanpa titik atau Rp, 0 ke atas.")
 
     sample = book.create_sheet(EXAMPLE_SHEET, 1)
-    sample.append(HEAD + ["Penjelasan contoh"])
+    sample.append(HEAD + ["penjelasan_contoh"])
     for row, why in examples(store, catalog, channels):
         sample.append(row + [why])
     for cell in sample[1]:
@@ -213,14 +223,16 @@ def build(store):
     for row in sample.iter_rows(min_row=2):
         row[-1].alignment = Alignment(wrap_text=True, vertical="top")
         for name in ("Penjualan", "Penjualan Bersih", "Ongkir"):
-            row[HEAD.index(name)].number_format = "#,##0"
+            row[TITLES.index(name)].number_format = "#,##0"
     sample.freeze_panes = "A2"
     sample.sheet_properties.tabColor = "BFE8FB"
 
     guide = book.create_sheet("Petunjuk")
     guide.append(["Kolom", "Isi"])
-    for row in HELP:
-        guide.append(list(row))
+    for name, text in HELP:            # the column names as the file writes them: "nama_pelanggan *"
+        shown = name if name == "Cara pakai" else ", ".join(
+            snake(part.rstrip(" *")) + (" *" if part.endswith("*") else "") for part in name.split(", "))
+        guide.append([shown, text])
     for cell in guide[1]:
         cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
     for row in guide.iter_rows(min_row=2, max_row=len(HELP) + 1):
