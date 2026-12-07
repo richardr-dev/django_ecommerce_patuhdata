@@ -73,10 +73,13 @@ class ProductImportKeyTests(TestCase):
             key="name")
         self.assertIn("pakai kunci SKU", plan[0].error)
 
-    def test_a_variant_sku_is_refused(self):
-        ProductVariant.objects.create(product=self.kemeja, name="L", sku="KMJ-1-L", price=99000)
-        with self.assertRaisesRegex(ValueError, "dipakai varian"):
-            import_products(self.store, parse_import_rows([{"sku": "KMJ-1-L", "price": "1"}]))
+    def test_a_row_with_a_size_sku_updates_that_size(self):
+        product = Product.objects.create(store=self.store, name="Kaos", slug="kaos", sku="KAOS", price=50000)
+        size = ProductVariant.objects.create(product=product, name="L", sku="KAOS-L", price=50000)
+        import_products(self.store, parse_import_rows([{"sku": "KAOS-L", "price": "55000"}]))
+        size.refresh_from_db()
+        self.assertEqual(size.price, D(55000))
+        self.assertEqual(Product.objects.filter(store=self.store).count(), 3)   # no product made for KAOS-L
 
     def test_the_page_previews_without_writing_then_imports_with_indonesian_headers(self):
         text = "kode barang;nama;harga jual;stok;harga pokok\nKMJ-1;;110000;12;\nSPT-9;Sepatu;250000;;150000\n"
@@ -190,3 +193,122 @@ class MarketplaceFieldTests(TestCase):
         page = client.get(reverse("merchant-entity-new", args=["products"]))
         self.assertContains(page, "Detail marketplace")
         self.assertContains(page, "Kategori Shopee")
+
+
+class VariantImportTests(TestCase):
+    """The retail SKU rule (2026-12-07): a product with sizes has one SKU induk (model code, no stock) and one row,
+    one SKU and one stock per colour × size; the colour has no SKU of its own."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user("vi-owner")
+        self.store = Store.objects.create(owner=self.owner, name="Toko", slug="toko-vi")
+        self.main = Warehouse.objects.create(store=self.store, code="MAIN", name="Gudang Utama")
+        self.client = Client()
+        self.client.force_login(self.owner)
+
+    ROWS = [
+        {"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601-BLK-41", "color": "Hitam", "size": "41",
+            "price": "1198000", "cost_price": "450000", "stock": "10", "barcode": "899001", "category": "Sepatu"},
+        {"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601-BLK-42", "color": "Hitam", "size": "42",
+            "price": "1198000", "cost_price": "450000", "stock": "8"},
+        {"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601-WHT-41", "color": "Putih", "size": "41",
+            "price": "1150000", "cost_price": "440000", "stock": "5"},
+        {"name": "Celana", "sku": "CLN-1", "price": "149000", "stock": "25"},
+    ]
+
+    def test_one_sku_induk_one_sku_and_stock_per_colour_and_size(self):
+        from apps.catalog.models import VariantGroup
+        from apps.orders.variant_stock import at
+        report = {}
+        created, updated = import_products(self.store, parse_import_rows(self.ROWS), report=report)
+        self.assertEqual((created, updated), (2, 0))
+        self.assertEqual((report["variants_created"], report["variants_updated"]), (3, 0))
+        shoe = Product.objects.get(store=self.store, sku="M2601")
+        self.assertEqual((shoe.name, shoe.price, shoe.category.name), ("Sepatu M2601", D(1150000), "Sepatu"))
+        self.assertFalse(InventoryLevel.objects.filter(product=shoe).exists())     # the SKU induk holds no stock
+        sizes = {v.sku: v for v in shoe.variants.select_related("group")}
+        self.assertEqual(set(sizes), {"M2601-BLK-41", "M2601-BLK-42", "M2601-WHT-41"})
+        black = sizes["M2601-BLK-41"]
+        self.assertEqual((black.group.name, black.size, black.cost_price, black.barcode, black.stock),
+            ("Hitam", "41", D(450000), "899001", 10))
+        self.assertEqual({v.sku: at(v, self.main) for v in sizes.values()},
+            {"M2601-BLK-41": 10, "M2601-BLK-42": 8, "M2601-WHT-41": 5})
+        self.assertEqual(sorted(VariantGroup.objects.filter(product=shoe).values_list("name", "sku")),
+            [("Hitam", ""), ("Putih", "")])                                       # a colour has no SKU
+        self.assertEqual(InventoryLevel.objects.get(product__sku="CLN-1").on_hand, 25)
+
+    def test_the_same_file_again_updates_the_sizes_it_names(self):
+        import_products(self.store, parse_import_rows(self.ROWS))
+        again = [dict(self.ROWS[0], stock="7", price="1250000"), dict(self.ROWS[2], sku="M2601-PTH-41")]
+        plans = plan_import(self.store, parse_import_rows(again))
+        self.assertEqual([p.action for p in plans], ["update", "update"])
+        self.assertIn("SKU M2601-WHT-41 → M2601-PTH-41", plans[1].changes)       # matched by colour + size
+        report = {}
+        import_products(self.store, parse_import_rows(again), report=report)
+        self.assertEqual((report["variants_created"], report["variants_updated"]), (0, 2))
+        black = ProductVariant.objects.get(sku="M2601-BLK-41")
+        self.assertEqual((black.stock, black.price), (7, D(1250000)))
+        self.assertTrue(ProductVariant.objects.filter(sku="M2601-PTH-41").exists())
+        self.assertEqual(ProductVariant.objects.filter(product__sku="M2601").count(), 3)
+
+    def test_what_breaks_the_rule_is_named_and_nothing_is_written(self):
+        sandal = Product.objects.create(store=self.store, name="Sandal", slug="sandal", sku="SDL", price=1)
+        ProductVariant.objects.create(product=sandal, name="40", sku="SDL-40", price=1)
+        lone = Product.objects.create(store=self.store, name="Tas", slug="tas", sku="TAS", price=1)
+        InventoryLevel.objects.create(warehouse=self.main, product=lone, on_hand=3)
+        cases = [
+            ([dict(self.ROWS[0], sku="SDL-40")], "SKU SDL-40 sudah dipakai ukuran produk Sandal"),
+            ([self.ROWS[0], dict(self.ROWS[1], size="41")], "Hitam / 41 sudah ada di baris 2"),
+            ([dict(self.ROWS[0], parent_sku="TAS")], "masih punya stok 3 tanpa ukuran"),
+            ([{"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601", "price": "1", "stock": "4"},
+                self.ROWS[0]], "M2601 adalah SKU induk: stok diisi di baris tiap ukuran"),
+        ]
+        for rows, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                import_products(self.store, parse_import_rows(rows))
+        self.assertFalse(ProductVariant.objects.filter(product__store=self.store).exclude(product=sandal).exists())
+        self.assertFalse(Product.objects.filter(store=self.store, sku="M2601").exists())
+        with self.assertRaisesRegex(ValueError, "isi sku untuk varian ini"):
+            parse_import_rows([{"parent_sku": "M2601", "name": "X", "price": "1"}])
+
+    def test_sizes_kept_as_separate_products_are_folded_into_the_sku_induk(self):
+        # A catalog made before the rule: every size its own product with its own stock (M2601-41-Black...).
+        old = {}
+        for sku, units in (("M2601-41-Black", 4), ("M2601-42-Black", 6)):
+            old[sku] = Product.objects.create(store=self.store, name=f"Sepatu {sku}", slug=sku.lower(), sku=sku,
+                price=1198000, cost_price=D(450000))
+            InventoryLevel.objects.create(warehouse=self.main, product=old[sku], on_hand=units)
+        rows = [{"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601-41-Black", "color": "Hitam",
+                "size": "41"},
+            {"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601-42-Black", "color": "Hitam", "size": "42",
+                "stock": "9"},
+            {"name": "Sepatu M2601", "parent_sku": "M2601", "sku": "M2601-43-Black", "color": "Hitam", "size": "43",
+                "price": "1198000", "cost_price": "450000", "stock": "2"}]
+        plans = plan_import(self.store, parse_import_rows(rows))
+        self.assertEqual([p.action for p in plans], ["update", "update", "create"])
+        self.assertIn("digabung jadi varian", plans[0].changes[0])
+        report = {}
+        import_products(self.store, parse_import_rows(rows), report=report)
+        self.assertEqual((report["folded"], report["variants_created"], report["parents_created"]), (2, 1, 1))
+        shoe = Product.objects.get(store=self.store, sku="M2601")
+        self.assertEqual(sorted(shoe.variants.values_list("sku", "stock", "name")),
+            [("M2601-41-Black", 4, "Hitam / 41"), ("M2601-42-Black", 9, "Hitam / 42"),
+             ("M2601-43-Black", 2, "Hitam / 43")])
+        self.assertEqual(list(shoe.variant_groups.values_list("name", flat=True)), ["Hitam"])
+        self.assertEqual(shoe.variants.get(sku="M2601-41-Black").size, "41")
+        for product in old.values():
+            product.refresh_from_db()
+            self.assertFalse(product.is_active)                  # kept for its history, no stock left
+            self.assertEqual(InventoryLevel.objects.get(product=product).on_hand, 0)
+
+    def test_the_downloaded_template_imports_as_it_promises(self):
+        template = self.client.get(reverse("merchant-product-import-template")).content.decode("utf-8-sig")
+        self.assertTrue(template.startswith("name,sku_induk,sku,color,size,price,cost_price,stock"))
+        url = reverse("merchant-product-import")
+        page = self.client.post(url, {"file": csv_file(template), "key": "sku", "action": "preview"})
+        self.assertEqual(page.context["summary"]["error"], 0)
+        self.client.post(url, {"file": csv_file(template), "key": "sku", "action": "import"})
+        shoe = Product.objects.get(store=self.store, sku="M2601")
+        self.assertEqual(sorted(shoe.variants.values_list("sku", "stock")),
+            [("M2601-BLK-41", 10), ("M2601-BLK-42", 8), ("M2601-WHT-41", 5)])
+        self.assertEqual(InventoryLevel.objects.get(product__sku="CLN-002").on_hand, 25)

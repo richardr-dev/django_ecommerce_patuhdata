@@ -2599,13 +2599,13 @@ def _typed_varian_keys(post):
 
 
 def _typed_varian_rows(post):
-    """The varian rows typed on a new product's page (``vg_name_<i>``, ``vg_sku_<i>``, ``vg_sizes_<i>``, and
+    """The varian rows typed on a new product's page (``vg_name_<i>``, ``vg_sizes_<i>``, ``vg_size_sku_<i>``, and
     ``vg_attr_<i>_<column>`` per attribute column)."""
     keys, rows = _typed_varian_keys(post), []
     for key in sorted((k for k in post if k.startswith("vg_name_") and k[8:].isdigit()), key=lambda k: int(k[8:])):
         index = key[8:]
         values = [post.get(f"vg_attr_{index}_{k}", "").strip()[:80] for k in range(len(keys))]
-        row = {"index": index, "name": post.get(key, "").strip(), "sku": post.get(f"vg_sku_{index}", "").strip(),
+        row = {"index": index, "name": post.get(key, "").strip(),
             "sizes": post.get(f"vg_sizes_{index}", "").strip(), "values": values,
             "size_skus": list(zip(post.getlist(f"vg_size_{index}"), post.getlist(f"vg_size_sku_{index}"), strict=False)),
             "fields": {k: v for k, v in zip(keys, values, strict=True) if v}}
@@ -2619,11 +2619,10 @@ def _create_typed_varian(request, product):
     from apps.catalog import variant_groups
     for row in _typed_varian_rows(request.POST):
         try:
-            variant_groups.require_sku(row["sku"])
             from apps.catalog.variant_group_views import typed_sizes
             sizes, skus = typed_sizes(request.POST, f"vg_size_{row['index']}", f"vg_size_sku_{row['index']}",
                 f"vg_sizes_{row['index']}")
-            variant_groups.create_group(product, name=row["name"], sku=row["sku"], fields=row["fields"],
+            variant_groups.create_group(product, name=row["name"], fields=row["fields"],
                 sizes=sizes, size_skus=skus, photo=request.FILES.get(f"vg_photo_{row['index']}"))
         except variant_groups.VariantGroupError as error:
             raise ValidationError(f"Varian {row['name'] or '(tanpa nama)'}: {error}") from error

@@ -48,6 +48,8 @@ BULK_BATCH_SIZE = 500
 # Column names a catalogue export may use (ours, Indonesian, Accurate's item list) → our field.
 HEADER_ALIASES = {
     "name": ("name", "nama", "nama produk", "nama barang", "item name", "item description", "product name"),
+    # The model code of a product with sizes (Shopee "SKU Induk"): rows sharing it are one product, each row one size.
+    "parent_sku": ("parent_sku", "sku_induk", "sku induk", "kode induk", "parent sku", "sku produk induk"),
     "sku": ("sku", "kode", "kode barang", "kode produk", "item no", "item no.", "no. barang", "seller sku"),
     "price": ("price", "harga", "harga jual", "unit price", "unitprice", "sales price"),
     "stock": ("stock", "stok", "qty", "quantity", "kuantitas", "jumlah"),
@@ -161,14 +163,21 @@ def parse_import_rows(rows, *, key="sku"):
     parsed, seen = [], {}
     for number, row in enumerate(rows, 2):
         name, sku = (row.get("name") or "").strip(), (row.get("sku") or "").strip()[:80]
-        ident = sku if key == "sku" else name.lower()
+        parent = (row.get("parent_sku") or "").strip()[:80]
+        # A row whose sku_induk differs from its own SKU is one size of that product: always matched by its SKU.
+        is_variant = bool(parent) and parent.lower() != sku.lower()
+        if is_variant and not sku:
+            raise ValueError(f"Baris {number}: isi sku untuk varian ini (sku_induk {parent}). Setiap warna × ukuran "
+                "punya SKU sendiri.")
+        by_sku = key == "sku" or is_variant
+        ident = sku.lower() if by_sku else name.lower()
         if not ident:
             raise ValueError(f"Baris {number}: {'sku' if key == 'sku' else 'name'} wajib diisi "
                 f"(kunci impor: {dict(KEYS)[key]}).")
-        if ident in seen:
-            raise ValueError(f"Baris {number}: {'SKU ' + sku if key == 'sku' else 'nama ' + name} sudah muncul di "
-                f"baris {seen[ident]}.")
-        seen[ident] = number
+        if (by_sku, ident) in seen:
+            raise ValueError(f"Baris {number}: {'SKU ' + sku if by_sku else 'nama ' + name} sudah muncul di "
+                f"baris {seen[(by_sku, ident)]}.")
+        seen[(by_sku, ident)] = number
         try:
             price = _number(row.get("price"), Decimal)
             stock = _number(row.get("stock"), int)
@@ -221,7 +230,10 @@ def parse_import_rows(rows, *, key="sku"):
             "image_url": (row.get("image_url") or "").strip()[:200], "cost_price": cost,
             "length_cm": dims[0], "width_cm": dims[1], "height_cm": dims[2],
             **{field: (row.get(field) or "").strip()[:160 if field.endswith("category") else 80] for field in TEXT_FIELDS}}
-        parsed.append({"number": number, "sku": sku, "key": ident, "stock": stock, "attributes": row.get("attributes") or {},
+        parsed.append({"number": number, "sku": sku, "key": sku if key == "sku" else ident, "stock": stock,
+            "parent": parent if parent.lower() != sku.lower() else "", "is_parent": bool(parent) and not is_variant,
+            "varian": " ".join((row.get("color") or "").split())[:80], "size": " ".join((row.get("size") or "").split()
+                ).upper()[:20], "attributes": row.get("attributes") or {},
             "category": (row.get("category") or "").strip(),
             # A blank cell keeps what the product already has.
             "values": {**{field: value for field, value in values.items() if value not in (None, "")},
@@ -238,10 +250,39 @@ class PlannedRow:
     product: object = None
     error: str = ""
     changes: list = field(default_factory=list)
+    variant: object = None          # a size row: the size it updates (None: a new size)
+    parent_sku: str = ""            # a size row: its product's SKU induk
+    varian: str = ""                # a size row: its varian (colour / model)
+    size: str = ""
+    fold: object = None             # a size row whose SKU is still a product of its own: folded in (variant_merge)
+
+
+def split_rows(store, parsed):
+    """``(product rows, size rows)``. A row with a ``sku_induk`` other than its own SKU is a size of that product; a
+    row without one whose SKU is already a size's SKU updates that size (price, cost, stock by its own SKU)."""
+    sizes = {variant.sku.lower(): variant for variant in ProductVariant.objects.filter(product__store=store)
+        .select_related("product")}
+    products, variants = [], []
+    for row in parsed:
+        if row["parent"]:
+            variants.append(row)
+        elif row["sku"] and row["sku"].lower() in sizes and not row["is_parent"]:
+            variants.append({**row, "parent": sizes[row["sku"].lower()].product.sku})
+        else:
+            products.append(row)
+    return products, variants
 
 
 def plan_import(store, parsed, *, key="sku"):
-    """What the import would do to each row, without writing: ``[PlannedRow]``."""
+    """What the import would do to each row, without writing: ``[PlannedRow]`` in file order."""
+    products, variants = split_rows(store, parsed)
+    plans = {p.number: p for p in _plan_products(store, products, key=key)}
+    plans.update({p.number: p for p in plan_variants(store, products, variants, plans)})
+    return [plans[row["number"]] for row in parsed]
+
+
+def _plan_products(store, parsed, *, key="sku"):
+    """The product rows (no size rows): ``[PlannedRow]``."""
     products = Product.objects.filter(store=store)
     by_sku = {p.sku: p for p in products.exclude(sku="")}
     by_name = {}
@@ -262,7 +303,10 @@ def plan_import(store, parsed, *, key="sku"):
             planned.product = matches[0] if len(matches) == 1 else None
         product = planned.product
         if planned.action != "error":
-            if sku and sku in variant_skus:
+            if row["is_parent"] and row["stock"] is not None:
+                planned.action, planned.error = "error", (f"{sku} adalah SKU induk: stok diisi di baris tiap ukuran, "
+                    "kosongkan kolom stock di baris ini")
+            elif sku and sku in variant_skus:
                 planned.action, planned.error = "error", f"SKU {sku} sudah dipakai varian produk"
             elif sku and key == "name" and by_sku.get(sku) not in (None, product):
                 planned.action, planned.error = "error", f"SKU {sku} sudah dipakai produk {by_sku[sku].name}"
@@ -296,22 +340,268 @@ def plan_import(store, parsed, *, key="sku"):
     return out
 
 
+# Fields a size row gives its size, never the product (a new product made from size rows takes the rest).
+SIZE_FIELDS = ("price", "cost_price", "barcode", "weight_grams")
+SIZE_ONLY = ("color", "size", "barcode", "cost_price")
+
+
+def _parent_problem(product):
+    """Why ``product`` cannot take sizes from the file, or ""."""
+    from apps.catalog.models import ProductUnit
+    if product.is_digital:
+        return f"{product.sku} produk digital: tidak memakai varian"
+    if ProductUnit.objects.filter(product=product, is_active=True).exists():
+        return f"{product.sku} punya satuan lain (dus, lusin): tidak bisa punya varian"
+    if not product.variants.exists():
+        held = sum(level.on_hand for level in product.inventory_levels.all())
+        if held:
+            return (f"produk {product.sku} masih punya stok {held} tanpa ukuran. Pindahkan dulu ke ukurannya lewat "
+                "Stok & Produk › Gabung jadi varian, atau nolkan lewat Penyesuaian stok")
+    return ""
+
+
+def _main_warehouse(store):
+    return Warehouse.objects.filter(store=store, code="MAIN").first()
+
+
+def plan_variants(store, products, variants, product_plans=None):
+    """The size rows (``split_rows``): each is one SKU of the product named by its ``sku_induk``, matched by its
+    own SKU, else by varian (color) + size, else new. A SKU that is still a product of its own (each size kept as a
+    separate product) is folded into the SKU induk with its stock and history (``variant_merge``). Writes nothing:
+    ``[PlannedRow]``."""
+    if not variants:
+        return []
+    from apps.accounting.stock_adjustments import books_started
+    from apps.catalog.marketplace_products import DEFAULT_VARIAN, ONE_SIZE
+    from apps.catalog.variant_merge import _problems as merge_problems
+    from apps.orders.variant_stock import at
+    started, main = books_started(store), _main_warehouse(store)
+    catalog = {p.sku.lower(): p for p in Product.objects.filter(store=store).exclude(sku="")}
+    sizes = {v.sku.lower(): v for v in ProductVariant.objects.filter(product__store=store)
+        .select_related("product", "group")}
+    in_file = {row["sku"].lower(): row for row in products if row["sku"]}
+    groups = {}
+    for row in variants:
+        groups.setdefault(row["parent"].lower(), []).append(row)
+    out = []
+    for parent_key, rows in groups.items():
+        parent_sku, product, head = rows[0]["parent"], catalog.get(parent_key), in_file.get(parent_key)
+        first_name = next((r["values"]["name"] for r in rows if r["values"].get("name")), "")
+        problem = ""
+        if parent_key in sizes:
+            problem = f"sku_induk {parent_sku} adalah SKU ukuran produk {sizes[parent_key].product.name}"
+        elif product is not None:
+            problem = _parent_problem(product)
+        elif head is None and not first_name:
+            problem = f"produk {parent_sku} baru: isi name"
+        elif head is None and not any("price" in r["values"] for r in rows):
+            problem = f"produk {parent_sku} baru: isi price"
+        parent_name = product.name if product else ((head or {}).get("values", {}).get("name") or first_name)
+        parent_cost = (head or {}).get("values", {}).get("cost_price") or (product.cost_price if product else None)
+        existing = {}
+        if product is not None:
+            for variant in product.variants.select_related("group"):
+                existing[((variant.group.name if variant.group_id else "").lower(), variant.size.lower())] = variant
+        taken = {}
+        for row in rows:
+            sku, values = row["sku"], row["values"]
+            variant = sizes.get(sku.lower())
+            varian = row["varian"] or (variant.group.name if variant and variant.group_id else DEFAULT_VARIAN)
+            size = row["size"] or ((variant.size if variant else "") or ONE_SIZE)
+            planned = PlannedRow(number=row["number"], sku=sku, name=f"{parent_name} · {varian} / {size}",
+                action="create", product=product, parent_sku=parent_sku, varian=varian, size=size)
+            out.append(planned)
+            if problem:
+                planned.action, planned.error = "error", problem
+                continue
+            if variant is not None and (product is None or variant.product_id != product.pk):
+                planned.action, planned.error = "error", f"SKU {sku} sudah dipakai ukuran produk {variant.product.name}"
+                continue
+            fold = catalog.get(sku.lower()) if variant is None else None
+            if fold is not None:
+                problems = merge_problems(fold)
+                if problems:
+                    planned.action, planned.error = "error", (f"SKU {sku} masih produk sendiri ({fold.name}) dan belum "
+                        f"bisa digabung jadi varian {parent_sku}: {', '.join(problems)}")
+                    continue
+            elif variant is None and sku.lower() in in_file:
+                planned.action, planned.error = "error", (f"SKU {sku} juga ada sebagai baris produk di file ini. SKU "
+                    "ukuran harus berbeda dari SKU produk / SKU induk")
+                continue
+            pair = (varian.lower(), size.lower())
+            if fold is not None and pair in existing:
+                planned.action, planned.error = "error", (f"{parent_sku} sudah punya {varian} / {size} "
+                    f"(SKU {existing[pair].sku}); SKU {sku} tidak bisa ditambahkan untuk ukuran yang sama")
+                continue
+            if variant is None and fold is None and pair in existing:
+                variant = existing[pair]
+                planned.changes.append(f"SKU {variant.sku} → {sku}")
+            if pair in taken:
+                planned.action, planned.error = "error", (f"{varian} / {size} sudah ada di baris {taken[pair]}: isi "
+                    "kolom color (warna) dan size (ukuran) yang berbeda untuk setiap SKU")
+                continue
+            taken[pair] = row["number"]
+            planned.variant, planned.fold = variant, fold
+            stock_now = 0
+            if fold is not None:
+                planned.action = "update"
+                planned.changes.append(f"produk {fold.name} digabung jadi varian ini (stok & riwayat ikut)")
+                level = fold.inventory_levels.filter(warehouse=main).first() if main else None
+                stock_now = level.on_hand if level else 0
+                variant = None
+            elif variant is not None:
+                planned.action = "update"
+                planned.changes += [label for name, label in (("price", "harga"), ("cost_price", "harga pokok"),
+                    ("barcode", "barcode"), ("weight_grams", "berat")) if name in values
+                    and values[name] != getattr(variant, name)]
+                stock_now = at(variant, main) if main else variant.stock
+            else:
+                planned.changes.append("ukuran baru")
+            if row["stock"] is not None and row["stock"] != stock_now:
+                planned.changes.append("stok")
+                cost = (values.get("cost_price") or (variant.cost_price if variant else None)
+                    or (fold.cost_price if fold else None) or parent_cost)
+                if started and not cost:
+                    planned.action, planned.error = "error", ("isi cost_price (harga pokok): pembukuan sudah berjalan, "
+                        "jadi stok dibukukan ke Persediaan dengan harga pokoknya")
+    return out
+
+
+@transaction.atomic
+def apply_variants(store, products, variants, plans, *, warehouse, categories, actor=None, report=None):
+    """Make or update every size row (``plan_variants`` found no error). A product named only by its size rows is
+    made from the first of them; its sizes take their price, cost, barcode, weight and stock at ``warehouse``."""
+    from django.core.exceptions import ValidationError
+
+    from apps.accounting.stock_adjustments import AdjustmentError, set_quantity
+    from apps.catalog import variant_groups, variant_merge
+    from apps.catalog.models import VariantGroup
+    from apps.orders.variant_stock import at
+    report = report if report is not None else {}
+    for key in ("parents_created", "variants_created", "variants_updated", "folded"):
+        report.setdefault(key, 0)
+    groups = {}
+    for row in variants:
+        groups.setdefault(row["parent"].lower(), []).append(row)
+    for parent_key, rows in groups.items():
+        product = Product.objects.filter(store=store, sku__iexact=parent_key).first()
+        made_here = product is None
+        folding = [row for row in rows if plans[row["number"]].fold is not None]
+        if folding:
+            # Sizes kept as products of their own become this product's sizes: stock moves without a journal,
+            # history stays on the old product, marketplace mappings follow (Gabung jadi varian).
+            first = next((r for r in rows if r["values"].get("name")), rows[0])
+            try:
+                product = variant_merge.merge(store, [(plans[r["number"]].fold,
+                    f"{plans[r['number']].varian} / {plans[r['number']].size}") for r in folding], parent=product,
+                    parent_name=first["values"].get("name", ""), parent_sku=rows[0]["parent"], actor=actor)
+            except variant_merge.MergeError as error:
+                raise ValueError(f"Baris {folding[0]['number']}: {error}") from error
+            if made_here:
+                report["parents_created"] += 1
+                if first["category"]:
+                    product.category = categories.get(first["category"])
+                    product.save(update_fields=["category"])
+            groups_here = {group.name.lower(): group for group in product.variant_groups.all()}
+            for row in folding:
+                plan = plans[row["number"]]
+                group = groups_here.get(plan.varian.lower())
+                if group is None:
+                    position = (product.variant_groups.order_by("-position").values_list("position", flat=True)
+                        .first() or 0) + 1
+                    group = groups_here[plan.varian.lower()] = VariantGroup.objects.create(product=product,
+                        name=plan.varian, sku="", position=position)
+                variant = product.variants.get(sku__iexact=row["sku"])
+                variant.group, variant.name = group, f"{group.name} / {plan.size}"[:160]
+                variant.attributes = variant_groups._attributes(group, plan.size)
+                variant.save(update_fields=["group", "name", "attributes"])
+                plan.variant = variant
+                report["folded"] += 1
+            made_here = False
+        if made_here:
+            first = next(r for r in rows if r["values"].get("name"))
+            values = {k: v for k, v in first["values"].items() if k not in SIZE_ONLY}
+            values["price"] = min(r["values"]["price"] for r in rows if "price" in r["values"])
+            base = slugify(values["name"])[:45] or "produk"
+            slug, n = base, 2
+            while Product.objects.filter(store=store, slug=slug).exists():
+                slug, n = f"{base}-{n}", n + 1
+            product = Product.objects.create(store=store, sku=rows[0]["parent"], slug=slug, is_active=True,
+                attributes=first["attributes"], category=categories.get(first["category"]) if first["category"]
+                else None, **values)
+            report["parents_created"] += 1
+        cache = {group.name.lower(): group for group in product.variant_groups.all()}
+        for row in rows:
+            plan, values = plans[row["number"]], row["values"]
+            try:
+                variant = ProductVariant.objects.get(pk=plan.variant.pk) if plan.variant is not None else None
+                if plan.fold is not None:
+                    report["variants_updated"] -= 1    # counted as folded, not as an update
+                if variant is None:
+                    group = cache.get(plan.varian.lower())
+                    if group is None:
+                        group = variant_groups.create_group(product, name=plan.varian, sizes=[plan.size],
+                            size_skus={plan.size: row["sku"]}, price=values.get("price"))
+                        cache[plan.varian.lower()] = group
+                        variant = group.sizes.get(sku=variant_groups.clean_sku(row["sku"]))
+                    else:
+                        variant = variant_groups._add_sizes(group, [plan.size], values.get("price"),
+                            {plan.size: row["sku"]})[0]
+                    report["variants_created"] += 1
+                else:
+                    report["variants_updated"] += 1
+                if variant.sku != row["sku"]:          # the SKU exactly as the file writes it (marketplace's own)
+                    variant.sku = row["sku"]
+                    variant.save()
+                changed = [name for name in SIZE_FIELDS if name in values and getattr(variant, name) != values[name]]
+                for name in changed:
+                    setattr(variant, name, values[name])
+                if changed:
+                    variant.save(update_fields=changed)
+                if row["stock"] is not None:
+                    variant.refresh_from_db()
+                    now = at(variant, warehouse)
+                    set_quantity(store, new_quantity=row["stock"], variant=variant, warehouse=warehouse,
+                        reason="opening" if row["stock"] > now else "correction", notes="Impor produk",
+                        actor=actor)
+            except variant_groups.VariantGroupError as error:
+                raise ValueError(f"Baris {row['number']}: {error}") from error
+            except AdjustmentError as error:
+                raise ValueError(f"Baris {row['number']}: {error}") from error
+            except ValidationError as error:
+                raise ValueError(f"Baris {row['number']}: {'; '.join(error.messages)}") from error
+        if made_here:
+            prices = [v.price for v in product.variants.all() if v.price is not None]
+            if prices and product.price != min(prices):
+                product.price = min(prices)
+                product.save(update_fields=["price"])
+    return report
+
+
 def import_summary(plans):
     return {"create": sum(p.action == "create" for p in plans), "update": sum(p.action == "update" for p in plans),
         "unchanged": sum(p.action == "update" and not p.changes for p in plans),
         "error": sum(p.action == "error" for p in plans)}
 
 
-def import_products(store, parsed, *, actor=None, key="sku"):
+def import_products(store, parsed, *, actor=None, key="sku", report=None):
     """Add or update products, matched by SKU (``key="sku"``) or by name, with a fixed number of queries per
-    batch rather than per row. Refuses the whole file when any row cannot be applied (``plan_import``).
-    The store row lock serialises this with Product.save()'s SKU uniqueness check."""
+    batch rather than per row, then the size rows (``sku_induk``, ``apply_variants``). Refuses the whole file when
+    any row cannot be applied (``plan_import``). The store row lock serialises this with Product.save()'s SKU
+    uniqueness check. ``report`` (a dict) gets the size counts."""
     _lock_store(store.id)
-    plans = plan_import(store, parsed, key=key)
-    bad = next((p for p in plans if p.action == "error"), None)
+    every_plan = plan_import(store, parsed, key=key)
+    bad = next((p for p in every_plan if p.action == "error"), None)
     if bad:
         raise ValueError(f"Baris {bad.number}: {bad.error}.")
-    new_count = sum(p.action == "create" for p in plans)
+    all_rows = parsed
+    parsed, variant_rows = split_rows(store, all_rows)
+    by_number = {p.number: p for p in every_plan}
+    plans = [by_number[row["number"]] for row in parsed]
+    parent_keys = {row["parent"].lower() for row in variant_rows}
+    known = {sku.lower() for sku in Product.objects.filter(store=store).values_list("sku", flat=True)}
+    new_parents = len(parent_keys - known - {row["sku"].lower() for row in parsed})
+    new_count = sum(p.action == "create" for p in plans) + new_parents
     # Imported rows are saved active, so they all count toward the plan's product limit.
     touched = [p.product.pk for p in plans if p.product is not None]
     limit_error = product_limit_error(store, new_count + len(touched) + Product.objects.filter(
@@ -322,7 +612,7 @@ def import_products(store, parsed, *, actor=None, key="sku"):
         defaults={"name": "Gudang Utama", "priority": 10})
 
     from apps.catalog.categories import ensure_paths
-    categories = ensure_paths(store, [row["category"] for row in parsed])
+    categories = ensure_paths(store, [row["category"] for row in all_rows])
 
     taken_slugs = set(Product.objects.filter(store=store).values_list("slug", flat=True))
     to_create, to_update, product_of = [], [], {}
@@ -373,6 +663,8 @@ def import_products(store, parsed, *, actor=None, key="sku"):
     for row in parsed:
         product_id = product_ids[row["number"]]
         level = levels.get(product_id)
+        if row["is_parent"] or row["sku"].lower() in parent_keys:
+            continue                     # a SKU induk holds no stock: its sizes do
         if level is None:
             if row["stock"] is None and actions[row["number"]] == "update":
                 continue                 # an existing product with a blank stock cell keeps its stock
@@ -410,7 +702,10 @@ def import_products(store, parsed, *, actor=None, key="sku"):
             source_id=sources.get(level.pk, ""))
         for level in changed]
     InventoryMovement.objects.bulk_create(movements, batch_size=BULK_BATCH_SIZE)
-    return len(to_create), len(to_update)
+    report = report if report is not None else {}
+    apply_variants(store, parsed, variant_rows, by_number, warehouse=warehouse, categories=categories, actor=actor,
+        report=report)
+    return len(to_create) + report["parents_created"], len(to_update)
 
 
 
@@ -446,18 +741,28 @@ def merchant_product_import_template(request):
     response["Content-Disposition"] = 'attachment; filename="template-produk.csv"'
     response.write("\ufeff")
     writer = csv.writer(response)
-    writer.writerow(["name", "sku", "price", "stock", "category", "description", "weight_grams", "length_cm",
-        "width_cm", "height_cm", "brand", "barcode", "color", "size", "material", "image_url", "cost_price",
+    # Retail rule: a product with sizes has one SKU induk (model code, no stock) and one row per colour × size, each
+    # with its own SKU, price and stock; a product without sizes is one row with its SKU and no sku_induk.
+    head = ["name", "sku_induk", "sku", "color", "size", "price", "cost_price", "stock", "barcode", "category",
+        "description", "weight_grams", "length_cm", "width_cm", "height_cm", "brand", "material", "image_url",
         "condition", "model_number", "min_order", "max_order", "country_of_origin", "warranty_type", "warranty_months",
         "shelf_life_days", "bpom_number", "halal_number", "sni_number", "dangerous_goods", "insurance_required",
-        "showcase", "video_url", "size_chart_url", "shopee_category", "tokopedia_category", "Atribut: Gaya"])
-    writer.writerow(["Sepatu M 41 Hitam", "M2601-41-Black", "1198000", "10", "Sepatu", "Sepatu kets pria", "900", "32",
-        "20", "12", "Patuh", "8991234567890", "Hitam", "41", "Kulit sintetis", "", "450000",
-        "Baru", "M2601", "1", "5", "Indonesia", "Garansi toko", "6", "", "", "", "", "Tidak", "Tidak",
-        "Sepatu Pria", "", "", "Sepatu Pria > Sneakers", "Sepatu Pria > Sneakers", "Kasual"])
-    writer.writerow(["Celana Hitam L", "CLN-002", "149000", "25", "Pakaian", "", "600", "30", "25", "4", "", "", "Hitam",
-        "L", "Katun", "", "90000", "Baru", "", "1", "", "Indonesia", "", "", "", "", "", "", "", "",
-        "Celana", "", "", "Pakaian Pria > Celana", "", ""])
+        "showcase", "video_url", "size_chart_url", "shopee_category", "tokopedia_category", "Atribut: Gaya"]
+    writer.writerow(head)
+    shoe = {"name": "Sepatu M2601", "sku_induk": "M2601", "category": "Sepatu", "description": "Sepatu kets pria",
+        "weight_grams": "900", "length_cm": "32", "width_cm": "20", "height_cm": "12", "brand": "Patuh",
+        "material": "Kulit sintetis", "condition": "Baru", "model_number": "M2601", "country_of_origin": "Indonesia",
+        "warranty_type": "Garansi toko", "warranty_months": "6", "showcase": "Sepatu Pria",
+        "shopee_category": "Sepatu Pria > Sneakers", "tokopedia_category": "Sepatu Pria > Sneakers",
+        "Atribut: Gaya": "Kasual", "price": "1198000", "cost_price": "450000"}
+    for color, code, size, stock, barcode in (("Hitam", "BLK", "41", "10", "8991234567890"),
+            ("Hitam", "BLK", "42", "8", "8991234567891"), ("Putih", "WHT", "41", "5", "8991234567892")):
+        writer.writerow([{**shoe, "sku": f"M2601-{code}-{size}", "color": color, "size": size, "stock": stock,
+            "barcode": barcode}.get(column, "") for column in head])
+    writer.writerow([{"name": "Celana Hitam L", "sku": "CLN-002", "price": "149000", "cost_price": "90000",
+        "stock": "25", "category": "Pakaian", "weight_grams": "600", "length_cm": "30", "width_cm": "25",
+        "height_cm": "4", "material": "Katun", "condition": "Baru", "min_order": "1", "country_of_origin": "Indonesia",
+        "showcase": "Celana", "shopee_category": "Pakaian Pria > Celana"}.get(column, "") for column in head])
     return response
 
 
@@ -492,12 +797,16 @@ def merchant_product_import(request):
                 plans = plan_import(store, parsed, key=key)
                 context.update(plans=plans[:300], more=max(0, len(plans) - 300), summary=import_summary(plans))
                 return render(request, "merchant/_product_import_preview.html", context)
+            report = {}
             with transaction.atomic():
-                created, updated = import_products(store, parsed, actor=request.user, key=key)
+                created, updated = import_products(store, parsed, actor=request.user, key=key, report=report)
                 AuditLog.objects.create(store=store, actor=request.user, action="products.csv_imported",
                     object_type="Product", object_id="bulk", details={"created": created,
-                        "updated": updated, "rows": len(rows), "key": key})
-            messages.success(request, f"Impor selesai: {created} produk dibuat, {updated} diperbarui.")
+                        "updated": updated, "rows": len(rows), "key": key, **report})
+            sizes = (f" Varian (SKU per warna × ukuran): {report['variants_created']} baru, "
+                f"{report['variants_updated']} diperbarui." if report.get("variants_created")
+                or report.get("variants_updated") else "")
+            messages.success(request, f"Impor selesai: {created} produk dibuat, {updated} diperbarui.{sizes}")
             return redirect("merchant-entity-list", section="products")
         except (UnicodeDecodeError, csv.Error, ValueError) as error:
             if request.POST.get("action") == "preview":

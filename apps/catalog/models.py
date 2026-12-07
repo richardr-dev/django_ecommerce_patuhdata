@@ -427,7 +427,8 @@ class VariantGroup(models.Model):
     only describes and shows them together (``catalog/variant_groups.py``)."""
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variant_groups")
     name = models.CharField(max_length=80)
-    # The varian's own SKU (e.g. M3601-BLACK); each size's SKU starts with it (M3601-BLACK-41).
+    # No longer used (2026-12-07): a varian has no SKU of its own; each size (ProductVariant) is the one SKU that is
+    # sold and counted. Kept so older rows and migrations stay intact.
     sku = models.CharField(max_length=60, blank=True)
     image = models.FileField(upload_to=StoreUploadPath("products"), blank=True)
     attributes = models.JSONField(default=dict, blank=True)

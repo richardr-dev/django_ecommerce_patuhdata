@@ -1,7 +1,7 @@
-{# Step 3 of the product page: one row per varian (Black, White) with its photo, SKU and sizes. Adding and changing happen in the varian dialog (catalog/variant_groups.py); stock is kept apart (Kelola stok, receipts) and only shown here. #}
+{# Step 3 of the product page: one row per varian (Black, White) with its photo and sizes; every size has its own SKU (the varian has none). Adding and changing happen in the varian dialog (catalog/variant_groups.py); stock is kept apart (Kelola stok, receipts) and only shown here. #}
 <section class="variant-card" id="variants">
   <header class="vg-sec-head"><div><h2 id="pf-s3"><span class="pf-num">3</span>Varian</h2>
-    <p>Mis. varian <b>Black</b> dan <b>White</b>, masing-masing dengan ukurannya. Stok diisi terpisah lewat Kelola stok.</p></div>
+    <p>Mis. varian <b>Black</b> dan <b>White</b>, masing-masing dengan ukurannya. <b>Setiap ukuran punya satu SKU</b> (sama dengan SKU variasi di marketplace) dan stoknya sendiri; SKU di atas menjadi <b>SKU induk</b> (kode model) tanpa stok. Stok diisi lewat Kelola stok atau Terima barang.</p></div>
     {% if form.instance.pk %}<button type="button" class="btn" data-open="vg-add">+ Tambah varian</button>
     {% else %}<button type="button" class="btn" data-vn-add>+ Tambah varian</button>{% endif %}
   </header>
@@ -11,12 +11,11 @@
      person adds (Bahan, Motif...) are listed in vg_attr_keys; each row's value is vg_attr_<row>_<column>.{% endcomment %}
   <input type="hidden" name="vg_attr_keys" value="{{ new_varian_keys_json|default:'[]' }}" data-vn-keys>
   <div class="vn-table" data-vn-table {% if not new_varian_rows %}hidden{% endif %}>
-    <div class="vn-row vn-head" data-vn-head><span>Foto</span><span>Nama varian</span><span>SKU varian</span><span>Ukuran</span></div>
+    <div class="vn-row vn-head" data-vn-head><span>Foto</span><span>Nama varian</span><span>Ukuran</span></div>
     <div data-vn-rows>
     {% for r in new_varian_rows %}<div class="vn-row" data-vn-row data-index="{{ r.index }}">
       {% include "merchant/_photo_tile.html" with name="vg_photo_"|add:r.index label="Foto varian" url="" remove="" %}
       <input name="vg_name_{{ r.index }}" value="{{ r.name }}" maxlength="80" placeholder="mis. Black" aria-label="Nama varian" data-vn-name>
-      <input name="vg_sku_{{ r.index }}" value="{{ r.sku }}" maxlength="60" placeholder="mis. M3601-BLK" required aria-label="SKU varian" data-vn-sku{% if r.sku %} data-typed="1"{% endif %}>
       <input name="vg_sizes_{{ r.index }}" value="{{ r.sizes }}" placeholder="39-50 atau S, M, L" aria-label="Ukuran" data-size-input data-size-name="vg_size_{{ r.index }}" data-sku-name="vg_size_sku_{{ r.index }}" autocomplete="off">
       {% for value in r.values %}<input name="vg_attr_{{ r.index }}_{{ forloop.counter0 }}" value="{{ value }}" maxlength="80" data-vn-attr>{% endfor %}
       <button type="button" class="vn-remove" data-vn-remove aria-label="Hapus varian ini">&times;</button>
@@ -31,7 +30,6 @@
   <template data-vn-template><div class="vn-row" data-vn-row data-index="__i__">
       {% include "merchant/_photo_tile.html" with name="vg_photo___i__" label="Foto varian" url="" remove="" %}
       <input name="vg_name___i__" maxlength="80" placeholder="mis. Black" aria-label="Nama varian" data-vn-name>
-      <input name="vg_sku___i__" maxlength="60" placeholder="mis. M3601-BLK" required aria-label="SKU varian" data-vn-sku>
       <input name="vg_sizes___i__" placeholder="39-50 atau S, M, L" aria-label="Ukuran" data-size-input data-size-name="vg_size___i__" data-sku-name="vg_size_sku___i__" autocomplete="off">
       <button type="button" class="vn-remove" data-vn-remove aria-label="Hapus varian ini">&times;</button>
       <div class="vg-size-skus" data-size-skus data-sku-check-url="{% url 'merchant-sku-check' %}" hidden></div>
@@ -45,13 +43,13 @@
     if (!box || !tpl || !add) return;
     var keys = []; try { keys = JSON.parse(keysInput.value || "[]"); } catch (e) { keys = []; }
     var next = 0; box.querySelectorAll("[data-vn-row]").forEach(function (r) { next = Math.max(next, +r.dataset.index + 1); });
-    function columns() {   // the grid: photo, name, SKU, sizes, one column per attribute, remove
-      var cols = "64px minmax(90px,1.1fr) minmax(100px,1.1fr) minmax(80px,.9fr)" + " minmax(80px,1fr)".repeat(keys.length) + " 28px";
+    function columns() {   // the grid: photo, name, sizes, one column per attribute, remove
+      var cols = "64px minmax(100px,1.1fr) minmax(120px,1.3fr)" + " minmax(80px,1fr)".repeat(keys.length) + " 28px";
       [head].concat([].slice.call(box.querySelectorAll("[data-vn-row]"))).forEach(function (r) { r.style.gridTemplateColumns = cols; });
       keysInput.value = JSON.stringify(keys);
     }
-    function renderHead() {   // Foto, Nama, SKU, Ukuran, then one heading per attribute column (× removes it)
-      while (head.children.length > 4) head.removeChild(head.lastChild);
+    function renderHead() {   // Foto, Nama, Ukuran, then one heading per attribute column (× removes it)
+      while (head.children.length > 3) head.removeChild(head.lastChild);
       keys.forEach(function (key, k) {
         var cell = document.createElement("span"); cell.className = "vn-keyhead";
         cell.appendChild(document.createTextNode(key));
@@ -81,6 +79,14 @@
     function sync() {
       var has = box.querySelectorAll("[data-vn-row]").length > 0;
       table.hidden = !has; empty.hidden = has;
+      // With variants the product's own SKU is only the SKU induk (model code): sold and counted are the sizes' SKUs.
+      var skuBox = document.querySelector('#product-form [name="sku"]'), skuWrap = skuBox && skuBox.closest(".pf-field");
+      if (skuWrap) {
+        var label = skuWrap.querySelector("label"), help = skuWrap.querySelector(".pf-help");
+        if (label && label.firstChild) label.firstChild.nodeValue = has ? "SKU induk " : "SKU ";
+        if (help) { help.dataset.plain = help.dataset.plain || help.textContent;
+          help.textContent = has ? "Kode model (SKU Induk di marketplace). Tidak punya stok: yang dijual dan dihitung stoknya adalah SKU tiap ukuran di bawah." : help.dataset.plain; }
+      }
       // A product with varian keeps its stock per size: the single "Stok awal" field would only confuse.
       ["initial_stock", "warehouse"].forEach(function (name) {
         var input = document.querySelector('#product-form [name="' + name + '"]'), wrap = input && input.closest(".pf-field");
@@ -114,8 +120,8 @@
     <article class="vl-row">
       <div class="vl-photo"><span>{{ g.name|slice:":1"|upper }}</span>{% if g.image_url %}<img src="{{ g.image_url }}" alt="" onerror="this.remove()">{% endif %}</div>
       <div class="vl-main">
-        <div class="vl-name"><b>{{ g.name }}</b>{% if g.sku %}<small>{{ g.sku }}</small>{% endif %}{% for k, v in g.attributes.items %}<em class="vl-attr">{{ k }}: <b>{{ v }}</b></em>{% endfor %}</div>
-        <div class="vl-sizes">{% for v in g.sizes.all %}<span class="{% if not v.is_active %}off{% elif v.stock_shown < 0 %}minus{% elif v.stock_shown == 0 %}empty{% endif %}" title="{{ v.sku }} · stok {{ v.stock_shown }}">{{ v.size|default:v.name }}<small>{{ v.stock_shown }}</small></span>{% empty %}<small class="muted">Belum ada ukuran</small>{% endfor %}</div>
+        <div class="vl-name"><b>{{ g.name }}</b>{% for k, v in g.attributes.items %}<em class="vl-attr">{{ k }}: <b>{{ v }}</b></em>{% endfor %}</div>
+        <div class="vl-sizes">{% for v in g.sizes.all %}<span class="{% if not v.is_active %}off{% elif v.stock_shown < 0 %}minus{% elif v.stock_shown == 0 %}empty{% endif %}" title="SKU {{ v.sku }} · stok {{ v.stock_shown }}">{{ v.size|default:v.name }}<small>{{ v.stock_shown }}</small><code class="vl-sku">{{ v.sku }}</code></span>{% empty %}<small class="muted">Belum ada ukuran</small>{% endfor %}</div>
       </div>
       <button type="button" class="btn vl-edit" data-open="vg-edit-{{ g.pk }}">Ubah</button>
     </article>
@@ -123,10 +129,10 @@
     {% if ungrouped_sizes %}<article class="vl-row">
       <div class="vl-photo"><span>–</span></div>
       <div class="vl-main"><div class="vl-name"><b>Tanpa varian</b><small>ukuran lama</small></div>
-        <div class="vl-sizes">{% for v in ungrouped_sizes %}<span class="{% if not v.is_active %}off{% elif v.stock_shown < 0 %}minus{% elif v.stock_shown == 0 %}empty{% endif %}" title="{{ v.sku }} · stok {{ v.stock_shown }}">{{ v.name }}<small>{{ v.stock_shown }}</small></span>{% endfor %}</div></div>
+        <div class="vl-sizes">{% for v in ungrouped_sizes %}<span class="{% if not v.is_active %}off{% elif v.stock_shown < 0 %}minus{% elif v.stock_shown == 0 %}empty{% endif %}" title="SKU {{ v.sku }} · stok {{ v.stock_shown }}">{{ v.name }}<small>{{ v.stock_shown }}</small><code class="vl-sku">{{ v.sku }}</code></span>{% endfor %}</div></div>
     </article>{% endif %}
     {% if not form.instance.variant_groups.exists and not ungrouped_sizes %}<p class="vg-empty">Belum ada varian. Tekan <b>Tambah varian</b>.</p>{% endif %}
   </div>
-  <p class="vl-legend">Angka kecil = stok. Minus (mis. −2) berarti sudah terjual sebelum barangnya diterima; penerimaan berikutnya menutupnya.</p>
+  <p class="vl-legend">Di bawah tiap ukuran: SKU-nya. Angka kecil = stok. Minus (mis. −2) berarti sudah terjual sebelum barangnya diterima; penerimaan berikutnya menutupnya.</p>
   {% endif %}
 </section>

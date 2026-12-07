@@ -1,4 +1,4 @@
-{% load icons static %}{# Add / change a varian (colour, model): photo on the left, name, SKU, sizes (SKU and price each), attributes as name/value rows, notes. Outside the product form, posted on its own. #}
+{% load icons static %}{# Add / change a varian (colour, model): photo on the left, name, sizes (one SKU and price each; the varian has no SKU), attributes as name/value rows, notes. Outside the product form, posted on its own. #}
 {% with product=form.instance %}{% if product.pk %}
 <template id="vg-attr-row"><div class="vg-attr-row"><input name="attr_key" maxlength="40" placeholder="mis. Bahan" aria-label="Nama atribut"><input name="attr_val" maxlength="80" placeholder="mis. Mesh" aria-label="Isi atribut"><button type="button" class="vn-remove" data-attr-remove aria-label="Hapus atribut">&times;</button></div></template>
 <dialog id="vg-add" class="pd-dialog" aria-labelledby="vg-add-title" style="width:min(640px,calc(100vw - 32px))">
@@ -9,10 +9,7 @@
       <div class="vg-top">
         {% include "merchant/_photo_tile.html" with name="photo" label="Foto varian" url="" remove="" %}
         <div class="vg-top-fields">
-          <div class="vg-row2">
-            <label class="field"><span>Nama varian</span><input name="name" id="vg-add-name" required maxlength="80" placeholder="mis. Black, White"></label>
-            <label class="field"><span>SKU varian</span><input name="sku" id="vg-add-sku" required maxlength="60" placeholder="mis. {{ product.sku|default:'M3601' }}-BLK" autocomplete="off"></label>
-          </div>
+          <label class="field"><span>Nama varian <em>(warna / model)</em></span><input name="name" id="vg-add-name" required maxlength="80" placeholder="mis. Black, White"></label>
           <div class="vg-row2">
             <label class="field"><span>Ukuran</span><input name="sizes" required placeholder="39-50 atau S, M, L" data-size-input data-size-name="new_size" data-sku-name="new_size_sku" autocomplete="off"></label>
             <label class="field"><span>Harga <em>(kosong = harga produk)</em></span><input name="price" data-rupiah inputmode="numeric" placeholder="{{ product.price|floatformat:0 }}"></label>
@@ -20,6 +17,7 @@
         </div>
       </div>
       <div class="vg-size-skus" data-size-skus data-sku-check-url="{% url 'merchant-sku-check' %}" hidden></div>
+      <p class="dp-help" style="margin:0">Setiap ukuran punya satu SKU sendiri, sama dengan SKU variasi di Shopee / TikTok Shop (mis. {{ product.sku|default:'M3601' }}-BLK-41). Varian tidak punya SKU sendiri; {{ product.sku|default:'SKU produk' }} menjadi SKU induk tanpa stok.</p>
       <div class="field"><span>Atribut <em>(opsional)</em></span>
         <div class="vg-attrs-edit" data-attr-rows></div>
         <button type="button" class="btn vg-attr-add" data-attr-add>+ Tambah atribut</button></div>
@@ -36,10 +34,9 @@
     <div class="vg-form">
       <div class="vg-top">
         {% include "merchant/_photo_tile.html" with name="photo" label="Foto varian" url=g.image_url remove="remove_photo" %}
-        <div class="vg-top-fields"><div class="vg-row2">
-          <label class="field"><span>Nama varian</span><input name="name" required maxlength="80" value="{{ g.name }}"></label>
-          <label class="field"><span>SKU varian</span><input name="sku" required maxlength="60" value="{{ g.sku }}"></label>
-        </div></div>
+        <div class="vg-top-fields">
+          <label class="field"><span>Nama varian <em>(warna / model)</em></span><input name="name" required maxlength="80" value="{{ g.name }}"></label>
+        </div>
       </div>
       <div class="field"><span>Ukuran</span>
         {% if g.sizes.all %}<div class="vg-size-table" role="table" aria-label="Ukuran varian {{ g.name }}">

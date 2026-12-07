@@ -80,12 +80,10 @@ def merchant_variant_group(request, product_id):
     action, post = request.POST.get("action", ""), request.POST
     try:
         if action == "add":
-            service.require_sku(post.get("sku", ""))
             sizes, skus = typed_sizes(post)
             group = service.create_group(product, name=post.get("name", ""),
                 sizes=sizes, size_skus=skus, photo=request.FILES.get("photo"),
-                fields=_fields(post), price=_price(post.get("price")),
-                sku=post.get("sku", ""), notes=post.get("notes", ""))
+                fields=_fields(post), price=_price(post.get("price")), notes=post.get("notes", ""))
             audit_log(store, request.user, "product.variant_group_added", product, varian=group.name,
                 sizes=group.sizes.count())
             messages.success(request, f"Varian {group.name} dengan {group.sizes.count()} ukuran ditambahkan. Stok "
@@ -93,14 +91,13 @@ def merchant_variant_group(request, product_id):
         elif action in {"edit", "delete"}:
             group = get_object_or_404(VariantGroup, pk=post.get("group") or 0, product=product)
             if action == "edit":
-                service.require_sku(post.get("sku", ""))
                 before = group.sizes.count()
                 sizes, skus = typed_sizes(post)
                 group = service.update_group(group, name=post.get("name", ""),
                     photo=request.FILES.get("photo"), remove_photo=post.get("remove_photo") == "1",
                     fields=_fields(post),
                     add_sizes=sizes, new_size_skus=skus, price=_price(post.get("price")),
-                    sku=post.get("sku", ""), notes=post.get("notes", ""),
+                    notes=post.get("notes", ""),
                     size_skus={int(k[9:]): v for k, v in post.items() if k.startswith("size_sku_") and k[9:].isdigit()},
                     size_prices={int(k[11:]): _price(v) for k, v in post.items()
                         if k.startswith("size_price_") and k[11:].isdigit()})

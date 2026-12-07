@@ -209,7 +209,14 @@ class ProductForm(StyledModelForm):
             self.fields[name].widget.attrs.setdefault("placeholder", text)
         self.fields["min_order"].required = False
         self.fields["sku"].help_text = ("Kode barang Anda sendiri, sama dengan SKU di Shopee / TikTok Shop supaya pesanan "
-            "cocok otomatis.")
+            "cocok otomatis. Bila produk punya varian, ini menjadi SKU induk dan setiap ukuran punya SKU sendiri.")
+        self.has_variants = bool(self.instance.pk and self.instance.variants.filter(is_active=True).exists())
+        if self.has_variants:
+            # Retail rule: with variants the product's own SKU is only the model code (SKU Induk); each size is
+            # the SKU that is sold and counted, so the parent holds no stock.
+            self.fields["sku"].label = "SKU induk"
+            self.fields["sku"].help_text = ("Kode model (SKU Induk di marketplace). Tidak punya stok dan tidak dijual "
+                "sendiri: invoice, stok dan marketplace memakai SKU tiap ukuran di bagian Varian.")
         self.fields["condition"].required = False
         self.fields["warranty_type"].required = False
         self.fields["dangerous_goods"].required = False
@@ -727,16 +734,15 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
 
     @staticmethod
     def _group(product, name):
-        """The varian a row names ("Black"): the product's existing one, else a new one with the suggested SKU."""
+        """The varian a row names ("Black"): the product's existing one, else a new one (a varian has no SKU)."""
         if not name:
             return None
         from apps.catalog.models import VariantGroup
-        from apps.catalog.variant_groups import suggested_sku
         found = product.variant_groups.filter(name__iexact=name).first()
         if found:
             return found
         position = (product.variant_groups.order_by("-position").values_list("position", flat=True).first() or 0) + 1
-        return VariantGroup.objects.create(product=product, name=name[:80], sku=suggested_sku(product, name),
+        return VariantGroup.objects.create(product=product, name=name[:80], sku="",
             position=position)
 
     def save_all(self, product, actor):

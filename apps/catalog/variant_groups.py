@@ -1,5 +1,11 @@
 """Varian with sizes: one varian (a colour, a motif, a model) has one photo, its own fields and many sizes.
 
+The SKU rule (retail standard, as Shopee / TikTok Shop / Shopify; user decision 2026-12-07): a product has one
+**SKU induk** (the model code), and every item that is sold and counted has exactly **one SKU**: a product without
+variants is that item itself; a product with variants has one SKU per colour × size, and its SKU induk then holds no
+stock and is never sold. The varian (colour) is only a name, photo and fields grouping its sizes: it has **no SKU of
+its own** (``VariantGroup.sku`` is kept for old rows and no longer used).
+
 Each size is an ordinary ``ProductVariant`` with its own SKU, price and stock, so stock per warehouse, invoices,
 marketplace SKU mapping and the books keep working on the size. The ``VariantGroup`` only describes the sizes and
 shows them together. A size is named "<varian> / <size>" (e.g. "Hitam / 41") and carries
@@ -85,12 +91,6 @@ def _code(text):
     return re.sub(r"[^A-Z0-9]+", "", (text or "").upper())[:20]
 
 
-def suggested_sku(product, group_name):
-    """The varian's SKU when none is typed: the product's SKU and the varian's name (M3601 + Black → M3601-BLACK)."""
-    base = product.sku or _code(product.name) or f"P{product.pk}"
-    return "-".join(part for part in (base, _code(group_name)) if part)[:60]
-
-
 def clean_sku(text):
     """A SKU as typed: no spaces, upper case, at most 60 characters."""
     return re.sub(r"\s+", "", (text or "")).upper()[:60]
@@ -133,8 +133,9 @@ def check_size_skus(store_id, rows, *, ignore=()):
 
 
 def _sku_for(group, size):
-    """Only for imports and other automatic callers that give no SKU: varian SKU + size, made unique."""
-    stem = "-".join(part for part in (group.sku, _code(size)) if part)[:76]
+    """Only for imports and other automatic callers that give no SKU: SKU induk + varian + size, made unique."""
+    stem = "-".join(part for part in (group.product.sku or f"P{group.product_id}", _code(group.name), _code(size))
+        if part)[:76]
     candidate, n = stem, 2
     while True:
         try:
@@ -163,7 +164,7 @@ def _attributes(group, size):
 
 def _add_sizes(group, sizes, price, skus=None):
     """Make the sizes not there yet. ``skus`` ``{size: SKU}`` is what a person typed: required for every new size and
-    used exactly as typed (``check_size_skus``). Without it (imports) the SKU is the varian SKU plus the size."""
+    used exactly as typed (``check_size_skus``). Without it (imports) the SKU is SKU induk + varian + size."""
     taken = {variant.size for variant in group.sizes.all()}
     sizes = [size for size in sizes if size not in taken]
     typed = None
@@ -182,9 +183,9 @@ def _add_sizes(group, sizes, price, skus=None):
 
 @transaction.atomic
 def create_group(product, *, name, sizes, photo=None, fields=None, price=None, sku="", notes="", size_skus=None):
-    """A new varian with its sizes (each a SKU with stock 0). ``sku`` is the varian's own SKU (default: the
-    product's SKU and the name). ``size_skus`` ``{size: SKU}`` is what the person typed for each size (the product
-    pages always send it); without it each size's SKU is the varian SKU plus the size. Returns the group."""
+    """A new varian with its sizes (each a SKU with stock 0). A varian has no SKU of its own: ``sku`` is accepted
+    from older callers and ignored. ``size_skus`` ``{size: SKU}`` is what the person typed for each size (the product
+    pages always send it); without it each size's SKU is SKU induk + varian + size. Returns the group."""
     product = Product.objects.select_for_update().get(pk=product.pk)
     _check_product(product)
     name = " ".join((name or "").split())[:80]
@@ -195,11 +196,9 @@ def create_group(product, *, name, sizes, photo=None, fields=None, price=None, s
     if product.variant_groups.filter(name__iexact=name).exists():
         raise VariantGroupError(f"Varian “{name}” sudah ada di produk ini.")
     validate_photo(photo)
-    sku = clean_sku(sku) or suggested_sku(product, name)
-    _check_group_sku(product, sku)
     position = (product.variant_groups.order_by("-position").values_list("position", flat=True).first() or 0) + 1
     try:
-        group = VariantGroup.objects.create(product=product, name=name, sku=sku, attributes=fields or {},
+        group = VariantGroup.objects.create(product=product, name=name, sku="", attributes=fields or {},
             notes=(notes or "").strip()[:1000], position=position, **({"image": photo} if photo else {}))
     except IntegrityError:
         raise VariantGroupError(f"Varian “{name}” sudah ada di produk ini.") from None
@@ -207,36 +206,13 @@ def create_group(product, *, name, sizes, photo=None, fields=None, price=None, s
     return group
 
 
-def _check_group_sku(product, sku, exclude=None):
-    """A varian SKU is unique in the product and is not another product's or size's SKU in the company."""
-    others = product.variant_groups.filter(sku__iexact=sku)
-    if exclude is not None:
-        others = others.exclude(pk=exclude.pk)
-    if others.exists():
-        raise VariantGroupError(f"SKU varian {sku} sudah dipakai varian lain produk ini.")
-    try:
-        ensure_store_sku_available(product.store_id, sku)
-    except ValidationError:
-        raise VariantGroupError(f"SKU varian {sku} sudah dipakai produk atau ukuran lain di perusahaan ini.") from None
-
-
-def require_sku(sku):
-    """The page never invents a varian SKU (user decision 2026-11-30): the person types it."""
-    if not clean_sku(sku):
-        raise VariantGroupError("Isi SKU varian, mis. M3601-BLK.")
-
-
 @transaction.atomic
 def update_group(group, *, name=None, photo=None, remove_photo=False, fields=None, add_sizes=(), price=None,
         sku=None, notes=None, size_skus=None, size_prices=None, new_size_skus=None):
-    """Rename, change the SKU, photo, fields or notes, add sizes, and/or change a size's SKU (``size_skus``:
+    """Rename, change the photo, fields or notes, add sizes, and/or change a size's SKU (``size_skus``:
     ``{variant id: new SKU}``). The sizes' names and attributes follow; their SKUs change only when typed, so
-    marketplace mappings keep working."""
+    marketplace mappings keep working. ``sku`` (the old varian SKU) is ignored: a varian has none."""
     group = VariantGroup.objects.select_for_update().select_related("product").get(pk=group.pk)
-    if sku is not None:
-        sku = clean_sku(sku) or suggested_sku(group.product, name or group.name)
-        _check_group_sku(group.product, sku, exclude=group)
-        group.sku = sku
     if notes is not None:
         group.notes = notes.strip()[:1000]
     if name is not None:

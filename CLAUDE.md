@@ -1101,15 +1101,34 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   own address redirects to `/login/` (or the dashboard when signed in), and the storefront gate lets
   it through. A store's own subdomain or custom domain, and `?store=slug` links ("Lihat toko"), keep the
   storefront; `/start/` and `/stores/` stay reachable. Tests run with it off (`tests/conftest.py`).
+- **The SKU rule (retail standard, user decision 2026-12-07: "parent SKU and variant SKU", like Shopee / TikTok Shop /
+  Shopify):** every item that is sold and counted has exactly **one SKU** with its stock. A product without variants is
+  that item. A product with variants has a **SKU induk** (the model code, `Product.sku`, labelled "SKU induk" on the
+  product page and Kelola stok) that holds **no stock and is never sold**, and **one SKU per colour × size**
+  (`ProductVariant.sku`). The varian (colour / model, `VariantGroup`) is only a name, photo and fields: it has **no SKU of
+  its own** (`VariantGroup.sku` is kept for old rows, written "" and never shown; the dialogs and new-product rows have no
+  "SKU varian" box; `create_group(sku=)` / `update_group(sku=)` ignore it). Never add a second SKU level again.
+  **Impor produk with sizes** (`setup_views.split_rows` / `plan_variants` / `apply_variants`, tests `VariantImportTests`
+  in `tests/test_product_import.py`): column `sku_induk` (aliases sku induk, kode induk, parent sku); a row whose
+  sku_induk differs from its sku is one size of that product (`color` = varian, `size` = ukuran; empty → Standar / All
+  Size), with its own price, cost_price, barcode, weight and stock (set at Gudang Utama through `set_quantity`: movement
+  before the books start, Penyesuaian after, which needs a cost price). Rows sharing a sku_induk are one product (made
+  from the first row when new, price = the lowest size price); a row with sku_induk = sku is the product's own row and
+  may not carry stock. A size is matched by its SKU, else by colour + size (its SKU then changes to the file's), else
+  made; SKUs are kept exactly as written. A row without sku_induk whose SKU is already a size updates that size. **A SKU
+  that is still a product of its own** (sizes kept as separate products) is folded into the SKU induk with
+  `variant_merge.merge` (stock moves without a journal, history stays on the old product, mappings follow), unless
+  `variant_merge._problems` names a reason. Refused: a SKU of another product's size, a colour + size twice, a SKU induk
+  that is a size, or a SKU induk product still holding stock without sizes. The CSV template shows the pattern (M2601 with
+  M2601-BLK-41 / -42 / M2601-WHT-41, and a product without sizes).
 - **Varian & ukuran** (`catalog/variant_groups.py`, model `VariantGroup`, `ProductVariant.group`, migration
   `catalog/0032`; view `catalog/variant_group_views.py` at `/books/stock/produk/<id>/varian/` (POST add / edit /
   delete, permission `catalog.edit`); cards in `merchant/product_variants.html`, dialogs in
   `_variant_group_dialogs.html` after the product form; tests `tests/test_variant_groups.py`; 2026-11-30). One varian
   (a colour, motif, model) has one photo (PNG/JPG/WebP ≤ 5 MB, Pillow-checked), free fields ("Warna: Hitam") and many
-  sizes. Each varian has its own SKU (`VariantGroup.sku`, typed or suggested `<product SKU>-<NAME>`, unique per product)
-  and notes. It is step 3 of the product page ("Varian", right after Foto): a saved product lists one
+  sizes. A varian has notes but **no SKU** (see the SKU rule above). It is step 3 of the product page ("Varian", right after Foto): a saved product lists one
   compact row per varian (photo, name, SKU, size chips with stock) and edits in the dialog (per-size SKU and price, add
-  sizes, "39-50" = 12 sizes); a new product takes varian rows inside its own form (`vg_name_<i>`, `vg_sku_<i>`,
+  sizes, "39-50" = 12 sizes); a new product takes varian rows inside its own form (`vg_name_<i>`,
   `vg_sizes_<i>`, `vg_photo_<i>`, made by `views._create_typed_varian` in the same transaction; a wrong row saves
   nothing and keeps what was typed), and "Stok awal" hides while rows exist. The SKU table, Lainnya, attribute
   columns, the option builder and Harga grosir are no longer on the product page (saved wholesale tiers are kept:
@@ -1120,7 +1139,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `vg_size_<i>` / `vg_size_sku_<i>` on a new product; `variant_groups.check_size_skus` refuses an empty SKU, one typed
   twice, or one another item uses, naming the size and the owner, and saves nothing; live check
   `merchant-sku-check` `/books/stock/produk/cek-sku/`; tests `tests/test_size_skus.py`). Only callers that pass no
-  `size_skus` (the marketplace product import, tests) still get `<varian SKU>-<SIZE>`; an existing size's SKU changes
+  `size_skus` (the marketplace product import, tests) get `<SKU induk>-<VARIAN>-<SIZE>`; an existing size's SKU changes
   in the dialog's per-size fields (`update_group(size_skus=)`, swaps allowed), attributes `{"Varian", fields…, "Ukuran"}`, **stock 0** (stock comes through Kelola stok / receipts /
   Penyesuaian). Refused: digital products, products with larger units, a product holding stock without variants (use
   Gabung jadi varian), a duplicate varian name, deleting a varian while a size holds stock (sizes with history are
@@ -1187,7 +1206,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   "Periksa dulu" (htmx, `_product_import_preview.html`) shows per row baru / perbarui (what changes) / perbaiki and writes
   nothing; one bad row refuses the whole file. Headers in Indonesian and Accurate's item list are mapped by
   `HEADER_ALIASES` (incl. panjang/lebar/tinggi, one "dimensi" column "32x20x12", merek, barcode, warna, ukuran, bahan; any
-  column "Atribut: X" merges into `attributes`). Variant SKUs are refused (variants are not imported).
+  column "Atribut: X" merges into `attributes`). Sizes come in with `sku_induk` rows (see the SKU rule).
 - **Siapkan pembukuan** (`orders/onboarding.py:books_setup_steps`, Beranda; tests `tests/test_books_setup.py`): five steps in a
   shop's order (tax profile, kas & bank, products with cost price, saldo awal, first sale), each ticked from data with a hint
   saying what is missing. The automatic "Kas & bank utama" alone does not tick the bank step. The CSV product import

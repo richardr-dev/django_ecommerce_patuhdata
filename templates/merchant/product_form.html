@@ -5,7 +5,7 @@
 <div class="pg-head">
   <div><span class="pg-kicker">Persediaan › <a href="{% url 'merchant-entity-list' 'products' %}">Semua produk</a></span>
     <h1>{% if editing %}{{ product.name }}{% else %}Produk baru{% endif %}</h1>
-    <p>{% if editing %}SKU {{ product.sku }}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
+    <p>{% if editing %}{% if form.has_variants %}SKU induk {{ product.sku }} · {{ product.variants.count }} SKU varian{% else %}SKU {{ product.sku }}{% endif %}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
     {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah lagi</button>{% endif %}
     <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
