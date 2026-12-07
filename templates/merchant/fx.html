@@ -1,0 +1,23 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Utang mata uang asing{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Utang mata uang asing</h1><p>Tagihan supplier dalam USD, CNY, dan mata uang lain yang belum lunas. Di akhir bulan, nilai ulang dengan kurs penutupan agar neraca memakai kurs terbaru; jurnalnya dibalik otomatis besok harinya.</p></div>
+  <div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-bill-new' %}">{% icon "plus" %} Tagihan baru</a></div></div>
+
+<div class="tiles">{% for code, row in exposure.items %}<div class="tile {% if forloop.first %}accent{% endif %}"><small>{{ code }} terbuka</small><strong>{{ code }} {{ row.foreign|floatformat:2 }}</strong><span>tercatat {{ row.book|rp }} · {{ row.bills }} tagihan</span></div>{% empty %}<div class="tile"><small>Utang valas</small><strong>Tidak ada</strong><span>Pilih mata uang saat membuat tagihan supplier.</span></div>{% endfor %}</div>
+
+{% if bills %}<section class="panel"><header><h2>Tagihan terbuka</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Supplier</th><th class="num">Total</th><th class="num">Kurs tagihan</th><th class="num">Sisa tercatat</th><th>Jatuh tempo</th></tr></thead><tbody>
+{% for b in bills %}<tr><td><a class="rowlink" href="{% url 'merchant-bill-detail' b.pk %}">{{ b.number|default:"Tagihan" }}</a><small>{{ b.bill_date|date:"d M Y" }}</small></td><td>{{ b.supplier.name }}</td><td class="num">{{ b.currency }} {{ b.foreign_total|floatformat:2 }}</td><td class="num">{{ b.rate|floatformat:"-2" }}</td><td class="num">{{ b.amount_due|rp }}</td><td>{{ b.due_date|date:"d M Y"|default:"—" }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+{% if can_edit %}<section class="panel"><header><div><h2>Nilai ulang akhir bulan</h2><p>Pakai kurs tengah BI atau Kurs Pajak (KMK) pada tanggal penutupan. Selisihnya masuk Laba/Rugi selisih kurs (belum terealisasi).</p></div></header>
+<form method="post" class="p-5 grid gap-4 md:grid-cols-3">{% csrf_token %}
+  <label class="field"><span>Tanggal penutupan</span><input type="date" name="date" value="{{ month_end }}" required></label>
+  {% for code, row in exposure.items %}<label class="field"><span>Kurs 1 {{ code }}</span><input name="rate_{{ code }}" inputmode="decimal" placeholder="mis. 16.250"></label>{% endfor %}
+  <div class="md:col-span-3"><button class="btn-primary" data-confirm="Nilai ulang tagihan valas dengan kurs ini? Jurnalnya dibalik besok harinya." data-confirm-tone="neutral">{% icon "check" %} Nilai ulang</button></div>
+</form></section>{% endif %}{% endif %}
+
+{% if history %}<section class="panel"><header><h2>Penilaian ulang terakhir</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Tagihan</th><th class="num">Sisa valas</th><th class="num">Kurs</th><th class="num">Selisih</th></tr></thead><tbody>
+{% for h in history %}<tr><td>{{ h.date|date:"d M Y" }}</td><td>{{ h.bill.number|default:"Tagihan" }}<small>{{ h.bill.supplier.name }}</small></td><td class="num">{{ h.currency }} {{ h.foreign_open|floatformat:2 }}</td><td class="num">{{ h.rate|floatformat:"-2" }}</td><td class="num">{% if h.amount > 0 %}rugi {{ h.amount|rp }}{% else %}laba {{ h.amount|abs|rp }}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+{% endblock %}

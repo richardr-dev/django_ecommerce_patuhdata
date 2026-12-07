@@ -42,6 +42,7 @@ COGS, FEES = "5100", "6100"
 DEPRECIATION, OTHER_INCOME, ASSET_GAIN, BANK_CHARGES = "6950", "7100", "7200", "8100"
 PREPAID, ALLOWANCE, ACCRUED = "1550", "1255", "2310"  # Biaya dibayar di muka, Cadangan kerugian piutang, Utang biaya
 BAD_DEBT, INTEREST = "6970", "8200"  # Beban piutang tak tertagih, Beban bunga
+FX_GAIN, FX_LOSS = "7300", "8300"  # Laba / rugi selisih kurs (foreign-currency bills, ``fx.py``)
 STOCK_DIFFERENCE = "6960"  # Selisih persediaan: what a stok opname found missing (debit) or extra (credit)
 # Penyesuaian stok (accounting/stock_adjustments.py): goods written off for a stated reason.
 DAMAGED_STOCK, SAMPLES = "6965", "6250"  # Persediaan rusak & kedaluwarsa / Sampel & promosi barang
@@ -132,8 +133,10 @@ CHART = [
     (BAD_DEBT, "Beban piutang tak tertagih", "expense"),
     (PPH_FINAL_EXPENSE, "Beban PPh final", "expense"),
     (INTEREST, "Beban bunga", "expense"),
+    (FX_LOSS, "Rugi selisih kurs", "expense"),
     ("9100", "Beban pajak penghasilan", "expense"),
     (OTHER_INCOME, "Pendapatan lain-lain (bunga, dll.)", "revenue"),
+    (FX_GAIN, "Laba selisih kurs", "revenue"),
     (ASSET_GAIN, "Laba (rugi) pelepasan aset", "revenue"),
     (CASH_OVER, "Lebih kas kasir", "revenue"),
     (BANK_CHARGES, "Biaya administrasi bank", "expense"),

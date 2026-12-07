@@ -253,6 +253,12 @@ class Bill(models.Model):
     notes = models.TextField(blank=True)
     # Saldo awal: an unpaid bill carried over from the old books (books Utang usaha / Modal pemilik only).
     is_opening = models.BooleanField(default=False)
+    # A bill in a foreign currency (``accounting/fx.py``): the amounts above stay in the book currency at ``rate``
+    # (book currency per 1 unit on the bill date), so every report, aging and stock cost reads them unchanged;
+    # ``foreign_total`` is what the supplier asks in ``currency``. Empty currency = the book currency.
+    currency = models.CharField(max_length=3, blank=True)
+    rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    foreign_total = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     cost_center = models.ForeignKey("CostCenter", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="bills", verbose_name="Pusat biaya")
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -293,6 +299,7 @@ class BillItem(models.Model):
     variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.PROTECT, null=True,
         blank=True, related_name="+")
     received_quantity = models.PositiveIntegerField(default=0)
+    foreign_unit_price = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
 
     class Meta:
         ordering = ["id"]
@@ -317,6 +324,11 @@ class BillPayment(models.Model):
     bank_account = models.ForeignKey("BankAccount", on_delete=models.PROTECT, null=True,
         blank=True, related_name="+")
     withheld = models.DecimalField(max_digits=14, decimal_places=2, default=0)  # PPh held back from this payment
+    # A payment on a foreign-currency bill: ``foreign_amount`` at ``rate`` left the bank; ``amount`` is the part of
+    # the bill (book currency, at the bill's rate) it settles; the difference is ``fx_difference`` (loss > 0).
+    foreign_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    fx_difference = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     recorded_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -1363,3 +1375,58 @@ class CashCategory(models.Model):
     class Meta:
         ordering = ["direction", "category"]
         constraints = [models.UniqueConstraint(fields=["store", "key"], name="unique_cash_category")]
+
+
+class BupotSettings(models.Model):
+    """What Coretax e-Bupot needs that the books do not hold: the Kode Objek Pajak per kind of withholding (one
+    company's PPh 23 "jasa" is a different object than another's) and the company's NITKU. See ``tax/ebupot.py``."""
+    store = models.OneToOneField(Store, on_delete=models.CASCADE, related_name="bupot_settings")
+    codes = models.JSONField(default=dict, blank=True)     # {"pph23_jasa": "24-104-xx", ...}
+    nitku = models.CharField(max_length=22, blank=True)     # empty: NPWP + 000000
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class FxRevaluation(models.Model):
+    """Month-end revaluation of an open foreign-currency bill at the closing rate (unrealised selisih kurs), booked
+    ``("fx_revalue", id)`` on ``date`` and reversed the next day, so the bill's own figures never change."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="fx_revaluations")
+    bill = models.ForeignKey(Bill, on_delete=models.PROTECT, related_name="revaluations")
+    date = models.DateField()
+    currency = models.CharField(max_length=3)
+    rate = models.DecimalField(max_digits=18, decimal_places=6)
+    foreign_open = models.DecimalField(max_digits=16, decimal_places=2)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)   # payable up (loss) > 0
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "bill"]
+        constraints = [models.UniqueConstraint(fields=["bill", "date"], name="one_fx_revaluation_per_bill_day")]
+
+
+class BankFeed(models.Model):
+    """Mutasi otomatis: a bank account linked through a bank-data provider (Brick) so its statement lines arrive by
+    themselves (``accounting/bank_feeds.py``). The user's token is stored encrypted and never shown."""
+    CONNECTED, ERROR, DISCONNECTED = "connected", "error", "disconnected"
+    STATUSES = [(CONNECTED, "Terhubung"), (ERROR, "Gagal sinkron"), (DISCONNECTED, "Diputus")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="bank_feeds")
+    bank_account = models.OneToOneField("BankAccount", on_delete=models.CASCADE, related_name="feed")
+    provider = models.CharField(max_length=20, default="brick")
+    encrypted_token = models.TextField(blank=True)
+    status = models.CharField(max_length=14, choices=STATUSES, default=CONNECTED)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    synced_through = models.DateField(null=True, blank=True)
+    last_added = models.PositiveIntegerField(default=0)
+    last_error = models.CharField(max_length=300, blank=True)
+    connected_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def token(self):
+        from apps.integrations.secrets import decrypt
+        return decrypt(self.encrypted_token)
+
+    @token.setter
+    def token(self, value):
+        from apps.integrations.secrets import encrypt
+        self.encrypted_token = encrypt(value)

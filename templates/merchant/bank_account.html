@@ -36,6 +36,21 @@
   <div class="tile"><small>Jurnal belum ada di mutasi</small><strong>{{ summary.open_ledger_count }}</strong><span>Dicatat di buku, belum muncul di bank</span></div>
 </div>
 
+{% if feed and feed.status != "disconnected" %}
+<div class="notice {% if feed.status == 'error' %}bad{% else %}info{% endif %}" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <span><b>Mutasi otomatis {% if feed.status == 'error' %}gagal sinkron{% else %}aktif{% endif %}</b> · {% if feed.last_synced_at %}terakhir {{ feed.last_synced_at|date:"d M Y H:i" }}, {{ feed.last_added }} mutasi baru{% else %}belum pernah sinkron{% endif %}{% if feed.last_error %} · {{ feed.last_error }}{% endif %}. Mutasi baru masuk tiap jam dan langsung dicocokkan bila pasangannya jelas.</span>
+  {% if can_edit %}<span style="display:flex;gap:8px">
+    <form method="post" action="{% url 'merchant-bank-feed' bank.id %}">{% csrf_token %}<input type="hidden" name="action" value="sync"><button class="btn">{% icon "check" %} Sinkron sekarang</button></form>
+    <form method="post" action="{% url 'merchant-bank-feed' bank.id %}" data-confirm="Putuskan mutasi otomatis? Mutasi yang sudah masuk tetap ada.">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><button class="btn">Putuskan</button></form>
+  </span>{% endif %}
+</div>
+{% elif feed_ready and can_edit %}
+<div class="notice info" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <span><b>Mutasi otomatis</b> · Hubungkan rekening ini lewat Brick (BCA, Mandiri, BRI, BNI, dan lainnya) agar mutasi masuk sendiri tiap jam, tanpa unggah file. Akses hanya-baca: Brick tidak bisa memindahkan uang.</span>
+  <form method="post" action="{% url 'merchant-bank-feed' bank.id %}">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="btn-primary" data-no-loading>{% icon "link" %} Hubungkan rekening</button></form>
+</div>
+{% endif %}
+
 <nav class="tabs">
   <a href="?tab=match" class="{% if tab == 'match' %}on{% endif %}">Cocokkan <span class="count">{{ summary.unmatched_count }}</span></a>
   <a href="?tab=all" class="{% if tab == 'all' %}on{% endif %}">Semua mutasi bank</a>

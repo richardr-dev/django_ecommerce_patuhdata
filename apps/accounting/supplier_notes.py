@@ -54,6 +54,8 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
         raise NoteError("Tagihan ini tidak bisa diberi nota debit.")
     if bill.is_opening:
         raise NoteError("Tagihan saldo awal tidak memakai nota debit: bila sisanya salah, batalkan lalu catat lagi.")
+    if bill.currency:
+        raise NoteError(f"Nota debit untuk tagihan {bill.currency} belum didukung.")
     if not (reason or "").strip():
         raise NoteError("Tulis alasan retur.")
     picks = []

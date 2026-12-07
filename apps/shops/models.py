@@ -470,6 +470,10 @@ class PlatformSettings(models.Model):
     tiktok_app_key = models.CharField(max_length=60, blank=True)
     encrypted_tiktok_app_secret = models.TextField(blank=True)
     tiktok_service_id = models.CharField(max_length=60, blank=True)
+    # Brick (onebrick.io): the bank-data provider behind "Mutasi otomatis" (``accounting/bank_feeds.py``).
+    brick_client_id = models.CharField(max_length=80, blank=True)
+    encrypted_brick_client_secret = models.TextField(blank=True)
+    brick_live = models.BooleanField(default=False, help_text="Off: Brick sandbox; on: production.")
 
     @classmethod
     def get(cls):
@@ -484,6 +488,16 @@ class PlatformSettings(models.Model):
     def shopee_partner_key(self, value):
         from apps.integrations.secrets import encrypt
         self.encrypted_shopee_partner_key = encrypt(value)
+
+    @property
+    def brick_client_secret(self):
+        from apps.integrations.secrets import decrypt
+        return decrypt(self.encrypted_brick_client_secret)
+
+    @brick_client_secret.setter
+    def brick_client_secret(self, value):
+        from apps.integrations.secrets import encrypt
+        self.encrypted_brick_client_secret = encrypt(value)
 
     @property
     def tiktok_app_secret(self):

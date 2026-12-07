@@ -412,6 +412,11 @@ def merchant_bill_new(request):
             if not supplier:
                 raise ValueError("Pilih atau masukkan nama supplier.")
 
+            from . import fx
+            from .bank import parse_amount as _amount
+            currency = (request.POST.get("currency") or "").upper()
+            foreign = fx.foreign(store, currency)
+            rate = fx.parse_rate(request.POST.get("rate")) if foreign else None
             descs = request.POST.getlist("description[]")
             qtys = request.POST.getlist("qty[]")
             prices = request.POST.getlist("unit_price[]")
@@ -424,7 +429,10 @@ def merchant_bill_new(request):
                     continue
                 try:
                     qty = Decimal(qty_str)
-                    unit_price = Decimal(price_str.replace(",", ""))
+                    # A foreign price may carry cents ("12,50" or "12.50"); a rupiah one is plain digits.
+                    unit_price = _amount(price_str) if foreign else Decimal(price_str.replace(",", ""))
+                    if unit_price is None:
+                        continue
                 except (ValueError, InvalidOperation):
                     continue
                 lt = qty * unit_price
@@ -433,11 +441,13 @@ def merchant_bill_new(request):
                               "sku": sku})
 
             try:
-                tax = Decimal(request.POST.get("tax", "0").replace(",", "") or "0")
+                tax = ((_amount(request.POST.get("tax") or "0") or Decimal(0)) if foreign
+                    else Decimal(request.POST.get("tax", "0").replace(",", "") or "0"))
             except InvalidOperation:
                 tax = Decimal(0)
             bill = create_bill(store, supplier=supplier, lines=lines, bill_date=bill_date,
                 due_date=due_date, number=number, tax=tax, notes=notes, actor=request.user,
+                currency=currency if foreign else "", rate=rate,
                 category=request.POST.get("category") or "1400",
                 cost_center=CostCenter.objects.filter(store=store, is_active=True,
                     pk=request.POST.get("cost_center") or 0).first())
@@ -456,7 +466,20 @@ def merchant_bill_new(request):
     return render(request, "merchant/bill_new.html", _merchant_context(request, store,
         suppliers=suppliers, today=today, idem_key=_idem.new_key(), post=request.POST,
         rows=_posted_bill_rows(request) if request.method == "POST" else [], bill_categories=BILL_CATEGORIES,
-        cost_centers=CostCenter.objects.filter(store=store, is_active=True)))
+        cost_centers=CostCenter.objects.filter(store=store, is_active=True), **_currency_choices(store)))
+
+
+def _fx_open(bill):
+    from .fx import foreign_open
+    return foreign_open(bill) if bill.currency else None
+
+
+def _currency_choices(store):
+    from apps.shops.currency import for_store
+
+    from .fx import CURRENCIES
+    book = for_store(store).code
+    return {"book_code": book, "fx_currencies": [(code, label) for code, label in CURRENCIES.items() if code != book]}
 
 
 @login_required(login_url="/login/")
@@ -483,7 +506,15 @@ def merchant_bill_detail(request, bill_id):
                     messages.info(request, "Pembayaran ini sudah dicatat.")
                     return redirect("merchant-bill-detail", bill_id=bill.id)
                 try:
-                    amount = Decimal(request.POST.get("amount", "0").replace(",", ""))
+                    foreign_amount = rate = None
+                    if bill.currency:
+                        from . import fx
+                        from .bank import parse_amount as _amount
+                        foreign_amount = _amount(request.POST.get("foreign_amount") or "0") or Decimal(0)
+                        rate = fx.parse_rate(request.POST.get("rate"))
+                        amount = fx.to_book(foreign_amount, rate)       # what leaves the bank, for approval
+                    else:
+                        amount = Decimal(request.POST.get("amount", "0").replace(",", ""))
                     paid_on_str = request.POST.get("paid_on", "")
                     paid_on = datetime.date.fromisoformat(paid_on_str) if paid_on_str else datetime.date.today()
                     from .bank import bank_accounts
@@ -498,6 +529,8 @@ def merchant_bill_detail(request, bill_id):
                              "method": request.POST.get("method", "transfer"),
                              "reference": request.POST.get("reference", "")[:120],
                              "pph_kind": pph_kind, "pph_rate": pph_rate,
+                             "foreign_amount": str(foreign_amount) if foreign_amount is not None else None,
+                             "rate": str(rate) if rate is not None else None,
                              "bank_account_id": bank.pk if bank else None}, request.user, subject=bill)
                         run.finish("approval")
                         messages.info(request, "Pembayaran ini perlu persetujuan orang lain karena nilainya besar. "
@@ -510,7 +543,8 @@ def merchant_bill_detail(request, bill_id):
                     pay_bill(bill, amount=amount, paid_on=paid_on,
                         method=request.POST.get("method", "transfer"),
                         reference=request.POST.get("reference", "")[:120], actor=request.user,
-                        bank_account=bank, withholding=(pph_kind, pph_rate) if pph_kind else None)
+                        bank_account=bank, withholding=(pph_kind, pph_rate) if pph_kind else None,
+                        foreign_amount=foreign_amount, rate=rate)
                     run.finish("paid")
                     audit_log(store, request.user, "bill.paid", bill, amount=amount)
                     messages.success(request, "Pembayaran dicatat.")
@@ -545,7 +579,8 @@ def merchant_bill_detail(request, bill_id):
     amount_due = bill.amount_due
     today = timezone.localdate().isoformat()
     journal = entries_for(store, [("bill", bill.pk)] + [("bill_payment", p.pk) for p in payments]
-        + [("debit_note", n.pk) for n in bill.debit_notes.all()])
+        + [("debit_note", n.pk) for n in bill.debit_notes.all()]
+        + [(kind, r.pk) for r in bill.revaluations.all() for kind in ("fx_revalue", "fx_revalue_reversal")])
     ledger_tie = control_tie(journal, PAYABLE, Decimal(0) if bill.status == "void" else amount_due,
         credit_normal=True, label="Utang usaha")
     goods = [item for item in items if item.product_id]
@@ -558,6 +593,7 @@ def merchant_bill_detail(request, bill_id):
         paid_pct=min(100, int(amount_paid * 100 / bill.total)) if bill.total else 0,
         has_goods=bool(goods), to_receive=to_receive,
         payment_methods=BillPayment.METHOD_CHOICES, banks=_banks(store), pph_kinds=WITHHOLDING_KINDS,
+        fx_open=_fx_open(bill),
         idem_key=idempotency.new_key()))
 
 

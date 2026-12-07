@@ -62,12 +62,17 @@ def post_bill(bill, *, strict=False, actor=None):
 
 def post_bill_payment(payment, *, strict=False, actor=None):
     bill = payment.bill
+    bank_code = payment.bank_account.account.code if payment.bank_account_id else CASH
+    if payment.foreign_amount is not None:
+        from . import fx
+        amounts = fx.payment_amounts(payment, bank_code)
+        memo = (f"Bayar tagihan {bill.supplier.name} {bill.number} {bill.currency} {payment.foreign_amount:,.2f} "
+            f"kurs {payment.rate:,.2f}")
+    else:
+        amounts = {PAYABLE: payment.amount, WITHHELD: -payment.withheld, bank_code: -(payment.amount - payment.withheld)}
+        memo = f"Bayar tagihan {bill.supplier.name} {bill.number}".strip()
     return post_entry(bill.store, date=payment.paid_on, strict=strict, actor=actor,
-        source=("bill_payment", payment.pk),
-        memo=f"Bayar tagihan {bill.supplier.name} {bill.number}".strip(),
-        amounts={PAYABLE: payment.amount, WITHHELD: -payment.withheld,
-            (payment.bank_account.account.code if payment.bank_account_id else CASH):
-                -(payment.amount - payment.withheld)})
+        source=("bill_payment", payment.pk), memo=memo, amounts=amounts)
 
 
 def _find_goods(store, sku):
@@ -124,9 +129,28 @@ def receive_bill(bill, *, warehouse=None, actor=None):
 
 @transaction.atomic
 def create_bill(store, *, supplier, lines, bill_date, due_date=None, number="", tax=Decimal(0),
-        category="1400", notes="", actor=None, cost_center=None, receipt=None, opening=False):
+        category="1400", notes="", actor=None, cost_center=None, receipt=None, opening=False, currency="",
+        rate=None):
     """``lines`` is a list of dicts with description, qty, unit_price. ``receipt`` is the goods
-    receipt this bill invoices: its stock is already on the shelf, so the lines count as received."""
+    receipt this bill invoices: its stock is already on the shelf, so the lines count as received.
+    ``currency`` + ``rate``: the prices and ``tax`` are in that foreign currency and are converted at ``rate``
+    (``fx.py``); the bill keeps both."""
+    from . import fx
+    currency = (currency or "").upper()
+    if fx.foreign(store, currency):
+        fx.check_currency(currency)
+        if rate is None or Decimal(rate) <= 0:
+            raise PayableError(f"Isi kurs {currency} pada tanggal tagihan.")
+        if receipt or opening:
+            raise PayableError("Tagihan mata uang asing belum bisa dibuat dari penerimaan barang atau saldo awal.")
+        rate = Decimal(rate)
+        foreign_total = sum((Decimal(line["qty"]) * Decimal(line["unit_price"]) for line in lines), Decimal(0)) + tax
+        for line in lines:
+            line["foreign_unit_price"] = Decimal(line["unit_price"])
+            line["unit_price"] = fx.to_book(line["unit_price"], rate)
+        tax = fx.to_book(tax, rate)
+    else:
+        currency, rate, foreign_total = "", None, None
     if category not in dict(Bill._meta.get_field("category").choices):
         raise PayableError("Kategori tagihan tidak dikenal.")
     if not lines:
@@ -142,9 +166,11 @@ def create_bill(store, *, supplier, lines, bill_date, due_date=None, number="", 
         raise PayableError("Total tagihan harus lebih dari nol.")
     bill = Bill.objects.create(store=store, supplier=supplier, number=number, category=category,
         bill_date=bill_date, due_date=due_date, subtotal=subtotal, tax=tax, total=subtotal + tax,
-        notes=notes, created_by=actor, cost_center=cost_center, is_opening=opening)
+        notes=notes, created_by=actor, cost_center=cost_center, is_opening=opening, currency=currency, rate=rate,
+        foreign_total=foreign_total)
     BillItem.objects.bulk_create(BillItem(bill=bill, description=line["description"],
         quantity=line["qty"], unit_price=line["unit_price"], product=line["product"],
+        foreign_unit_price=line.get("foreign_unit_price"),
         variant=line["variant"], line_total=line["qty"] * line["unit_price"],
         received_quantity=int(line["qty"]) if receipt and line["product"] else 0) for line in lines)
     if receipt:
@@ -160,13 +186,17 @@ def create_bill(store, *, supplier, lines, bill_date, due_date=None, number="", 
 
 
 @transaction.atomic
-def pay_bill(bill, *, amount, paid_on, method="transfer", reference="", actor=None,
-        bank_account=None, withholding=None):
-    """``withholding`` is ``(kind, rate)``: PPh held back from this payment (on the part before PPN)."""
+def pay_bill(bill, *, amount=None, paid_on, method="transfer", reference="", actor=None,
+        bank_account=None, withholding=None, foreign_amount=None, rate=None):
+    """``withholding`` is ``(kind, rate)``: PPh held back from this payment (on the part before PPN).
+    A foreign-currency bill is paid with ``foreign_amount`` at ``rate`` instead of ``amount`` (``fx.settle``)."""
     bill = Bill.objects.select_for_update().get(pk=bill.pk)
     if bill.status in UNPOSTED_STATUSES:
         raise PayableError("Tagihan ini tidak bisa dibayar.")
-    if amount <= 0:
+    if bill.currency:
+        return _pay_foreign(bill, foreign_amount=foreign_amount, rate=rate, paid_on=paid_on, method=method,
+            reference=reference, actor=actor, bank_account=bank_account, withholding=withholding)
+    if amount is None or amount <= 0:
         raise PayableError("Jumlah pembayaran harus lebih dari nol.")
     if amount > bill.amount_due:
         raise PayableError(f"Pembayaran melebihi sisa tagihan (Rp{bill.amount_due:,.0f}).")
@@ -188,6 +218,32 @@ def pay_bill(bill, *, amount, paid_on, method="transfer", reference="", actor=No
         payment.save(update_fields=["withheld"])
     try:
         post_bill(bill, actor=actor)  # bills older than ledger posting
+        post_bill_payment(payment, strict=True, actor=actor)
+    except LedgerError as error:
+        raise PayableError(str(error)) from error
+    bill.status = Bill.STATUS_PAID if bill.amount_due <= 0 else Bill.STATUS_PARTIAL
+    bill.save(update_fields=["status"])
+    return payment
+
+
+def _pay_foreign(bill, *, foreign_amount, rate, paid_on, method, reference, actor, bank_account, withholding):
+    from . import fx
+    if withholding:
+        raise PayableError("PPh atas tagihan mata uang asing (PPh 26) belum didukung: catat lewat Kas & bank.")
+    if foreign_amount is None:
+        raise PayableError(f"Tagihan {bill.number or ''} dalam {bill.currency}: bayar dari halaman tagihannya, dengan "
+            f"jumlah {bill.currency} dan kurs hari bayar.")
+    if rate is None or Decimal(rate) <= 0:
+        raise PayableError(f"Isi kurs {bill.currency} pada tanggal bayar.")
+    try:
+        carrying, _cash, difference = fx.settle(bill, foreign_amount or 0, rate)
+    except fx.FxError as error:
+        raise PayableError(str(error)) from error
+    payment = BillPayment.objects.create(bill=bill, paid_on=paid_on, amount=carrying, method=method,
+        reference=reference, recorded_by=actor, bank_account=bank_account, foreign_amount=foreign_amount,
+        rate=Decimal(rate), fx_difference=difference)
+    try:
+        post_bill(bill, actor=actor)
         post_bill_payment(payment, strict=True, actor=actor)
     except LedgerError as error:
         raise PayableError(str(error)) from error

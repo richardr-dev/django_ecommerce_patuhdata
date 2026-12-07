@@ -11,7 +11,8 @@
     <h1 class="dp-title">{{ bill.number|default:"Tagihan supplier" }} <span class="pill pill-{{ bill.status }}">{{ bill.get_status_display }}</span></h1>
     <p class="dp-sub">
       Dari <b>{{ bill.supplier.name }}</b>
-      {% if bill.status != 'void' %} · Sisa utang <b>{{ amount_due|rp }}</b>{% endif %}
+      {% if bill.status != 'void' %} · Sisa utang <b>{{ amount_due|rp }}</b>{% if bill.currency %} ({{ bill.currency }} {{ fx_open|floatformat:2 }}){% endif %}{% endif %}
+      {% if bill.currency %} · <b>{{ bill.currency }} {{ bill.foreign_total|floatformat:2 }}</b> kurs {{ bill.rate|floatformat:"-2" }}{% endif %}
       {% if bill.amount_credited %} · Nota debit <b>{{ bill.amount_credited|rp }}</b>{% endif %}
       {% if bill.due_date %} · Jatuh tempo <b>{{ bill.due_date|date:"d M Y" }}</b>{% endif %}
     </p>
@@ -20,7 +21,7 @@
     {% if bill.status != 'void' and amount_due > 0 %}
     <button type="button" class="btn-primary" data-open="pay-dialog">{% icon "cash" %} Bayar tagihan</button>
     {% endif %}
-    {% if bill.status != 'void' and bill.status != 'draft' and amount_due > 0 and not bill.is_opening %}<a class="btn" href="{% url 'merchant-debit-note-new' %}?bill={{ bill.id }}">{% icon "truck" %} Retur ke supplier</a>{% endif %}
+    {% if bill.status != 'void' and bill.status != 'draft' and amount_due > 0 and not bill.is_opening and not bill.currency %}<a class="btn" href="{% url 'merchant-debit-note-new' %}?bill={{ bill.id }}">{% icon "truck" %} Retur ke supplier</a>{% endif %}
     {% if bill.status != 'void' and to_receive %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="receive">
       <button type="submit" class="btn">{% icon "box" %} Terima barang ({{ to_receive }})</button>
@@ -91,7 +92,7 @@
           <td><strong>{{ item.description }}</strong>{% if item.product_id %}<small>Stok · SKU {% if item.variant_id %}{{ item.variant.sku }}{% else %}{{ item.product.sku }}{% endif %}</small>{% endif %}</td>
           {% if has_goods %}<td class="num">{% if item.product_id %}{{ item.received_quantity }}{% else %}—{% endif %}</td>{% endif %}
           <td class="num">{{ item.quantity|floatformat:"-2" }}</td>
-          <td class="num">{{ item.unit_price|rp }}</td>
+          <td class="num">{{ item.unit_price|rp }}{% if item.foreign_unit_price is not None %}<small>{{ bill.currency }} {{ item.foreign_unit_price|floatformat:"-4" }}</small>{% endif %}</td>
           <td class="num"><strong>{{ item.line_total|rp }}</strong></td>
         </tr>
       {% endfor %}
@@ -135,6 +136,7 @@
         <li><strong>Tagihan dicatat</strong><small>{{ bill.bill_date|date:"d M Y" }} · {{ bill.total|rp }}</small></li>
         {% for pmt in payments %}
         <li class="ok"><strong><span>Dibayar</span><span>{{ pmt.amount|rp }}</span></strong>
+          {% if pmt.foreign_amount is not None %}<small>{{ bill.currency }} {{ pmt.foreign_amount|floatformat:2 }} kurs {{ pmt.rate|floatformat:"-2" }} · {% if pmt.fx_difference > 0 %}rugi kurs {{ pmt.fx_difference|rp }}{% elif pmt.fx_difference < 0 %}laba kurs {{ pmt.fx_difference|abs|rp }}{% else %}tanpa selisih kurs{% endif %}</small>{% endif %}
           <small>{{ pmt.paid_on|date:"d M Y" }} · {{ pmt.get_method_display }}{% if pmt.reference %} · {{ pmt.reference }}{% endif %}</small></li>
         {% endfor %}
         {% if bill.status == 'void' %}<li><strong>Tagihan dibatalkan</strong><small>Pencatatannya dibalik.</small></li>{% endif %}
@@ -152,16 +154,24 @@
     {% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="idem" value="{{ idem_key }}">
     <header><h2 id="pay-title">Bayar tagihan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div>
+      {% if bill.currency %}
+      <div class="field-row">
+        <label class="field"><span>Jumlah dibayar ({{ bill.currency }})</span><input name="foreign_amount" inputmode="decimal" value="{{ fx_open|stringformat:'s' }}" required></label>
+        <label class="field"><span>Kurs per 1 {{ bill.currency }} hari bayar</span><input name="rate" inputmode="decimal" placeholder="kurs bank" required></label>
+      </div>
+      <p class="dp-help">Sisa {{ bill.currency }} {{ fx_open|floatformat:2 }} tercatat {{ amount_due|rp }} (kurs tagihan {{ bill.rate|floatformat:"-2" }}). Selisih dengan kurs hari bayar dibukukan ke Laba/Rugi selisih kurs.</p>
+      {% else %}
       <label class="field"><span>Jumlah dibayar</span><input type="number" name="amount" value="{{ amount_due|floatformat:0 }}" min="1" max="{{ amount_due|floatformat:0 }}" step="1" required></label>
+      {% endif %}
       <div class="field-row">
         <label class="field"><span>Tanggal bayar</span><input type="date" name="paid_on" value="{{ today }}" required></label>
         <label class="field"><span>Metode</span><select name="method">{% for code, label in payment_methods %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></label>
       </div>
       {% if banks %}<label class="field"><span>Dibayar dari rekening</span><select name="bank_account"><option value="">Kas utama</option>{% for b in banks %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
       <label class="field"><span>No. referensi <em>(opsional)</em></span><input type="text" name="reference" maxlength="120" placeholder="No. transfer atau bukti bayar"></label>
-      <div class="field-row"><label class="field"><span>Potong PPh <em>(opsional)</em></span><select name="pph_kind" id="pph-kind"><option value="">Tidak ada</option>{% for code, label, tax, rate in pph_kinds %}<option value="{{ code }}" data-rate="{{ rate }}">{{ label }}</option>{% endfor %}</select></label>
+      {% if not bill.currency %}<div class="field-row"><label class="field"><span>Potong PPh <em>(opsional)</em></span><select name="pph_kind" id="pph-kind"><option value="">Tidak ada</option>{% for code, label, tax, rate in pph_kinds %}<option value="{{ code }}" data-rate="{{ rate }}">{{ label }}</option>{% endfor %}</select></label>
         <label class="field"><span>Tarif (%)</span><input name="pph_rate" id="pph-rate" inputmode="decimal" placeholder="otomatis"></label></div>
-      <p class="dp-help" id="pph-help" hidden>PPh dihitung dari nilai sebelum PPN. Bank membayar lebih sedikit; selisihnya jadi utang PPh yang disetor ke kas negara dan bukti potongnya dibuat.</p>
+      <p class="dp-help" id="pph-help" hidden>PPh dihitung dari nilai sebelum PPN. Bank membayar lebih sedikit; selisihnya jadi utang PPh yang disetor ke kas negara dan bukti potongnya dibuat.</p>{% endif %}
       <p class="dp-help">Kas berkurang dan utang ke {{ bill.supplier.name }} berkurang di buku besar.</p>
     </div>
     <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Simpan pembayaran</button></footer>

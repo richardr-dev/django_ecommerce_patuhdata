@@ -159,6 +159,9 @@ def run_cycle(batch_size):
     _run_task("invoice_batches", lambda: run_jobs(seconds=45), errors)   # large Buat banyak invoice runs
     from apps.channels.order_jobs import run_jobs as run_order_imports
     _run_task("order_imports", lambda: run_order_imports(seconds=45), errors)   # large marketplace order files
+    if _due("bank_feeds", 3600):
+        from apps.accounting.bank_feeds import sync_due
+        _run_task("bank_feeds", sync_due, errors)   # Mutasi otomatis (Brick): new bank lines, auto-matched
     if _due("ledger_backlog", 3600):
         _run_task("ledger_backlog", post_backlog, errors)
     if _due("renewals", 3600):

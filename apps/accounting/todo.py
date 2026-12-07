@@ -75,6 +75,14 @@ def todo_items(store, today, user=None):
     from .reordering import to_order_count
     add(to_order_count(store), "barang di bawah stok minimum perlu dipesan", reverse("merchant-reorder"),
         "Buat pesanan →", "truck", "warn")
+    from apps.shops.dates import tgl
+
+    from . import cash_forecast
+    short = cash_forecast.build(store, today)["short"]
+    if short:
+        items.append({"count": 1, "label": f"kas diperkirakan minus mulai minggu {tgl(short.start)}",
+            "url": reverse("merchant-cash-forecast"), "action": "Lihat proyeksi →", "icon": "trend-down",
+            "tone": "danger"})
     bills = due_soon(store, today)
     add(len(bills), "tagihan supplier jatuh tempo dalam 7 hari", reverse("merchant-payables"),
         "Bayar →", "truck")

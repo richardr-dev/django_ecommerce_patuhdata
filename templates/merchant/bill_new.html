@@ -23,6 +23,11 @@
           <label class="field"><span>Tanggal tagihan</span><input type="date" name="bill_date" value="{{ post.bill_date|default:today }}" required></label>
           <label class="field"><span>Jatuh tempo <em>(opsional)</em></span><input type="date" name="due_date" value="{{ post.due_date }}"></label>
         </div>
+        <div class="field-row">
+          <label class="field"><span>Mata uang tagihan</span><select name="currency" id="bill-currency"><option value="">{{ book_code }} (mata uang buku)</option>{% for code, label in fx_currencies %}<option value="{{ code }}"{% if post.currency == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label class="field" id="bill-rate-wrap"{% if not post.currency %} hidden{% endif %}><span>Kurs per 1 <b id="bill-rate-code">{{ post.currency|default:"USD" }}</b> pada tanggal tagihan</span><input name="rate" id="bill-rate" inputmode="decimal" value="{{ post.rate }}" placeholder="mis. 16.250"></label>
+        </div>
+        <p class="dp-help" id="bill-fx-help"{% if not post.currency %} hidden{% endif %}>Isi harga dan PPN dalam mata uang supplier. Tagihan dicatat di buku dalam {{ book_code }} dengan kurs ini; selisih kurs saat dibayar dibukukan ke Laba/Rugi selisih kurs.</p>
       </div></section>
 
     <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Item tagihan</h2><p>Isi SKU bila barang dagang, agar stok dan harga pokok ikut berubah.</p></div></div></header>
@@ -54,7 +59,24 @@
 (function () {
   var body = document.getElementById("items-body");
   function num(t){t=String(t==null?"":t).replace(/\s/g,"");if(!t)return 0;if(t.indexOf(",")>-1&&t.lastIndexOf(",")>t.lastIndexOf("."))t=t.replace(/\./g,"").replace(",",".");else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t))t=t.replace(/\./g,"");else t=t.replace(/,/g,"");return parseFloat(t)||0;}  /* 60000.00 (from the server) and 60.000 (typed) both read 60000 */
-  function fmt(n) { return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID"); }
+  var currency = document.getElementById("bill-currency");
+  function fmt(n) {
+    if (currency.value) return currency.value + " " + n.toLocaleString("id-ID", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID");
+  }
+  /* A foreign price has cents, so its boxes stop being rupiah boxes (which post whole digits only). */
+  function currencyMode() {
+    var foreign = !!currency.value;
+    document.getElementById("bill-rate-wrap").hidden = !foreign;
+    document.getElementById("bill-fx-help").hidden = !foreign;
+    document.getElementById("bill-rate").required = foreign;
+    document.getElementById("bill-rate-code").textContent = currency.value || "USD";
+    document.querySelectorAll(".price-input, #tax-input").forEach(function (input) {
+      if (foreign) { input.removeAttribute("data-rupiah"); input.setAttribute("inputmode", "decimal"); }
+      else if (!input.hasAttribute("data-rupiah")) { input.setAttribute("data-rupiah", ""); input.setAttribute("inputmode", "numeric"); }
+    });
+    recalc();
+  }
   function recalc() {
     var sub = 0;
     body.querySelectorAll("tr").forEach(function (row) {
@@ -72,14 +94,15 @@
   });
   document.getElementById("add-row").addEventListener("click", function () {
     body.appendChild(document.getElementById("row-template").content.firstElementChild.cloneNode(true));
-    if (window.pdBindRupiah) window.pdBindRupiah(body);
+    if (currency.value) currencyMode(); else if (window.pdBindRupiah) window.pdBindRupiah(body);
   });
   document.getElementById("supplier-select").addEventListener("change", function () {
     var isNew = this.value === "new";
     document.getElementById("new-supplier-wrap").style.display = isNew ? "" : "none";
     document.getElementById("supplier-name-input").required = isNew;
   });
-  recalc();
+  currency.addEventListener("change", currencyMode);
+  if (currency.value) currencyMode(); else recalc();
 })();
 </script>
 {% endblock %}

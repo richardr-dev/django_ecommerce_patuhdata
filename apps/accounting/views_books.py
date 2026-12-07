@@ -160,7 +160,13 @@ def merchant_bank_account(request, account_id):
     return render(request, "merchant/bank_account.html", _merchant_context(request, store,
         bank=bank, tab=tab, lines=shown, open_lines=open_lines, summary=summary,
         accounts=_grouped(_posting_accounts(store)), can_edit=_can_edit(request, store),
-        today=timezone.localdate().isoformat()))
+        today=timezone.localdate().isoformat(), feed=getattr(bank, "feed", None), feed_ready=_feed_ready(bank)))
+
+
+def _feed_ready(bank):
+    """Mutasi otomatis is offered for a bank (not cash) account once the partner has Brick keys."""
+    from .bank_feeds import keys
+    return bank.kind == "bank" and keys().ready
 
 
 def _reconcile_action(request, store, bank):

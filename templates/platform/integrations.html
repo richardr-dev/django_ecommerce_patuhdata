@@ -57,4 +57,27 @@
     </form>
   </div>
 
+  <div class="ln-card pi-card" id="brick">
+    <div class="pi-head"><h2>Brick · mutasi bank otomatis</h2>
+      <span class="pi-state{% if brick.ready %} ok{% endif %}">{% if brick.ready %}Kunci tersimpan{% if brick.source == "server" %} · dari server{% endif %} · {% if brick.live %}live{% else %}sandbox{% endif %}{% else %}Belum dipasang{% endif %}</span></div>
+    <ol class="pi-steps">
+      <li>Daftar di <a href="https://www.onebrick.io" target="_blank" rel="noopener">onebrick.io</a>, buat aplikasi Data API (mutasi rekening).</li>
+      <li>Salin Client ID dan Client secret ke sini (sandbox dulu). Setelah itu tiap perusahaan menekan "Hubungkan rekening" di halaman rekening banknya.</li>
+    </ol>
+    <label class="ln-field" style="margin-top:14px"><span>Redirect URL widget Brick</span><input class="ln-copy" readonly value="{{ brick_callback }}" onclick="this.select()" aria-label="Redirect URL Brick"></label>
+    <p class="ln-msg" style="margin-top:12px">Konektor belum diuji dengan Brick sungguhan. Uji dengan rekening sandbox, lalu periksa mutasi yang masuk.</p>
+    <form method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="section" value="brick">
+      <div class="ln-grid">
+        <label class="ln-field"><span>Client ID</span><span class="ln-input"><input name="brick_client_id" autocomplete="off" value="{% if post %}{{ post.brick_client_id }}{% else %}{{ conf.brick_client_id }}{% endif %}"></span></label>
+        <label class="ln-field"><span>Client secret</span><span class="ln-input"><input type="password" name="brick_client_secret" autocomplete="new-password" placeholder="{{ brick_secret_shown|default:'tempel client secret' }}"></span>
+          <span class="ln-help">{% if brick_secret_shown %}Kosongkan untuk tetap memakai yang tersimpan.{% else %}Belum ada secret tersimpan.{% endif %}</span></label>
+        <label class="ln-field"><span><input type="checkbox" name="brick_live" value="1"{% if conf.brick_live %} checked{% endif %}> Live (bukan sandbox)</span></label>
+      </div>
+      <div class="pi-actions">
+        <button class="ln-btn">Simpan kunci Brick</button>
+        {% if conf.brick_client_id %}<button class="pi-ghost pi-danger" name="clear" value="1" type="submit">Hapus kunci</button>{% endif %}
+      </div>
+    </form>
+  </div>
+
 {% endblock %}

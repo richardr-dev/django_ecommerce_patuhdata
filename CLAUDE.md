@@ -829,6 +829,41 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   may be blanked by Django's `SET_NULL`, a company's own log goes with it by `CASCADE`. (4) **history is never
   destroyed**: no migration may `RemoveField` / `DeleteModel` / `RenameField` / `RenameModel` (keep the column and stop
   using it) unless listed with its reason in `ALLOWED_DESTRUCTIVE`, and every `RunPython` / `RunSQL` has a reverse.
+- **Five additions of 2026-12-07** (user: "make this more useful"; tests `tests/test_ebupot.py`, `test_cash_forecast.py`,
+  `test_portfolio.py`, `test_fx.py`, `test_bank_feeds.py`):
+  - **e-Bupot Coretax** (`tax/ebupot.py`, `ebupot_views.py`, Pajak › PPh dipotong › e-Bupot `/books/tax/pph/ebupot/`,
+    1721-A1 at `/books/tax/pph/1721-a1/`; `BupotSettings`, migration `accounting/0041`): BPPU from PPh 23 / 4(2)
+    `Withholding` rows (payee 16-digit NPWP/NIK, Kode Objek Pajak, document = the bill or the expense), BPMP from posted
+    payroll lines, 1721-A1 per employee per year (same December recalculation as `pph21.annual`), one Excel
+    (BPPU / BPMP / Periksa). Kode Objek Pajak per kind is typed once (defaults only where one object exists: 21-100-01,
+    28-403-01); NITKU = NPWP + 000000 unless typed. Worksheets, **not yet import-tested in Coretax**.
+  - **Proyeksi kas** (`accounting/cash_forecast.py`, Kas & bank › Proyeksi kas `/books/accounting/bank/proyeksi/`): 13
+    weeks from today's money accounts; in = open invoices by due date (overdue → this week, shown apart), 1300 in week
+    2, recurring invoices (before PPN); out = open bills, payroll (posted unpaid now, then the last run each month end +
+    BPJS on the 10th), unpaid loan installments, tax calendar duties with an amount. Reads only. Beranda row when a week
+    closes below zero (`todo.py`).
+  - **Semua perusahaan** (`accounting/portfolio.py`, `/books/klien/`, sidebar Pengaturan when the person has 2+
+    companies, building icon in the topbar): every company the person reads the books of (`books.view` or auditor),
+    worst first: cash, late receivables, bills due ≤ 7 days, unmatched bank lines, tax overdue/soon, books closed
+    through; checks per company load afterwards by htmx (`/books/klien/<id>/kontrol/`).
+  - **Tagihan mata uang asing** (`accounting/fx.py`, migration `accounting/0042`, Pembelian › Utang mata uang asing
+    `/books/accounting/utang-valas/`; accounts **7300 Laba selisih kurs**, **8300 Rugi selisih kurs** in `CHART`): the
+    bill form takes a currency and the bill-date rate; prices and PPN are converted and stored in the book currency
+    (`Bill.subtotal/tax/total`, `BillItem.unit_price`), `Bill.currency/rate/foreign_total` and
+    `BillItem.foreign_unit_price` keep the supplier's figures, so aging, stock cost, reports and checks are unchanged.
+    `pay_bill(foreign_amount=, rate=)` settles the same share at the bill's rate (the last payment clears what is left);
+    bank out = foreign × day rate; the difference is realised kurs in the payment entry. `fx.revalue(date, rates)`
+    restates open foreign bills (`FxRevaluation`, `("fx_revalue", id)`) and reverses the next day
+    (`("fx_revalue_reversal", id)`). Refused on a foreign bill: PPh withholding (PPh 26), debit note, goods receipt /
+    saldo awal bills, the multi-bill payment (pay from the bill page). Not built: foreign sales invoices, foreign bank
+    accounts, fetching rates.
+  - **Mutasi otomatis** (`accounting/bank_feeds.py`, `views_feeds.py`, `BankFeed` (migration `accounting/0043`); Brick
+    partner keys on Konsol partner › Integrasi (`PlatformSettings.brick_*`, migration `shops/0041`,
+    `partner_keys.brick()`, fallback `BRICK_CLIENT_ID` / `BRICK_CLIENT_SECRET` / `BRICK_LIVE`)): "Hubungkan rekening" on a
+    bank account → Brick widget → `merchant-bank-feed-callback` (signed state, 1 h) stores the user token encrypted;
+    worker step `bank_feeds` (hourly) and "Sinkron sekarang" import `/v1/transaction/list` through
+    `bank.import_statement` (never twice) and `bank.auto_match`; nothing is booked by the feed. Brick's field names are
+    read only in `rows_from_brick`. **Not yet run against Brick.**
 - **Intercompany** (`accounting/intercompany.py`): brands of one Organization are separate legal entities.
   A transfer moves stock out of one store and into the other at the transfer price and posts one entry in
   each book (seller: 1260 Piutang antar perusahaan / 4150 Penjualan antar perusahaan and HPP / Persediaan;
@@ -1291,7 +1326,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
 
 ### Account codes
 
-1100–1199 cash and bank (one per `BankAccount`), 1200 gateway, 1250 piutang usaha,
+1100–1199 cash and bank (one per `BankAccount`), 1200 gateway, 7300/8300 laba/rugi selisih kurs, 1250 piutang usaha,
 1300 marketplace, 1400 persediaan, 1450 persediaan di mitra, 1500 PPN masukan, 1520 PPh dibayar di muka, 1525 PPh 22 dipungut marketplace, 1600/1690 aset
 tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh badan (PPh 29), 1530 PPh 25 dibayar di muka, 1540 klaim lebih bayar PPh badan, 9100 beban pajak penghasilan, 2310 utang biaya (akrual), 2200 belum teridentifikasi, 2300 utang usaha,
 2400 kredit pelanggan, 2500 pinjaman, 3100 modal, 3200 prive, 4100 penjualan, 4200 ongkir,

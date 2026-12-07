@@ -83,6 +83,7 @@
           {% endfor %}
         </select>
       </form>
+      <a class="pd-icon-link" href="{% url 'merchant-portfolio' %}" title="Semua perusahaan" aria-label="Semua perusahaan">{% icon "building" %}</a>
       {% endif %}
       <details class="pd-user">
         <summary aria-label="Akun"><span class="avatar">{{ request.user.username|slice:':1'|upper }}</span></summary>

@@ -1,0 +1,24 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Semua perusahaan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>Semua perusahaan</h1><p>Setiap perusahaan yang pembukuannya Anda pegang, yang paling butuh perhatian di atas. Klik nama untuk masuk ke perusahaan itu.</p></div></div>
+
+<div class="tiles">
+  <div class="tile accent"><small>Perusahaan</small><strong>{{ p.totals.companies }}</strong><span>{{ p.totals.open_month }} belum tutup buku bulan lalu</span></div>
+  <div class="tile {% if p.totals.tax_late %}warn{% endif %}"><small>Pajak terlambat</small><strong>{{ p.totals.tax_late }}</strong><span>kewajiban lewat jatuh tempo</span></div>
+  <div class="tile"><small>Piutang terlambat</small><strong>{{ p.totals.late_receivable|rp }}</strong><span>semua perusahaan</span></div>
+  <div class="tile"><small>Mutasi bank</small><strong>{{ p.totals.unmatched }}</strong><span>belum dicocokkan</span></div>
+</div>
+
+<section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Perusahaan</th><th>Perlu tindakan</th><th class="num">Kas &amp; bank</th><th class="num">Piutang terlambat</th><th class="num">Tagihan ≤ 7 hari</th><th>Pajak berikutnya</th><th>Tutup buku</th><th>Kontrol</th></tr></thead><tbody>
+{% for r in p.rows %}<tr>
+  <td><a class="rowlink" href="{% url 'merchant-dashboard' %}?store={{ r.store.id }}" data-no-soft><b>{{ r.store.name }}</b></a>{% if not r.full_books %}<small>Paket Starter</small>{% endif %}</td>
+  <td>{% for a in r.attention %}<small>• {{ a }}</small>{% empty %}<span class="pill pill-paid">Beres</span>{% endfor %}</td>
+  <td class="num">{{ r.cash|rp }}</td>
+  <td class="num">{% if r.late_invoices %}<a href="{% url 'merchant-receivables' %}?store={{ r.store.id }}" data-no-soft>{{ r.late_receivable|rp }}</a><small>{{ r.late_invoices }} invoice</small>{% else %}—{% endif %}</td>
+  <td class="num">{% if r.bills_due %}{{ r.bills_amount|rp }}<small>{{ r.bills_due }} tagihan</small>{% else %}—{% endif %}</td>
+  <td>{% if r.next_tax %}<a href="{% url 'merchant-tax-calendar' %}?store={{ r.store.id }}" data-no-soft>{{ r.next_tax.title }}</a><small>{% if r.next_tax.status == "overdue" %}<span class="text-red-600">terlambat · </span>{% endif %}{{ r.next_tax.due|date:"d M Y" }}</small>{% else %}—{% endif %}</td>
+  <td>{% if r.locked_through %}s.d. {{ r.locked_through|date:"d M Y" }}{% else %}belum pernah{% endif %}</td>
+  <td data-no-row hx-get="{% url 'merchant-portfolio-checks' r.store.id %}" hx-trigger="load" hx-swap="innerHTML"><small>memeriksa…</small></td>
+</tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

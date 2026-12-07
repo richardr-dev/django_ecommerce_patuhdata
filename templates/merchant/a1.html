@@ -1,0 +1,43 @@
+{% load books branding %}{% brand store as b %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1721-A1 {{ a.employee.name }} {{ a.year }}</title>
+<style>
+  :root{--ink:#012441;--muted:#5b7186;--line:#d6e6f0}*{box-sizing:border-box}
+  body{margin:0;background:#f2f4f7;color:var(--ink);font:13px/1.5 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+  .paper{max-width:780px;margin:24px auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px}
+  h1{margin:0;font-size:18px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:18px 0 6px}
+  .head{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+  table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px solid var(--line)}td.num{text-align:right;white-space:nowrap}td.n{width:34px;color:var(--muted)}
+  tr.key td{font-weight:700}.muted,small{color:var(--muted)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px}
+  .grid div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:3px 0}
+  .note{margin-top:16px;font-size:11px;color:var(--muted)}
+  .print{display:block;margin:0 auto 24px;border:0;border-radius:8px;background:#0b6fb8;color:#fff;padding:10px 22px;font:inherit;font-weight:600;cursor:pointer}
+  @media print{body{background:#fff}.paper{border:0;margin:0;max-width:none}.print{display:none}}
+</style></head><body>
+<div class="paper">
+  <div class="head"><div><h1>Bukti Pemotongan PPh Pasal 21 (1721-A1)</h1><small>Pegawai tetap · Tahun pajak {{ a.year }} · Masa {{ a.first_month }}–{{ a.last_month }}</small></div>
+    <div style="text-align:right"><b>{{ profile.legal_name|default:b.name }}</b><br><small>NPWP {{ profile.npwp|default:"—" }}{% if nitku %} · NITKU {{ nitku }}{% endif %}</small></div></div>
+  <h2>A. Identitas penerima penghasilan</h2>
+  <div class="grid"><div><span class="muted">Nama</span><b>{{ a.employee.name }}</b></div><div><span class="muted">NIK</span><span>{{ a.employee.nik|default:"—" }}</span></div>
+    <div><span class="muted">NPWP</span><span>{{ a.employee.npwp|default:"—" }}</span></div><div><span class="muted">Status PTKP</span><span>{{ a.ptkp_status }}</span></div>
+    <div><span class="muted">Jabatan</span><span>{{ a.employee.position|default:"—" }}</span></div><div><span class="muted">Bulan dibayar</span><span>{{ a.months }}</span></div></div>
+  <h2>B. Rincian penghasilan dan penghitungan PPh 21</h2>
+  <table>
+    <tr><td class="n">1</td><td>Gaji / pensiun</td><td class="num">{{ a.salary|amt }}</td></tr>
+    <tr><td class="n">3</td><td>Tunjangan tetap</td><td class="num">{{ a.allowance|amt }}</td></tr>
+    <tr><td class="n">5</td><td>Lembur, bonus, THR, dan imbalan lain</td><td class="num">{{ a.extra|amt }}</td></tr>
+    <tr><td class="n">6</td><td>Premi asuransi dibayar pemberi kerja (BPJS Kesehatan, JKK, JKM)</td><td class="num">{{ a.premiums|amt }}</td></tr>
+    <tr class="key"><td class="n">8</td><td>Jumlah penghasilan bruto</td><td class="num">{{ a.gross|amt }}</td></tr>
+    <tr><td class="n">9</td><td>Biaya jabatan</td><td class="num">({{ a.job_cost|amt }})</td></tr>
+    <tr><td class="n">10</td><td>Iuran pensiun / JHT / JP dibayar pegawai</td><td class="num">({{ a.pension|amt }})</td></tr>
+    <tr class="key"><td class="n">12</td><td>Penghasilan neto</td><td class="num">{{ a.net|amt }}</td></tr>
+    <tr><td class="n">15</td><td>PTKP ({{ a.ptkp_status }})</td><td class="num">({{ a.ptkp|amt }})</td></tr>
+    <tr class="key"><td class="n">16</td><td>Penghasilan kena pajak setahun (dibulatkan ribuan)</td><td class="num">{{ a.pkp|amt }}</td></tr>
+    <tr class="key"><td class="n">17</td><td>PPh 21 atas PKP (tarif Pasal 17)</td><td class="num">{{ a.tax|amt }}</td></tr>
+    <tr><td class="n">20</td><td>PPh 21 yang telah dipotong</td><td class="num">{{ a.withheld|amt }}</td></tr>
+    {% if a.difference %}<tr><td class="n"></td><td>Selisih belum dipotong / lebih potong</td><td class="num">{{ a.difference|amt }}</td></tr>{% endif %}
+  </table>
+  <p class="note">Disusun dari penggajian yang diposting di {{ b.name }}. Bukti potong resmi diterbitkan melalui Coretax (e-Bupot 21/26). Nomor baris mengikuti formulir 1721-A1.</p>
+</div>
+<button class="print" onclick="window.print()">Cetak</button>
+</body></html>

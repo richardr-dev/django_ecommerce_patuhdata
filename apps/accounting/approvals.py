@@ -59,7 +59,9 @@ def _bill_payment(store, p, actor):
     bank = BankAccount.objects.filter(pk=p.get("bank_account_id"), store=store).first() if p.get("bank_account_id") else None
     pay_bill(bill, amount=Decimal(p["amount"]), paid_on=datetime.date.fromisoformat(p["paid_on"]),
         method=p.get("method", "transfer"), reference=p.get("reference", ""), actor=actor, bank_account=bank,
-        withholding=(p["pph_kind"], p.get("pph_rate")) if p.get("pph_kind") else None)
+        withholding=(p["pph_kind"], p.get("pph_rate")) if p.get("pph_kind") else None,
+        foreign_amount=Decimal(p["foreign_amount"]) if p.get("foreign_amount") else None,
+        rate=Decimal(p["rate"]) if p.get("rate") else None)
     audit_log(store, actor, "bill.paid", bill, amount=p["amount"], approved=True)
 
 

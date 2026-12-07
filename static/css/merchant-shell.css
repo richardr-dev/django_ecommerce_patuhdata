@@ -2102,3 +2102,9 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #f2f4f7; }
 .mg-tiles a.tile { text-decoration: none; color: inherit; }
 @media (max-width: 1100px) { .mg-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .mg-inputs, .mg-out { grid-template-columns: 1fr; } }
+
+/* Topbar link to Semua perusahaan (shown with two or more companies) */
+.pd-icon-link { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+  border: 1px solid var(--ds-line, #d6e6f0); border-radius: 8px; background: #fff; color: var(--ds-primary, #0b6fb8); }
+.pd-icon-link:hover { background: var(--ds-frost, #eaf7fe); }
+.pd-icon-link .ico { width: 18px; height: 18px; }

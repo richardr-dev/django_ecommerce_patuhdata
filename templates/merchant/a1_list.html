@@ -1,0 +1,11 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Bukti potong 1721-A1{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>Bukti potong 1721-A1</h1><p>Penghasilan dan PPh 21 setahun per pegawai tetap, dari penggajian yang diposting. Berikan ke karyawan untuk SPT Tahunan mereka.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-ebupot' %}">e-Bupot</a></div></div>
+<form method="get" class="toolbar no-print"><label class="field"><span>Tahun</span><select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></label></form>
+<section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Pegawai</th><th>Masa</th><th class="num">Bruto</th><th class="num">PKP</th><th class="num">PPh 21 terutang</th><th class="num">Dipotong</th><th class="num">Selisih</th></tr></thead><tbody>
+{% for a in rows %}<tr><td><a class="rowlink" href="{% url 'merchant-a1' a.employee.pk year %}" target="_blank" rel="noopener" data-no-soft><b>{{ a.employee.name }}</b></a><small>{{ a.ptkp_status }}</small></td><td>{{ a.first_month }}–{{ a.last_month }}</td><td class="num">{{ a.gross|rp }}</td><td class="num">{{ a.pkp|rp }}</td><td class="num">{{ a.tax|rp }}</td><td class="num">{{ a.withheld|rp }}</td><td class="num">{% if a.difference %}<b class="text-amber-600">{{ a.difference|rp }}</b>{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada penggajian yang diposting pada {{ year }}.</td></tr>{% endfor %}</tbody>
+{% if rows %}<tfoot><tr><td colspan="7"><small>Selisih ≠ 0 berarti PPh 21 masa terakhir belum dihitung ulang (Desember atau bulan keluar): posting penggajian Desember dulu.</small></td></tr></tfoot>{% endif %}</table></div></section>
+{% endblock %}

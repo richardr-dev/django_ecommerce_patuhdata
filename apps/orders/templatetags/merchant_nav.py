@@ -77,12 +77,14 @@ NAV = [
             Link("Biaya perolehan", "merchant-landed-costs", match=("/books/accounting/biaya-perolehan/",)),
             Link("Supplier", "merchant-suppliers", match=("/books/accounting/suppliers/",)),
             Link("Umur utang", "merchant-payables"),
+            Link("Utang mata uang asing", "merchant-fx"),
             Link("Transfer antar brand", "merchant-intercompany", match=("/books/accounting/antar-brand/",)),
         ]),
     ]),
     ("Kas & bank", [
         Group("Kas & bank", "bank", [
             Link("Kas & bank", "merchant-bank-accounts", match=("/books/accounting/cash/",)),
+            Link("Proyeksi kas", "merchant-cash-forecast"),
             Link("Biaya operasional", "merchant-expenses"),
             Link("Pencairan dana", "merchant-payouts"),
             Link("Pinjaman", "merchant-loans", match=("/books/accounting/pinjaman/",)),
@@ -202,6 +204,8 @@ NAV = [
     ]),
     ("", [
         Group("Pengaturan", "sliders", [
+            # A bookkeeper or tax consultant keeping several companies' books sees all of them on one page.
+            Link("Semua perusahaan", "merchant-portfolio", match=("/books/klien/",), when="many_companies"),
             Link("Pembayaran", "merchant-payment-settings"),
             # The company's address, logo and footer on every buyer document: a setting, open to every package.
             Link("Tampilan invoice", "merchant-invoice-style", roles=permission_roles("invoice.style")),
@@ -233,7 +237,7 @@ CORE = {
         "Rekonsiliasi marketplace"},
     "Mitra konsinyasi": {"Daftar mitra", "Settlement"},
     "Pelanggan": {"Semua pelanggan"},
-    "Pengaturan": {"Pembayaran", "Staf & akses", "Paket langganan"},
+    "Pengaturan": {"Semua perusahaan", "Pembayaran", "Staf & akses", "Paket langganan"},
 }
 # Roles whose work is the full ledger start on "Menu lengkap".
 FULL_MENU_ROLES = ("accountant", "finance")  # menu default only, not a permission
@@ -324,7 +328,8 @@ def build_nav(context):
     role = context.get("merchant_role", "")
     store = context.get("merchant_store")
     from django.conf import settings
-    flags = {"storefront": settings.STOREFRONT_ENABLED, "uses_platform_gateway": bool(store and getattr(getattr(
+    flags = {"storefront": settings.STOREFRONT_ENABLED,
+        "many_companies": len(context.get("merchant_stores") or ()) > 1, "uses_platform_gateway": bool(store and getattr(getattr(
         store, "payment_settings", None), "use_platform_gateway", False))}
     from apps.orders.nav_access import REFUSED
     # A cashier never reaches a back-office page (their sign-in and every page they use live at

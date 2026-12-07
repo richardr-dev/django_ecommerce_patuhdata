@@ -575,11 +575,31 @@ def platform_integrations(request):
                     {"tiktok": ["", change]})
                 messages.success(request, "Kunci TikTok Shop disimpan.")
                 return redirect("platform-integrations")
+        elif section == "brick":
+            client_id, secret = post.get("brick_client_id", "").strip(), post.get("brick_client_secret", "").strip()
+            if post.get("clear"):
+                conf.brick_client_id, conf.brick_client_secret, conf.brick_live = "", "", False
+                change = "dihapus"
+            elif client_id and not (secret or conf.encrypted_brick_client_secret):
+                error = "Isi juga Client secret Brick."
+            else:
+                conf.brick_client_id, conf.brick_live = client_id[:80], bool(post.get("brick_live"))
+                if secret:
+                    conf.brick_client_secret = secret
+                change = "diubah"
+            if not error:
+                conf.save()
+                platform_log.log(request.user, "integration.brick", "PlatformSettings", "Kunci Brick",
+                    {"brick": ["", f"{change} · {'live' if conf.brick_live else 'sandbox'}"]})
+                messages.success(request, "Kunci Brick disimpan.")
+                return redirect("platform-integrations")
     from apps.channels.models import SalesChannel
     connected = {row["platform"]: row["n"] for row in SalesChannel.objects.filter(connection="api").values(
         "platform").annotate(n=models.Count("id"))}
     return render(request, "platform/integrations.html", {"conf": conf, "error": error,
-        "shopee": partner_keys.shopee(), "tiktok": partner_keys.tiktok(),
+        "shopee": partner_keys.shopee(), "tiktok": partner_keys.tiktok(), "brick": partner_keys.brick(),
+        "brick_secret_shown": _masked(conf.brick_client_secret),
+        "brick_callback": settings.PUBLIC_BASE_URL + reverse("merchant-bank-feed-callback"),
         "shopee_key_shown": _masked(conf.shopee_partner_key),
         "tiktok_secret_shown": _masked(conf.tiktok_app_secret),
         "shopee_callback": settings.PUBLIC_BASE_URL + reverse("merchant-shopee-callback"),

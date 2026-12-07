@@ -1,0 +1,34 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Proyeksi kas{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Proyeksi kas 13 minggu</h1><p>Saldo kas &amp; bank hari ini ditambah piutang, dikurangi tagihan, gaji, angsuran, dan pajak menurut jatuh temponya. Seakurat tanggal jatuh tempo di pembukuan.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a></div></div>
+
+{% if f.short %}<div class="notice bad">Kas diperkirakan <b>minus {{ f.short.closing|abs|rp }}</b> pada minggu {{ f.short.start|date:"d M" }}–{{ f.short.end|date:"d M Y" }}. Tagih piutang lebih awal, geser pembayaran tagihan, atau siapkan dana.</div>{% endif %}
+
+<div class="tiles">
+  <div class="tile accent"><small>Saldo kas &amp; bank hari ini</small><strong>{{ f.opening|rp }}</strong><span>{{ f.accounts|length }} rekening</span></div>
+  <div class="tile {% if f.lowest.closing < 0 %}warn{% elif f.lowest.closing < f.opening %}warn{% endif %}"><small>Titik terendah</small><strong>{{ f.lowest.closing|rp }}</strong><span>minggu {{ f.lowest.start|date:"d M" }}</span></div>
+  <div class="tile"><small>Akhir minggu ke-13</small><strong>{{ f.closing|rp }}</strong><span>masuk {{ f.total_in|rp }} · keluar {{ f.total_out|rp }}</span></div>
+  <div class="tile {% if f.overdue_in %}warn{% endif %}"><small>Sudah lewat jatuh tempo</small><strong>{{ f.overdue_in|rp }}</strong><span>piutang dihitung masuk minggu ini · tagihan {{ f.overdue_out|rp }}</span></div>
+</div>
+
+<section class="panel"><header><div><h2>Saldo akhir per minggu</h2></div></header>
+<div class="p-5 grid gap-2">{% for b in bars %}<div class="bb-bar-row" data-tip="{{ b.week.start|date:'d M' }}–{{ b.week.end|date:'d M' }}: {{ b.week.closing|rp }}" style="display:grid;grid-template-columns:110px 1fr 140px;gap:12px;align-items:center">
+  <small>{{ b.week.start|date:"d M" }}</small><div style="background:#eaf7fe;border-radius:6px;height:12px"><div style="width:{{ b.pct }}%;height:12px;border-radius:6px;background:{% if b.minus %}#c92a2a{% else %}#0b6fb8{% endif %}"></div></div><span class="num {% if b.minus %}stock-minus{% endif %}" style="text-align:right">{{ b.week.closing|rp }}</span></div>{% endfor %}</div></section>
+
+<section class="panel"><header><div><h2>Rincian per minggu</h2><p>Klik baris minggu di bawah untuk melihat dokumennya.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Minggu mulai</th>{% for w in f.weeks %}<th class="num">{{ w.start|date:"d M" }}</th>{% endfor %}</tr></thead><tbody>
+  <tr><td><b>Saldo awal</b></td>{% for w in f.weeks %}<td class="num">{{ w.opening|rp }}</td>{% endfor %}</tr>
+  {% for label, values in in_rows %}<tr><td>+ {{ label }}</td>{% for v in values %}<td class="num">{% if v %}{{ v|rp }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  {% for label, values in out_rows %}<tr><td>− {{ label }}</td>{% for v in values %}<td class="num">{% if v %}({{ v|rp }}){% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  <tr><td><b>Saldo akhir</b></td>{% for w in f.weeks %}<td class="num"><b class="{% if w.closing < 0 %}stock-minus{% endif %}">{{ w.closing|rp }}</b></td>{% endfor %}</tr>
+</tbody></table></div></section>
+
+<section class="panel"><header><h2>Dokumen di balik angka</h2></header><div class="p-4 grid gap-2">
+{% for w in f.weeks %}{% if w.items %}<details class="pf-fold"{% if forloop.first %} open{% endif %}><summary><b>{{ w.start|date:"d M" }}–{{ w.end|date:"d M Y" }}</b> · masuk {{ w.total_in|rp }} · keluar {{ w.total_out|rp }}</summary>
+  <div class="scroll-x"><table class="tbl"><tbody>{% for i in w.items %}<tr><td style="width:110px">{{ i.date|date:"d M Y" }}{% if i.late %} <span class="pill pill-overdue">terlambat</span>{% endif %}</td>
+    <td>{% if i.url %}<a href="{{ i.url }}">{{ i.label }}</a>{% else %}{{ i.label }}{% endif %}</td>
+    <td class="num">{% if i.side == "in" %}{{ i.amount|rp }}{% else %}({{ i.amount|rp }}){% endif %}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}{% endfor %}
+</div></section>
+{% endblock %}

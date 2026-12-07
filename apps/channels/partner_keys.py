@@ -65,3 +65,40 @@ def tiktok():
     key = getattr(settings, "TIKTOK_APP_KEY", "")
     secret = getattr(settings, "TIKTOK_APP_SECRET", "")
     return TikTokKeys(key, secret, getattr(settings, "TIKTOK_SERVICE_ID", ""), "server" if key and secret else "")
+
+
+BRICK_SANDBOX = "https://sandbox.onebrick.io"
+BRICK_LIVE = "https://api.onebrick.io"
+
+
+@dataclass(frozen=True)
+class BrickKeys:
+    client_id: str
+    client_secret: str
+    host: str
+    source: str
+
+    @property
+    def ready(self):
+        return bool(self.client_id and self.client_secret)
+
+    @property
+    def live(self):
+        return self.host.rstrip("/") == BRICK_LIVE
+
+    @property
+    def widget(self):
+        return "https://cdn.onebrick.io/widget/v1/" if self.live else "https://cdn.onebrick.io/sandbox-widget/v1/"
+
+
+def brick():
+    """Brick (bank data) keys: the dashboard's, else ``BRICK_CLIENT_ID`` / ``BRICK_CLIENT_SECRET`` / ``BRICK_LIVE``."""
+    conf = _conf()
+    if conf and conf.brick_client_id and conf.encrypted_brick_client_secret and conf.brick_client_secret:
+        return BrickKeys(conf.brick_client_id, conf.brick_client_secret, BRICK_LIVE if conf.brick_live
+            else BRICK_SANDBOX, "dashboard")
+    client_id = getattr(settings, "BRICK_CLIENT_ID", "")
+    secret = getattr(settings, "BRICK_CLIENT_SECRET", "")
+    live = bool(getattr(settings, "BRICK_LIVE", False))
+    return BrickKeys(client_id, secret, BRICK_LIVE if live else BRICK_SANDBOX,
+        "server" if client_id and secret else "")

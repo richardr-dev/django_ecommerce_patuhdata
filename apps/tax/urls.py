@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import (
+    ebupot_views,
     price_list_views,
     public_views,
     receipt_import_views,
@@ -20,6 +21,9 @@ urlpatterns = [
     path("books/tax/", views.merchant_tax, name="merchant-tax"),
     path("books/tax/spt-ppn/", views.merchant_spt_ppn, name="merchant-spt-ppn"),
     path("books/tax/marketplace/", views.merchant_marketplace_tax, name="merchant-marketplace-tax"),
+    path("books/tax/pph/ebupot/", ebupot_views.merchant_ebupot, name="merchant-ebupot"),
+    path("books/tax/pph/1721-a1/", ebupot_views.merchant_a1_list, name="merchant-a1-list"),
+    path("books/tax/pph/1721-a1/<int:employee_id>/<int:year>/", ebupot_views.merchant_a1, name="merchant-a1"),
     path("books/tax/spt-tahunan/", views_annual.merchant_spt_tahunan, name="merchant-spt-tahunan"),
     path("books/tax/kalender/", views_annual.merchant_tax_calendar, name="merchant-tax-calendar"),
     path("books/tax/faktur-keluaran/", views.merchant_faktur_export, name="merchant-faktur-export"),
