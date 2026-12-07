@@ -6,6 +6,9 @@ Three documents come out of the books:
   (``Withholding`` rows of those kinds), one row each with the payee's NPWP, the Kode Objek Pajak, DPP, rate, PPh
   and the document the payment was for.
 * **BPMP** (bukti potong bulanan pegawai tetap): PPh 21 of each posted payroll line of the month.
+* **BP21** (bukti potong PPh 21 selain pegawai tetap): PPh 21 held back when paying a person who is not an employee
+  (honorarium, tenaga ahli, freelancer) from a bill or an expense: Pasal 17 rates on 50% of the gross, per payment
+  (PMK 168/2023 Pasal 12 ayat 3).
 * **BPNR** (bukti potong non-residen): PPh 26 held back when paying a party abroad, with its country and TIN; a
   rate below 20% (tax treaty) needs the payee's Form DGT, which the Periksa sheet reminds.
 * **1721-A1** per employee per year: the yearly statement built from the year's payroll lines with the same
@@ -37,7 +40,10 @@ from apps.accounting.pph21 import JOB_COST_MONTHLY_CAP, JOB_COST_RATE, ptkp
 from .faktur import _digits, month_range
 
 ZERO = Decimal(0)
-UNIFIED = ("pph23_jasa", "pph23_royalti", "pph4_2_sewa", "pph4_2_konstruksi")
+UNIFIED = ("pph23_jasa", "pph23_royalti", "pph4_2_sewa", "pph4_2_konstruksi", "pph4_2_konstr_265", "pph4_2_konstr_4",
+    "pph4_2_konsultan", "pph4_2_konsultan_6")
+# PPh 21 of non-employees: the new kind, plus "pph21" rows recorded from a bill or an expense before it existed.
+NON_EMPLOYEE_SOURCES = ("bill_payment", "expense")
 DEFAULT_CODES = {"pph21": "21-100-01", "pph4_2_sewa": "28-403-02"}
 # Codes this page once prefilled wrongly, corrected when read (persewaan tanah dan/atau bangunan is 28-403-02).
 CORRECTED_CODES = {("pph4_2_sewa", "28-403-01"): "28-403-02"}
@@ -138,8 +144,8 @@ def unified(store, year, month):
         if len(tin) == 15:
             slip.problems.append("NPWP 15 digit: Coretax memakai 16 digit (NIK, atau 0 + NPWP lama)")
         elif len(tin) != 16:
-            slip.problems.append("NPWP/NIK penerima kosong atau bukan 16 digit (tanpa NPWP, PPh 23 dipotong 100% "
-                "lebih tinggi)")
+            slip.problems.append("NPWP/NIK penerima kosong atau bukan 16 digit: Coretax tidak membuat bukti potong "
+                "tanpa NIK/NPWP (isi di halaman supplier)")
         if not slip.code:
             slip.problems.append(f"kode objek pajak untuk {KIND_LABELS[row.kind]} belum diisi")
         if not slip.deposited:
@@ -169,6 +175,35 @@ def non_residents(store, year, month):
             slip.problems.append(f"tarif {row.rate:g}% di bawah 20%: lampirkan Form DGT penerima yang berlaku")
         if not code:
             slip.problems.append("kode objek pajak PPh 26 belum diisi")
+        if not slip.deposited:
+            slip.problems.append("belum disetor (setor sebelum tanggal 15 bulan berikutnya)")
+        out.append(slip)
+    return out
+
+
+def non_employees(store, year, month):
+    """BP21 slips of the month: PPh 21 held back from a person who is not an employee. ``base`` is the gross; the
+    DPP on the slip is half of it (``slip.dpp``)."""
+    from django.db.models import Q
+    first, last = month_range(year, month)
+    code = codes(store).get("pph21_bukan_pegawai", "")
+    out = []
+    for row in Withholding.objects.filter(Q(kind="pph21_bukan_pegawai") | Q(kind="pph21",
+            source_type__in=NON_EMPLOYEE_SOURCES), store=store, date__gte=first, date__lte=last
+            ).select_related("deposit").order_by("date", "id"):
+        doc_type, doc_number, doc_date = _document(row)
+        tin = _digits(row.payee_npwp)
+        slip = Slip(number=row.number, date=row.date, kind=row.kind, code=code, payee=row.payee_name, tin=tin,
+            base=row.base, rate=row.rate, amount=row.amount, doc_type=doc_type, doc_number=doc_number,
+            doc_date=doc_date, deposited=bool(row.deposit_id), ntpn=row.deposit.reference if row.deposit_id else "")
+        slip.dpp = (row.base / 2).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        if row.kind == "pph21":
+            slip.problems.append(f"dicatat dengan tarif tetap {row.rate:g}% sebelum aturan 50% × tarif Pasal 17 "
+                "dipakai: periksa jumlahnya sebelum diunggah")
+        if len(tin) != 16:
+            slip.problems.append("NIK/NPWP penerima belum 16 digit (isi di halaman supplier)")
+        if not code:
+            slip.problems.append("kode objek pajak PPh 21 bukan pegawai belum diisi (mis. 21-100-07 tenaga ahli)")
         if not slip.deposited:
             slip.problems.append("belum disetor (setor sebelum tanggal 15 bulan berikutnya)")
         out.append(slip)
@@ -252,19 +287,23 @@ BPPU_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "NPWP/NIK Penerima", "Nama Pener
 BPNR_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "TIN Penerima", "Nama Penerima", "Negara", "NITKU Pemotong",
     "Kode Objek Pajak", "DPP", "Tarif (%)", "PPh 26 Dipotong", "Form DGT", "Jenis Dokumen", "Nomor Dokumen",
     "Tanggal Dokumen", "Tanggal Pemotongan", "No. Bukti Potong (aplikasi)", "Disetor", "NTPN"]
+BP21_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "NIK/NPWP Penerima", "Nama Penerima", "NITKU Pemotong",
+    "Kode Objek Pajak", "Penghasilan Bruto", "DPP (50% bruto)", "Tarif efektif atas bruto (%)", "PPh 21 Dipotong",
+    "Jenis Dokumen", "Nomor Dokumen", "Tanggal Dokumen", "Tanggal Pemotongan", "No. Bukti Potong (aplikasi)",
+    "Disetor", "NTPN"]
 BPMP_HEAD = ["No", "Masa Pajak", "Tahun Pajak", "NIK Pegawai", "Nama Pegawai", "Status PTKP", "NITKU Pemotong",
     "Kode Objek Pajak", "Penghasilan Bruto", "Metode", "Tarif (%)", "PPh 21 Dipotong", "Tanggal Pemotongan",
     "Disetor", "NTPN"]
 
 
 def workbook(store, year, month):
-    """One Excel with BPPU, BPMP and Periksa sheets. ``(workbook, count)``."""
+    """One Excel with BPPU, BPMP, BP21, BPNR and Periksa sheets. ``(workbook, count)``."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
 
     own_nitku = nitku(store)
     bppu, bpmp = unified(store, year, month), monthly_employees(store, year, month)
-    bpnr = non_residents(store, year, month)
+    bpnr, bp21 = non_residents(store, year, month), non_employees(store, year, month)
     book = Workbook()
     sheet = book.active
     sheet.title = "BPPU"
@@ -278,6 +317,11 @@ def workbook(store, year, month):
     for number, s in enumerate(bpmp, start=1):
         sheet2.append([number, month, year, s.tin, s.payee, s.ptkp, own_nitku, s.code, s.base, s.method, s.rate,
             s.amount, s.date, "Ya" if s.deposited else "Belum", s.ntpn])
+    sheet4 = book.create_sheet("BP21")
+    sheet4.append(BP21_HEAD)
+    for number, s in enumerate(bp21, start=1):
+        sheet4.append([number, month, year, s.tin, s.payee, own_nitku, s.code, s.base, s.dpp, s.rate, s.amount,
+            s.doc_type, s.doc_number, s.doc_date, s.date, s.number, "Ya" if s.deposited else "Belum", s.ntpn])
     sheet3 = book.create_sheet("BPNR")
     sheet3.append(BPNR_HEAD)
     for number, s in enumerate(bpnr, start=1):
@@ -288,11 +332,11 @@ def workbook(store, year, month):
     check.append(["Bukti potong", "Yang perlu dilengkapi sebelum diunggah"])
     if not own_nitku:
         check.append(["Perusahaan", "NPWP perusahaan / NITKU belum diisi (Pajak › PPh dipotong › Kode objek pajak)"])
-    for who, text in problems(bppu + bpmp + bpnr):
+    for who, text in problems(bppu + bpmp + bp21 + bpnr):
         check.append([who, text])
     check.append([])
     check.append(["", LIMITATION])
-    for ws in (sheet, sheet2, sheet3, check):
+    for ws in (sheet, sheet2, sheet4, sheet3, check):
         for cell in ws[1]:
             cell.font = Font(bold=True)
         for column in ws.columns:
@@ -304,4 +348,4 @@ def workbook(store, year, month):
                     cell.number_format = "DD/MM/YYYY"
                 elif isinstance(cell.value, Decimal):
                     cell.number_format = "#,##0"
-    return book, len(bppu) + len(bpmp) + len(bpnr)
+    return book, len(bppu) + len(bpmp) + len(bp21) + len(bpnr)

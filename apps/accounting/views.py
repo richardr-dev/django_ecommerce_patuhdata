@@ -22,7 +22,7 @@ from .attachments import for_record as attachment_list
 from .ledger import account_balances, chart_of_accounts, locked_through
 from .models import (
     BILL_CATEGORIES,
-    WITHHOLDING_KINDS,
+    PAYMENT_WITHHOLDING_KINDS,
     Account,
     BankAccount,
     BankStatementLine,
@@ -596,7 +596,7 @@ def merchant_bill_detail(request, bill_id):
         amount_paid=amount_paid, amount_due=amount_due, today=today,
         paid_pct=min(100, int(amount_paid * 100 / bill.total)) if bill.total else 0,
         has_goods=bool(goods), to_receive=to_receive,
-        payment_methods=BillPayment.METHOD_CHOICES, banks=_banks(store), pph_kinds=WITHHOLDING_KINDS,
+        payment_methods=BillPayment.METHOD_CHOICES, banks=_banks(store), pph_kinds=PAYMENT_WITHHOLDING_KINDS,
         fx_open=_fx_open(bill),
         idem_key=idempotency.new_key()))
 

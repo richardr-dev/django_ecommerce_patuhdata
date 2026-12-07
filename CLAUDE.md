@@ -853,8 +853,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
     1721-A1 at `/books/tax/pph/1721-a1/`; `BupotSettings`, migration `accounting/0041`): BPPU from PPh 23 / 4(2)
     `Withholding` rows (payee 16-digit NPWP/NIK, Kode Objek Pajak, document = the bill or the expense), BPMP from posted
     payroll lines, 1721-A1 per employee per year (same December recalculation as `pph21.annual`), one Excel
-    (BPPU / BPMP / Periksa). Kode Objek Pajak per kind is typed once (defaults only where one object exists: 21-100-01,
+    (BPPU / BPMP / BP21 / BPNR / Periksa). Kode Objek Pajak per kind is typed once (defaults only where one object exists: 21-100-01,
     28-403-02, corrected 2026-12-07 from a wrong 28-403-01, which `codes` maps when it was saved); NITKU = NPWP + 000000 unless typed. Worksheets, **not yet import-tested in Coretax**.
+  - **PPh 21 bukan pegawai and construction rates** (2026-12-07, `NonEmployeeAndConstructionTests` in
+    `tests/test_ebupot.py`, migration `accounting/0045`): kind `pph21_bukan_pegawai` (bills and expenses) is Pasal 17
+    on 50% of the gross per payment (PMK 168/2023 Pasal 12(3); `withholding.non_employee`: 10 jt → 250.000; a typed
+    rate is a flat override), stored with the gross as base and the effective rate; e-Bupot's **BP21** sheet
+    (`ebupot.non_employees`, old `pph21` rows from bills/expenses included with a warning). Kind `pph21` is payroll
+    only: payment pickers use `PAYMENT_WITHHOLDING_KINDS`. PP 9/2022 construction kinds: `pph4_2_konstruksi` 1,75%,
+    `pph4_2_konstr_265` 2,65%, `pph4_2_konstr_4` 4%, `pph4_2_konsultan` 3,5%, `pph4_2_konsultan_6` 6% (all on BPPU).
   - **Proyeksi kas** (`accounting/cash_forecast.py`, Kas & bank › Proyeksi kas `/books/accounting/bank/proyeksi/`): 13
     weeks from today's money accounts; in = open invoices by due date (overdue → this week, shown apart), 1300 in week
     2, recurring invoices (before PPN); out = open bills, payroll (posted unpaid now, then the last run each month end +

@@ -136,5 +136,5 @@ class Pph26Tests(Base):
         notes = " ".join(ebupot.non_residents(self.store, self.today.year, self.today.month)[1].problems)
         self.assertIn("Form DGT", notes)
         book, count = ebupot.workbook(self.store, self.today.year, self.today.month)
-        self.assertEqual(book.sheetnames, ["BPPU", "BPMP", "BPNR", "Periksa"])
+        self.assertEqual(book.sheetnames, ["BPPU", "BPMP", "BP21", "BPNR", "Periksa"])
         self.assertEqual(count, 2)

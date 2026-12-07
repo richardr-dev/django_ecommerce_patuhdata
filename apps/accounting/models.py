@@ -601,13 +601,29 @@ WITHHOLDING_KINDS = [
     ("pph23_jasa", "PPh 23 · jasa (2%)", "PPh 23", Decimal(2)),
     ("pph23_royalti", "PPh 23 · royalti, bunga, hadiah (15%)", "PPh 23", Decimal(15)),
     ("pph4_2_sewa", "PPh 4(2) · sewa tanah/bangunan (10%)", "PPh 4(2)", Decimal(10)),
-    ("pph4_2_konstruksi", "PPh 4(2) · jasa konstruksi kecil (1,75%)", "PPh 4(2)", Decimal("1.75")),
-    ("pph21", "PPh 21 · gaji, honorarium, jasa perorangan", "PPh 21", Decimal(5)),
+    # Jasa konstruksi, PP 9/2022 Pasal 3: the rate follows the kind of work and the contractor's certificate.
+    ("pph4_2_konstruksi", "PPh 4(2) · konstruksi: pelaksana kecil / perorangan bersertifikat (1,75%)", "PPh 4(2)",
+        Decimal("1.75")),
+    ("pph4_2_konstr_265", ("PPh 4(2) · konstruksi: pelaksana menengah/besar/spesialis, terintegrasi bersertifikat "
+        "(2,65%)"), "PPh 4(2)", Decimal("2.65")),
+    ("pph4_2_konstr_4", "PPh 4(2) · konstruksi: pelaksana atau terintegrasi tanpa sertifikat (4%)", "PPh 4(2)",
+        Decimal(4)),
+    ("pph4_2_konsultan", "PPh 4(2) · konsultansi konstruksi bersertifikat (3,5%)", "PPh 4(2)", Decimal("3.5")),
+    ("pph4_2_konsultan_6", "PPh 4(2) · konsultansi konstruksi tanpa sertifikat (6%)", "PPh 4(2)", Decimal(6)),
+    # PPh 21 of employees comes from Penggajian only (TER, December Pasal 17).
+    ("pph21", "PPh 21 · pegawai (dari penggajian)", "PPh 21", Decimal(5)),
+    # PMK 168/2023 Pasal 12 ayat 3: a person who is not an employee (honorarium, tenaga ahli, freelancer) is withheld
+    # Pasal 17 rates on 50% of the gross, per payment, not cumulative. Rate 0 = computed (withholding.compute).
+    ("pph21_bukan_pegawai", ("PPh 21 · bukan pegawai: honorarium, tenaga ahli, jasa perorangan (50% × tarif Pasal "
+        "17)"), "PPh 21", Decimal(0)),
     # Paid to a party abroad (jasa, royalti, bunga, sewa harta selain tanah/bangunan): 20%, or the tax-treaty rate
     # when the payee gave a valid Form DGT (SKD). Reported in Coretax as bukti potong non-residen (BPNR).
     ("pph26", "PPh 26 · jasa, royalti, bunga ke luar negeri (20% atau tarif P3B)", "PPh 26", Decimal(20)),
     ("lainnya", "PPh lain dari saldo awal (belum disetor)", "PPh", Decimal(0)),
 ]
+# What a person may pick when paying a bill or an expense: employees' PPh 21 comes from payroll, "lainnya" only
+# from the opening balance.
+PAYMENT_WITHHOLDING_KINDS = [row for row in WITHHOLDING_KINDS if row[0] not in ("pph21", "lainnya")]
 
 
 class WithholdingDeposit(models.Model):

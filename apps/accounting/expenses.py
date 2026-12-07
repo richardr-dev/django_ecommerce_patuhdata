@@ -20,7 +20,7 @@ from apps.shops.permissions import roles
 
 from . import approvals
 from .ledger import locked_through, post_expense
-from .models import WITHHOLDING_KINDS, BankAccount, Expense
+from .models import PAYMENT_WITHHOLDING_KINDS, BankAccount, Expense
 
 VIEW_ROLES = roles("books.view")
 EDIT_ROLES = roles("books.edit")
@@ -32,10 +32,10 @@ MAX_RECEIPT = 5 * 1024 * 1024
 
 class ExpenseForm(forms.ModelForm):
     pph_kind = forms.ChoiceField(required=False, label="Potong PPh",
-        choices=[("", "Tidak ada")] + [(code, label) for code, label, _t, _r in WITHHOLDING_KINDS],
+        choices=[("", "Tidak ada")] + [(code, label) for code, label, _t, _r in PAYMENT_WITHHOLDING_KINDS],
         help_text="Bila dipilih, jumlah di atas dianggap bruto: PPh ditahan dan sisanya dibayar ke rekening.")
     pph_rate = forms.DecimalField(required=False, label="Tarif PPh (%)", max_digits=5, decimal_places=2,
-        help_text="Kosongkan untuk tarif standar jenis PPh itu.")
+        help_text="Kosongkan untuk tarif standar jenis PPh itu (PPh 21 bukan pegawai: 50% × tarif Pasal 17).")
 
     class Meta:
         model = Expense

@@ -22,6 +22,21 @@ class WithholdingError(ValueError):
 KINDS = {code: {"label": label, "tax": tax, "rate": rate} for code, label, tax, rate in WITHHOLDING_KINDS}
 
 
+NON_EMPLOYEE = "pph21_bukan_pegawai"
+
+
+def non_employee(gross):
+    """PPh 21 of a person who is not an employee (PMK 168/2023 Pasal 12 ayat 3): the Pasal 17 layers on 50% of the
+    gross of this one payment, not added up over the year. ``(effective rate, amount)``; the rate is what the
+    bukti potong shows against the gross (Coretax BP21 asks for the gross and derives the DPP itself)."""
+    from .pph21 import pasal_17
+    gross = Decimal(gross)
+    if gross <= 0:
+        raise WithholdingError("Bruto PPh 21 harus lebih dari nol.")
+    amount = pasal_17((gross / 2).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    return (amount * 100 / gross).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), amount
+
+
 def default_rate(kind):
     return KINDS[kind]["rate"]
 
@@ -30,6 +45,8 @@ def compute(kind, base, rate=None):
     """``(rate, amount)`` for a base amount. Raises WithholdingError for an unknown kind or rate."""
     if kind not in KINDS:
         raise WithholdingError("Jenis PPh tidak dikenal.")
+    if kind == NON_EMPLOYEE and rate in (None, ""):
+        return non_employee(base)
     rate = Decimal(str(rate)) if rate not in (None, "") else KINDS[kind]["rate"]
     if not Decimal(0) < rate <= Decimal(50):
         raise WithholdingError("Tarif PPh harus lebih dari 0 dan paling banyak 50%.")
