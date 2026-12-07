@@ -1106,13 +1106,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   item that is sold and counted has exactly **one SKU** with its stock. A product without variants is that item (its
   "SKU" is required). A product with variants is sold only through its variant rows; its own `Product.sku` is **hidden**
   on the page (kept, or made by `views._parent_code` from what the variant SKUs share, e.g. M2601, else the name; never
-  typed, never stocked, never sold). **The product page's Varian section** (`product_variants.html`,
-  `product_variant_row.html`, `ProductVariantFormSet` prefix `variants`, saved with the product) is one row per variant:
-  **Nama varian** (e.g. "Hitam / 41", "Merah / L", "Merah"), **SKU** (required, typed, never built from the size),
-  barcode, harga jual (empty = product price), harga pokok, stok (total; per warehouse in Kelola stok), aktif, ×.
-  "Buat varian sekaligus" turns colours × sizes into rows named "Hitam / S" with the SKU left to type. The name's first
-  part before "/" is the varian (`VariantGroup`, for Kelola stok grouping and photos), the rest the size
-  (`ProductVariantRowForm.clean`). `views._settle_product_sku` refuses a product with neither SKU nor variants. The
+  typed, never stocked, never sold). **The product page's Varian section** (2026-12-08, user: "ukuran is very important
+  in fashion", plus attribute columns; `product_variants.html` table, `product_variant_row.html` `<tr>`,
+  `ProductVariantFormSet` prefix `variants`, saved with the product) is one row per variant: **Warna**
+  (`variant_name`), **Ukuran** (`size`, upper case), the person's own attribute columns ("+ Kolom atribut": Bahan,
+  Motif…, kept in each row's hidden `attributes` JSON), **SKU** (required, typed, never built from the size), barcode,
+  harga jual (empty = product price), harga pokok, stok (total; per warehouse in Kelola stok), aktif, ×. The name is made
+  from the columns ("Hitam / 41 / Katun", `ProductVariantRowForm.clean`); Warna is the `VariantGroup` (Kelola stok
+  grouping, photos); a repeated name is refused. "Buat varian sekaligus" (Warna × Ukuran, chips for Baju S–XL, XS–XXL,
+  Celana 28–34, Sepatu 36–45, All Size) fills rows with the SKU left to type; "+ Tambah varian" starts on the colour
+  above. An older row named "Hitam / 41" without parts shows them split. On phones each row is a card. `views._settle_product_sku` refuses a product with neither SKU nor variants. The
   varian dialogs (`_variant_group_dialogs.html`, `merchant-variant-group`) are no longer on the page (the view stays for
   old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again.
   **Impor produk with sizes** (`setup_views.split_rows` / `plan_variants` / `apply_variants`, tests `VariantImportTests`

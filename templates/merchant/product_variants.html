@@ -1,35 +1,47 @@
-{% comment %}Step 3 of the product page: the product's variants, one row per item sold (retail standard, user decision
-2026-12-07). A row is Nama varian + SKU (+ barcode, price, cost, stock, active); the product's own SKU is used only
-while there are no variants and is hidden once a row exists. "Buat varian sekaligus" turns colours × sizes into rows
-named "Hitam / 41"; every SKU is typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and are
-saved with the product.{% endcomment %}
+{% comment %}Step 3 of the product page: the product's variants, one row per item sold (retail standard, user decisions
+2026-12-07/08). A row is Warna + Ukuran (+ the person's own attribute columns such as Bahan) + its own SKU, barcode,
+price, cost, stock and active; the name "Hitam / 41" is made from them. The product's own SKU is used only while there
+are no variants and is hidden once a row exists. "Buat varian sekaligus" turns colours × sizes into rows; every SKU is
+typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and are saved with the product.{% endcomment %}
 <section class="variant-card pv" id="variants" data-pv>
   <header class="vg-sec-head"><div><h2 id="pf-s3"><span class="pf-num">3</span>Varian <small class="pv-opt">opsional</small></h2>
-    <p>Punya warna atau ukuran? Tambahkan satu baris per barang yang dijual, mis. <b>Hitam / 41</b> atau <b>Merah / L</b>, masing-masing dengan <b>SKU</b> sendiri (sama dengan SKU variasi di Shopee / TikTok Shop) dan stoknya. Begitu ada varian, SKU produk di atas tidak dipakai lagi.</p></div>
+    <p>Untuk produk dengan warna dan ukuran (baju, sepatu, celana). Satu baris = satu barang yang dijual, dengan <b>SKU</b> sendiri (sama dengan SKU variasi di Shopee / TikTok Shop) dan stoknya. Begitu ada varian, SKU produk di atas tidak dipakai lagi.</p></div>
   </header>
 
   {{ variants.management_form }}
   {% if variants.non_form_errors %}<div class="notice" role="alert"><span>{{ variants.non_form_errors|join:" " }}</span></div>{% endif %}
 
-  <details class="pv-quick" data-pv-quick>
-    <summary>Buat varian sekaligus <small>warna × ukuran, untuk baju, sepatu, celana…</small></summary>
+  <div class="pv-quick" data-pv-quick>
+    <div class="pv-quick-title"><b>Buat varian sekaligus</b><small>Tulis warna dan ukurannya, pisahkan dengan koma. Semua kombinasinya dibuat jadi baris.</small></div>
     <div class="pv-quick-body">
-      <label class="field"><span>Warna / model</span><input data-pv-colors placeholder="mis. Hitam, Putih, Navy" autocomplete="off"></label>
-      <label class="field"><span>Ukuran <em>(opsional)</em></span><input data-pv-sizes placeholder="mis. S, M, L, XL atau 39-44" autocomplete="off"></label>
-      <button type="button" class="btn" data-pv-generate>Buat baris</button>
-      <p class="pv-hint">Nama tiap baris dibuat otomatis (Hitam / S, Hitam / M, …). Isi SKU tiap baris sendiri.</p>
+      <label class="field"><span>Warna</span><input data-pv-colors placeholder="mis. Hitam, Putih, Navy" autocomplete="off"></label>
+      <label class="field"><span>Ukuran</span><input data-pv-sizes placeholder="mis. S, M, L, XL atau 39-44" autocomplete="off"></label>
+      <button type="button" class="btn-primary" data-pv-generate>Buat baris</button>
     </div>
-  </details>
-
-  <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>
-    <div class="pv-row pv-head" aria-hidden="true"><span>Nama varian</span><span>SKU</span><span>Barcode</span><span>Harga jual</span><span>Harga pokok</span><span>Stok</span><span>Aktif</span><span></span></div>
-    <div data-pv-rows>
-    {% for row in variants.forms %}{% include "merchant/product_variant_row.html" %}{% endfor %}
+    <div class="pv-presets" aria-label="Ukuran cepat"><small>Ukuran cepat:</small>
+      <button type="button" class="pv-chip" data-pv-preset="S, M, L, XL">Baju S–XL</button>
+      <button type="button" class="pv-chip" data-pv-preset="XS, S, M, L, XL, XXL">Baju XS–XXL</button>
+      <button type="button" class="pv-chip" data-pv-preset="28, 29, 30, 31, 32, 33, 34">Celana 28–34</button>
+      <button type="button" class="pv-chip" data-pv-preset="36-45">Sepatu 36–45</button>
+      <button type="button" class="pv-chip" data-pv-preset="All Size">All Size</button>
     </div>
   </div>
-  <p class="vg-empty" data-pv-empty {% if variants.forms %}hidden{% endif %}>Belum ada varian. Produk ini dijual dengan satu SKU di atas.</p>
-  <div class="pv-tools"><button type="button" class="btn" data-pv-add>+ Tambah varian</button>
-    <small class="pv-hint">Harga kosong = harga produk. Stok di sini adalah total; stok per gudang diatur di Kelola stok.</small></div>
+
+  <input type="hidden" data-pv-keys value="">
+  <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>
+    <table>
+      <thead><tr data-pv-head><th>Warna</th><th>Ukuran</th><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th>Barcode</th><th>Harga jual</th><th>Harga pokok</th><th>Stok</th><th>Aktif</th><th></th></tr></thead>
+      <tbody data-pv-rows>
+      {% for row in variants.forms %}{% include "merchant/product_variant_row.html" %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="vg-empty" data-pv-empty {% if variants.forms %}hidden{% endif %}>Belum ada varian. Produk ini dijual dengan satu SKU di atas. Pakai <b>Buat varian sekaligus</b> atau <b>+ Tambah varian</b> bila ada warna / ukuran.</p>
+  <div class="pv-tools">
+    <button type="button" class="btn" data-pv-add>+ Tambah varian</button>
+    <span class="pv-newkey"><label class="sr-only" for="pv-newkey">Nama kolom atribut</label><input id="pv-newkey" maxlength="40" placeholder="mis. Bahan, Motif" data-pv-newkey><button type="button" class="btn" data-pv-addkey>+ Kolom atribut</button></span>
+  </div>
+  <p class="pv-hint">Harga kosong = harga produk. Stok di sini adalah total; stok per gudang diatur di Kelola stok. Enter pindah ke kotak berikutnya.</p>
   <template data-pv-template>{% with row=variants.empty_form %}{% include "merchant/product_variant_row.html" %}{% endwith %}</template>
 
   <script>
@@ -38,9 +50,56 @@ saved with the product.{% endcomment %}
     if (!card) return;
     var form = card.closest("form"), rows = card.querySelector("[data-pv-rows]"), table = card.querySelector("[data-pv-table]"),
         empty = card.querySelector("[data-pv-empty]"), tpl = card.querySelector("[data-pv-template]"),
-        total = form.querySelector('input[name="variants-TOTAL_FORMS"]');
+        head = card.querySelector("[data-pv-head]"), newKey = card.querySelector("[data-pv-newkey]"),
+        total = form.querySelector('input[name="variants-TOTAL_FORMS"]'), RESERVED = ["varian", "ukuran", "warna"];
     function field(row, name) { return row.querySelector('[name$="-' + name + '"]'); }
-    function live() { return [].filter.call(rows.querySelectorAll("[data-variant-row]"), function (r) { return !r.hidden && !(field(r, "DELETE") || {}).checked; }); }
+    function allRows() { return [].slice.call(rows.querySelectorAll("[data-variant-row]")); }
+    function live() { return allRows().filter(function (r) { return !r.hidden; }); }
+    function readAttrs(row) { try { return JSON.parse(field(row, "attributes").value || "{}") || {}; } catch (e) { return {}; } }
+    function writeAttrs(row, data) { field(row, "attributes").value = JSON.stringify(data); }
+
+    // Attribute columns (Bahan, Motif…): kept per row in its hidden "attributes" JSON, shown between Ukuran and SKU.
+    var keys = [];
+    allRows().forEach(function (row) {
+      Object.keys(readAttrs(row)).forEach(function (k) { if (RESERVED.indexOf(k.toLowerCase()) < 0 && keys.indexOf(k) < 0) keys.push(k); });
+    });
+    function renderHead() {
+      head.querySelectorAll("[data-key-head]").forEach(function (th) { th.remove(); });
+      var before = head.querySelector(".pv-c-sku");
+      keys.forEach(function (key) {
+        var th = document.createElement("th"); th.dataset.keyHead = "1"; th.className = "pv-keyhead";
+        th.appendChild(document.createTextNode(key));
+        var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Hapus kolom " + key);
+        x.addEventListener("click", function () { removeKey(key); });
+        th.appendChild(x); head.insertBefore(th, before);
+      });
+    }
+    function renderCells(row) {
+      var data = readAttrs(row), before = row.querySelector(".pv-c-sku");
+      row.querySelectorAll("[data-key-cell]").forEach(function (td) { td.remove(); });
+      keys.forEach(function (key) {
+        var td = document.createElement("td"); td.dataset.keyCell = "1";
+        var label = document.createElement("label"), cap = document.createElement("span"), input = document.createElement("input");
+        cap.className = "pv-cap"; cap.textContent = key;
+        input.value = data[key] || ""; input.dataset.key = key; input.maxLength = 80; input.placeholder = key; input.setAttribute("aria-label", key);
+        label.appendChild(cap); label.appendChild(input); td.appendChild(label); row.insertBefore(td, before);
+      });
+    }
+    function redraw() { renderHead(); allRows().forEach(renderCells); }
+    function removeKey(key) {
+      keys = keys.filter(function (k) { return k !== key; });
+      allRows().forEach(function (row) { var d = readAttrs(row); delete d[key]; writeAttrs(row, d); });
+      redraw();
+    }
+    card.querySelector("[data-pv-addkey]").addEventListener("click", function () {
+      var key = newKey.value.trim().slice(0, 40);
+      if (!key || RESERVED.indexOf(key.toLowerCase()) > -1 || keys.indexOf(key) > -1) { newKey.focus(); return; }
+      keys.push(key); newKey.value = "";
+      if (!live().length) addRow({ stock: "0" });
+      redraw();
+    });
+    newKey.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); card.querySelector("[data-pv-addkey]").click(); } });
+
     function refresh() {
       var has = live().length > 0;
       table.hidden = !has; empty.hidden = has;
@@ -56,12 +115,12 @@ saved with the product.{% endcomment %}
       if (stockCard) stockCard.hidden = has;
     }
     function addRow(values) {
-      var index = Number(total.value), holder = document.createElement("div");
+      var index = Number(total.value), holder = document.createElement("tbody");
       holder.innerHTML = tpl.innerHTML.replace(/__prefix__/g, String(index));
-      var row = holder.firstElementChild;
+      var row = holder.querySelector("[data-variant-row]");
       Object.keys(values || {}).forEach(function (name) { var input = field(row, name); if (input) input.value = values[name]; });
       var active = field(row, "is_active"); if (active) active.checked = true;
-      rows.appendChild(row); total.value = String(index + 1); refresh();
+      rows.appendChild(row); total.value = String(index + 1); renderCells(row); refresh();
       return row;
     }
     function list(text) {   // "S, M, L" or "39-44" → values, no repeats
@@ -73,24 +132,40 @@ saved with the product.{% endcomment %}
       });
       return out;
     }
+    card.querySelectorAll("[data-pv-preset]").forEach(function (chip) {
+      chip.addEventListener("click", function () { var box = card.querySelector("[data-pv-sizes]"); box.value = chip.dataset.pvPreset; box.focus(); });
+    });
     card.querySelector("[data-pv-generate]").addEventListener("click", function () {
       var colors = list(card.querySelector("[data-pv-colors]").value), sizes = list(card.querySelector("[data-pv-sizes]").value);
       if (!colors.length && !sizes.length) { card.querySelector("[data-pv-colors]").focus(); return; }
-      var names = [];
-      (colors.length ? colors : [""]).forEach(function (c) { (sizes.length ? sizes : [""]).forEach(function (s) { names.push([c, s].filter(Boolean).join(" / ")); }); });
-      var have = live().map(function (r) { return (field(r, "name").value || "").trim().toLowerCase(); }), first = null;
-      names.slice(0, 100).forEach(function (name) {
-        if (have.indexOf(name.toLowerCase()) > -1) return;
-        var row = addRow({ name: name, stock: "0" }); first = first || row;
+      var have = live().map(function (r) { return [field(r, "variant_name").value.trim(), field(r, "size").value.trim()].join("|").toLowerCase(); }), first = null, made = 0;
+      (colors.length ? colors : [""]).forEach(function (c) {
+        (sizes.length ? sizes : [""]).forEach(function (s) {
+          if (made >= 100 || have.indexOf([c, s].join("|").toLowerCase()) > -1) return;
+          var row = addRow({ variant_name: c, size: s, stock: "0" }); first = first || row; made++;
+        });
       });
       if (first) field(first, "sku").focus();
+      if (window.pdToast && made) window.pdToast(made + " varian dibuat. Isi SKU tiap baris.", "success");
     });
-    card.querySelector("[data-pv-add]").addEventListener("click", function () { field(addRow({ stock: "0" }), "name").focus(); });
+    card.querySelector("[data-pv-add]").addEventListener("click", function () {
+      var last = live().slice(-1)[0], values = { stock: "0" };
+      if (last && field(last, "variant_name").value) values.variant_name = field(last, "variant_name").value;  // next size of the same colour
+      var row = addRow(values);
+      (values.variant_name ? field(row, "size") : field(row, "variant_name")).focus();
+    });
+    rows.addEventListener("input", function (e) {
+      if (!e.target.dataset.key) return;
+      var row = e.target.closest("[data-variant-row]"), data = readAttrs(row);
+      data[e.target.dataset.key] = e.target.value; writeAttrs(row, data);
+    });
     rows.addEventListener("click", function (e) {
       var button = e.target.closest("[data-pv-remove]"); if (!button) return;
       var row = button.closest("[data-variant-row]"), del = field(row, "DELETE");
       if (del) del.checked = true;   // keep the row in the formset, marked deleted
-      row.hidden = true; refresh();
+      row.hidden = true;
+      var err = row.nextElementSibling; if (err && err.hasAttribute("data-err-for")) err.hidden = true;
+      refresh();
     });
     // Enter in a row moves to the next box instead of saving the whole page.
     rows.addEventListener("keydown", function (e) {
@@ -99,7 +174,7 @@ saved with the product.{% endcomment %}
       var boxes = [].slice.call(rows.querySelectorAll("[data-variant-row]:not([hidden]) input:not([type=hidden]):not([type=checkbox])"));
       var next = boxes[boxes.indexOf(e.target) + 1]; if (next) next.focus();
     });
-    refresh();
+    redraw(); refresh();
   })();
   </script>
 </section>

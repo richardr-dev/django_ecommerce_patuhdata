@@ -613,7 +613,7 @@ class ProductVariantRowForm(StyledModelForm):
         widgets = {"attributes": forms.HiddenInput}
 
     # The row's varian (colour/model) and size; the other attributes are the columns the person adds.
-    variant_name = forms.CharField(required=False, max_length=80, label="Varian / warna")
+    variant_name = forms.CharField(required=False, max_length=80, label="Warna")
     size = forms.CharField(required=False, max_length=20, label="Ukuran")
     RESERVED = ("Varian", "Ukuran")
 
@@ -624,10 +624,14 @@ class ProductVariantRowForm(StyledModelForm):
             self.fields["variant_name"].initial = (self.instance.group.name if self.instance.group_id
                 else attrs.get("Varian", ""))
             self.fields["size"].initial = attrs.get("Ukuran", "")
+            if not self.fields["variant_name"].initial and not self.fields["size"].initial and "/" in self.instance.name:
+                # An older row named "Hitam / 41" without its parts saved: show them in the Warna / Ukuran columns.
+                parts = [part.strip() for part in self.instance.name.split("/") if part.strip()]
+                self.fields["variant_name"].initial, self.fields["size"].initial = parts[0], " / ".join(parts[1:])
             # Varian and Ukuran have their own columns; the hidden JSON carries only the person's own attributes.
             self.initial["attributes"] = {k: v for k, v in attrs.items() if k not in self.RESERVED}
-        self.fields["variant_name"].widget.attrs.update(placeholder="mis. Black", list="vg-names")
-        self.fields["size"].widget.attrs["placeholder"] = "mis. 41"
+        self.fields["variant_name"].widget.attrs.update(placeholder="mis. Hitam", autocomplete="off")
+        self.fields["size"].widget.attrs.update(placeholder="mis. L / 41", autocomplete="off")
         self.fields["name"].required = False
         self.fields["name"].widget.attrs.update(placeholder="mis. Hitam / 41", maxlength=160)
         self.fields["sku"].widget.attrs.update(placeholder="SKU varian", autocomplete="off")
@@ -675,12 +679,11 @@ class ProductVariantRowForm(StyledModelForm):
             if k not in self.RESERVED and str(v).strip()}
         cleaned["attributes"] = {**({"Varian": varian} if varian else {}), **custom,
             **({"Ukuran": size} if size else {})}
-        if not cleaned.get("name"):
-            cleaned["name"] = " / ".join(part for part in (varian, size) if part)
-        if typed:
-            cleaned["name"] = typed
+        # The name follows the columns: "Hitam / 41" (+ attribute values, e.g. "Hitam / 41 / Katun").
+        made = " / ".join(part for part in (varian, size, *[str(v).strip() for v in custom.values()]) if part)
+        cleaned["name"] = made[:160] or typed
         if not cleaned.get("name") and not self.cleaned_data.get("DELETE"):
-            self.add_error("name", "Isi nama varian, mis. Hitam / 41.")
+            self.add_error("variant_name", "Isi warna atau ukuran varian ini.")
         return cleaned
 
     def clean_stock(self):
@@ -722,9 +725,9 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         product = self.instance
         combos = set()
         for form in self.live_forms():
-            combo = (form.cleaned_data.get("variant_name", "").lower(), form.cleaned_data.get("size", ""))
+            combo = (form.cleaned_data.get("name", "").lower(),)
             if any(combo) and combo in combos:
-                form.add_error("name", "Nama varian ini sudah ada di baris lain.")
+                form.add_error("size", f"{form.cleaned_data.get('name')} sudah ada di baris lain.")
             combos.add(combo)
             sku = form.cleaned_data.get("sku")
             if not sku:
