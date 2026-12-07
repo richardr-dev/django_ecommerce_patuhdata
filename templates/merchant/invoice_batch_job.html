@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
-{% block title %}Proses buat banyak invoice{% endblock %}
+{% block title %}Proses impor penjualan{% endblock %}
 {% block content %}
-<nav class="dp-crumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <a href="{% url 'merchant-invoice-batch' %}">Buat banyak invoice</a> › <span>Proses</span></nav>
+<nav class="dp-crumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <a href="{% url 'merchant-invoice-batch' %}">Impor penjualan dari Excel</a> › <span>Proses</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Membuat {{ job.total }} invoice</h1>
   <p>File besar dibuat bertahap di latar belakang, 25 invoice per langkah. Setiap langkah utuh: jadi semua, atau tidak sama sekali.</p></div></div>
 {% include "merchant/_invoice_batch_job.html" %}

@@ -129,6 +129,30 @@ class MultiTests(MultiPage):
         self.assertContains(page, "Simpan semua")
         self.assertContains(self.client.get(NEW), "?banyak=1")
 
+    def test_each_card_picks_its_customer_like_the_single_invoice(self):
+        """Every card has the single form's customer section: search, Pelanggan baru, the linked chip with Lepas,
+        Nama / Perusahaan / NPWP / No. HP / Alamat, and Penjual; a card posts them and the invoice keeps them."""
+        from apps.tax import salespeople
+        page = self.client.get(MANY)
+        for text in ("Cari nama, perusahaan, no. HP, atau kode pelanggan", "Pelanggan baru", "Terhubung ke pelanggan",
+                     "Lepas", "Alamat tagihan / pengiriman", "mi-customer-dialog"):
+            self.assertContains(page, text)
+        rina = salespeople.save(self.store, name="Rina", commission_rate="2")
+        self.assertContains(self.client.get(MANY), "Penjual")
+        response = self.page(self.card(1, "Budi", customer_id=str(self.customer.pk), company_name="CV Budi Jaya",
+                            buyer_npwp="0123456789012345", phone="0812", address="Jl. Melati 1",
+                            salesperson=str(rina.pk)),
+                  self.card(2, "Pembeli Baru", phone="0813", address="Jl. Mawar 2"))
+        self.assertEqual(response.status_code, 302, [str(m) for m in response.context["messages"]]
+                         if response.context else "")
+        budi = Invoice.objects.get(buyer_name="CV Budi Jaya (Budi)")     # the single form's naming
+        self.assertEqual((budi.order.customer, budi.buyer_npwp, budi.salesperson),
+                         (self.customer, "0123456789012345", rina))
+        self.assertIn("Jl. Melati 1", budi.buyer_address)
+        new = Invoice.objects.get(buyer_name="Pembeli Baru")
+        self.assertEqual((new.order.customer, new.order.phone), (None, "0813"))   # typed, not picked: as on one
+        self.assertIn("Jl. Mawar 2", new.buyer_address)
+
     def test_save_all_makes_one_invoice_per_card(self):
         response = self.page(self.card(1, "A"), self.card(2, "B", qty="3"), {"c3-issued_on": self.today.isoformat(), "c3-payment_status": "paid", "c3-product[]": [""],
             "c3-description[]": [""], "c3-qty[]": [""]})  # third left untouched

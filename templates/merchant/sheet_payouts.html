@@ -12,7 +12,7 @@
 <section class="panel">
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Marketplace</th><th class="num">Invoice</th><th class="num">Terjual</th><th class="num">Dipotong (komisi + ongkir)</th><th class="num">Retur</th><th class="num">Sudah cair</th><th class="num">Masih harus cair</th></tr></thead><tbody>
   {% for r in rows %}<tr><td><b>{{ r.label }}</b></td><td class="num">{{ r.invoices }}</td><td class="num">{{ r.sold|rp }}</td><td class="num">{{ r.kept|rp }}</td><td class="num">{{ r.returned|rp }}</td><td class="num">{{ r.received|rp }}</td><td class="num"><b>{{ r.owed|rp }}</b></td></tr>
-  {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada penjualan marketplace dari Excel. Impor lewat <a href="{% url 'merchant-invoice-batch' %}">Buat banyak invoice</a>.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada penjualan marketplace dari Excel. Impor lewat <a href="{% url 'merchant-invoice-batch' %}">Impor penjualan dari Excel</a>.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 

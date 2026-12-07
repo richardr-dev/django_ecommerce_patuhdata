@@ -1,11 +1,11 @@
 {% extends "merchant/base.html" %}{% load icons books %}
-{% block title %}Buat banyak invoice{% endblock %}
+{% block title %}Impor penjualan dari Excel{% endblock %}
 {% block content %}
-<nav class="dp-crumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <span>Buat banyak invoice</span></nav>
+<nav class="dp-crumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <span>Impor penjualan dari Excel</span></nav>
 <div class="pg-head">
-  <div><span class="pg-kicker">Penjualan</span><h1>Buat banyak invoice sekaligus</h1>
-    <p>Dari Excel, atau tagihan yang sama ke banyak pelanggan. Dibukukan seperti form invoice; semua dibuat, atau tidak sama sekali.</p></div>
-  <div class="dp-actions"><a class="btn" href="{% url 'merchant-invoice-new' %}">{% icon "file" %} Satu invoice</a></div>
+  <div><span class="pg-kicker">Penjualan</span><h1>Impor penjualan dari Excel</h1>
+    <p>Unggah template penjualan, tempel dari Excel, atau tagihan yang sama ke banyak pelanggan. Dibukukan seperti form invoice; semua dibuat, atau tidak sama sekali. Mengetik beberapa invoice dengan cari pelanggan per invoice: pakai <a href="{% url 'merchant-invoice-new' %}?banyak=1">Banyak invoice</a>.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-invoice-new' %}">{% icon "file" %} Satu invoice</a><a class="btn" href="{% url 'merchant-invoice-new' %}?banyak=1">{% icon "layers" %} Banyak invoice</a></div>
 </div>
 
 <div class="tabs" aria-label="Cara membuat">{% for key, label in modes %}<a href="?cara={{ key }}" class="{% if mode == key %}on{% endif %}">{{ label }}</a>{% endfor %}</div>

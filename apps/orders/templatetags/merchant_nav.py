@@ -251,7 +251,7 @@ FULL_MENU_ROLES = ("accountant", "finance")  # menu default only, not a permissi
 CREATE = [
     ("Penjualan", [
         ("Invoice", "merchant-invoice-new", "file", (), "", "sales.edit"),
-        ("Banyak invoice sekaligus", "merchant-invoice-batch", "layers", (), "", "sales.edit"),
+        ("Impor penjualan dari Excel", "merchant-invoice-batch", "upload", (), "", "sales.edit"),
         ("Penawaran", "merchant-quote-new", "note", (), "", "sales.edit"),
         ("Pesanan penjualan", "merchant-sales-order-new", "clipboard", (), "", "sales.edit"),
         ("Invoice berulang", "merchant-recurring-new", "calendar", (), "", "sales.edit"),

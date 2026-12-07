@@ -50,6 +50,22 @@
   </div>
 </form>
 
+<dialog id="mi-customer-dialog" class="pd-dialog" style="width:min(540px,calc(100vw - 32px))">
+  <form id="mi-customer-form" method="post" action="{% url 'merchant-customer-quick-add' %}" data-no-loading>
+    {% csrf_token %}
+    <header><h2>Pelanggan baru</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <label class="field"><span>Nama</span><input name="name" required maxlength="120"></label>
+      <div class="field-row"><label class="field"><span>Perusahaan <em>(opsional)</em></span><input name="company_name" maxlength="160"></label><label class="field"><span>No. HP</span><input name="phone" maxlength="30"></label></div>
+      <div class="field-row"><label class="field"><span>Email <em>(opsional)</em></span><input type="email" name="email"></label><label class="field"><span>NPWP <em>(opsional)</em></span><input name="npwp" maxlength="20"></label></div>
+      <label class="field"><span>Alamat</span><textarea name="address" rows="2"></textarea></label>
+      <p class="dp-help" id="mi-customer-error" style="color:#b42318;margin:0" hidden></p>
+      <p class="dp-help" style="margin:0">Pelanggan disimpan di daftar Pelanggan dan langsung dipakai untuk kartu invoice ini. Bila nomor HP sudah terdaftar, pelanggan yang ada yang dipilih.</p>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Simpan pelanggan</button></footer>
+  </form>
+</dialog>
+
 {% include "merchant/_invoice_drafts.html" %}
 
 <datalist id="mi-catalog"></datalist>
@@ -57,7 +73,6 @@
   <article class="mi-card" data-card>
     <input type="hidden" name="card"><input type="hidden" data-f="type">
     <input type="hidden" data-f="draft_id"><input type="hidden" data-f="customer_id">
-    <input type="hidden" data-f="company_name"><input type="hidden" data-f="buyer_npwp">
     <header class="mi-card-head">
       <span class="mi-badge" data-num>1</span>
       <div class="mi-card-title"><b data-title>Invoice baru</b><small data-sub></small></div>
@@ -70,15 +85,30 @@
     </header>
     <p class="mi-error" data-error hidden></p>
     <div class="mi-card-body">
+      <section class="mi-cust-block" aria-label="Pelanggan">
+        <div class="mi-cust-head"><b>Pelanggan</b><small>Pilih pelanggan atau tambah yang baru; otomatis tersimpan di daftar Pelanggan.</small></div>
+        <div class="mi-cust-search">
+          <div class="mi-cust"><input type="search" data-cust-q autocomplete="off" placeholder="Cari nama, perusahaan, no. HP, atau kode pelanggan…" aria-label="Cari pelanggan">
+            <div class="pd-search-results mi-results" data-cust-results role="listbox" hidden></div></div>
+          <button type="button" class="mi-cust-new" data-cust-new>{% icon "plus" %} Pelanggan baru</button>
+        </div>
+        <div class="mi-chip" data-cust-chip hidden><span class="mi-chip-av" data-chip-av></span><span class="mi-chip-text">Terhubung ke pelanggan <b data-chip-name></b></span><button type="button" data-cust-clear>Lepas</button></div>
+        <div class="mi-cust-fields">
+          <label class="mi-field"><span>Nama pembeli</span><input data-f="buyer_name" maxlength="160" placeholder="Nama lengkap" autocomplete="off"></label>
+          <label class="mi-field"><span>Perusahaan <em>(opsional)</em></span><input data-f="company_name" maxlength="160" placeholder="PT / CV / toko"></label>
+          <label class="mi-field"><span>NPWP <em>(opsional)</em></span><input data-f="buyer_npwp" maxlength="20" placeholder="16 digit"></label>
+          <label class="mi-field"><span>No. HP</span><input data-f="phone" maxlength="30" placeholder="08xx-xxxx-xxxx"></label>
+          <label class="mi-field mi-full"><span>Alamat tagihan / pengiriman</span><input data-f="address" placeholder="Jalan, kota, provinsi"></label>
+        </div>
+        <small class="mi-cust-hint" data-cust-hint></small>
+      </section>
       <div class="mi-row">
-        <div class="mi-field mi-cust"><label data-cust-label>Pelanggan</label>
-          <input data-f="buyer_name" maxlength="160" autocomplete="off" placeholder="Ketik nama atau no. HP pelanggan…" aria-label="Pelanggan">
-          <div class="pd-search-results mi-results" data-cust-results role="listbox" hidden></div>
-          <small class="mi-cust-hint" data-cust-hint></small></div>
         <label class="mi-field"><span data-date-label>Tanggal</span><input type="date" data-f="issued_on"></label>
         <div class="mi-field" data-sale><span>Pembayaran</span>
-          <div class="mi-seg"><label><input type="radio" data-f="payment_status" value="paid"><span>Lunas</span></label><label><input type="radio" data-f="payment_status" value="credit"><span>Tempo</span></label></div></div>
+          <div class="mi-seg"><label><input type="radio" data-f="payment_status" value="paid"><span>Lunas</span></label><label><input type="radio" data-f="payment_status" value="credit"><span>Tempo</span></label></div>
+          <small class="mi-credit" data-credit hidden></small></div>
         <label class="mi-field" data-sale data-due-wrap hidden><span>Jatuh tempo</span><input type="date" data-f="due_date"></label>
+        {% if salespeople %}<label class="mi-field" data-sale><span>Penjual <em>(untuk komisi)</em></span><select data-f="salesperson"><option value="">Penjual pelanggan / tanpa penjual</option>{% for sp in salespeople %}<option value="{{ sp.pk }}">{{ sp.name }}{% if sp.code %} · {{ sp.code }}{% endif %}</option>{% endfor %}</select></label>{% endif %}
         <div class="mi-field mi-ret-inv" data-return hidden><span>Invoice yang diretur</span>
           <select data-f="invoice_id" data-ret-select aria-label="Invoice yang diretur"><option value="">Pilih pelanggan dulu…</option></select>
           <input type="search" data-ret-q placeholder="…atau cari no. invoice" aria-label="Cari nomor invoice" autocomplete="off"></div>
@@ -103,10 +133,8 @@
         </div>
         <p class="mi-stock" data-stock></p>
         <details class="mi-more" data-more>
-          <summary>Detail lainnya <small>no. HP, alamat, referensi, catatan, diskon, ongkir</small></summary>
+          <summary>Detail lainnya <small>referensi, catatan, diskon, ongkir</small></summary>
           <div class="mi-more-grid">
-            <label class="mi-field"><span>No. HP</span><input data-f="phone" maxlength="30" placeholder="08xx"></label>
-            <label class="mi-field mi-wide"><span>Alamat</span><input data-f="address" placeholder="Jalan, kota"></label>
             <label class="mi-field"><span>No. referensi</span><input data-f="reference" maxlength="100" placeholder="mis. PO-118"></label>
             <label class="mi-field mi-wide"><span>Catatan di invoice</span><input data-f="notes" maxlength="500" placeholder="Opsional"></label>
             <label class="mi-field"><span>Diskon invoice</span><input data-f="discount" inputmode="decimal" data-rupiah placeholder="0"></label>
@@ -316,6 +344,7 @@
     card.querySelectorAll("[data-f]").forEach(function (el) { el.name = fieldName(card, el.dataset.f); });
     ["draft_id", "customer_id", "company_name", "buyer_npwp", "buyer_name", "phone", "address", "due_date",
       "reference", "notes", "ret_notes"].forEach(function (k) { if (d[k]) f(card, k).value = d[k]; });
+    if (d.salesperson && f(card, "salesperson")) f(card, "salesperson").value = d.salesperson;
     if (d.refund) f(card, "refund").value = d.refund;
     f(card, "issued_on").value = d.issued_on || today;
     f(card, "discount").value = d.discount && num(d.discount) ? digits(num(d.discount)) : "";
@@ -323,7 +352,7 @@
     var credit = d.payment_status === "credit";
     card.querySelector("[data-f='payment_status'][value='" + (credit ? "credit" : "paid") + "']").checked = true;
     card.dataset.list = d.price_list_id || "";
-    if (d.phone || d.address || d.reference || d.notes || num(d.discount) || num(d.shipping)) card.querySelector("[data-more]").open = true;
+    if (d.reference || d.notes || num(d.discount) || num(d.shipping)) card.querySelector("[data-more]").open = true;
     custHint(card);
     (d.lines && d.lines.length ? d.lines : [{}]).forEach(function (line) { addRow(card, line); });
     if (after && after.nextSibling) holder.insertBefore(card, after.nextSibling); else holder.appendChild(card);
@@ -341,6 +370,7 @@
     var d = {lines: [], type: kind(card)};
     ["customer_id", "company_name", "buyer_npwp", "buyer_name", "phone", "address", "issued_on", "due_date",
       "reference", "notes", "discount", "shipping", "refund", "ret_notes"].forEach(function (k) { d[k] = f(card, k).value; });
+    d.salesperson = f(card, "salesperson") ? f(card, "salesperson").value : "";
     d.payment_status = card.querySelector("[data-f='payment_status']:checked").value;
     d.price_list_id = card.dataset.list || "";
     card.querySelectorAll("[data-rows] tr").forEach(function (tr) {
@@ -349,10 +379,27 @@
     });
     return d;
   }
-  function custHint(card) {
-    var h = card.querySelector("[data-cust-hint]"), name = f(card, "buyer_name").value.trim();
-    h.textContent = f(card, "customer_id").value ? "✓ Pelanggan terdaftar" : (name ? "Pembeli baru (belum ada di daftar pelanggan)" : "");
-    h.classList.toggle("ok", !!f(card, "customer_id").value);
+  function custHint(card) {   // the chip "Terhubung ke pelanggan X" when linked, as on the single invoice
+    var linked = !!f(card, "customer_id").value, name = f(card, "buyer_name").value.trim();
+    var chip = card.querySelector("[data-cust-chip]");
+    chip.hidden = !linked;
+    if (linked) {
+      chip.querySelector("[data-chip-name]").textContent = name;
+      chip.querySelector("[data-chip-av]").textContent = (name || "?").charAt(0).toUpperCase();
+    }
+    var h = card.querySelector("[data-cust-hint]");
+    h.textContent = !linked && name ? "Belum terhubung ke daftar Pelanggan. Cari pelanggannya, atau klik “Pelanggan baru” untuk menyimpannya." : "";
+  }
+  function renderCredit(card) {   // the chosen customer's credit limit or hold; the server decides
+    var note = card.querySelector("[data-credit]"), info = card._credit;
+    var credit = card.querySelector("[data-f='payment_status'][value='credit']").checked;
+    if (!info || !credit || kind(card) === "return") { note.hidden = true; return; }
+    var limited = info.limit !== null, left = limited ? info.limit - info.owed : 0;
+    var over = !!info.hold || (limited && card._total > left);
+    note.hidden = false; note.classList.toggle("bad", over);
+    note.textContent = info.hold ? "Kredit ditahan: " + info.hold + ". Jual tunai atau centang Setujui melewati batas kredit." :
+      info.limit === 0 ? "Pelanggan ini hanya boleh membeli tunai." :
+      "Sisa batas kredit " + fmt(Math.max(left, 0)) + (over ? ": invoice ini melewatinya." : ".");
   }
 
   function calcSale(card) {
@@ -401,6 +448,7 @@
       card.querySelector("[data-num]").textContent = i + 1;
       var isReturn = kind(card) === "return", total = isReturn ? calcReturn(card) : calcSale(card);
       card.querySelector("[data-total]").textContent = (isReturn ? "−" : "") + fmt(total);
+      card._total = total; renderCredit(card);
       if (isReturn) { returns += total; nRet++; } else { sales += total; nSale++; }
       var buyer = f(card, "buyer_name").value.trim();
       card.querySelector("[data-title]").textContent = buyer || (isReturn ? "Retur barang" : "Invoice baru");
@@ -414,10 +462,15 @@
     form.querySelectorAll("[data-add]").forEach(function (b) { b.hidden = cards.length >= MAX; });
   }
 
-  /* ── customer: one field that searches the customer list ─────────────── */
+  /* ── customer: search, Pelanggan baru, chip and Lepas, as on the single invoice ── */
   var timer;
   function applyCustomer(card, c) {
     f(card, "customer_id").value = c.id;
+    var seller = f(card, "salesperson");
+    if (seller && c.salesperson_id && [].some.call(seller.options, function (o) { return o.value === String(c.salesperson_id); })) seller.value = String(c.salesperson_id);
+    card._credit = (c.credit_limit === null || c.credit_limit === undefined) && !c.credit_hold ? null :
+      {limit: c.credit_limit === null || c.credit_limit === undefined ? null : Number(c.credit_limit), owed: Number(c.credit_owed || 0), hold: c.credit_hold || ""};
+    card.querySelector("[data-cust-q]").value = "";
     f(card, "buyer_name").value = c.name || "";
     f(card, "company_name").value = c.company_name || "";
     f(card, "buyer_npwp").value = c.npwp || "";
@@ -457,7 +510,7 @@
         });
         if (!box.children.length) {
           var none = document.createElement("div"); none.className = "empty";
-          none.textContent = "Tidak ada di daftar pelanggan: nama ini dipakai sebagai pembeli baru.";
+          none.textContent = "Tidak ditemukan. Klik “Pelanggan baru” untuk menambahkannya.";
           box.appendChild(none);
         }
         box.hidden = false;
@@ -468,10 +521,8 @@
   /* ── events, bound to the card holder (never to document) ───────────────── */
   holder.addEventListener("input", function (e) {
     var card = e.target.closest("[data-card]"); if (!card) return;
-    if (e.target.matches("[data-f='buyer_name']")) {
-      if (f(card, "customer_id").value) { f(card, "customer_id").value = ""; card.dataset.list = ""; }   // a new name: no longer that customer
-      custHint(card); search(card, e.target);
-    }
+    if (e.target.matches("[data-cust-q]")) search(card, e.target);
+    if (e.target.matches("[data-f='buyer_name']")) custHint(card);
     if (e.target.matches("[data-ret-q]")) {
       clearTimeout(card._retTimer);
       var q = e.target.value.trim();
@@ -491,6 +542,7 @@
     if (e.target.classList.contains("mi-item")) pick(e.target.closest("tr"));
     if (e.target.matches("[data-ret-select]")) renderReturn(card);
     if (e.target.matches("[data-f='payment_status']")) {
+      renderCredit(card);
       var credit = e.target.value === "credit" && e.target.checked;
       card.querySelector("[data-due-wrap]").hidden = !credit;
       if (credit && !f(card, "due_date").value) {
@@ -504,7 +556,7 @@
     if (e.key !== "Enter" || !e.target.matches("input")) return;
     e.preventDefault();   // Enter never submits the whole page by accident
     var card = e.target.closest("[data-card]");
-    if (e.target.matches("[data-f='buyer_name']")) {
+    if (e.target.matches("[data-cust-q]")) {
       var box = card.querySelector("[data-cust-results]");
       if (!box.hidden && box._found && box._found.length) applyCustomer(card, box._found[0]);
       return;
@@ -516,7 +568,7 @@
     }
   });
   holder.addEventListener("focusout", function (e) {
-    if (e.target.matches("[data-f='buyer_name']")) {
+    if (e.target.matches("[data-cust-q]")) {
       var box = e.target.closest("[data-card]").querySelector("[data-cust-results]");
       setTimeout(function () { box.hidden = true; }, 180);
     }
@@ -525,6 +577,18 @@
     var card = e.target.closest("[data-card]"); if (!card) return;
     var btn = e.target.closest("button"); if (!btn) return;
     if (btn.matches("[data-kind]")) { setKind(card, btn.dataset.kind); return; }
+    if (btn.matches("[data-cust-new]")) {
+      newFor = card;
+      var nameField = custForm.querySelector("[name='name']");
+      nameField.value = card.querySelector("[data-cust-q]").value.trim() || f(card, "buyer_name").value.trim();
+      document.getElementById("mi-customer-error").hidden = true;
+      document.getElementById("mi-customer-dialog").showModal(); nameField.focus(); return;
+    }
+    if (btn.matches("[data-cust-clear]")) {
+      f(card, "customer_id").value = ""; card.dataset.list = ""; card._credit = null;
+      card.querySelectorAll("[data-rows] tr").forEach(function (tr) { if (f(tr, "unit_price[]").dataset.auto === "1") pick(tr); });
+      custHint(card); refresh(); return;
+    }
     if (btn.matches("[data-add-line]")) { addRow(card).querySelector(".mi-item").focus(); refresh(); }
     else if (btn.matches("[data-drop-row]")) {
       var rows = card.querySelector("[data-rows]");
@@ -533,7 +597,7 @@
       refresh();
     } else if (btn.matches("[data-copy]")) {
       var copy = addCard(cardData(card), card);
-      if (copy) { copy.scrollIntoView({behavior: "smooth", block: "start"}); f(copy, "buyer_name").select(); }
+      if (copy) { copy._credit = card._credit; copy.scrollIntoView({behavior: "smooth", block: "start"}); copy.querySelector("[data-cust-q]").focus(); }
     } else if (btn.matches("[data-drop]")) {
       card.remove();
       if (!holder.querySelector("[data-card]")) addCard({});
@@ -543,10 +607,26 @@
   form.querySelectorAll("[data-add]").forEach(function (b) {
     b.addEventListener("click", function () {
       var card = addCard({type: b.dataset.add});
-      if (card) { card.scrollIntoView({behavior: "smooth", block: "start"}); f(card, "buyer_name").focus(); }
+      if (card) { card.scrollIntoView({behavior: "smooth", block: "start"}); card.querySelector("[data-cust-q]").focus(); }
     });
   });
   var incl = document.getElementById("mi-incl"); if (incl) incl.addEventListener("change", refresh);
+
+  /* ── Pelanggan baru: one dialog, saved to the customer list and put on the card that opened it ── */
+  var custForm = document.getElementById("mi-customer-form"), newFor = null;
+  custForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = document.getElementById("mi-customer-error"); err.hidden = true;
+    fetch(custForm.action, {method: "POST", body: new FormData(custForm), credentials: "same-origin"})
+      .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, json: j}; }); })
+      .then(function (res) {
+        if (!res.ok) { err.textContent = res.json.error || "Gagal menyimpan pelanggan."; err.hidden = false; return; }
+        if (newFor && newFor.isConnected) applyCustomer(newFor, res.json.customer);
+        document.getElementById("mi-customer-dialog").close(); custForm.reset();
+        if (window.pdToast) pdToast(res.json.created ? "Pelanggan " + res.json.customer.name + " ditambahkan." :
+          "Nomor HP sudah terdaftar: memakai pelanggan " + res.json.customer.name + ".", "success");
+      });
+  });
 
   (initial.length ? initial : [{}]).forEach(function (d) { addCard(d); });
   var bad = holder.dataset.error && holder.querySelector("[data-card][data-key='" + holder.dataset.error + "']");
@@ -556,7 +636,7 @@
     msg.textContent = "Kartu ini yang ditolak; perbaiki lalu simpan lagi. Alasannya ada di pesan di atas.";
     bad.scrollIntoView({block: "center"});
   } else if (!initial.length) {
-    f(holder.querySelector("[data-card]"), "buyer_name").focus();
+    holder.querySelector("[data-card] [data-cust-q]").focus();
   }
 })();
 </script>
@@ -602,12 +682,26 @@
 .mi-icon-btn.mi-danger:hover{background:#fef2f2;color:#e11d48}
 .mi-error{margin:12px 20px 0;padding:10px 14px;border-radius:14px;background:#fef2f2;color:#b42318;font-size:13px;font-weight:600}
 .mi-card-body{padding:14px 20px 16px}
-.mi-row{display:grid;gap:12px;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr)}
-.mi-is-return .mi-row{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,2.1fr)}
-.mi-cust{position:relative}
-.mi-cust>label{font-size:12px;font-weight:600}
-.mi-cust-hint{min-height:14px;font-size:11px;font-weight:500;color:#94a3b8}.mi-cust-hint.ok{color:#067647}
-.mi-results{top:72px!important;left:0;right:0}
+.mi-row{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px}
+.mi-is-return .mi-row{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.mi-cust-block{display:grid;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--ds-line,#d6e6f0)}
+.mi-cust-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.mi-cust-head b{font-size:14px;color:var(--ds-ink,#012441)}
+.mi-cust-head small{font-size:12px;color:var(--ds-muted,#5b7186)}
+.mi-cust-search{display:flex;flex-wrap:wrap;gap:8px}
+.mi-cust{position:relative;flex:1;min-width:220px}
+.mi-cust input{height:44px;width:100%;box-sizing:border-box;border:0;border-radius:999px;background:#f8fafc;padding:0 16px;font-size:14px;box-shadow:inset 0 0 0 1px #e2e8f0}
+.mi-cust input:focus{outline:none;background:#fff;box-shadow:inset 0 0 0 2px var(--ds-primary,#0b6fb8)}
+.mi-cust-new{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 16px;border:1px solid var(--ds-primary,#0b6fb8);border-radius:999px;background:#fff;color:var(--ds-primary,#0b6fb8);font-size:14px;font-weight:700;cursor:pointer}
+.mi-cust-new:hover{background:var(--ds-frost,#eaf7fe)}.mi-cust-new svg{width:16px;height:16px}
+.mi-chip{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:16px;background:#ecfdf3;color:#065f46;font-size:14px;outline:1px solid #d1fadf}
+.mi-chip-av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:#10b981;color:#fff;font-weight:700;font-size:13px}
+.mi-chip-text{flex:1}.mi-chip button{border:0;background:none;color:#047857;font-weight:700;font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer}
+.mi-chip button:hover{background:#d1fadf}
+.mi-cust-fields{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.mi-full{grid-column:1/-1}.mi-field em{font-style:normal;font-weight:400;color:#94a3b8}
+.mi-cust-hint{min-height:0;font-size:12px;color:var(--ds-muted,#5b7186)}
+.mi-credit{font-size:12px;color:var(--ds-muted,#5b7186)}.mi-credit.bad{color:#b42318;font-weight:600}
+.mi-results{top:48px!important;left:0;right:0}
 .mi-results a.on{background:var(--ds-frost,#eaf7fe)}
 .mi-ret-inv{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);column-gap:8px}
 .mi-ret-inv>span{grid-column:1/-1}
@@ -663,8 +757,8 @@
 .mi-bar p span b{font-size:17px;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums;margin:0 12px 0 4px}
 .mi-bar-actions{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:900px){
-  .mi-row,.mi-is-return .mi-row{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .mi-cust,.mi-ret-inv{grid-column:span 2}
+  .mi-row,.mi-is-return .mi-row,.mi-cust-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mi-ret-inv{grid-column:span 2}
   .mi-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:640px){

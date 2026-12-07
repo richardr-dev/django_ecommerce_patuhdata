@@ -108,9 +108,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `invoice_multi`; the refused card is named and outlined, every card kept). "Simpan sebagai draft" saves each card as an
   `InvoiceDraft` and reopens them at `?banyak=1&draft=1,2`; the draft list's "Buka di Banyak invoice" does the same.
   Cards take products, variants and services at base units (no Satuan, mitra or per-line notes: use Satu invoice).
-  The page is kept simple on purpose: one Pelanggan field that searches the customer list (Enter picks the first match,
-  typed text is a new buyer), Tanggal, Lunas/Tempo, lines (Enter on a line adds the next; Enter never submits), and
-  "Detail lainnya" folded (HP, alamat, referensi, catatan, diskon, ongkir); page settings are folded too.
+  **Each card's customer section is the single form's** (user decision 2026-12-07, "mimic the single invoice"; test
+  `test_each_card_picks_its_customer_like_the_single_invoice`): search box (nama, perusahaan, no. HP, kode; Enter picks
+  the first), "+ Pelanggan baru" (one page dialog `mi-customer-dialog` → `merchant-customer-quick-add`, applied to the
+  card that opened it), the chip "Terhubung ke pelanggan X" with Lepas, the fields Nama pembeli / Perusahaan / NPWP /
+  No. HP / Alamat tagihan, the credit-limit line, and Penjual (`c<k>-salesperson`, picked from the customer). A typed
+  name without picking stays unlinked, exactly as on the single form. Tanggal, Lunas/Tempo, lines (Enter on a line
+  adds the next; Enter never submits), and "Detail lainnya" folded (referensi, catatan, diskon, ongkir).
+  **Two pages, two names**: "Banyak invoice" (`?banyak=1`, typed cards) and "Impor penjualan dari Excel"
+  (`merchant-invoice-batch`, upload / paste, in Buat baru); Banyak invoice opens from the invoice form's switch and the
+  invoice list chip (Buat baru lists the invoice form once, pinned). Never call the upload page "banyak invoice".
   **Retur barang card** (`type=return`, "Tambah retur barang" or the card's Penjualan/Retur switch; tests
   `ReturnCardTests`): the customer's invoices with goods left to return come from `merchant-invoice-returnable`
   (`invoice_drafts.returnable`: by customer, number or id); each goods line takes Qty retur (never above what is left)

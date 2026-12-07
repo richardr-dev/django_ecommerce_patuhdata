@@ -27,7 +27,7 @@
   {% if report.returned_units %}<div class="notice info">{% icon "check-circle" %}<span><b>{{ report.returned_units }} barang diretur sebagian</b> pada {{ report.returned_orders }} pesanan. Penjualannya tetap, barang yang kembali dibuatkan nota kredit (dipotong dari pencairan) dan stoknya dikembalikan.</span></div>{% endif %}
 
   {% if match_error %}<div class="notice">{% icon "alert" %}<span>{{ match_error }}</span></div>{% endif %}
-  {% if saved_matches %}<div class="notice info">{% icon "check-circle" %}<span>{{ saved_matches }} pencocokan SKU disimpan. Berlaku juga untuk impor berikutnya dan Buat banyak invoice.</span></div>{% endif %}
+  {% if saved_matches %}<div class="notice info">{% icon "check-circle" %}<span>{{ saved_matches }} pencocokan SKU disimpan. Berlaku juga untuk impor berikutnya dan Impor penjualan dari Excel.</span></div>{% endif %}
 
   {% if report.unknown %}
   <section class="ic-block">

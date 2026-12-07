@@ -503,6 +503,7 @@ def _multi(request, store):
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}], warehouses=_warehouses(store, request.user),
         shared={name: shared.get(name, "") for name in invoice_drafts.SHARED},
         may_override_credit=can(request.user, store, "sales.credit"), max_cards=invoice_drafts.MAX_CARDS,
+        salespeople=list(salespeople.active(store)),
         banks=__import__("apps.accounting.bank", fromlist=["bank_accounts"]).bank_accounts(store),
         drafts=invoice_drafts.InvoiceDraft.objects.filter(store=store).select_related("created_by")))
 

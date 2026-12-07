@@ -144,7 +144,8 @@ def is_empty(fields):
 def card_data(fields, key, draft_id=""):
     """A card as the page's script draws it."""
     single = {name: fields.get(name, "") for name in ("customer_id", "buyer_name", "company_name", "buyer_npwp",
-        "phone", "address", "issued_on", "payment_status", "due_date", "reference", "notes", "discount", "shipping")}
+        "phone", "address", "issued_on", "payment_status", "due_date", "reference", "notes", "discount", "shipping",
+        "salesperson")}
     columns = [fields.getlist(name) for name in LINE_FIELDS]
     count = max((len(c) for c in columns), default=0)
     lines = []
