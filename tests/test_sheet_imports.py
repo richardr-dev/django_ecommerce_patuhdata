@@ -303,12 +303,17 @@ class InvoiceSheetTests(Base):
         book = load_workbook(io.BytesIO(response.content))
         self.assertEqual([c.value for c in book["Penjualan"][1]][:5], ["Tanggal", "No. Pesanan", "SKU", "Jumlah",
             "Nama Pelanggan"])
-        self.assertEqual(book.sheetnames, ["Penjualan", "Daftar SKU", "Pilihan", "Petunjuk"])
+        self.assertEqual(book.sheetnames, ["Penjualan", "Contoh", "Daftar SKU", "Pilihan", "Petunjuk"])
         self.assertEqual(book["Penjualan"].max_row, 2001)            # empty rows, formatted: no example to invoice
+        sample = [[c.value for c in row] for row in book["Contoh"].iter_rows(min_row=2)]
+        self.assertEqual(len(sample), 7)
+        self.assertEqual({row[2] for row in sample}, {"KBL", "LMP"})   # only its own SKUs, never a made-up one
+        self.assertEqual([row[10] for row in sample], ["Penjualan", "Penjualan", None, "Penjualan", "Penjualan",
+                                                       "Retur", "Batal"])
         self.assertIn("KBL", [c.value for c in book["Daftar SKU"]["A"]])
         rules = {str(rule.sqref).split(":")[0]: rule for rule in book["Penjualan"].data_validations.dataValidation}
         self.assertEqual((rules["C2"].type, rules["D2"].type, rules["K2"].type), ("list", "whole", "list"))
-        with self.assertRaisesRegex(ValueError, "tidak berisi data"):
+        with self.assertRaisesRegex(ValueError, "Sheet Penjualan masih kosong. Sheet Contoh hanya contoh"):
             sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", response.content))
         sheet = book["Penjualan"]
         for column, value in zip("ABCDEJKL", ("03/08/2026", "SHP-1", "KBL", 2, "Budi", "Shopee", "Penjualan", 200000),
@@ -319,6 +324,27 @@ class InvoiceSheetTests(Base):
         text, _notes = sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", buffer.getvalue()))
         plans = batch.parse_paste(self.store, text)
         self.assertEqual([(p.reference, p.channel, p.ok) for p in plans], [("SHP-1", "shopee", True)])
+
+    def test_the_contoh_rows_read_as_the_template_promises(self):
+        """Each example row copied to the Penjualan sheet does what its explanation says."""
+        from openpyxl import load_workbook
+
+        from apps.tax import sales_template
+        book = load_workbook(io.BytesIO(sales_template.build(self.store)))
+        rows = [[c.value for c in row][:14] for row in book["Contoh"].iter_rows(min_row=2)]
+        book["Penjualan"].delete_rows(2, 2000)                      # the formatted empty rows first
+        for row in rows:
+            book["Penjualan"].append(row)
+        buffer = io.BytesIO()
+        book.save(buffer)
+        text, notes = sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", buffer.getvalue()))
+        plans = batch.parse_paste(self.store, text)
+        kept = [p for p in plans if p.lines]
+        self.assertEqual([p.errors for p in kept], [[], [], [], []])
+        self.assertEqual(len(kept), 4)          # Shopee order, Ibu Sari's two rows as one, the nota, the retur
+        sari = next(p for p in kept if p.buyer_name == "Ibu Sari")
+        self.assertEqual((len(sari.lines), sari.reference[:5]), (2, "AUTO-"))
+        self.assertTrue(any("2 baris tanpa Penjualan" in n for n in notes))
 
     def test_a_file_off_the_template_is_refused_naming_every_row(self):
         head = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status",

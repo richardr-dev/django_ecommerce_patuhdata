@@ -145,7 +145,7 @@ def _split_merged(store, rows, merges, notes):
 
 ORDER_KEY = "no. pesanan"
 # Sheets of the downloaded template that only help filling it in.
-TEMPLATE_SHEETS = {"petunjuk", "daftar sku", "pilihan"}
+TEMPLATE_SHEETS = {"petunjuk", "daftar sku", "pilihan", "contoh"}
 SALES_COLUMNS = {"Tanggal": "date", "SKU": "sku", "Jumlah": "qty", "Nama Pelanggan": "customer name",
                  "Saluran Penjualan": "sales channel"}
 
@@ -158,9 +158,10 @@ def _sales_sheets(store, upload, notes):
     under the titles, a total row) is not a sale. Rows with no No. Pesanan are grouped per date + customer + channel into one invoice numbered ``AUTO-yymmdd-xxxxxx``
     (the same rows give the same number, so uploading them again finds the invoice already made)."""
     from .sales_template import HEAD, check, is_sales_row
-    sheets, short = [], []
+    sheets, short, helpers = [], [], set()
     for title, headers, rows, merges, numbers in read_sheets(upload):
         if title.strip().lower() in TEMPLATE_SHEETS:
+            helpers.add(title.strip().lower())
             continue
         renamed, rows = _sales_headers(headers, rows)
         merges = {dict(zip(headers, renamed)).get(h, h): blocks for h, blocks in merges.items()}
@@ -175,6 +176,9 @@ def _sales_sheets(store, upload, notes):
         for row in rows:
             row[ORDER_KEY] = (row.get(order) or "").strip() if order else ""
         sheets.append((title, [(row, number) for row, number in zip(rows, numbers) if is_sales_row(row)]))
+    if not sheets and not short and "contoh" in helpers:
+        raise ValueError("Sheet Penjualan masih kosong. Sheet Contoh hanya contoh dan tidak pernah diimpor: tulis "
+                         "penjualan Anda di sheet Penjualan, lalu unggah lagi.")
     if not sheets:
         missing = short[0][1] if short else list(SALES_COLUMNS)
         where = f" di sheet {short[0][0]}" if short and short[0][0] and len(short) == 1 else ""
@@ -250,7 +254,12 @@ def invoice_rows(store, upload):
       (sale, return = invoiced and credited back, or left out) is decided by ``invoice_batch.parse_paste``."""
     merges = {}
     numbers = []
-    headers, rows = read_rows(upload, merges=merges, numbers=numbers)
+    try:
+        headers, rows = read_rows(upload, merges=merges, numbers=numbers)
+    except ValueError:
+        if not upload.name.lower().endswith(".xlsx"):
+            raise
+        headers, rows = [], []           # the first sheet is empty: the sales may be on another (read below)
     notes, out = [], []
     if "item:item no" in headers:
         names, unknown, skipped, shipping_rows, charge_rows = _customer_names(store), [], 0, 0, 0

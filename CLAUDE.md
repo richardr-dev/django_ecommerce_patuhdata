@@ -202,7 +202,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   sale (`is_sales_row`); text in Ongkir ("COD") is a remark, not an amount (note lists the rows). Still refused, row by
   row (`sales_template.check`, all or nothing): empty or unreadable or future date, empty SKU / Jumlah / Nama
   Pelanggan / Saluran, a non-number in Penjualan / Penjualan Bersih. The owner's "Stock Keluar" titles ("Adress",
-  "Sales Chanel (Pilih Salah Satu)", "No Order") are read. Tests in `tests/test_sheet_imports.py`. Accurate's invoice file is the
+  "Sales Chanel (Pilih Salah Satu)", "No Order") are read. **Sheet "Contoh"** (2026-12-07, user: "generate the example
+  for the new template"; `sales_template.examples`, second sheet of the download): one row per case (marketplace order
+  of two items with Penjualan Bersih + ongkir, own sale without No. Pesanan / Status / Penjualan, a second row grouped
+  with it, a mitra's sale, Retur, Batal) with a "Penjelasan contoh" column, built from the company's own SKUs (repeated
+  when it has fewer than three; `SAMPLE_SKUS` only for an empty catalog) and channels; the upload never reads it
+  (`TEMPLATE_SHEETS`), and a template uploaded with only Contoh filled says "Sheet Penjualan masih kosong". Tests in
+  `tests/test_sheet_imports.py` (`test_the_contoh_rows_read_as_the_template_promises`). Accurate's invoice file is the
   other accepted layout.
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,

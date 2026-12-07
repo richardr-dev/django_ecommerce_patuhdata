@@ -24,7 +24,9 @@ ROWS = 2000            # rows formatted and validated on the Penjualan sheet
 WIDTHS = [12, 20, 20, 8, 24, 44, 16, 18, 18, 24, 12, 14, 16, 11]
 
 HELP = [
-    ("Cara pakai", ("Isi sheet Penjualan: satu baris per barang. Kolom berwarna biru tua wajib diisi. SKU, Saluran "
+    ("Cara pakai", ("Lihat sheet Contoh dulu: setiap kasus (pesanan marketplace, penjualan langsung tanpa nomor, "
+     "mitra, retur, batal) dengan penjelasannya; sheet Contoh tidak pernah diimpor. Isi sheet Penjualan: satu baris "
+     "per barang. Kolom berwarna biru tua wajib diisi. SKU, Saluran "
      "Penjualan dan Status dipilih dari daftar. Boleh satu sheet per bulan (salin sheet Penjualan, beri nama "
      "bulannya, judul kolomnya tetap): semua sheet dibaca sekaligus. Simpan, lalu unggah di Penjualan › Buat baru › Impor penjualan "
      "dari Excel, tekan Periksa, lalu Buat. Invoice, stok keluar, HPP dan jurnal dibuat sekaligus.")),
@@ -56,14 +58,47 @@ HELP = [
     ("Stok", ("Barang yang dijual harus ada stoknya (lihat kolom Stok di Daftar SKU), kecuali Stok minus diizinkan. "
      "Catat stok awal atau penerimaan barang dulu.")),
 ]
-EXAMPLES = [
-    ["03/08/2026", "2608031ABCDE", "M2601-41-Black", 1, "Budi", "Jl. Pakan Dalam No. 29", "081234567890", "Daha Utara",
-     "Kalimantan Selatan", "Shopee", "Penjualan", 1198000, 1078200, 18500],
-    ["03/08/2026", "2608031ABCDE", "W2601-38-White", 1, "Budi", "", "", "", "", "Shopee", "Penjualan", 998000,
-     898200, ""],
-    ["04/08/2026", "NOTA-0012", "M2601-45-Black", 2, "CV Maju Jaya", "Jl. Cut Mutia No. 42", "", "Teluk Betung",
-     "Lampung", "Langsung", "Penjualan", 2396000, "", ""],
-]
+EXAMPLE_SHEET = "Contoh"          # skipped by the upload, so an example is never invoiced
+SAMPLE_SKUS = ["M2601-41-Black", "W2601-38-White", "M2601-45-Black"]
+
+
+def examples(store, catalog=None, channels=None):
+    """``[(row, explanation)]`` showing every case the template takes, with the company's own SKUs and channels
+    where it has them (so the example reads like its own sales): a marketplace order of two items with Penjualan
+    Bersih and ongkir, an own sale without No. Pesanan and without Penjualan (grouped, priced from the catalog), a
+    mitra's sale, a Retur and a Batal."""
+    own = [row[0] for row in (catalog if catalog is not None else catalog_rows(store))][:3] or SAMPLE_SKUS
+    skus = [own[i % len(own)] for i in range(3)]     # its own SKUs only, repeated when it has fewer than three
+    channels = channels if channels is not None else channel_choices(store)
+    mitra = next((c for c in channels if c not in MARKETPLACES + OTHER_CHANNELS and " " in c and
+                  c.split(" ", 1)[0] in MARKETPLACES), None)
+    today = timezone.localdate()
+    day = lambda n: (today - datetime.timedelta(days=n)).strftime("%d/%m/%Y")
+    stamp = (today - datetime.timedelta(days=6)).strftime("%y%m%d")
+    one, two, three = skus
+    rows = [
+        ([day(6), f"{stamp}1ABCDE", one, 1, "Budi Santoso", "Jl. Pakan Dalam No. 29", "081234567890", "Daha Utara",
+          "Kalimantan Selatan", "Shopee", "Penjualan", 1198000, 1078200, 18500],
+         ("Pesanan Shopee berisi 2 barang: No. Pesanan sama di kedua baris = satu invoice. Penjualan Bersih = yang "
+         "diterima setelah potongan Shopee (selisihnya jadi biaya komisi). Ongkir ditulis sekali, di baris pertama.")),
+        ([day(6), f"{stamp}1ABCDE", two, 1, "Budi Santoso", "", "", "", "", "Shopee", "Penjualan", 998000, 898200,
+          ""], "Barang kedua dari pesanan Shopee yang sama."),
+        ([day(5), "", one, 2, "Ibu Sari", "Jl. Cut Mutia No. 42", "081298765432", "Teluk Betung", "Lampung",
+          "Langsung", "", "", "", ""],
+         ("Penjualan langsung tanpa No. Pesanan, Status dan Penjualan: Status kosong = Penjualan, harga diambil dari "
+         "harga jual produk × Jumlah.")),
+        ([day(5), "", three, 1, "Ibu Sari", "", "", "", "", "Langsung", "Penjualan", "", "", ""],
+         "Pembeli, tanggal dan saluran sama dengan baris di atas, tanpa No. Pesanan: digabung jadi satu invoice."),
+        ([day(4), "NOTA-0012", two, 3, "CV Maju Jaya", "Jl. Gatot Subroto No. 31", "", "Comal", "Jawa Tengah",
+          mitra or "WhatsApp", "Penjualan", 2994000, 2694600 if mitra else "", ""],
+         (f"Penjualan lewat mitra ({mitra.split(' ', 1)[1]}): dicatat atas mitra itu; selisih Penjualan Bersih jadi "
+          "diskon baris." if mitra else "Penjualan lewat WhatsApp dengan nomor nota sendiri.")),
+        ([day(3), f"{stamp}2FGHIJ", three, 1, "Dewi", "", "", "", "", "Shopee", "Retur", 1198000, "", ""],
+         "Barang kembali: invoice dibuat lalu nota kredit, barang masuk stok lagi."),
+        ([day(2), f"{stamp}3KLMNO", one, 1, "Andi", "", "", "", "", "Shopee", "Batal", 1198000, "", ""],
+         "Pesanan batal: dilewati, tidak ada invoice dan stok tidak berubah."),
+    ]
+    return rows
 
 
 def channel_choices(store):
@@ -166,19 +201,28 @@ def build(store):
         check(DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0"), name,
               "Angka tidak benar", "Isi angka rupiah tanpa titik atau Rp, 0 ke atas.")
 
+    sample = book.create_sheet(EXAMPLE_SHEET, 1)
+    sample.append(HEAD + ["Penjelasan contoh"])
+    for row, why in examples(store, catalog, channels):
+        sample.append(row + [why])
+    for cell in sample[1]:
+        cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for index, width in enumerate(WIDTHS + [70], start=1):
+        sample.column_dimensions[sample.cell(1, index).column_letter].width = width
+    for row in sample.iter_rows(min_row=2):
+        row[-1].alignment = Alignment(wrap_text=True, vertical="top")
+        for name in ("Penjualan", "Penjualan Bersih", "Ongkir"):
+            row[HEAD.index(name)].number_format = "#,##0"
+    sample.freeze_panes = "A2"
+    sample.sheet_properties.tabColor = "BFE8FB"
+
     guide = book.create_sheet("Petunjuk")
     guide.append(["Kolom", "Isi"])
     for row in HELP:
         guide.append(list(row))
-    guide.append([])
-    guide.append(["Contoh (jangan disalin ke sheet Penjualan bila SKU-nya bukan milik Anda)"])
-    guide.append(HEAD)
-    for row in EXAMPLES:
-        guide.append(row)
     for cell in guide[1]:
         cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
-    for cell in guide[len(HELP) + 4]:
-        cell.font = Font(bold=True, color="012441")
     for row in guide.iter_rows(min_row=2, max_row=len(HELP) + 1):
         row[1].alignment = Alignment(wrap_text=True, vertical="top")
     guide.column_dimensions["A"].width, guide.column_dimensions["B"].width = 30, 110
