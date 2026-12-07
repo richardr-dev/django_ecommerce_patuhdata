@@ -6,7 +6,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from apps.shops.models import Customer
-from apps.shops.tabular import read_rows
+from apps.shops.tabular import read_rows, read_sheets
 
 
 def _clean(value):
@@ -143,6 +143,96 @@ def _split_merged(store, rows, merges, notes):
                      "Periksa harga per barang di pratinjau.")
 
 
+ORDER_KEY = "no. pesanan"
+# Sheets of the downloaded template that only help filling it in.
+TEMPLATE_SHEETS = {"petunjuk", "daftar sku", "pilihan"}
+SALES_COLUMNS = {"Tanggal": "date", "SKU": "sku", "Jumlah": "qty", "Nama Pelanggan": "customer name",
+                 "Saluran Penjualan": "sales channel"}
+
+
+def _sales_sheets(store, upload, notes):
+    """Every sales sheet of the file as one list of rows (English keys, the order number under ``ORDER_KEY``),
+    checked against the template: a workbook kept one sheet per month is read whole. A sheet with neither SKU nor
+    Jumlah titles (a recap, the template's Petunjuk) is left out; one with some of the required titles but not all
+    is skipped with a note (refused only when no sheet can be read). A line naming no item, date or buyer (a hint
+    under the titles, a total row) is not a sale. Rows with no No. Pesanan are grouped per date + customer + channel into one invoice numbered ``AUTO-yymmdd-xxxxxx``
+    (the same rows give the same number, so uploading them again finds the invoice already made)."""
+    from .sales_template import HEAD, check, is_sales_row
+    sheets, short = [], []
+    for title, headers, rows, merges, numbers in read_sheets(upload):
+        if title.strip().lower() in TEMPLATE_SHEETS:
+            continue
+        renamed, rows = _sales_headers(headers, rows)
+        merges = {dict(zip(headers, renamed)).get(h, h): blocks for h, blocks in merges.items()}
+        if not {"sku", "qty"} & set(renamed):
+            continue
+        missing = [name for name, key in SALES_COLUMNS.items() if key not in renamed]
+        if missing:
+            short.append((title, missing))
+            continue
+        _split_merged(store, rows, merges, notes)
+        order = _order_header(renamed)
+        for row in rows:
+            row[ORDER_KEY] = (row.get(order) or "").strip() if order else ""
+        sheets.append((title, [(row, number) for row, number in zip(rows, numbers) if is_sales_row(row)]))
+    if not sheets:
+        missing = short[0][1] if short else list(SALES_COLUMNS)
+        where = f" di sheet {short[0][0]}" if short and short[0][0] and len(short) == 1 else ""
+        raise ValueError(f"File belum sesuai template: kolom {', '.join(missing)} tidak ada{where}. Unduh template "
+                         f"penjualan di halaman ini (kolom: {', '.join(HEAD)}) dan isi sesuai petunjuknya.")
+    for title, missing in short:                         # a helper sheet beside the sales: said, not refused
+        notes.append(f"Sheet {title} dilewati: kolom {', '.join(missing)} tidak ada. Bila sheet itu berisi "
+                     "penjualan, lengkapi judul kolomnya lalu unggah lagi.")
+    named = len([1 for _title, kept in sheets if kept]) > 1
+    rows = [row for _title, kept in sheets for row, _n in kept]
+    labels = [f"Sheet {title} baris {n}" if named else f"Baris {n}" for title, kept in sheets for _row, n in kept]
+    if not rows:
+        raise ValueError("Tidak ada baris penjualan yang bisa dibaca di file ini.")
+    check(rows, labels)
+    from .sales_template import _date
+    worded = []
+    for label, row in zip(labels, rows):
+        day = _date(row.get("date", ""))
+        if day:
+            row["date"] = f"{day:%d/%m/%Y}"
+        for key in ("ongkir", "ongkos kirim"):
+            text = (row.get(key) or "").strip()
+            if text and _number(text) is None:            # "COD", "Ke Gudang AB Shop": a remark, not an amount
+                worded.append(f"{label} “{text}”")
+                row[key] = ""
+    if worded:
+        notes.append(f"{len(worded)} baris berisi tulisan di kolom Ongkir, dianggap tanpa ongkir: "
+                     + "; ".join(worded[:10]) + (f"; dan {len(worded) - 10} lagi" if len(worded) > 10 else "")
+                     + ". Tulis keterangan di kolom lain; Ongkir hanya angka.")
+    if len(sheets) > 1:
+        notes.append(f"{len(rows)} baris dari {len(sheets)} sheet dibaca: "
+                     + ", ".join(title for title, kept in sheets if kept) + ".")
+    _number_orders(rows, notes)
+    return rows
+
+
+def _number_orders(rows, notes):
+    import hashlib
+
+    from .sales_template import _date
+    loose, made = 0, {}
+    for row in rows:
+        if row[ORDER_KEY]:
+            continue
+        loose += 1
+        day = _date(row.get("date", ""))
+        key = "|".join([day.isoformat() if day else row.get("date", ""), " ".join(row.get("customer name", "").lower().split()),
+                        " ".join(row.get("sales channel", "").lower().split())])
+        if key not in made:
+            digest = hashlib.sha1(key.encode()).hexdigest()[:6].upper()
+            made[key] = f"AUTO-{day:%y%m%d}-{digest}" if day else f"AUTO-{digest}"
+        row[ORDER_KEY] = made[key]
+    if loose:
+        notes.append(f"{loose} baris tanpa No. Pesanan digabung per tanggal, pelanggan dan saluran menjadi "
+                     f"{len(made)} invoice bernomor AUTO-…. Isi No. Pesanan bila satu pelanggan berbelanja dua kali "
+                     "di hari dan saluran yang sama.")
+
+
 def invoice_rows(store, upload):
     """``(text, notes)``: paste rows for Buat banyak invoice.
 
@@ -214,35 +304,14 @@ def invoice_rows(store, upload):
         if any(row.get("total including vat", "").lower() in {"yes", "ya"} for row in rows):
             notes.append("File menyebut total sudah termasuk PPN: centang “Harga sudah termasuk PPN” bila benar.")
     else:
-        renamed, rows = _sales_headers(headers, rows)
-        merges = {dict(zip(headers, renamed)).get(h, h): blocks for h, blocks in merges.items()}
-        headers = renamed
-        _split_merged(store, rows, merges, notes)
-        from .sales_template import HEAD, check, is_sales_row
-        order_col = _order_header(headers)
-        present = {"Tanggal": "date", "No. Pesanan": order_col, "SKU": "sku", "Jumlah": "qty",
-                   "Nama Pelanggan": "customer name", "Saluran Penjualan": "sales channel", "Status": "status"}
-        missing = [name for name, key in present.items() if not key or key not in headers]
-        if missing:
-            raise ValueError(f"File belum sesuai template: kolom {', '.join(missing)} tidak ada. Unduh template "
-                             f"penjualan di halaman ini (kolom: {', '.join(HEAD)}) dan isi sesuai petunjuknya.")
-        # A line under the titles that names no item, amount or ongkir (the sheet's own hint, e.g. the list of
-        # channels to pick from) is not a sale: left out before the check, so it is neither refused nor invoiced.
-        kept = [(row, number) for row, number in zip(rows, numbers) if is_sales_row(row)]
-        rows, numbers = [row for row, _ in kept], [number for _, number in kept]
-        if not rows:
-            raise ValueError("Tidak ada baris penjualan yang bisa dibaca di file ini.")
-        check(rows, order_col, numbers=numbers)
+        rows = _sales_sheets(store, upload, notes)
+        order_col = ORDER_KEY
         unpriced = sum(1 for row in rows if (row.get("sku") or "").strip()
                        and not (_first(row, "unit price", "harga satuan", "harga") or row.get("sales")))
         if unpriced:
             notes.append(f"{unpriced} baris tanpa Penjualan: harganya diambil dari harga jual produk di katalog "
                          "(daftar harga pelanggan bila ada) × Jumlah. Periksa totalnya sebelum membuat invoice.")
         cut = 0
-        order_col = _order_header(headers)
-        if not order_col and len(rows) > 1:
-            notes.append("Tidak ada kolom No. Pesanan: setiap baris menjadi satu invoice. Tambahkan kolom No. Pesanan "
-                         "agar beberapa barang dalam satu pesanan menjadi satu invoice.")
         for row in rows:
             # The row's own status text travels to the paste: the page lists every status with what it becomes
             # (Penjualan, Retur, Dibatalkan / lewati) and the person may choose otherwise (status_choice.SHEET).
@@ -288,6 +357,7 @@ def invoice_rows(store, upload):
                          "\u201cOngkir dibayar dari\u201d.")
     if not out:
         raise ValueError("Tidak ada baris penjualan yang bisa dibaca di file ini.")
+    notes = list(dict.fromkeys(notes))                 # one sheet after another may say the same thing
     return "\n".join("\t".join(_clean(cell) for cell in line) for line in out), notes
 
 

@@ -187,24 +187,29 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   (examples only on Petunjuk) with 2000 formatted rows, required headers dark blue with a comment each, Excel data
   validation (SKU from sheet "Daftar SKU" = `catalog_rows`: products without sizes and every size, with price and stock;
   Saluran Penjualan and Status from sheet "Pilihan" = `channel_choices`: marketplaces, own channels, each mitra and
-  "<marketplace> <mitra>"; Status Penjualan / Retur / Batal; Tanggal a date up to today; Jumlah whole ≥ 1; amounts ≥ 0).
-  Every sales-sheet upload must have the columns Tanggal, No. Pesanan, SKU, Jumlah, Nama Pelanggan, Saluran Penjualan,
-  Status and pass `sales_template.check`. **Penjualan is optional** (user decision 2026-12-07, "use catalog price"): an
-  empty one is priced by `parse_paste` at the customer's price list else retail × Jumlah, with a note in Periksa.
-  The owner's own "Stock Keluar" layout is accepted as it is (one sheet per upload, the first; English titles incl.
-  "Adress", "Sales Chanel (Pilih Salah Satu)", "No Order"; a hint line under the titles is dropped by
-  `is_sales_row`), and errors name the **Excel row** (`read_rows(numbers=)`); tests `test_the_owners_stock_keluar_*`.
-  The check: the whole file is refused, listing "Baris n: …"
-  for every row with an empty or wrong required cell (date unreadable or after today, Jumlah not a whole number, an
-  unknown status, an amount that is not a number); nothing is guessed (no "empty date = today", no "empty Jumlah = 1"
-  for files; a typed paste keeps those). A row with only an ongkir (no SKU) is exempt. Accurate's invoice file is the
+  "<marketplace> <mitra>"; Status Penjualan / Retur / Batal; Tanggal typed text d/m/y; Jumlah whole ≥ 1; amounts ≥ 0).
+  **Suitable for every case** (2026-12-07, user: "make sure the template is suitable for everything"): required
+  columns are only Tanggal, SKU, Jumlah, Nama Pelanggan, Saluran Penjualan (`SALES_COLUMNS`). **Every sheet** of the
+  workbook is read (`tabular.read_sheets`; one sheet per month works; sheets without SKU/Jumlah titles such as a recap,
+  and the template's Petunjuk / Daftar SKU / Pilihan, are left out; a sheet with some titles but not all is skipped with a note (refused only when no sheet is usable), named by
+  name); errors name the **Excel row** ("Baris 15", "Sheet Agustus baris 15"). **No. Pesanan optional**: rows without
+  one are grouped per date + customer + channel into `AUTO-yymmdd-<sha1 6>` (`_number_orders`, deterministic, so a
+  re-upload is skipped as already invoiced). **Penjualan optional** (user decision "use catalog price"): priced by
+  `parse_paste` at the customer's price list else retail × Jumlah, with a note. **Status is not refused**: empty =
+  Penjualan, any other word is listed under "Status di file" for the person to choose (Sample → Dibatalkan / lewati).
+  Accepted as typed: d/m/yy and doubled separators (`sales_template._date`, never month/day; the template's Tanggal
+  column is **text** so an Excel set to month/day cannot swap it); a hint line or a total row under the titles is not a
+  sale (`is_sales_row`); text in Ongkir ("COD") is a remark, not an amount (note lists the rows). Still refused, row by
+  row (`sales_template.check`, all or nothing): empty or unreadable or future date, empty SKU / Jumlah / Nama
+  Pelanggan / Saluran, a non-number in Penjualan / Penjualan Bersih. The owner's "Stock Keluar" titles ("Adress",
+  "Sales Chanel (Pilih Salah Satu)", "No Order") are read. Tests in `tests/test_sheet_imports.py`. Accurate's invoice file is the
   other accepted layout.
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker
   (`process_outbox` step `invoice_batches` → `invoice_batch.run_jobs(seconds=45)`) re-plans the rows and makes them
   `CHUNK` (25) per transaction; a refusal stops the job (`failed`, what was made stays) and uploading the same rows again
-  finishes it because orders already invoiced are skipped, so every row needs a No. Pesanan in this mode (refused
+  finishes it because orders already invoiced are skipped, so every row needs a No. Pesanan in this mode (an upload's AUTO- numbers count; refused
   otherwise); a running job idle for `STALE_AFTER` (120 s) is taken over. Max `MAX_JOB` (5000) per upload; the "same
   lines to many customers" mode stays at 40.
 - **Penjual & komisi, Laporan penjualan rinci** (2026-12-07, user: "match Accurate / SAP"; tests

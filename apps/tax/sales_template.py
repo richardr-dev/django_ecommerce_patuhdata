@@ -16,7 +16,7 @@ from django.utils import timezone
 
 HEAD = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan", "Provinsi",
         "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
-REQUIRED = {"Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status"}
+REQUIRED = {"Tanggal", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan"}
 STATUSES = ["Penjualan", "Retur", "Batal"]
 MARKETPLACES = ["Shopee", "Tokopedia", "TikTok Shop", "Lazada"]
 OTHER_CHANNELS = ["Langsung", "WhatsApp", "Website", "Toko offline"]
@@ -25,12 +25,15 @@ WIDTHS = [12, 20, 20, 8, 24, 44, 16, 18, 18, 24, 12, 14, 16, 11]
 
 HELP = [
     ("Cara pakai", ("Isi sheet Penjualan: satu baris per barang. Kolom berwarna biru tua wajib diisi. SKU, Saluran "
-     "Penjualan dan Status dipilih dari daftar. Simpan, lalu unggah di Penjualan › Buat baru › Impor penjualan "
+     "Penjualan dan Status dipilih dari daftar. Boleh satu sheet per bulan (salin sheet Penjualan, beri nama "
+     "bulannya, judul kolomnya tetap): semua sheet dibaca sekaligus. Simpan, lalu unggah di Penjualan › Buat baru › Impor penjualan "
      "dari Excel, tekan Periksa, lalu Buat. Invoice, stok keluar, HPP dan jurnal dibuat sekaligus.")),
-    ("Tanggal *", "Tanggal penjualan (hari/bulan/tahun), mis. 03/08/2026. Tidak boleh setelah hari ini."),
-    ("No. Pesanan *", ("Nomor pesanan (Shopee, Tokopedia, nota sendiri). Barang dengan nomor yang sama menjadi satu "
-     "invoice; tulis nomornya di setiap baris barang. Nomor yang sudah punya invoice dilewati saat diunggah lagi, "
-     "jadi file yang sama aman diunggah dua kali.")),
+    ("Tanggal *", ("Tanggal penjualan, diketik hari/bulan/tahun, mis. 12/10/2026 untuk 12 Oktober 2026 (24/6/26 juga "
+     "boleh). Kolom ini berformat teks supaya Excel tidak menukar hari dan bulan. Tidak boleh setelah hari ini.")),
+    ("No. Pesanan", ("Nomor pesanan (Shopee, Tokopedia, nota sendiri). Barang dengan nomor yang sama menjadi satu "
+     "invoice; tulis nomornya di setiap baris barang. Boleh kosong (mis. penjualan TV atau langsung): baris tanpa "
+     "nomor digabung per tanggal, pelanggan dan saluran menjadi satu invoice bernomor AUTO-…. Nomor yang sudah punya "
+     "invoice dilewati saat diunggah lagi, jadi file yang sama aman diunggah dua kali.")),
     ("SKU *", ("Pilih dari daftar (sheet Daftar SKU: produk dan setiap ukuran/warna). SKU yang belum ada: tambahkan "
      "produknya dulu, lalu unduh template lagi.")),
     ("Jumlah *", "Jumlah barang, bilangan bulat 1 ke atas."),
@@ -40,8 +43,10 @@ HELP = [
     ("Saluran Penjualan *", ("Pilih dari daftar. Shopee, Tokopedia, TikTok Shop, Lazada: dibayar lewat marketplace "
      "(Piutang marketplace). Nama mitra (mis. Shopee ABShop): penjualan dicatat atas mitra itu. Langsung, "
      "WhatsApp, Website, Toko offline: penjualan sendiri.")),
-    ("Status *", ("Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. Batal: "
-     "dilewati (tidak ada invoice, stok tidak berubah).")),
+    ("Status", ("Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. Batal: "
+     "dilewati (tidak ada invoice, stok tidak berubah). Kosong = Penjualan. Tulisan lain (mis. Sample) ditampilkan "
+     "saat Periksa dan Anda memilih jadi apa; sampel dan barang yang dikirim ke mitra bukan penjualan: pilih "
+     "Dibatalkan / lewati, lalu catat lewat Penyesuaian stok (sampel) atau Mitra.")),
     ("Penjualan", ("Total harga jual baris itu sebelum potongan (harga satuan = Penjualan ÷ Jumlah). Boleh kosong: "
                    "harga jual produk di katalog (atau daftar harga pelanggan) × Jumlah dipakai.")),
     ("Penjualan Bersih", ("Opsional. Yang diterima setelah potongan marketplace atau mitra. Di marketplace selisihnya "
@@ -109,8 +114,9 @@ def build(store):
     sheet.row_dimensions[1].height = 30
     column = {name: sheet.cell(1, i + 1).column_letter for i, name in enumerate(HEAD)}
     for row in range(2, ROWS + 2):
-        sheet[f"{column['Tanggal']}{row}"].number_format = "DD/MM/YYYY"
-        for name in ("No. Pesanan", "SKU", "No. HP"):
+        # Tanggal is text on purpose: an Excel set to month/day would turn a typed 12/10/2026 into 10 December;
+        # as text it stays what was typed and the upload reads it day/month/year.
+        for name in ("Tanggal", "No. Pesanan", "SKU", "No. HP"):
             sheet[f"{column[name]}{row}"].number_format = "@"
         for name in ("Penjualan", "Penjualan Bersih", "Ongkir"):
             sheet[f"{column[name]}{row}"].number_format = "#,##0"
@@ -145,8 +151,8 @@ def build(store):
         sheet.add_data_validation(rule)
         rule.add(f"{column[name]}2:{column[name]}{ROWS + 1}")
 
-    check(DataValidation(type="date", operator="between", formula1="DATE(2000,1,1)", formula2="TODAY()"),
-          "Tanggal", "Tanggal tidak benar", "Isi tanggal penjualan, hari/bulan/tahun, paling lambat hari ini.")
+    check(DataValidation(type="textLength", operator="between", formula1="6", formula2="10"),
+          "Tanggal", "Tanggal tidak benar", "Ketik hari/bulan/tahun, mis. 12/10/2026 untuk 12 Oktober 2026.")
     if catalog:
         check(DataValidation(type="list", formula1=f"='Daftar SKU'!$A$2:$A${len(catalog) + 1}"), "SKU",
               "SKU tidak ada", "Pilih SKU dari daftar (sheet Daftar SKU). SKU baru: tambahkan produknya dulu.")
@@ -187,7 +193,16 @@ SHOWN = 20
 
 
 def _date(text):
+    """Day/month/year as the template asks, also with a two-digit year (24/6/26) or a doubled separator
+    (16//8/2026); never month/day."""
     from apps.accounting.opening_paste import parse_date
+    found = re.fullmatch(r"\s*(\d{1,2})\s*[/.-]+\s*(\d{1,2})\s*[/.-]+\s*(\d{4}|\d{2})\s*", text or "")
+    if found:
+        day, month, year = (int(part) for part in found.groups())
+        try:
+            return datetime.date(year + 2000 if year < 100 else year, month, day)
+        except ValueError:
+            return None
     return parse_date(text or "")
 
 
@@ -206,22 +221,24 @@ def _number_or_blank(text):
 
 
 def is_sales_row(row):
-    """A row naming an item, a quantity, an amount or an ongkir. Anything else under the titles (a hint line such
-    as the list of channels to pick from) is not a sale."""
-    return any((row.get(key) or "").strip() for key in ("sku", "qty", "sales", "unit price", "net sales", "ongkir",
-                                                         "ongkos kirim"))
+    """A row naming an item, a date or a buyer, or an ongkir of a numbered order. Anything else under the titles is
+    not a sale: a hint line (the list of channels to pick from) or a total row (only a sum under Jumlah)."""
+    def filled(key):
+        return bool((row.get(key) or "").strip())
+    return (any(filled(key) for key in ("sku", "date", "customer name"))
+            or (filled("no. pesanan") and (filled("ongkir") or filled("ongkos kirim"))))
 
 
-def check(rows, order_col, first_row=2, numbers=None):
-    """Refuse a sales sheet that does not follow the template: ``ValueError`` listing "Baris n: …" for every row
-    that misses a required cell or holds a value the template would not accept. ``rows`` are the reader's dicts
-    with English keys (``sheet_import._sales_headers``); ``order_col`` the No. Pesanan header found. A row with no SKU but an Ongkir is the order's ongkir
-    on its own row and needs only its No. Pesanan."""
+def check(rows, labels):
+    """Refuse a sales sheet that does not follow the template: ``ValueError`` listing every row that misses a
+    required cell or holds a value the template would not accept. ``rows`` are the reader's dicts with English keys
+    (``sheet_import._sales_headers``), ``labels`` where each row is ("Baris 15", "Sheet Agustus baris 15"). The
+    status is not checked here: the page lists every status found and the person chooses what each becomes. A row
+    with no SKU but an Ongkir is the order's ongkir on its own row and needs nothing else."""
     problems, today = [], timezone.localdate()
-    numbers = numbers or range(first_row, first_row + len(rows))
-    for number, row in zip(numbers, rows):
+    for label, row in zip(labels, rows):
         sku = (row.get("sku") or "").strip()
-        if not sku and (row.get("ongkir") or row.get("ongkos kirim")):
+        if not sku and not (row.get("date") or "").strip() and (row.get("ongkir") or row.get("ongkos kirim")):
             continue
         wrong = []
         day = _date(row.get("date", ""))
@@ -233,8 +250,6 @@ def check(rows, order_col, first_row=2, numbers=None):
             wrong.append(f"Tanggal {day:%d/%m/%Y} belum terjadi")
         elif day < datetime.date(2000, 1, 1):
             wrong.append(f"Tanggal {day:%d/%m/%Y} tidak masuk akal")
-        if not (order_col and (row.get(order_col) or "").strip()):
-            wrong.append("No. Pesanan kosong")
         if not sku:
             wrong.append("SKU kosong")
         if _whole(row.get("qty", "")) is None:
@@ -244,15 +259,11 @@ def check(rows, order_col, first_row=2, numbers=None):
             wrong.append("Nama Pelanggan kosong")
         if not (row.get("sales channel") or "").strip():
             wrong.append("Saluran Penjualan kosong")
-        status = (row.get("status") or "").strip()
-        if status.lower() not in {"penjualan", "sales", "retur", "return", "batal", "cancel", "dibatalkan"}:
-            wrong.append("Status kosong" if not status else f"Status “{status}” (pilih Penjualan, Retur atau Batal)")
-        for key, label in (("sales", "Penjualan"), ("unit price", "Harga satuan"), ("net sales", "Penjualan Bersih"),
-                           ("ongkir", "Ongkir")):
+        for key, label_ in (("sales", "Penjualan"), ("unit price", "Harga satuan"), ("net sales", "Penjualan Bersih")):
             if not _number_or_blank(row.get(key, "")):
-                wrong.append(f"{label} “{row[key]}” bukan angka")
+                wrong.append(f"{label_} “{row[key]}” bukan angka")
         if wrong:
-            problems.append(f"Baris {number}: " + ", ".join(wrong))
+            problems.append(f"{label}: " + ", ".join(wrong))
     if problems:
         shown = "; ".join(problems[:SHOWN]) + (f"; dan {len(problems) - SHOWN} baris lain" if len(problems) > SHOWN
                                                else "")
