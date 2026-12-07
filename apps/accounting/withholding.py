@@ -43,6 +43,9 @@ def record(store, *, kind, date, base, rate, payee_name, payee_npwp="", source_t
     (lebih potong, returned to the employee and set off in the same month's deposit)."""
     from apps.tax.numbering import next_number
     if amount is None:
+        # PER-11/2025 Pasal 129: the DPP on a bukti potong is in whole rupiah (below 0,50 down, else up), and the
+        # PPh is computed on that rounded base.
+        base = Decimal(base).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         rate, amount = compute(kind, base, rate)
     else:
         rate, amount = Decimal(rate or 0), Decimal(amount)

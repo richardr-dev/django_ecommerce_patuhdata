@@ -854,7 +854,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
     `Withholding` rows (payee 16-digit NPWP/NIK, Kode Objek Pajak, document = the bill or the expense), BPMP from posted
     payroll lines, 1721-A1 per employee per year (same December recalculation as `pph21.annual`), one Excel
     (BPPU / BPMP / Periksa). Kode Objek Pajak per kind is typed once (defaults only where one object exists: 21-100-01,
-    28-403-01); NITKU = NPWP + 000000 unless typed. Worksheets, **not yet import-tested in Coretax**.
+    28-403-02, corrected 2026-12-07 from a wrong 28-403-01, which `codes` maps when it was saved); NITKU = NPWP + 000000 unless typed. Worksheets, **not yet import-tested in Coretax**.
   - **Proyeksi kas** (`accounting/cash_forecast.py`, Kas & bank › Proyeksi kas `/books/accounting/bank/proyeksi/`): 13
     weeks from today's money accounts; in = open invoices by due date (overdue → this week, shown apart), 1300 in week
     2, recurring invoices (before PPN); out = open bills, payroll (posted unpaid now, then the last run each month end +

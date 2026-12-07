@@ -13,7 +13,7 @@ Three documents come out of the books:
 
 What Coretax needs and the books do not hold is kept once in ``BupotSettings``: the Kode Objek Pajak per kind (a
 PPh 23 "jasa" may be one of many objects) and the company's NITKU. Two codes are filled in by default because they
-have one object each: 21-100-01 (pegawai tetap) and 28-403-01 (sewa tanah dan/atau bangunan). Everything a row
+have one object each: 21-100-01 (pegawai tetap) and 28-403-02 (sewa tanah dan/atau bangunan). Everything a row
 is missing is listed on a Periksa sheet, never dropped silently.
 
 **Not yet import-tested in Coretax**: like the faktur worksheet, these are worksheets to fill DJP's template
@@ -38,7 +38,9 @@ from .faktur import _digits, month_range
 
 ZERO = Decimal(0)
 UNIFIED = ("pph23_jasa", "pph23_royalti", "pph4_2_sewa", "pph4_2_konstruksi")
-DEFAULT_CODES = {"pph21": "21-100-01", "pph4_2_sewa": "28-403-01"}
+DEFAULT_CODES = {"pph21": "21-100-01", "pph4_2_sewa": "28-403-02"}
+# Codes this page once prefilled wrongly, corrected when read (persewaan tanah dan/atau bangunan is 28-403-02).
+CORRECTED_CODES = {("pph4_2_sewa", "28-403-01"): "28-403-02"}
 KIND_LABELS = {code: label for code, label, _t, _r in WITHHOLDING_KINDS}
 LIMITATION = ("Lembar kerja untuk template e-Bupot dari DJP, bukan file XML Coretax. Periksa lembar Periksa, salin "
     "ke template BPPU / BPMP terbaru dari Coretax, konversi, lalu impor di Coretax › e-Bupot. Belum diuji impor di "
@@ -51,7 +53,8 @@ def settings_for(store):
 
 def codes(store):
     """Kode Objek Pajak per kind: the company's own, else the default for kinds with only one object."""
-    return {**DEFAULT_CODES, **{k: v for k, v in (settings_for(store).codes or {}).items() if v}}
+    saved = {k: CORRECTED_CODES.get((k, v), v) for k, v in (settings_for(store).codes or {}).items() if v}
+    return {**DEFAULT_CODES, **saved}
 
 
 def save_codes(store, values, *, nitku=""):
@@ -173,12 +176,15 @@ def non_residents(store, year, month):
 
 
 def monthly_employees(store, year, month):
-    """BPMP slips: PPh 21 of each employee on the month's posted payroll."""
+    """BPMP slips: PPh 21 of each employee on the month's posted payroll. The last month of the year (December, or the
+    month an employee leaves: recalculated with Pasal 17, method ``annual``) is not a BPMP in Coretax: it goes on
+    the 1721-A1 (BPA1), so those lines are left out here."""
     code = codes(store).get("pph21", "")
     period = datetime.date(year, month, 1)
     out = []
     lines = PayrollLine.objects.filter(run__store=store, run__period=period,
-        run__status__in=[PayrollRun.POSTED, PayrollRun.PAID]).select_related("employee", "run")
+        run__status__in=[PayrollRun.POSTED, PayrollRun.PAID]).exclude(pph21_method="annual").select_related(
+        "employee", "run")
     held = {w.source_id: w for w in Withholding.objects.filter(store=store, kind="pph21",
         source_type="payroll_line").select_related("deposit")}
     for line in lines:

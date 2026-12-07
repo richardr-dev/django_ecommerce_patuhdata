@@ -48,14 +48,14 @@ class EbupotTests(Base):
             ebupot.save_codes(self.store, {"pph23_jasa": "24104"})
         with self.assertRaises(ValueError):
             ebupot.save_codes(self.store, {}, nitku="123")
-        self.assertEqual(ebupot.codes(self.store)["pph4_2_sewa"], "28-403-01")   # one object only: filled in
+        self.assertEqual(ebupot.codes(self.store)["pph4_2_sewa"], "28-403-02")   # one object only: filled in
         TaxProfile.objects.update_or_create(store=self.store, defaults={"npwp": "1234567890123456"})
         self.assertEqual(ebupot.nitku(self.store), "1234567890123456000000")
 
     def test_payroll_becomes_bpmp_and_a_1721_a1(self):
         ani = Employee.objects.create(store=self.store, name="Ani", nik="3171000000000001", ptkp_status="K/1",
             base_salary=D(8_000_000), allowance=D(2_000_000))
-        period = datetime.date(self.today.year, self.today.month, 1)
+        period = datetime.date(self.today.year, 6, 1)          # a TER month: BPMP
         run = payroll.post_run(payroll.create_run(self.store, period, actor=self.owner), actor=self.owner)
         slips = ebupot.monthly_employees(self.store, period.year, period.month)
         line = run.lines.get(employee=ani)
@@ -65,6 +65,9 @@ class EbupotTests(Base):
         expected = pph21.annual("K/1", gross=line.pph21_base, pension=line.pension_employee, months=1, withheld=0)
         self.assertEqual((a1["gross"], a1["pkp"], a1["tax"], a1["withheld"]),
             (expected["gross"], expected["pkp"], expected["tax"], line.pph21))
+        december = datetime.date(self.today.year, 12, 1)       # the last month goes on the 1721-A1, not BPMP
+        payroll.post_run(payroll.create_run(self.store, december, actor=self.owner), actor=self.owner)
+        self.assertEqual(ebupot.monthly_employees(self.store, december.year, 12), [])
         page = self.client.get(reverse("merchant-a1", args=[ani.pk, period.year]))
         self.assertContains(page, "1721-A1")
         self.assertContains(self.client.get(reverse("merchant-a1-list") + f"?year={period.year}"), "Ani")
