@@ -18,7 +18,7 @@ from django.db import transaction
 from apps.shops.tabular import read_rows
 
 from . import bank
-from .ledger import chart_of_accounts, is_cash_code
+from .ledger import CONTROL_ACCOUNTS, chart_of_accounts, is_cash_code
 from .models import Account, CashCategory, CashTransaction
 from .opening_paste import parse_amount, parse_date
 
@@ -303,7 +303,7 @@ def account_choices(store):
     """``[(code, label)]`` a category may go to: a transfer with another money account, or any other account."""
     transfers = [(b.account.code, f"Transfer ↔ {b.name}") for b in bank.bank_accounts(store)]
     return transfers + [(a.code, f"{a.code} {a.name}") for a in Account.objects.filter(store=store).order_by("code")
-            if not is_cash_code(a.code)]
+            if not is_cash_code(a.code) and a.code not in CONTROL_ACCOUNTS]
 
 
 TRANSFER_WORDS = ("transfer", "tarik tunai", "setor tunai", "setor ke", "pindah dana", "pindah saldo", "top up",

@@ -24,6 +24,7 @@ from .ledger import (
     live_entry,
     money,
     post_entry,
+    refuse_control,
     register_backlog,
 )
 from .models import EXPENSE_CATEGORIES, Account, JournalTemplate, PrepaidExpense
@@ -82,7 +83,8 @@ def add_prepaid(store, *, name, start_date, months, total, expense_code, paid_fr
         raise AdjustmentError("Pilih akun biaya.")
     accounts = chart_of_accounts(store)
     if paid_from_code not in accounts or accounts[paid_from_code].type not in ("asset", "liability"):
-        raise AdjustmentError("Pilih akun sumber dana (kas, bank, atau utang usaha).")
+        raise AdjustmentError("Pilih akun sumber dana (kas, bank, atau utang lainnya).")
+    refuse_control([paid_from_code], AdjustmentError)
     item = PrepaidExpense.objects.create(store=store, name=name.strip()[:160], start_date=start_date, months=months,
         total=total, expense_code=expense_code, paid_from=accounts[paid_from_code], notes=notes[:300], created_by=actor)
     try:
@@ -149,6 +151,7 @@ def add_template(store, *, kind, name, debit_code, credit_code, amount, first_da
         raise AdjustmentError("Pilih akun debit dan kredit.")
     if debit_code == credit_code:
         raise AdjustmentError("Akun debit dan kredit tidak boleh sama.")
+    refuse_control([debit_code, credit_code], AdjustmentError)
     if frequency not in dict(JournalTemplate.FREQUENCIES):
         raise AdjustmentError("Frekuensi tidak dikenal.")
     if end_on and end_on < first_date:

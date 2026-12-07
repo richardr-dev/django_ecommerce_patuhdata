@@ -2,7 +2,7 @@
 pcs by default). A ``ProductUnit`` is a larger unit holding ``factor`` base units ("dus" = 12 pcs). A document
 line typed in that unit keeps it for the buyer or supplier to read (2 dus × 120.000) while the stock behind it
 moves ``2 × 12`` pcs at ``120.000 / 12`` each. Factors are whole numbers, so stock stays in whole base units."""
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
@@ -83,4 +83,4 @@ def save_unit(product, *, name, factor, barcode="", unit=None):
 
 def per_base(price, unit_factor):
     """A price per ``unit_factor`` base units, per base unit (to the cent)."""
-    return (Decimal(price) / Decimal(unit_factor)).quantize(Decimal("0.01")) if unit_factor > 1 else Decimal(price)
+    return (Decimal(price) / Decimal(unit_factor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if unit_factor > 1 else Decimal(price)

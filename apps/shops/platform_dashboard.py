@@ -1,6 +1,6 @@
 """Ringkasan platform (/platform/): what the partner looks at first. Reads only."""
 import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -45,5 +45,5 @@ def build():
     return {"total": len(stores), "counts": counts, "statuses": [(k, label, counts[k]) for k, label in platform_companies.STATUSES],
         "new_this_month": sum(1 for s in stores if s.created_at >= month_start),
         "users": get_user_model().objects.filter(is_active=True).count(),
-        "mrr": mrr.quantize(Decimal(1)), "plans": plans, "ending": ending[:8], "recent": stores[:6],
+        "mrr": mrr.quantize(Decimal(1), rounding=ROUND_HALF_UP), "plans": plans, "ending": ending[:8], "recent": stores[:6],
         "log": list(PlatformLog.objects.select_related("store")[:10])}

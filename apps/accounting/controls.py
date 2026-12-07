@@ -184,6 +184,48 @@ def invoice_open_balance(store, today, ledger):
         items=wrong[:10])
 
 
+def bill_open_balance(store, today, ledger):
+    """Bill by bill: the Utang usaha the books hold for it against what it says is still owed. The payable check
+    compares only the totals; this one names the bill that is off (a payment booked on the wrong bill, a bill changed
+    after it was posted)."""
+    from collections import defaultdict
+
+    from .models import BillPayment, DebitNote, FxRevaluation
+    bills = list(Bill.objects.filter(store=store).exclude(status__in=(Bill.STATUS_DRAFT, Bill.STATUS_VOID)).select_related("supplier")
+        .prefetch_related("payments", "debit_notes"))
+    if not bills:
+        return Check("bill_open_balance", "Utang tiap tagihan sesuai", OK, "Belum ada tagihan supplier.")
+    owner = {("bill", str(b.pk)): b.pk for b in bills}
+    ids = [b.pk for b in bills]
+    for pk, bill_id in BillPayment.objects.filter(bill_id__in=ids).values_list("pk", "bill_id"):
+        owner[("bill_payment", str(pk))] = bill_id
+    for pk, bill_id in DebitNote.objects.filter(bill_id__in=ids).values_list("pk", "bill_id"):
+        owner[("debit_note", str(pk))] = bill_id
+    for pk, bill_id in FxRevaluation.objects.filter(bill_id__in=ids).values_list("pk", "bill_id"):
+        owner[("fx_revalue", str(pk))] = bill_id
+        owner[("fx_revalue_reversal", str(pk))] = bill_id
+    kinds = {t for t, _ in owner}
+    lines = JournalLine.objects.filter(entry__store=store, account__code=PAYABLE)
+    rows = list(lines.filter(entry__source_type__in=kinds).values_list(
+        "entry__source_type", "entry__source_id", "debit", "credit"))
+    rows += list(lines.filter(entry__source_type="reversal", entry__reverses__source_type__in=kinds).values_list(
+        "entry__reverses__source_type", "entry__reverses__source_id", "debit", "credit"))
+    moved = defaultdict(Decimal)
+    for source_type, source_id, debit, credit in rows:
+        bill_id = owner.get((source_type, source_id))
+        if bill_id is not None:
+            moved[bill_id] += credit - debit
+    wrong = [f"{b.supplier.name} {b.number}: tagihan {b.amount_due:,.0f}, buku {moved[b.pk]:,.0f}".replace(",", ".")
+        for b in bills if b.pk in moved and abs(moved[b.pk] - b.amount_due) > TOLERANCE]
+    if not wrong:
+        return Check("bill_open_balance", "Utang tiap tagihan sesuai", OK,
+            f"Sisa {len(moved)} tagihan sama dengan utangnya di buku besar.")
+    return Check("bill_open_balance", "Ada tagihan yang utangnya tidak sama dengan sisa tagihan", WARN,
+        f"{len(wrong)} tagihan berbeda: sisa tagihan tidak sama dengan utangnya di buku besar. "
+        "Buka tagihan untuk melihat jurnalnya.", url=reverse("merchant-bills"), action="Buka tagihan",
+        items=wrong[:10])
+
+
 def invoice_paid_status(store, today, ledger):
     from apps.tax.posting import paid_elsewhere
     count = paid_elsewhere(store).count()
@@ -944,7 +986,7 @@ def fixed_assets_tie(store, today, ledger):
             "Aset dari saldo awal.")
 
 
-CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable,
+CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable, bill_open_balance,
     inventory_value, negative_inventory, stock_movements, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
     marketplace_income, marketplace_unreleased, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,

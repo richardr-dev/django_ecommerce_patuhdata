@@ -13,7 +13,7 @@ transaction:
 So the same price means nothing new to collect; a dearer replacement leaves the difference open on the
 replacement invoice; a cheaper one leaves customer credit (to use later or refund). An ``InvoiceExchange``
 row ties the three documents so each shows the others."""
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -91,7 +91,7 @@ def exchange_line(invoice, *, item, quantity, replacement_code, condition="good"
     issued_on = issued_on or timezone.localdate()
     if unit_price in (None, ""):
         price, discount = item.unit_price, ((item.discount or ZERO) * quantity / item.quantity).quantize(
-            Decimal("0.01"))
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
     else:
         price, discount = Decimal(str(unit_price)), ZERO
         if price < 0:

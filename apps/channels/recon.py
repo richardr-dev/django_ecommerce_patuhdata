@@ -20,7 +20,7 @@ transfers and the bank reconciliation), then the lists a person acts on:
 
 Reads only. ``late_releases`` is also the ``controls.marketplace_unreleased`` check."""
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Q, Sum
 from django.utils import timezone
@@ -124,8 +124,8 @@ def _ads_panel(out, other, shared, platform_label):
     total = out["ads_income"] + out["ads_wallet"] + other
     out["ads"] = {"income": out["ads_income"], "wallet": out["ads_wallet"], "other": other, "total": total,
         "shared": shared, "platform": platform_label,
-        "pct": (total * 100 / sold).quantize(Decimal("0.1")) if sold and total else None,
-        "roas": (sold / total).quantize(Decimal("0.01")) if total else None,
+        "pct": (total * 100 / sold).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if sold and total else None,
+        "roas": (sold / total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if total else None,
         # The release already has the ads it carried taken off; take off what was paid separately too.
         "after": row["net"] - out["ads_wallet"] - other}
 

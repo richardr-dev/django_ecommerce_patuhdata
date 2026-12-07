@@ -1,6 +1,6 @@
 """The one invoice form: new, edit and duplicate are the same page, and a customer can be added
 to the CRM from inside it."""
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -137,8 +137,8 @@ def _with_tax(store, amount):
     if not amount or not store.tax_rate:
         return amount
     gross = amount * (100 + store.tax_rate) / 100
-    whole = gross.quantize(Decimal(1))
-    return whole if exclusive_price(store, whole) == amount else gross.quantize(Decimal("0.01"))
+    whole = gross.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return whole if exclusive_price(store, whole) == amount else gross.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _typed_with_tax(store, lines, discount):

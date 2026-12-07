@@ -20,7 +20,7 @@ Before the books start (no journal entry yet) Kelola stok and the product form m
 directly: that is the stock count the Saldo awal books in one entry. From the first entry on, every
 quantity typed there becomes a penyesuaian (``set_quantity``)."""
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -125,9 +125,9 @@ def _clean_lines(store, warehouse, reason, lines):
         if cost is None:
             raise AdjustmentError(f"{name} belum punya harga pokok. Isi harga pokoknya dulu; stok tidak dinilai "
                 "asal-asalan.")
-        cost = Decimal(cost).quantize(CENT)
+        cost = Decimal(cost).quantize(CENT, rounding=ROUND_HALF_UP)
         cleaned.append({"product": product, "variant": variant, "quantity": quantity, "unit_cost": cost,
-            "value": (quantity * cost).quantize(CENT), "name": name, "anywhere": bool(raw.get("anywhere"))})
+            "value": (quantity * cost).quantize(CENT, rounding=ROUND_HALF_UP), "name": name, "anywhere": bool(raw.get("anywhere"))})
     return cleaned
 
 

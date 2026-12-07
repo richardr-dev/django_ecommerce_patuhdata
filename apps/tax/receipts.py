@@ -12,7 +12,7 @@ credit pays an invoice, its share of the PPN comes back off PPN keluaran (``Invo
 because the invoice books PPN on the whole sale; a refund takes its share off the same way (the faktur
 uang muka must then be cancelled or replaced in Coretax)."""
 import logging
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -152,7 +152,7 @@ def _vat_share(store, customer, buyer_name, amount, balance):
         return Decimal(0)
     if amount >= balance:
         return vat
-    return min(vat, (vat * amount / balance).quantize(Decimal("0.01")))
+    return min(vat, (vat * amount / balance).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _post_deposit(receipt, *, strict=False, actor=None):

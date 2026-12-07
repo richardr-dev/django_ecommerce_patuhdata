@@ -3,7 +3,7 @@ toko online, mitra, manual…) invoiced in a period, how much is paid, how much 
 what credit notes took back. It reads invoices, so it matches the invoice list and the books;
 the order-based margin report is ``reporting.sales_report``."""
 from collections import defaultdict
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
@@ -101,7 +101,7 @@ def invoice_recap(store, start, end, *, today, jenis=""):
     totals = {key: sum((item[key] for item in table), ZERO) for key in keys}
     total_net = totals["net"]
     for item in table:
-        item["share"] = (item["net"] * 100 / total_net).quantize(Decimal("0.1")) if total_net else ZERO
+        item["share"] = (item["net"] * 100 / total_net).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if total_net else ZERO
     return {"channels": table, "totals": totals, "has_marketplace": any(
         item["income_count"] or item["awaiting_count"] for item in table),
         **_monthly(store, live, notes)}

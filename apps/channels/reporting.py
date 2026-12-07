@@ -4,7 +4,7 @@ Per channel it shows what was sold, what was cancelled or returned, the cost of 
 fees the marketplace kept (when its income report was imported), and the margin that is left.
 A mitra's sales are valued at the price the mitra is billed, as in its settlement."""
 from collections import defaultdict
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Case, Count, DecimalField, ExpressionWrapper, F, Sum, Value, When
 from django.db.models.functions import Coalesce
@@ -123,19 +123,19 @@ def sales_report(store, start, end, *, channel=None, jenis=""):
         item["net_sales"] = item["gross"] - item["discount"]
         item["margin"] = item["net_sales"] - item["cogs"] - item["fees"]
         item["margin_pct"] = (item["margin"] * 100 / item["net_sales"]).quantize(Decimal("0.1")
-            ) if item["net_sales"] else ZERO
+            , rounding=ROUND_HALF_UP) if item["net_sales"] else ZERO
         item["after_ads"] = item["margin"] - item["ads"]
         item["after_ads_pct"] = (item["after_ads"] * 100 / item["net_sales"]).quantize(Decimal("0.1")
-            ) if item["net_sales"] else ZERO
+            , rounding=ROUND_HALF_UP) if item["net_sales"] else ZERO
         seen = item["orders"] + item["return_count"] + item["cancelled_count"]
         item["cancel_pct"] = (Decimal(item["cancelled_count"] + item["return_count"]) * 100
-            / seen).quantize(Decimal("0.1")) if seen else ZERO
+            / seen).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if seen else ZERO
         item["fees_known"] = item["fee_orders"] == item["orders"] and item["orders"] > 0
     totals = {key: sum((item[key] for item in table), ZERO) for key in (
         "orders", "gross", "discount", "net_sales", "shipping", "returns", "return_count",
         "cancelled_count", "cancelled_value", "cogs", "fees", "margin", "ads", "after_ads")}
     totals["margin_pct"] = (totals["margin"] * 100 / totals["net_sales"]).quantize(
-        Decimal("0.1")) if totals["net_sales"] else ZERO
+        Decimal("0.1"), rounding=ROUND_HALF_UP) if totals["net_sales"] else ZERO
     totals["general_ads"] = ZERO if channel or jenis == "mitra" else general_ads   # ads not tied to a channel
     totals["after_all_ads"] = totals["after_ads"] - totals["general_ads"]
     return {"channels": table, "totals": totals, "products": _products(selling),
@@ -155,8 +155,8 @@ def _add(into, row):
 
 def _finish(row, gross):
     row["margin"] = row["revenue"] - row["cogs"]
-    row["margin_pct"] = (row["margin"] * 100 / row["revenue"]).quantize(Decimal("0.1")) if row["revenue"] else ZERO
-    row["share"] = (row["revenue"] * 100 / gross).quantize(Decimal("0.1")) if gross else ZERO
+    row["margin_pct"] = (row["margin"] * 100 / row["revenue"]).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if row["revenue"] else ZERO
+    row["share"] = (row["revenue"] * 100 / gross).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if gross else ZERO
     return row
 
 

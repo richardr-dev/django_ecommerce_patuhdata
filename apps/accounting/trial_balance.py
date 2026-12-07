@@ -15,7 +15,7 @@ Written from Accurate's published report and account-list layouts; **not yet che
 export**, so the reader takes headers loosely (``HEADERS``) and refuses a file that does not balance."""
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import Sum
@@ -488,7 +488,7 @@ def add_opening_withholdings(store, text, *, actor=None):
     made = []
     for kind, amount, party, npwp in rows:
         rate = rates[kind]
-        base = (amount * 100 / rate).quantize(Decimal("0.01")) if rate else amount
+        base = (amount * 100 / rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if rate else amount
         made.append(Withholding.objects.create(store=store, kind=kind, date=day, base=base, rate=rate, amount=amount,
             payee_name=party[:160], payee_npwp=npwp[:20], source_type="opening", source_id=uuid.uuid4().hex))
     return made

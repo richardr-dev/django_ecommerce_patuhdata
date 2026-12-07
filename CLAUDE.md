@@ -829,6 +829,24 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   may be blanked by Django's `SET_NULL`, a company's own log goes with it by `CASCADE`. (4) **history is never
   destroyed**: no migration may `RemoveField` / `DeleteModel` / `RenameField` / `RenameModel` (keep the column and stop
   using it) unless listed with its reason in `ALLOWED_DESTRUCTIVE`, and every `RunPython` / `RunSQL` has a reverse.
+- **Control accounts** (2026-12-07, `ledger.CONTROL_ACCOUNTS` / `refuse_control`; tests `tests/test_control_accounts.py`):
+  Piutang usaha 1250 and Utang usaha 2300 are the totals of the customer and supplier sub-ledgers (SAP reconciliation
+  accounts), so only their documents post to them (invoice, receipt, credit note, write-off, opening invoice; bill,
+  bill payment, debit note, opening bill, kurs revaluation). A person's manual journal (`post_journal`, refused unless
+  `system=True`), Kas & bank line (`BankError`), recurring/adjusting journal and prepaid "dibayar dari"
+  (`AdjustmentError`, prepaid on credit uses 2390 Utang lainnya) are refused with the reason; the pickers (journal form,
+  cash forms, cash import categories, marketplace adjustments) leave them out. One exception: a Saldo awal typed as one total
+  (not itemised) is collected (Terima uang on 1250) or paid (Kirim uang on 2300) through Kas & bank up to
+  `opening.unitemised(store, code)`, never more. `post_entry` itself stays open to services. `controls.bill_open_balance` is the per-bill twin of `invoice_open_balance`. The chart is created at install
+  (`provisioning.install` → `chart_of_accounts`) and topped up by every posting, so no chart setup is needed first.
+- **Rounding** (2026-12-07, `tests/test_rounding.py`): every amount is rounded **half up** to the cent (`ledger.money`);
+  every `.quantize(...)` in `apps/` names its rounding mode (Python's default is banker's rounding, 0,125 → 0,12), and
+  `HalfUpEverywhereTests` fails on a bare one. Moving-average cost kept to the cent leaves cents in Persediaan
+  (3 @ 10,00 + 7 @ 10,01 → cost 10,01; selling 10 books 100,10 for goods that cost 100,07 → −0,03 on an empty shelf):
+  `accounting/inventory_rounding.py` books that rest to HPP 5100 / Persediaan 1400 as `("inventory_rounding", "YYYY-MM")`
+  on the month end (`run_books` does last month), only when it is within half a cent per unit moved since the last
+  true-up + Rp1; anything larger is a real difference and stays on Tutup buku & kontrol. PPN is still rounded to the
+  cent, not floored to whole rupiah (to confirm with a tax consultant before changing).
 - **Five additions of 2026-12-07** (user: "make this more useful"; tests `tests/test_ebupot.py`, `test_cash_forecast.py`,
   `test_portfolio.py`, `test_fx.py`, `test_bank_feeds.py`):
   - **e-Bupot Coretax** (`tax/ebupot.py`, `ebupot_views.py`, Pajak › PPh dipotong › e-Bupot `/books/tax/pph/ebupot/`,

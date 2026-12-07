@@ -697,11 +697,12 @@ def merchant_journal_new(request):
     """Jurnal umum: saldo awal, setoran modal, penyusutan, dan koreksi."""
     import datetime
 
-    from .ledger import LedgerError, post_journal
+    from .ledger import LedgerError, post_journal, refuse_control
     store = _staff_store(request)
     _require_roles(request, store, EDIT_ROLES)
-    accounts = list(chart_of_accounts(store).values())
-    accounts.sort(key=lambda account: account.code)
+    from .ledger import CONTROL_ACCOUNTS
+    accounts = sorted((a for a in chart_of_accounts(store).values() if a.code not in CONTROL_ACCOUNTS),
+        key=lambda account: account.code)
     from . import idempotency
     posted = None
     if request.method == "POST":
@@ -728,6 +729,7 @@ def merchant_journal_new(request):
                 credit = Decimal((credit or "0").replace(".", "").replace(",", ".") or "0")
                 if not code and not debit and not credit:
                     continue
+                refuse_control([code])
                 if code not in {account.code for account in accounts}:
                     raise LedgerError("Pilih akun untuk setiap baris.")
                 if debit < 0 or credit < 0 or (debit and credit):

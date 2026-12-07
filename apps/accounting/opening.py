@@ -97,3 +97,20 @@ def breakdown(entry):
     """The lines of an opening entry as ``[(account name, debit, credit)]``."""
     return [(line.account.name, line.debit, line.credit) for line in
         JournalEntry.objects.get(pk=entry.pk).lines.select_related("account").order_by("account__code")]
+
+
+def unitemised(store, code):
+    """The part of Piutang usaha (``RECEIVABLE``) or Utang usaha (``PAYABLE``) that no open invoice or bill explains:
+    a Saldo awal typed as one total. It may be collected or paid through Kas & bank, never more than this."""
+    from .ledger import PAYABLE, RECEIVABLE, account_balances
+    if code not in (RECEIVABLE, PAYABLE) or not existing(store):
+        return Decimal(0)
+    from django.utils import timezone
+    today = timezone.localdate()
+    if code == RECEIVABLE:
+        from apps.tax.receivables import aging
+    else:
+        from .payables import aging
+    _, totals = aging(store, today)
+    book = {a.code: a.balance for a in account_balances(store)}.get(code, Decimal(0))
+    return max(Decimal(0), book - totals["total"])

@@ -2,7 +2,7 @@
 
 A bill books what was bought (stock or an expense) against Utang usaha; a payment moves the
 debt out of the bank. Voiding reverses the entry instead of deleting it."""
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
@@ -113,7 +113,7 @@ def receive_bill(bill, *, warehouse=None, actor=None):
         pending = int(item.quantity) - item.received_quantity
         if pending <= 0:
             continue
-        unit_cost = (item.unit_price * (1 + uplift)).quantize(Decimal("0.01"))
+        unit_cost = (item.unit_price * (1 + uplift)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         try:
             receive_goods(store=bill.store, product=item.product, variant=item.variant,
                 quantity=pending, unit_cost=unit_cost, warehouse=warehouse, actor=actor,
@@ -205,7 +205,7 @@ def pay_bill(bill, *, amount=None, paid_on, method="transfer", reference="", act
     if withholding:
         from . import withholding as pph
         kind, rate = withholding
-        base = (amount * bill.subtotal / bill.total).quantize(Decimal(1)) if bill.total else amount
+        base = (amount * bill.subtotal / bill.total).quantize(Decimal(1), rounding=ROUND_HALF_UP) if bill.total else amount
         try:
             held = pph.record(bill.store, kind=kind, date=paid_on, base=base, rate=rate,
                 payee_name=bill.supplier.name, payee_npwp=_payee_id(bill.supplier, kind), source_type="bill_payment",
@@ -251,7 +251,7 @@ def _pay_foreign(bill, *, foreign_amount, rate, paid_on, method, reference, acto
         # PPh 26 on the part before PPN, in the book currency at the day's rate (what the payee is paid in rupiah).
         from . import withholding as pph
         kind, pph_rate = withholding
-        base = (cash * bill.subtotal / bill.total).quantize(Decimal(1)) if bill.total else cash
+        base = (cash * bill.subtotal / bill.total).quantize(Decimal(1), rounding=ROUND_HALF_UP) if bill.total else cash
         try:
             held = pph.record(bill.store, kind=kind, date=paid_on, base=base, rate=pph_rate,
                 payee_name=bill.supplier.name, payee_npwp=_payee_id(bill.supplier, kind),

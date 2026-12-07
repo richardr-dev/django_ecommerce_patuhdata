@@ -20,13 +20,17 @@ from django.utils import timezone
 
 from .ledger import (
     CASH,
+    CONTROL_ACCOUNTS,
     INPUT_VAT,
+    PAYABLE,
+    RECEIVABLE,
     VAT,
     LedgerError,
     chart_of_accounts,
     is_cash_code,
     money,
     post_entry,
+    refuse_control,
     register_backlog,
     reverse_source,
     unposted,
@@ -150,6 +154,18 @@ def record_cash_transaction(store, *, kind, bank_account, date, lines=(), contac
                 raise BankError("Pilih akun untuk setiap baris.")
             if is_cash_code(code):
                 raise BankError("Untuk memindahkan uang antar rekening, gunakan Transfer.")
+            if code in CONTROL_ACCOUNTS:
+                # Only a Saldo awal typed as one total, not itemised per invoice or bill, is settled here: money in
+                # on Piutang usaha, money out on Utang usaha, never more than what is left of it.
+                from .opening import unitemised
+                settles = (code == RECEIVABLE and kind == CashTransaction.RECEIVE) or (
+                    code == PAYABLE and kind == CashTransaction.SPEND)
+                left = unitemised(store, code) if settles else Decimal(0)
+                if not left:
+                    refuse_control([code], BankError)
+                if value > left:
+                    raise BankError(f"Melebihi saldo awal yang belum dirinci ({left:,.0f}). Selebihnya dicatat "
+                        "lewat invoice atau tagihannya.".replace(",", "."))
             if value <= 0:
                 raise BankError("Jumlah setiap baris harus lebih dari nol.")
             rows.append((accounts[code], text.strip()[:200], value))

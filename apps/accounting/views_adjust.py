@@ -13,7 +13,7 @@ from apps.shops.audit import log as audit_log
 
 from . import adjustments, idempotency
 from .bank import bank_accounts
-from .ledger import chart_of_accounts
+from .ledger import CONTROL_ACCOUNTS, OTHER_PAYABLE, chart_of_accounts
 from .models import EXPENSE_CATEGORIES, JournalTemplate, PrepaidExpense
 
 LOGIN = "/login/"
@@ -88,10 +88,13 @@ def merchant_adjustments(request):
         return redirect(f"{request.path}?tab={tab}")
 
     accounts = sorted(chart_of_accounts(store).values(), key=lambda a: a.code)
-    context = dict(tab=tab, tabs=TABS, today=today.isoformat(), can_edit=permissions.can(request.user, store, "books.edit"),
-        accounts=accounts, expense_accounts=[a for a in accounts if a.code in dict(EXPENSE_CATEGORIES)],
-        pay_accounts=[a for a in accounts if a.type in ("asset", "liability") and (a.code.startswith("11") or a.code == "2300")],
-        banks=bank_accounts(store), idem_key=idempotency.new_key())
+    context = {"tab": tab, "tabs": TABS, "today": today.isoformat(),
+        "can_edit": permissions.can(request.user, store, "books.edit"),
+        "accounts": [a for a in accounts if a.code not in CONTROL_ACCOUNTS],
+        "expense_accounts": [a for a in accounts if a.code in dict(EXPENSE_CATEGORIES)],
+        "pay_accounts": [a for a in accounts if a.type in ("asset", "liability")
+            and (a.code.startswith("11") or a.code == OTHER_PAYABLE)],
+        "banks": bank_accounts(store), "idem_key": idempotency.new_key()}
     if tab == "prepaid":
         items = list(PrepaidExpense.objects.filter(store=store).select_related("paid_from"))
         for item in items:

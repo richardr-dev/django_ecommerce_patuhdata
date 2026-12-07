@@ -2,7 +2,7 @@ import calendar
 import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
@@ -81,7 +81,7 @@ def _tax_rate(store, tax_base, tax):
         return Decimal(0)
     if money(tax_base * store.tax_rate / 100) == tax:
         return store.tax_rate
-    return (tax * 100 / tax_base).quantize(Decimal("0.01"))
+    return (tax * 100 / tax_base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _create_invoice_items(invoice, order):

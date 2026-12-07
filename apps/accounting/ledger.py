@@ -254,9 +254,31 @@ def reverse_source(store, source_type, source_id, **kwargs):
     return reverse_entry(entry, **kwargs) if entry else None
 
 
-def post_journal(store, *, date, memo, lines, actor=None, cost_center=None):
+# Control accounts (SAP "reconciliation accounts", MYOB "linked accounts"): each is the total of a sub-ledger, so
+# only that sub-ledger's documents post to it. A manual journal, a Kas & bank line or a recurring journal on them
+# would change the books without changing any customer's or supplier's balance.
+CONTROL_ACCOUNTS = {
+    RECEIVABLE: "Piutang usaha (1250) hanya bergerak lewat dokumennya: invoice, Terima pembayaran, nota kredit, "
+        "Hapus piutang, atau Saldo awal › Piutang per invoice. Dengan begitu piutang per pelanggan selalu sama "
+        "dengan buku besar.",
+    PAYABLE: "Utang usaha (2300) hanya bergerak lewat dokumennya: tagihan supplier, Bayar tagihan, nota debit, "
+        "atau Saldo awal › Utang per tagihan. Dengan begitu utang per supplier selalu sama dengan buku besar.",
+}
+
+
+def refuse_control(codes, error=None):
+    """Raise ``error`` (default ``LedgerError``) when a person picked a control account."""
+    for code in codes:
+        if code in CONTROL_ACCOUNTS:
+            raise (error or LedgerError)(CONTROL_ACCOUNTS[code])
+
+
+def post_journal(store, *, date, memo, lines, actor=None, cost_center=None, system=False):
     """A manual journal (jurnal umum): opening balances, owner capital, depreciation,
-    corrections. ``lines`` is a list of (account code, debit, credit)."""
+    corrections. ``lines`` is a list of (account code, debit, credit). A person's journal never touches a control
+    account; ``system=True`` is for the books' own alignment postings."""
+    if not system:
+        refuse_control([code for code, debit, credit in lines if debit or credit])
     amounts = {}
     for code, debit, credit in lines:
         amounts[code] = amounts.get(code, Decimal(0)) + money(debit or 0) - money(credit or 0)

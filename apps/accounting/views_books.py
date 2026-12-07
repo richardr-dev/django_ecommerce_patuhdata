@@ -24,6 +24,7 @@ from . import idempotency, reports
 from .attachments import for_record as attachment_list
 from .ledger import (
     ACCUMULATED_DEPRECIATION,
+    CONTROL_ACCOUNTS,
     EQUITY,
     LOANS,
     PAYABLE,
@@ -92,7 +93,7 @@ def _posting_accounts(store, *, exclude_cash=True):
     accounts.sort(key=lambda a: a.code)
     if exclude_cash:
         accounts = [a for a in accounts if not is_cash_code(a.code)]
-    return accounts
+    return [a for a in accounts if a.code not in CONTROL_ACCOUNTS]
 
 
 def _grouped(accounts):

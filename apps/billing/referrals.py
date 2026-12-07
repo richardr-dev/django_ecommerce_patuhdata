@@ -5,7 +5,7 @@ off), and the inviting store gets one once the new store pays. The inviter's dis
 with its tier, set by how many invited stores have paid (REFERRAL_TIERS). A monthly bill uses
 at most one reward, a yearly bill at most twelve."""
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import transaction
@@ -151,7 +151,7 @@ def apply_rewards(invoice):
         if not rewards:
             return Decimal(0)
         wanted = sum((monthly * reward.percent / 100 for reward in rewards), Decimal(0))
-        discount = min(wanted, invoice.amount * MAX_SHARE).quantize(Decimal(1))
+        discount = min(wanted, invoice.amount * MAX_SHARE).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         if discount <= 0:
             return Decimal(0)
         invoice.amount -= discount

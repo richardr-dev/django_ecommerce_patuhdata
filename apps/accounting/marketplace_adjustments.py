@@ -16,6 +16,7 @@ from apps.shops import audit
 
 from .ledger import (
     CASH,
+    CONTROL_ACCOUNTS,
     LedgerError,
     live_entry,
     post_entry,
@@ -39,7 +40,7 @@ def counter_accounts(store):
     """Accounts that may sit on the other side: anything but money accounts and the provider receivables."""
     banks = set(BankAccount.objects.filter(store=store).values_list("account_id", flat=True))
     return [a for a in Account.objects.filter(store=store).order_by("code")
-        if a.pk not in banks and a.code not in {CASH, "1200", "1300"}]
+        if a.pk not in banks and a.code not in {CASH, "1200", "1300"} and a.code not in CONTROL_ACCOUNTS]
 
 
 def _amount(value):

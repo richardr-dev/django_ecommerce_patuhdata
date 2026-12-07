@@ -1,6 +1,6 @@
 import logging
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -147,7 +147,7 @@ def calculate_discount(coupon, subtotal, shipping_cost):
     if not coupon:
         return Decimal(0), shipping_cost
     if coupon.kind == "percent":
-        discount = (subtotal * coupon.value / Decimal(100)).quantize(Decimal(1))
+        discount = (subtotal * coupon.value / Decimal(100)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
     elif coupon.kind == "fixed":
         discount = min(coupon.value, subtotal)
     else:

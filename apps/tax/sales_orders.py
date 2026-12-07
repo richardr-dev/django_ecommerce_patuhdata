@@ -352,7 +352,7 @@ def invoice_deliveries(order, deliveries, *, issued_on=None, on_credit=True, due
     share = (sum(gross, ZERO) / order_gross) if order_gross else ZERO
     discount = (order.discount * share).quantize(Decimal(1), rounding=ROUND_HALF_UP) if order.discount else ZERO
     shipping = order.shipping if order.shipping and not order.invoices.exclude(status=Invoice.STATUS_VOID).exists() else ZERO
-    costs = {pid: (cost_total[pid] / cost_units[pid]).quantize(Decimal("0.01")) for pid in cost_total}
+    costs = {pid: (cost_total[pid] / cost_units[pid]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) for pid in cost_total}
     invoice = create_sales_invoice(order.store, lines=lines, buyer_name=order.buyer_name, customer=order.customer,
         company_name=order.company_name, buyer_npwp=order.buyer_npwp, phone=order.phone or "-",
         address=order.address or "-", notes=notes or order.notes, discount=discount, shipping=shipping,

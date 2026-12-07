@@ -23,7 +23,7 @@ to the state; PPh and the margin are measured on the DPP."""
 import math
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db.models import F, Sum
 
@@ -199,7 +199,7 @@ def real_rates(store, platform, today):
         return None
 
     def pct(*names):
-        return (sum((totals[name] or ZERO for name in names), ZERO) * HUNDRED / base).quantize(Decimal("0.01"))
+        return (sum((totals[name] or ZERO for name in names), ZERO) * HUNDRED / base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     found = {"orders": incomes.count(), "base": base, "admin_pct": pct("commission", "admin"),
         "service_pct": pct("service", "shipping", "voucher"), "payment_pct": pct("other"),
         "affiliate_pct": pct("affiliate"), "ads_pct": pct("ads"), "pph_pct": pct("pph"), "days": LOOKBACK}
@@ -221,9 +221,9 @@ def quote(price, cost, rates, *, vat=ZERO):
     ppn = price - dpp
     profit = dpp - fees - ads - pph - cost
     q = Decimal(1)
-    return {"price": price, "dpp": dpp.quantize(q), "ppn": ppn.quantize(q), "fees": fees.quantize(q),
-        "ads": ads.quantize(q), "pph": pph.quantize(q), "cost": cost, "received": (price - fees - ads - pph).quantize(q),
-        "profit": profit.quantize(q), "margin": (profit * HUNDRED / dpp).quantize(Decimal("0.1")) if dpp else ZERO}
+    return {"price": price, "dpp": dpp.quantize(q, rounding=ROUND_HALF_UP), "ppn": ppn.quantize(q, rounding=ROUND_HALF_UP), "fees": fees.quantize(q, rounding=ROUND_HALF_UP),
+        "ads": ads.quantize(q, rounding=ROUND_HALF_UP), "pph": pph.quantize(q, rounding=ROUND_HALF_UP), "cost": cost, "received": (price - fees - ads - pph).quantize(q, rounding=ROUND_HALF_UP),
+        "profit": profit.quantize(q, rounding=ROUND_HALF_UP), "margin": (profit * HUNDRED / dpp).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if dpp else ZERO}
 
 
 def price_for(cost, rates, *, margin=None, vat=ZERO):
@@ -271,7 +271,7 @@ def check_catalog(store, platform, rates, today, *, is_pkp=None):
             avg, units = sold.get((product.id, variant.id if variant else None), (None, 0))
             basis = avg or price
             row = {"product": product, "variant": variant, "name": name, "sku": sku, "price": _d(price),
-                "sold_avg": avg.quantize(Decimal(1)) if avg else None, "sold_units": units, "basis": _d(basis),
+                "sold_avg": avg.quantize(Decimal(1), rounding=ROUND_HALF_UP) if avg else None, "sold_units": units, "basis": _d(basis),
                 "cost": cost, "admin_pct": rates.admin_pct, "category_fee": rates.category}
             if cost is None or not cost:
                 row.update(status="nocost", label="Tanpa HPP")

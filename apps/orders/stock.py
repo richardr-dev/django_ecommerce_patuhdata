@@ -142,7 +142,7 @@ def stock_in(*, store, product, variant=None, quantity, kind, reason, source=(""
 def moving_average(old_quantity, old_cost, new_quantity, new_cost):
     """Weighted-average unit cost after receiving ``new_quantity`` at ``new_cost``."""
     if old_cost is None or old_quantity <= 0:
-        return Decimal(new_cost).quantize(Decimal("0.01"))
+        return Decimal(new_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     total = old_quantity * Decimal(old_cost) + new_quantity * Decimal(new_cost)
     return (total / (old_quantity + new_quantity)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
@@ -164,7 +164,7 @@ def receive_goods(*, store, product, variant=None, quantity, unit_cost, warehous
     if quantity - used > 0:
         holder.cost_price = moving_average(max(held, 0), holder.cost_price, quantity - used, unit_cost)
     elif held <= 0:
-        holder.cost_price = Decimal(unit_cost).quantize(Decimal("0.01"))  # the last known cost
+        holder.cost_price = Decimal(unit_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)  # the last known cost
     holder.save(update_fields=["cost_price"])
     return movement
 

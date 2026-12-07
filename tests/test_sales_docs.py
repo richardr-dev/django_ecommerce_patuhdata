@@ -822,9 +822,10 @@ class BooksChecksTests(Base):
 
     def test_it_catches_a_drifting_receivable_and_explains_an_opening_one(self):
         from apps.accounting import opening
-        from apps.accounting.ledger import post_journal
-        post_journal(self.store, date=self.today, memo="Koreksi", lines=[(RECEIVABLE, 50_000, 0),
-            ("3100", 0, 50_000)])
+        from apps.accounting.ledger import post_entry
+        # A person can no longer journal into 1250; a faulty poster still could.
+        post_entry(self.store, date=self.today, memo="Koreksi", source=("bug", 1),
+            amounts={RECEIVABLE: 50_000, "3100": -50_000})
         self.assertEqual(self.run_checks()["receivable"].status, "warn")
         other = Store.objects.create(owner=self.owner, name="Brand B", slug="brand-b")
         opening.post_opening(other, date=self.today, receivable=700_000)

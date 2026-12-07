@@ -3,7 +3,7 @@ the rows the two bulk pages already understand: ``invoice_rows`` for Buat banyak
 paste format) and ``receipt_rows`` for Impor penerimaan. Nothing is written here; the pages check the rows and
 show what is wrong before anything is saved."""
 import re
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from apps.shops.models import Customer
 from apps.shops.tabular import read_rows
@@ -128,7 +128,7 @@ def _split_merged(store, rows, merges, notes):
                 weights.append(Decimal(str(qty)) * (Decimal(str(price)) if price else 1))
             whole, left = sum(weights) or 1, Decimal(str(total))
             for n, index in enumerate(block):
-                part = left if n == len(block) - 1 else (Decimal(str(total)) * weights[n] / whole).quantize(Decimal(1))
+                part = left if n == len(block) - 1 else (Decimal(str(total)) * weights[n] / whole).quantize(Decimal(1), rounding=ROUND_HALF_UP)
                 left -= part
                 rows[index][column] = _paste_number(float(part))
             shared += 1
