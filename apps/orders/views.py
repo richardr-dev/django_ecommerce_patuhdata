@@ -2913,6 +2913,7 @@ def merchant_customer_detail(request, customer_id):
             credit=__import__("apps.tax.credit_limit", fromlist=["position"]).position(customer),
             credit_hold=__import__("apps.tax.credit_limit", fromlist=["overdue_hold"]).overdue_hold(customer),
             may_set_credit=__import__("apps.shops.permissions", fromlist=["can"]).can(request.user, store, "sales.credit"),
+            salespeople=list(__import__("apps.tax.salespeople", fromlist=["active"]).active(store)),
         history=history, history_count=history.count(), history_spend=spend,
         history_units=sum(row["units"] or 0 for row in rows), purchased=rows,
         active_filters=active_filters, presets=PRESETS, range_preset=request.GET.get("range", ""),

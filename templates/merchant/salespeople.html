@@ -1,0 +1,40 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Penjual & komisi{% endblock %}
+{% block content %}
+<div class="pg-head">
+  <div><span class="pg-kicker">Penjualan</span><h1>Penjual &amp; komisi</h1>
+    <p>Penjual dipilih di invoice (bawaan dari pelanggan). Komisi dihitung dari penjualan atau dari pembayaran yang diterima, sebelum PPN. Komisi tidak dibukukan otomatis: bayar lewat Penggajian (bonus) atau Kas &amp; bank.</p></div>
+  <div class="dp-actions">
+    <a class="btn" href="{% url 'merchant-sales-detail' %}?per=penjual&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "bar-chart" %} Penjualan per penjual</a>
+    {% if may_edit %}<button type="button" class="btn-primary" data-open="sp-new">{% icon "plus" %} Tambah penjual</button>{% endif %}
+  </div>
+</div>
+
+<section class="panel"><header><div><h2>Daftar penjual</h2></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Kode</th><th>Telepon</th><th>Karyawan</th><th class="num">Komisi</th><th>Status</th>{% if may_edit %}<th></th>{% endif %}</tr></thead><tbody>
+{% for p in people %}<tr><td><b>{{ p.name }}</b></td><td>{{ p.code|default:"—" }}</td><td>{{ p.phone|default:"—" }}</td><td>{{ p.employee.name|default:"—" }}</td><td class="num">{{ p.commission_rate|floatformat:"-2" }}%</td><td>{% if p.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-void">Nonaktif</span>{% endif %}</td>{% if may_edit %}<td data-no-row><button type="button" class="btn" data-open="sp-{{ p.pk }}">Ubah</button></td>{% endif %}</tr>
+{% empty %}<tr><td colspan="7" class="!py-8 text-center text-slate-400">Belum ada penjual. Tambahkan penjual, lalu pilih di invoice atau di halaman pelanggan.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<form class="toolbar" method="get">
+  <nav class="seg">{% for code, text in presets %}<a href="?period={{ code }}&dasar={{ basis }}" class="{% if preset == code %}on{% endif %}">{{ text }}</a>{% endfor %}</nav>
+  <label class="bb-range"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
+  <label class="bb-range"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
+  <label class="bb-range"><span>Dasar komisi</span><select name="dasar">{% for code, text in bases.items %}<option value="{{ code }}"{% if basis == code %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+  <button class="btn">Terapkan</button>
+</form>
+
+<section class="panel"><header><div><h2>Komisi · {{ label }}</h2><p>{{ basis_label }}. (Dinyatakan dalam {% currency_name %})</p></div>
+  <a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&dasar={{ basis }}&format=csv" data-no-soft>{% icon "download" %} CSV</a></header>
+{% if report.rows %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Penjual</th><th class="num">Invoice</th><th class="num">Penjualan bersih</th><th class="num">Laba kotor</th><th class="num">Uang diterima</th><th class="num">DPP diterima</th><th class="num">Komisi %</th><th class="num">Komisi</th></tr></thead><tbody>
+{% for r in report.rows %}<tr><td><a class="rowlink" href="{% url 'merchant-sales-detail' %}?per=pelanggan&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&penjual={% if r.person %}{{ r.person.pk }}{% else %}-{% endif %}">{{ r.name }}</a></td><td class="num">{{ r.invoices }}</td><td class="num">{{ r.net|rp }}</td><td class="num">{{ r.profit|rp }}</td><td class="num">{{ r.received|rp }}</td><td class="num">{{ r.dpp|rp }}</td><td class="num">{{ r.rate|floatformat:"-2" }}%</td><td class="num"><b>{{ r.commission|rp }}</b></td></tr>{% endfor %}
+</tbody><tfoot><tr><td>Jumlah</td><td></td><td class="num">{{ report.totals.net|rp }}</td><td class="num">{{ report.totals.profit|rp }}</td><td class="num">{{ report.totals.received|rp }}</td><td class="num">{{ report.totals.dpp|rp }}</td><td></td><td class="num"><b>{{ report.totals.commission|rp }}</b></td></tr></tfoot></table></div>
+{% else %}<p class="dp-help" style="padding:12px 18px">Belum ada penjualan atau pembayaran pada periode ini.</p>{% endif %}
+</section>
+
+{% if may_edit %}
+{% include "merchant/_salesperson_dialog.html" with p=None %}
+{% for p in people %}{% include "merchant/_salesperson_dialog.html" with p=p %}{% endfor %}
+{% include "merchant/_dialog_js.html" %}
+{% endif %}
+{% endblock %}

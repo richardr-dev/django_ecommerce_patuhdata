@@ -182,6 +182,20 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   finishes it because orders already invoiced are skipped, so every row needs a No. Pesanan in this mode (refused
   otherwise); a running job idle for `STALE_AFTER` (120 s) is taken over. Max `MAX_JOB` (5000) per upload; the "same
   lines to many customers" mode stays at 40.
+- **Penjual & komisi, Laporan penjualan rinci** (2026-12-07, user: "match Accurate / SAP"; tests
+  `tests/test_salespeople.py` with the worked example). `tax.Salesperson` (name unique per company in any case, code,
+  commission %, optional `accounting.Employee`; migration `tax/0028`), `Invoice.salesperson` and `Customer.salesperson`
+  (`shops/0043`). `create_sales_invoice(salesperson=)` falls back to the customer's; the invoice form has "Penjual"
+  (picking a customer selects theirs), an edit calls `salespeople.assign` (attribution only, allowed after the amounts
+  lock, audit `invoice.salesperson_set`); the invoice page and the customer's Ketentuan penjualan show it. Page
+  Penjualan › Penjual & komisi `/books/sales/penjual/` (`salesperson_views.merchant_salespeople`, `sales.edit` to
+  change): commission = rate × net sales (`faktur`) or × the DPP part of money received in the period (`lunas`,
+  `sales_detail.collected`, write-offs excluded); nothing is booked. **Laporan penjualan rinci**
+  (`tax/sales_detail.build`, Laporan Keuangan › Penjualan rinci & laba kotor `/books/sales/laporan-rinci/`, `?per=
+  pelanggan|barang|penjual|bulan`, `?penjual=<id>|-`, CSV, Excel `REPORTS["penjualan-rinci"]`, `.ipo`): invoice lines
+  before PPN with the invoice discount spread by value, shipping and rounding out, void and opening invoices out;
+  credit notes on their own date (before PPN) as Retur; HPP = `OrderItem.unit_cost` less restocked cost; every grouping
+  adds up to the same totals (pinned). Lines without a cost price are counted and warned.
 - **The invoice form takes PPN-inclusive prices and a sales location**: "Harga sudah termasuk PPN"
   (`prices_include_tax=1`) runs `tax/sales.py:from_inclusive`, which backs each price and discount out to before PPN with
   `exclusive_price` and returns the leftover cents as `rounding` (Pembulatan 4950), so the total is what was typed. The

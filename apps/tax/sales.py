@@ -219,7 +219,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         external_order_id="", discount=0, shipping=0, on_credit=False, due_date=None, actor=None,
         courier="", tracking_number="", partner=None, delivered_costs=None, sales_order=None,
         warehouse=None, number_series=None, rounding=0, cost_center=None, credit_check=False,
-        prices_include_tax=False):
+        prices_include_tax=False, salesperson=None):
     """Create the order, take its stock, and issue the invoice. Returns the invoice. Stock leaves
     the shelf with the invoice and the cost of those goods is booked with it, so the two cannot
     disagree; a shortage refuses the invoice (``StockShortage``).
@@ -230,6 +230,8 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
     ("POS") numbers the invoice from its own sequence instead of the INV series. ``rounding``
     (signed) is added to the total and booked to Pembulatan penjualan (4950): a register rounds what
     the buyer pays to whole rupiah. ``cost_center`` is the outlet the sale counts for.
+
+    ``salesperson`` (Penjual) is who the sale counts for; empty takes the customer's own (``Customer.salesperson``).
 
     ``credit_check`` refuses a credit sale that takes the customer past ``Customer.credit_limit``
     (``tax/credit_limit.py``); only the invoice form asks for it, automatic flows never do.
@@ -270,7 +272,9 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         rounding=rounding, cost_center=cost_center)
     _write_items(invoice, lines)  # keeps services and per-line discounts; the order has only goods
     patch = {"buyer_name": _buyer_label(buyer_name, company_name), "warehouse": warehouse,
-        "prices_include_tax": bool(prices_include_tax)}
+        "prices_include_tax": bool(prices_include_tax),
+        "salesperson": salesperson or (customer.salesperson if customer is not None and customer.salesperson_id
+            else None)}
     if delivered_costs is not None:
         patch.update(from_deliveries=True, sales_order=sales_order)
     if buyer_npwp:

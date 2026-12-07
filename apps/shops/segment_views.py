@@ -162,6 +162,10 @@ def merchant_customer_terms(request, customer_id):
     list_id = request.POST.get("price_list", "").strip()
     customer.price_list = PriceList.objects.filter(store=store, pk=list_id).first() if list_id.isdigit() else None
     fields = ["payment_terms_days", "price_list"]
+    if "salesperson" in request.POST:
+        from apps.tax.salespeople import find
+        customer.salesperson = find(store, request.POST.get("salesperson"))
+        fields.append("salesperson")
     if "credit_limit" in request.POST and can(request.user, store, "sales.credit"):
         raw = request.POST.get("credit_limit", "").strip().replace(".", "").replace(",", "")
         if raw and not raw.isdigit():
@@ -174,6 +178,7 @@ def merchant_customer_terms(request, customer_id):
         object_type="Customer", object_id=str(customer.pk), details={
             "payment_terms_days": customer.payment_terms_days,
             "price_list": customer.price_list.name if customer.price_list else "",
+            "salesperson": customer.salesperson.name if customer.salesperson_id else "",
             "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else ""})
     messages.success(request, "Ketentuan penjualan disimpan.")
     return redirect("merchant-customer-detail", customer_id=customer.id)
@@ -295,6 +300,7 @@ def merchant_customer_search(request):
             "credit_owed": str(credit.owed) if credit else None,
             "credit_hold": hold_text(hold) if holding and (hold := overdue_hold(c)) else "",
             "price_list_id": str(c.price_list_id) if c.price_list_id else "",
+            "salesperson_id": str(c.salesperson_id) if c.salesperson_id else "",
             "payment_terms_days": c.payment_terms_days,
             "company_name": c.company_name,
             "phone": c.phone,

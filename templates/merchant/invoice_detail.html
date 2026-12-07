@@ -93,6 +93,7 @@
       <div><dt>No. pesanan</dt><dd>{{ invoice.order_number|default:"—" }}</dd></div>
       <div><dt>Channel</dt><dd>{{ order.get_channel_display }}{% if order.ab_shop_source %} · {{ order.get_ab_shop_source_display }}{% endif %}</dd></div>
       {% if invoice.warehouse %}<div><dt>Dijual dari</dt><dd>{{ invoice.warehouse.name }}</dd></div>{% endif %}
+      {% if invoice.salesperson %}<div><dt>Penjual</dt><dd>{{ invoice.salesperson.name }}</dd></div>{% endif %}
       {% if order.courier_code or order.tracking_number %}<div><dt>Kurir</dt><dd>{{ order.courier_code|upper|default:"—" }}</dd></div><div><dt>No. resi</dt><dd>{{ order.tracking_number|default:"—" }}</dd></div>{% endif %}
     </dl>
 

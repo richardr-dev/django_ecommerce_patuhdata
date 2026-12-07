@@ -1,0 +1,45 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Laporan penjualan rinci{% endblock %}
+{% block content %}<div class="ipo">
+<div class="pg-head">
+  <div><span class="pg-kicker">Laporan keuangan</span><h1>Laporan penjualan rinci</h1>
+    <p>Penjualan, retur, harga pokok (HPP) dan laba kotor {{ group_label|lower }}, dari invoice dan nota kredit. Angka sebelum PPN, tanpa ongkir. Biaya marketplace tidak termasuk: lihat Penjualan semua channel.</p></div>
+  <div class="dp-actions no-print">
+    <a class="btn" href="{% url 'merchant-salespeople' %}?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "users" %} Komisi penjual</a>
+    <a class="btn" href="{% url 'merchant-report-xlsx' 'penjualan-rinci' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}" data-no-soft>{% icon "download" %} Excel</a>
+    <a class="btn" href="?per={{ group }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% if person %}&penjual={{ person }}{% endif %}&format=csv" data-no-soft>{% icon "download" %} CSV</a>
+  </div>
+</div>
+<form class="toolbar no-print" method="get">
+  <nav class="seg">{% for code, text in presets %}<a href="?per={{ group }}&period={{ code }}{% if person %}&penjual={{ person }}{% endif %}" class="{% if preset == code %}on{% endif %}">{{ text }}</a>{% endfor %}</nav>
+  <label class="bb-range"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
+  <label class="bb-range"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
+  <input type="hidden" name="per" value="{{ group }}">
+  {% if salespeople %}<label class="bb-range"><span>Penjual</span><select name="penjual"><option value="">Semua</option><option value="-"{% if person == "-" %} selected{% endif %}>Tanpa penjual</option>{% for sp in salespeople %}<option value="{{ sp.pk }}"{% if person == sp.pk|stringformat:"s" %} selected{% endif %}>{{ sp.name }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="btn">Terapkan</button>
+</form>
+<nav class="tabs no-print" aria-label="Kelompok">{% for code, text in report.groups.items %}<a href="?per={{ code }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% if person %}&penjual={{ person }}{% endif %}" class="{% if group == code %}on{% endif %}">{{ text }}</a>{% endfor %}</nav>
+
+{% if report.missing_cost %}<p class="notice warn">{{ report.missing_cost }} baris terjual tanpa harga pokok: HPP dan laba kotornya kurang dari sebenarnya. Isi harga pokok produk itu.</p>{% endif %}
+
+<section class="panel"><header><div><h2>Ringkasan · {{ label }}</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header><div class="scroll-x"><table class="tbl"><tbody>
+  <tr><td>Penjualan ({{ report.totals.invoice_count }} invoice)</td><td class="num">{{ report.totals.sales|amt }}</td></tr>
+  <tr><td>Retur &amp; potongan (nota kredit)</td><td class="num">({{ report.totals.returns|amt }})</td></tr>
+  <tr><td><b>Penjualan bersih</b></td><td class="num"><b>{{ report.totals.net|amt }}</b></td></tr>
+  <tr><td>Harga pokok penjualan</td><td class="num">({{ report.totals.cogs|amt }})</td></tr>
+  <tr><td><b>Laba kotor</b>{% if report.totals.margin != None %} · {{ report.totals.margin }}%{% endif %}</td><td class="num"><b>{{ report.totals.profit|amt }}</b></td></tr>
+</tbody></table></div></section>
+
+<section class="panel"><header><div><h2>{{ group_label }} · {{ label }}</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header>
+{% if report.rows %}<div class="scroll-x"><table class="tbl">
+  <thead><tr><th>{% if group == "barang" %}Barang / jasa{% elif group == "penjual" %}Penjual{% elif group == "bulan" %}Bulan{% else %}Pelanggan{% endif %}</th><th class="num">Invoice</th>{% if group == "barang" %}<th class="num">Kuantitas</th>{% endif %}<th class="num">Penjualan</th><th class="num">Retur</th><th class="num">Penjualan bersih</th><th class="num">HPP</th><th class="num">Laba kotor</th><th class="num">Margin</th></tr></thead>
+  <tbody>{% for r in report.rows %}<tr>
+    <td>{% if r.link %}<a class="rowlink" href="{{ r.link }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}{% if r.sub %}<small>{{ r.sub }}</small>{% endif %}{% if r.missing_cost %}<small class="neg">{{ r.missing_cost }} tanpa harga pokok</small>{% endif %}</td>
+    <td class="num">{{ r.invoice_count }}</td>{% if group == "barang" %}<td class="num">{{ r.quantity|floatformat:"-2" }}</td>{% endif %}
+    <td class="num">{{ r.sales|amt }}</td><td class="num">{% if r.returns %}({{ r.returns|amt }}){% else %}-{% endif %}</td>
+    <td class="num"><strong>{{ r.net|amt }}</strong></td><td class="num">{{ r.cogs|amt }}</td><td class="num">{{ r.profit|amt }}</td>
+    <td class="num">{% if r.margin != None %}{{ r.margin }}%{% else %}-{% endif %}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td>Jumlah</td><td class="num">{{ report.totals.invoice_count }}</td>{% if group == "barang" %}<td class="num">{{ report.totals.quantity|floatformat:"-2" }}</td>{% endif %}<td class="num">{{ report.totals.sales|amt }}</td><td class="num">({{ report.totals.returns|amt }})</td><td class="num">{{ report.totals.net|amt }}</td><td class="num">{{ report.totals.cogs|amt }}</td><td class="num">{{ report.totals.profit|amt }}</td><td class="num">{% if report.totals.margin != None %}{{ report.totals.margin }}%{% else %}-{% endif %}</td></tr></tfoot>
+</table></div>{% else %}<p class="dp-help" style="padding:12px 18px">Belum ada invoice pada periode ini.</p>{% endif %}
+</section>
+</div>{% endblock %}

@@ -52,6 +52,7 @@ NAV = [
             Link("Surat jalan", "merchant-deliveries", match=("/books/sales/deliveries/",)),
             Link("Kasir (POS)", "merchant-pos", match=("/books/pos/",)),
             Link("Daftar harga", "merchant-price-lists", match=("/books/sales/price-lists/",)),
+            Link("Penjual & komisi", "merchant-salespeople"),
             Link("Retur & penukaran", "merchant-returns"),
             Link("Rekap produksi", "merchant-production-recap"),
             Link("Impor data", "merchant-import-hub"),
@@ -147,6 +148,7 @@ NAV = [
             Link("Ekspor data penjualan", "merchant-sales-export"),
             Link("Penjualan semua channel", "merchant-sales-overview"),
             Link("Penjualan bulanan", "merchant-sales-report"),
+            Link("Penjualan rinci & laba kotor", "merchant-sales-detail"),
         ]),
         Group("Pajak", "percent", [
             Link("PPN & PPh", "merchant-tax"),

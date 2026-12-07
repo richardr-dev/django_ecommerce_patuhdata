@@ -28,7 +28,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 
-from . import credit_limit, invoice_drafts
+from . import credit_limit, invoice_drafts, salespeople
 from .models import Invoice
 from .sales import (
     clean_lines,
@@ -231,12 +231,14 @@ def _initial(store, source, mode, prefill):
             "shipping": f"{source.shipping:.0f}" if source.shipping else "",
             "on_credit": source.status != Invoice.STATUS_PAID if mode == "edit" else False,
             "warehouse": str(source.warehouse_id or ""),   # a copy sells from the same location
+            "salesperson": str(source.salesperson_id or ""),
             "lines": _rows(lines)}
     return {"customer": prefill, "buyer_name": prefill.name if prefill else "",
         "company_name": prefill.company_name if prefill else "", "npwp": prefill.npwp if prefill else "",
         "phone": prefill.phone if prefill else "", "address": prefill.address if prefill else "",
         "channel": "manual", "reference": "", "notes": "", "issued_on": timezone.localdate(),
-        "courier": "", "tracking_number": "", "partner_id": "", "due_date": None, "discount": "", "shipping": "", "on_credit": False, "lines": []}
+        "courier": "", "tracking_number": "", "partner_id": "", "due_date": None, "discount": "", "shipping": "", "on_credit": False, "lines": [],
+        "salesperson": str(prefill.salesperson_id or "") if prefill else ""}
 
 
 @login_required(login_url=LOGIN)
@@ -306,6 +308,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
         may_override_credit=can(request.user, store, "sales.credit"),
         today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store, request.user),
+        salespeople=list(salespeople.active(store)),
         draft=draft, drafts=[] if editing else invoice_drafts.InvoiceDraft.objects.filter(store=store)
             .select_related("created_by")))
 
@@ -334,7 +337,8 @@ def create_from_post(store, post, *, actor, override=False):
         company_name=post.get("company_name", ""), buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")),
         phone=post.get("phone", "-"), customer=customer, issued_on=issued_on, notes=post.get("notes", ""),
         courier=post.get("courier", ""), tracking_number=post.get("tracking_number", ""),
-        partner=_partner(store, post.get("partner_id")), credit_check=not override, prices_include_tax=inclusive)
+        partner=_partner(store, post.get("partner_id")), credit_check=not override, prices_include_tax=inclusive,
+        salesperson=salespeople.find(store, post.get("salesperson")))
 
 
 def _update_from_post(source, post, *, actor, locks, override=False):
@@ -359,6 +363,8 @@ def _update_from_post(source, post, *, actor, locks, override=False):
         shipping=_number(post.get("shipping")) if lines is not None else None,
         rounding=rounding, prices_include_tax=inclusive if lines is not None else None,
         actor=actor, credit_check=not override)
+    if "salesperson" in post:   # attribution only: changes even after the amounts lock
+        salespeople.assign(invoice, salespeople.find(store, post.get("salesperson")), actor=actor)
     Order.objects.filter(pk=invoice.order_id).update(
         courier_code=post.get("courier", "").strip().lower()[:40],
         tracking_number=post.get("tracking_number", "").strip()[:100])
@@ -377,7 +383,8 @@ def _from_post(store, post, initial):
         "shipping": post.get("shipping", ""), "on_credit": post.get("payment_status") == "credit",
         "issued_on": parse_date(post.get("issued_on", "")) or timezone.localdate(),
         "due_date": parse_date(post.get("due_date", "")),
-        "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", "")})
+        "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", ""),
+        "salesperson": post.get("salesperson", "")})
     try:
         initial["lines"] = _rows(_post_lines(post, store))
     except (InvalidOperation, InvoiceError):

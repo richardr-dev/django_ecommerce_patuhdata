@@ -1,0 +1,12 @@
+<dialog class="pd-dialog" id="sp-{% if p %}{{ p.pk }}{% else %}new{% endif %}"><form method="post" data-unsaved>{% csrf_token %}{% if p %}<input type="hidden" name="id" value="{{ p.pk }}">{% endif %}
+  <header><h2>{% if p %}Ubah {{ p.name }}{% else %}Tambah penjual{% endif %}</h2></header>
+  <div class="grid gap-3 p-5">
+    <label class="field"><span>Nama</span><input name="name" maxlength="120" required value="{{ p.name|default:'' }}"></label>
+    <div class="field-row"><label class="field"><span>Kode <em>(opsional)</em></span><input name="code" maxlength="20" value="{{ p.code|default:'' }}"></label>
+      <label class="field"><span>Komisi (%)</span><input name="commission_rate" inputmode="decimal" value="{% if p %}{{ p.commission_rate|floatformat:'-2' }}{% endif %}" placeholder="mis. 2,5"></label></div>
+    <label class="field"><span>Telepon <em>(opsional)</em></span><input name="phone" maxlength="30" value="{{ p.phone|default:'' }}"></label>
+    {% if employees %}<label class="field"><span>Karyawan <em>(opsional, untuk dibayar lewat penggajian)</em></span><select name="employee"><option value="">Bukan karyawan / belum dipilih</option>{% for e in employees %}<option value="{{ e.pk }}"{% if p and p.employee_id == e.pk %} selected{% endif %}>{{ e.name }}</option>{% endfor %}</select></label>{% endif %}
+    {% if p %}<label class="field"><span>Status</span><select name="is_active"><option value="1"{% if p.is_active %} selected{% endif %}>Aktif</option><option value="0"{% if not p.is_active %} selected{% endif %}>Nonaktif (tidak muncul di invoice baru)</option></select></label>{% endif %}
+  </div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer>
+</form></dialog>

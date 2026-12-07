@@ -118,6 +118,10 @@ class Invoice(models.Model):
     # The prices were typed with PPN in them ("Harga sudah termasuk PPN"): the edit form shows them that
     # way again and backs PPN out once more, so an edit keeps the total the seller typed.
     prices_include_tax = models.BooleanField(default=False)
+    # Penjual: who the sale counts for (commission, sales per salesperson). Attribution only: it moves no money,
+    # so it may change after the amounts lock (tax/salespeople.py).
+    salesperson = models.ForeignKey("Salesperson", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="invoices")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -917,3 +921,24 @@ class InvoiceDraft(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class Salesperson(models.Model):
+    """Penjual (Accurate: Penjual / salesman). Set on an invoice, defaulted from the customer; the commission
+    report (``tax/salespeople.py``) multiplies ``commission_rate`` by the sales or the money collected."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="salespeople")
+    name = models.CharField(max_length=120)
+    code = models.CharField(max_length=20, blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)   # % of DPP
+    employee = models.ForeignKey("accounting.Employee", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["store", "name"], name="unique_store_salesperson_name")]
+
+    def __str__(self):
+        return self.name

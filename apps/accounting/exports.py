@@ -216,7 +216,31 @@ REPORTS = {
     "buku-besar": ("Buku besar", lambda wb, store, start, end: general_ledger(wb, store, start, end, first=True)),
     "mutasi-persediaan": ("Mutasi persediaan", lambda wb, store, start, end: inventory_mutation(wb, store, start, end,
         first=True)),
+    "penjualan-rinci": ("Penjualan rinci", lambda wb, store, start, end: sales_detail(wb, store, start, end,
+        first=True)),
 }
+
+
+def sales_detail(wb, store, start, end, *, first=False):
+    """Laporan penjualan rinci (``tax.sales_detail.build``): one sheet per grouping, the same figures as the screen."""
+    from apps.tax import sales_detail as service
+    sheet = None
+    for index, (group, title) in enumerate(service.GROUPS.items()):
+        report = service.build(store, start, end, group=group)
+        current = Sheet(wb, f"Penjualan {title.lower()}", store, f"{start:%d/%m/%Y} s.d. {end:%d/%m/%Y}",
+            first=first and index == 0)
+        sheet = sheet or current
+        qty = ["Kuantitas"] if group == "barang" else []
+        current.header("Nama", "Keterangan", "Invoice", *qty, "Penjualan", "Retur & potongan", "Penjualan bersih",
+            "HPP", "Laba kotor")
+        for row in report["rows"]:
+            current.add(row.label, row.sub, row.invoice_count, *([row.quantity] if qty else []), row.sales,
+                row.returns, row.net, row.cogs, row.profit)
+        t = report["totals"]
+        current.add("Jumlah", "", t.invoice_count, *([t.quantity] if qty else []), t.sales, t.returns, t.net, t.cogs,
+            t.profit, total=True)
+        current.finish("A5")
+    return sheet
 
 
 def inventory_mutation(wb, store, start, end, *, warehouse=None, first=False):
