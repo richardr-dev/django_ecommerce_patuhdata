@@ -17,9 +17,9 @@ def _url(name, *args):
 
 CARDS = [
     # key, title, what it does, accepts, page, template, permission, group
-    ("sales", "Penjualan dari Excel", ("Rekap penjualan harian (Tanggal, No. Pesanan, SKU, Penjualan, Penjualan Bersih, "
-     "Ongkir) menjadi invoice: stok keluar, HPP, mitra, retur."), ("Template Patuhdata · rekap Excel Anda · faktur "
-     "penjualan Accurate"), "merchant-invoice-batch", "merchant-invoice-batch-template", "sales.edit", "Penjualan"),
+    ("sales", "Penjualan dari Excel", ("Template penjualan standar (SKU, saluran dan status dipilih dari daftar) "
+     "menjadi invoice: stok keluar, HPP, jurnal, mitra, retur. File yang belum sesuai ditolak per baris."),
+     "Template penjualan Patuhdata · faktur penjualan Accurate", "merchant-invoice-batch", "merchant-invoice-batch-template", "sales.edit", "Penjualan"),
     ("marketplace", "Pesanan marketplace", ("Laporan pesanan dari Seller Center: pesanan selesai menjadi penjualan, yang "
      "batal ikut tercatat."), "Shopee · TikTok Shop / Tokopedia · Lazada", "merchant-import", "", "channels.manage",
      "Marketplace"),

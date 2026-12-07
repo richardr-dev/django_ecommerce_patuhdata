@@ -1,0 +1,254 @@
+"""The standard sales template (``template-penjualan.xlsx``) for Buat banyak invoice, and the check an uploaded sales
+sheet must pass.
+
+The template is the standard, not a suggestion: a company fills it in and uploads it, and every invoice, stock
+movement, HPP and journal lands in place. So the workbook stops wrong data while it is typed (SKU and Saluran picked
+from lists made from the company's own catalog and mitra, Status from three words, real date cells, Jumlah a whole
+number, amounts numbers), and ``check`` refuses a file that is not complete, naming each row to fix, before
+anything is planned. The sheet "Penjualan" starts empty (examples sit on "Petunjuk"), so an example is never
+invoiced by accident.
+"""
+import datetime
+import io
+import re
+
+from django.utils import timezone
+
+HEAD = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan", "Provinsi",
+        "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
+REQUIRED = {"Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status", "Penjualan"}
+STATUSES = ["Penjualan", "Retur", "Batal"]
+MARKETPLACES = ["Shopee", "Tokopedia", "TikTok Shop", "Lazada"]
+OTHER_CHANNELS = ["Langsung", "WhatsApp", "Website", "Toko offline"]
+ROWS = 2000            # rows formatted and validated on the Penjualan sheet
+WIDTHS = [12, 20, 20, 8, 24, 44, 16, 18, 18, 24, 12, 14, 16, 11]
+
+HELP = [
+    ("Cara pakai", ("Isi sheet Penjualan: satu baris per barang. Kolom berwarna biru tua wajib diisi. SKU, Saluran "
+     "Penjualan dan Status dipilih dari daftar. Simpan, lalu unggah di Penjualan › Buat banyak invoice › Unggah "
+     "file, tekan Periksa, lalu Buat. Invoice, stok keluar, HPP dan jurnal dibuat sekaligus.")),
+    ("Tanggal *", "Tanggal penjualan (hari/bulan/tahun), mis. 03/08/2026. Tidak boleh setelah hari ini."),
+    ("No. Pesanan *", ("Nomor pesanan (Shopee, Tokopedia, nota sendiri). Barang dengan nomor yang sama menjadi satu "
+     "invoice; tulis nomornya di setiap baris barang. Nomor yang sudah punya invoice dilewati saat diunggah lagi, "
+     "jadi file yang sama aman diunggah dua kali.")),
+    ("SKU *", ("Pilih dari daftar (sheet Daftar SKU: produk dan setiap ukuran/warna). SKU yang belum ada: tambahkan "
+     "produknya dulu, lalu unduh template lagi.")),
+    ("Jumlah *", "Jumlah barang, bilangan bulat 1 ke atas."),
+    ("Nama Pelanggan *", ("Nama pembeli. Nama baru ditambahkan ke Pelanggan. Pembeli marketplace yang namanya "
+     "disembunyikan: tulis mis. Pembeli Tokopedia.")),
+    ("Alamat, No. HP, Kecamatan, Provinsi", "Opsional. Disimpan di pelanggan baru dan dicetak di invoice."),
+    ("Saluran Penjualan *", ("Pilih dari daftar. Shopee, Tokopedia, TikTok Shop, Lazada: dibayar lewat marketplace "
+     "(Piutang marketplace). Nama mitra (mis. Shopee ABShop): penjualan dicatat atas mitra itu. Langsung, "
+     "WhatsApp, Website, Toko offline: penjualan sendiri.")),
+    ("Status *", ("Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. Batal: "
+     "dilewati (tidak ada invoice, stok tidak berubah).")),
+    ("Penjualan *", "Total harga jual baris itu sebelum potongan (harga satuan = Penjualan ÷ Jumlah)."),
+    ("Penjualan Bersih", ("Opsional. Yang diterima setelah potongan marketplace atau mitra. Di marketplace selisihnya "
+     "dicatat sebagai biaya komisi; di mitra atau penjualan sendiri sebagai diskon baris.")),
+    ("Ongkir", ("Opsional. Ongkos kirim yang dibayar perusahaan, sekali per pesanan (baris pertama). Dicatat sebagai "
+     "biaya, tidak ditagihkan ke pembeli.")),
+    ("Stok", ("Barang yang dijual harus ada stoknya (lihat kolom Stok di Daftar SKU), kecuali Stok minus diizinkan. "
+     "Catat stok awal atau penerimaan barang dulu.")),
+]
+EXAMPLES = [
+    ["03/08/2026", "2608031ABCDE", "M2601-41-Black", 1, "Budi", "Jl. Pakan Dalam No. 29", "081234567890", "Daha Utara",
+     "Kalimantan Selatan", "Shopee", "Penjualan", 1198000, 1078200, 18500],
+    ["03/08/2026", "2608031ABCDE", "W2601-38-White", 1, "Budi", "", "", "", "", "Shopee", "Penjualan", 998000,
+     898200, ""],
+    ["04/08/2026", "NOTA-0012", "M2601-45-Black", 2, "CV Maju Jaya", "Jl. Cut Mutia No. 42", "", "Teluk Betung",
+     "Lampung", "Langsung", "Penjualan", 2396000, "", ""],
+]
+
+
+def channel_choices(store):
+    """What Saluran Penjualan offers: the marketplaces, the company's own channels, each mitra, and each mitra on
+    each marketplace ("Shopee ABShop"), since a mitra sale is recognised by the mitra's name in the text."""
+    from apps.settlements.models import ConsignmentPartner
+    partners = list(ConsignmentPartner.objects.filter(store=store, is_active=True).order_by("name")
+        .values_list("name", flat=True))
+    return MARKETPLACES + OTHER_CHANNELS + partners + [f"{m} {p}" for p in partners for m in MARKETPLACES]
+
+
+def catalog_rows(store):
+    """``[(sku, name, price, stock)]`` the SKU list offers: products without sizes and every active size."""
+    from apps.catalog.models import Product, annotate_stock_shown
+    out = []
+    products = annotate_stock_shown(Product.objects.filter(store=store, is_active=True).exclude(sku=""))
+    for product in products.prefetch_related("variants").order_by("name"):
+        sizes = [v for v in product.variants.all() if v.is_active and v.sku]
+        if sizes:
+            out.extend((v.sku, f"{product.name} · {v.name}", v.effective_price, v.stock_shown) for v in sizes)
+        else:
+            out.append((product.sku, product.name, product.price, product.stock_shown))
+    return out
+
+
+def build(store):
+    """The template as ``.xlsx`` bytes."""
+    from openpyxl import Workbook
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Penjualan"
+    sheet.append(HEAD)
+    required_fill, optional_fill = PatternFill("solid", fgColor="0B6FB8"), PatternFill("solid", fgColor="BFE8FB")
+    helps = {name.rstrip(" *"): text for name, text in HELP}
+    for cell in sheet[1]:
+        required = cell.value in REQUIRED
+        cell.font = Font(bold=True, color="FFFFFF" if required else "012441")
+        cell.fill = required_fill if required else optional_fill
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        text = helps.get(cell.value) or next((t for n, t in HELP if cell.value in n), "")
+        cell.comment = Comment(("Wajib. " if required else "Opsional. ") + text, "Patuhdata", width=320, height=140)
+    for index, width in enumerate(WIDTHS, start=1):
+        sheet.column_dimensions[sheet.cell(1, index).column_letter].width = width
+    sheet.row_dimensions[1].height = 30
+    column = {name: sheet.cell(1, i + 1).column_letter for i, name in enumerate(HEAD)}
+    for row in range(2, ROWS + 2):
+        sheet[f"{column['Tanggal']}{row}"].number_format = "DD/MM/YYYY"
+        for name in ("No. Pesanan", "SKU", "No. HP"):
+            sheet[f"{column[name]}{row}"].number_format = "@"
+        for name in ("Penjualan", "Penjualan Bersih", "Ongkir"):
+            sheet[f"{column[name]}{row}"].number_format = "#,##0"
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = f"A1:{column['Ongkir']}1"
+
+    lists = book.create_sheet("Daftar SKU")
+    lists.append(["SKU", "Nama barang", "Harga jual", "Stok sekarang"])
+    catalog = catalog_rows(store)
+    for sku, name, price, stock in catalog:
+        lists.append([sku, name, float(price or 0), stock])
+    for cell in lists[1]:
+        cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
+    for letter, width in zip("ABCD", (24, 44, 14, 14), strict=True):
+        lists.column_dimensions[letter].width = width
+    for row in range(2, len(catalog) + 2):
+        lists[f"C{row}"].number_format = "#,##0"
+    lists.freeze_panes = "A2"
+
+    choices = book.create_sheet("Pilihan")
+    choices.append(["Saluran Penjualan", "Status"])
+    channels = channel_choices(store)
+    for i in range(max(len(channels), len(STATUSES))):
+        choices.append([channels[i] if i < len(channels) else None, STATUSES[i] if i < len(STATUSES) else None])
+    for cell in choices[1]:
+        cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
+    choices.column_dimensions["A"].width, choices.column_dimensions["B"].width = 28, 14
+
+    def check(rule, name, title, message):
+        rule.error, rule.errorTitle, rule.prompt, rule.promptTitle = message, title, message, name
+        rule.showErrorMessage = rule.showInputMessage = True
+        sheet.add_data_validation(rule)
+        rule.add(f"{column[name]}2:{column[name]}{ROWS + 1}")
+
+    check(DataValidation(type="date", operator="between", formula1="DATE(2000,1,1)", formula2="TODAY()"),
+          "Tanggal", "Tanggal tidak benar", "Isi tanggal penjualan, hari/bulan/tahun, paling lambat hari ini.")
+    if catalog:
+        check(DataValidation(type="list", formula1=f"='Daftar SKU'!$A$2:$A${len(catalog) + 1}"), "SKU",
+              "SKU tidak ada", "Pilih SKU dari daftar (sheet Daftar SKU). SKU baru: tambahkan produknya dulu.")
+    check(DataValidation(type="whole", operator="greaterThanOrEqual", formula1="1"), "Jumlah",
+          "Jumlah tidak benar", "Isi jumlah barang, bilangan bulat 1 ke atas.")
+    check(DataValidation(type="list", formula1=f"=Pilihan!$A$2:$A${len(channels) + 1}"), "Saluran Penjualan",
+          "Saluran tidak ada", "Pilih saluran dari daftar. Mitra baru: daftarkan di Mitra, lalu unduh template lagi.")
+    check(DataValidation(type="list", formula1=f"=Pilihan!$B$2:$B${len(STATUSES) + 1}"), "Status",
+          "Status tidak ada", "Pilih Penjualan, Retur atau Batal.")
+    for name in ("Penjualan", "Penjualan Bersih", "Ongkir"):
+        check(DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0"), name,
+              "Angka tidak benar", "Isi angka rupiah tanpa titik atau Rp, 0 ke atas.")
+
+    guide = book.create_sheet("Petunjuk")
+    guide.append(["Kolom", "Isi"])
+    for row in HELP:
+        guide.append(list(row))
+    guide.append([])
+    guide.append(["Contoh (jangan disalin ke sheet Penjualan bila SKU-nya bukan milik Anda)"])
+    guide.append(HEAD)
+    for row in EXAMPLES:
+        guide.append(row)
+    for cell in guide[1]:
+        cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
+    for cell in guide[len(HELP) + 4]:
+        cell.font = Font(bold=True, color="012441")
+    for row in guide.iter_rows(min_row=2, max_row=len(HELP) + 1):
+        row[1].alignment = Alignment(wrap_text=True, vertical="top")
+    guide.column_dimensions["A"].width, guide.column_dimensions["B"].width = 30, 110
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+# The upload check -----------------------------------------------------------------------------------------------
+
+SHOWN = 20
+
+
+def _date(text):
+    from apps.accounting.opening_paste import parse_date
+    return parse_date(text or "")
+
+
+def _whole(text):
+    text = (text or "").strip()
+    if re.fullmatch(r"\d+(?:[.,]0+)?", text):
+        value = int(re.split(r"[.,]", text)[0])
+        return value if value >= 1 else None
+    return None
+
+
+def _number_or_blank(text):
+    from .sheet_import import _number
+    text = (text or "").strip()
+    return True if not text else _number(text) is not None and _number(text) >= 0
+
+
+def check(rows, order_col, first_row=2):
+    """Refuse a sales sheet that does not follow the template: ``ValueError`` listing "Baris n: …" for every row
+    that misses a required cell or holds a value the template would not accept. ``rows`` are the reader's dicts
+    with English keys (``sheet_import._sales_headers``); ``order_col`` the No. Pesanan header found. A row with no SKU but an Ongkir is the order's ongkir
+    on its own row and needs only its No. Pesanan."""
+    problems, today = [], timezone.localdate()
+    for number, row in enumerate(rows, first_row):
+        sku = (row.get("sku") or "").strip()
+        if not sku and (row.get("ongkir") or row.get("ongkos kirim")):
+            continue
+        wrong = []
+        day = _date(row.get("date", ""))
+        if not (row.get("date") or "").strip():
+            wrong.append("Tanggal kosong")
+        elif day is None:
+            wrong.append(f"Tanggal “{row['date']}” tidak terbaca (pakai hari/bulan/tahun)")
+        elif day > today:
+            wrong.append(f"Tanggal {day:%d/%m/%Y} belum terjadi")
+        elif day < datetime.date(2000, 1, 1):
+            wrong.append(f"Tanggal {day:%d/%m/%Y} tidak masuk akal")
+        if not (order_col and (row.get(order_col) or "").strip()):
+            wrong.append("No. Pesanan kosong")
+        if not sku:
+            wrong.append("SKU kosong")
+        if _whole(row.get("qty", "")) is None:
+            wrong.append("Jumlah kosong" if not (row.get("qty") or "").strip()
+                         else f"Jumlah “{row['qty']}” bukan bilangan bulat 1 ke atas")
+        if not (row.get("customer name") or "").strip():
+            wrong.append("Nama Pelanggan kosong")
+        if not (row.get("sales channel") or "").strip():
+            wrong.append("Saluran Penjualan kosong")
+        status = (row.get("status") or "").strip()
+        if status.lower() not in {"penjualan", "sales", "retur", "return", "batal", "cancel", "dibatalkan"}:
+            wrong.append("Status kosong" if not status else f"Status “{status}” (pilih Penjualan, Retur atau Batal)")
+        if not ((row.get("sales") or "").strip() or (row.get("unit price") or "").strip()):
+            wrong.append("Penjualan kosong")
+        for key, label in (("sales", "Penjualan"), ("unit price", "Harga satuan"), ("net sales", "Penjualan Bersih"),
+                           ("ongkir", "Ongkir")):
+            if not _number_or_blank(row.get(key, "")):
+                wrong.append(f"{label} “{row[key]}” bukan angka")
+        if wrong:
+            problems.append(f"Baris {number}: " + ", ".join(wrong))
+    if problems:
+        shown = "; ".join(problems[:SHOWN]) + (f"; dan {len(problems) - SHOWN} baris lain" if len(problems) > SHOWN
+                                               else "")
+        raise ValueError(f"File belum sesuai template, tidak ada yang dibuat. Perbaiki {len(problems)} baris lalu "
+                         f"unggah lagi: {shown}.")
+

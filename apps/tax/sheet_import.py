@@ -216,10 +216,17 @@ def invoice_rows(store, upload):
         merges = {dict(zip(headers, renamed)).get(h, h): blocks for h, blocks in merges.items()}
         headers = renamed
         _split_merged(store, rows, merges, notes)
-        need = {"sku", "qty"}
-        if not need.issubset(headers) or not ({"customer name", "pelanggan"} & set(headers)):
-            raise ValueError("Kolom wajib: Tanggal, SKU, Jumlah, Nama Pelanggan (atau Date, SKU, Qty, Customer Name). "
-                             "Gunakan template yang bisa diunduh di halaman ini.")
+        from .sales_template import HEAD, check
+        order_col = _order_header(headers)
+        present = {"Tanggal": "date", "No. Pesanan": order_col, "SKU": "sku", "Jumlah": "qty",
+                   "Nama Pelanggan": "customer name", "Saluran Penjualan": "sales channel", "Status": "status"}
+        missing = [name for name, key in present.items() if not key or key not in headers]
+        if not ({"sales", "unit price"} & set(headers)):
+            missing.append("Penjualan")
+        if missing:
+            raise ValueError(f"File belum sesuai template: kolom {', '.join(missing)} tidak ada. Unduh template "
+                             f"penjualan di halaman ini (kolom: {', '.join(HEAD)}) dan isi sesuai petunjuknya.")
+        check(rows, order_col)
         cut = 0
         order_col = _order_header(headers)
         if not order_col and len(rows) > 1:

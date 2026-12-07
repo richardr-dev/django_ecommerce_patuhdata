@@ -46,83 +46,15 @@ def _plan(store, post, mode, status_map=None):
         inclusive=inclusive)
 
 
-TEMPLATE_HEAD = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan",
-                 "Provinsi", "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
-TEMPLATE_ROWS = [
-    ["03/08/2026", "SHP-260803-0001", "M2601-41-Black", 1, "Budi", "Jalan Pakan Dalam no.29, Kec. Daha Utara", "",
-     "Hulu Sungai Selatan", "Kalimantan Selatan", "Shopee ABShop", "Sales", 1198000, 718800, 18500],
-    ["04/08/2026", "ABS-260804-0001", "W2601-38-White", 1, "Marulak Purba", "Jl. Cut Mutia No. 42, Kec. Teluk Betung Utara",
-     "082115108880", "Bandar Lampung", "Lampung", "ABShop", "Sales", 998000, 598800, 26996],
-    ["05/08/2026", "SHP-260805-0002", "M2601-45-Black", 1, "H. Aidil Azwar", "Jl. Palem Raya no. 9, Jatiasih", "",
-     "Bekasi", "Jawa Barat", "Shopee ABShop", "Sales", 1198000, 718800, 21000],
-]
-TEMPLATE_HELP = [
-    ("Tanggal", "Tanggal penjualan, mis. 03/08/2026 (hari/bulan/tahun). Kosong: hari ini."),
-    ("No. Pesanan", ("Opsional. Nomor pesanan (Shopee, mitra...) disimpan sebagai Referensi invoice. Baris dengan nomor "
-     "yang sama menjadi satu invoice dengan beberapa barang; kosong: satu baris satu invoice. Tulis nomornya di setiap "
-     "baris barang. Pesanan yang sudah punya invoice dilewati saat diunggah lagi (tidak dibuat dua kali).")),
-    ("Satu pesanan, beberapa barang", ("Satu baris per barang (per SKU/ukuran), nomor pesanan sama. Tanggal, pelanggan, "
-     "alamat, saluran dan status boleh ditulis sekali dengan sel gabungan (merge). Penjualan sebaiknya per barang; "
-     "bila digabung untuk satu pesanan, nilainya dibagi ke barang menurut harga katalog. Ongkir ditulis sekali per pesanan.")),
-    ("SKU", "SKU produk atau SKU varian (ukuran/warna) persis seperti di Produk. Stok keluar dan HPP dibukukan."),
-    ("Jumlah", "Jumlah barang. Kosong: 1."),
-    ("Nama Pelanggan", "Nama pembeli. Nama baru ditambahkan ke Pelanggan."),
-    ("Alamat, Kecamatan, Provinsi", "Alamat kirim pembeli; disimpan di pelanggan baru dan di pesanan."),
-    ("No. HP", "Nomor WhatsApp pembeli (opsional)."),
-    ("Saluran Penjualan", ("Tempat terjual. Bila memuat nama mitra (mis. Shopee ABShop), penjualan dicatat atas mitra itu; "
-     "daftarkan mitranya dulu di Mitra. Shopee, Tokopedia, TikTok, Lazada dikenali sebagai saluran.")),
-    ("Status", ("Tulis status apa saja (Sales, Retur, Batal...). Setelah diunggah, setiap status bisa dipilih: "
-     "Penjualan (dibuat invoice), Retur (invoice lalu nota kredit, barang kembali ke stok), atau Dibatalkan / lewati. "
-     "Bawaannya: Sales/kosong = penjualan, Retur = retur, lainnya dilewati.")),
-    ("Penjualan", "Total harga jual baris itu (harga satuan = Penjualan ÷ Jumlah)."),
-    ("Penjualan Bersih", ("Yang diterima perusahaan setelah potongan mitra/marketplace. Selisihnya menjadi diskon baris, "
-     "jadi invoice bernilai Penjualan Bersih. Kosong: tanpa diskon.")),
-    ("Ongkir", ("Ongkos kirim yang dibayar perusahaan ke kurir. Dicatat sebagai biaya (6700) dari rekening yang "
-     "dipilih di halaman impor; tidak ditagihkan ke pembeli.")),
-    ("Nama kolom", ("Kolom bahasa Inggris (Date, Qty, Customer Name, Address, Phone Number, District, Province, Sales "
-     "Channel, Sales, Net Sales) juga dikenali.")),
-]
-
-
 @login_required(login_url="/login/")
 def merchant_invoice_batch_template(request):
-    """The Excel to fill in, laid out like a sales sheet kept by hand: one invoice per row, with a help sheet."""
-    import io
-
+    """The standard sales template (``sales_template.build``): lists from the company's catalog and mitra."""
     from django.http import HttpResponse
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
 
+    from .sales_template import build
     store = _staff_store(request)
     _require_roles(request, store, roles("sales.edit"))
-    book = Workbook()
-    sheet = book.active
-    sheet.title = "Penjualan"
-    sheet.append(TEMPLATE_HEAD)
-    for row in TEMPLATE_ROWS:
-        sheet.append(row)
-    head_fill = PatternFill("solid", fgColor="BFE8FB")
-    for cell in sheet[1]:
-        cell.font, cell.fill = Font(bold=True, color="012441"), head_fill
-        cell.alignment = Alignment(horizontal="center")
-    widths = [12, 18, 18, 8, 22, 44, 16, 20, 20, 18, 9, 14, 16, 11]
-    for index, width in enumerate(widths, start=1):
-        sheet.column_dimensions[sheet.cell(1, index).column_letter].width = width
-    for row in sheet.iter_rows(min_row=2, max_row=500):
-        for cell in row[11:14]:
-            cell.number_format = "#,##0"
-        row[0].number_format = "@"
-    sheet.freeze_panes = "A2"
-    guide = book.create_sheet("Petunjuk")
-    guide.append(["Kolom", "Isi"])
-    for row in TEMPLATE_HELP:
-        guide.append(list(row))
-    for cell in guide[1]:
-        cell.font, cell.fill = Font(bold=True, color="012441"), head_fill
-    guide.column_dimensions["A"].width, guide.column_dimensions["B"].width = 26, 110
-    buffer = io.BytesIO()
-    book.save(buffer)
-    response = HttpResponse(buffer.getvalue(),
+    response = HttpResponse(build(store),
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     response["Content-Disposition"] = 'attachment; filename="template-penjualan.xlsx"'
     return response

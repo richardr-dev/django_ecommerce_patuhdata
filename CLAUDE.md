@@ -174,6 +174,19 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `for_customers` → `Planned` with errors per invoice); "Buat" plans again on the server and `create_all` makes every
   invoice through `create_sales_invoice(on_credit=True, credit_check=…)` in one transaction, or none (numbers roll back
   too). Unknown customer names are added. Idempotency scope `invoice_batch`; up to `DIRECT_LIMIT` (40) made in the request; permission `sales.edit`.
+  **The standard template** (2026-12-07, user decision: "it should be a standardized template", not a reader bent to
+  each person's own sheet; the special reader for one client's hand-kept book was reverted; `tax/sales_template.py`,
+  tests in `tests/test_sheet_imports.py`): `build(store)` makes `template-penjualan.xlsx`: sheet Penjualan empty
+  (examples only on Petunjuk) with 2000 formatted rows, required headers dark blue with a comment each, Excel data
+  validation (SKU from sheet "Daftar SKU" = `catalog_rows`: products without sizes and every size, with price and stock;
+  Saluran Penjualan and Status from sheet "Pilihan" = `channel_choices`: marketplaces, own channels, each mitra and
+  "<marketplace> <mitra>"; Status Penjualan / Retur / Batal; Tanggal a date up to today; Jumlah whole ≥ 1; amounts ≥ 0).
+  Every sales-sheet upload must have the columns Tanggal, No. Pesanan, SKU, Jumlah, Nama Pelanggan, Saluran Penjualan,
+  Status, Penjualan (or Harga satuan) and pass `sales_template.check`: the whole file is refused, listing "Baris n: …"
+  for every row with an empty or wrong required cell (date unreadable or after today, Jumlah not a whole number, an
+  unknown status, an amount that is not a number); nothing is guessed (no "empty date = today", no "empty Jumlah = 1"
+  for files; a typed paste keeps those). A row with only an ongkir (no SKU) is exempt. Accurate's invoice file is the
+  other accepted layout.
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

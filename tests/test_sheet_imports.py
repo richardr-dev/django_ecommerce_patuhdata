@@ -17,16 +17,25 @@ from apps.tax.models import Invoice
 D = Decimal
 
 
+def standard(rows):
+    """A sheet completed to the standard template's required columns: Saluran Penjualan "Langsung" and Status
+    "Penjualan" when the test leaves them out."""
+    head, *body = rows
+    extra = [(name, value) for name, value in (("Sales Channel", "Langsung"), ("Status", "Penjualan"))
+             if name not in head and {"Sales Channel": "Saluran Penjualan"}.get(name) not in head]
+    return [list(head) + [n for n, _v in extra]] + [list(row) + [v for _n, v in extra] for row in body]
+
+
 def xlsx(rows, name="f.xlsx"):
     book = Workbook()
-    for row in rows:
+    for row in standard(rows):
         book.active.append(row)
     buffer = io.BytesIO()
     book.save(buffer)
     return SimpleUploadedFile(name, buffer.getvalue())
 
 
-SALES_HEAD = ["Date", "SKU", "Qty", "Customer Name", "Address", "Phone Number", "District", "Province",
+SALES_HEAD = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Address", "Phone Number", "District", "Province",
               "Sales Channel", "Status", "Sales", "Net Sales", "Ongkir"]
 ACC_HEAD = ["CUSTOMER NO", "NUMBER", "DATE", "DUE DATE", "ITEM:ITEM NO", "ITEM:QUANTITY", "ITEM:UNITPRICE",
             "ITEM:ITEM DISCOUNT (RP)", "EXPENSE:EXPENSE VALUE", "EXPENSE:EXPENSE NAME"]
@@ -35,12 +44,12 @@ ACC_HEAD = ["CUSTOMER NO", "NUMBER", "DATE", "DUE DATE", "ITEM:ITEM NO", "ITEM:Q
 class InvoiceSheetTests(Base):
     def test_a_hand_kept_sales_sheet_becomes_one_invoice_per_row(self):
         text, notes = sheet_import.invoice_rows(self.store, xlsx([SALES_HEAD,
-            ["03/08/2026", "KBL", 2, "Budi Baru", "Jl. Pakan 29", "08123", "Hulu", "Kalsel", "Shopee Toko Mitra", "Sales",
+            ["03/08/2026", "P-1", "KBL", 2, "Budi Baru", "Jl. Pakan 29", "08123", "Hulu", "Kalsel", "Shopee Toko Mitra", "Sales",
              240000, 150000, ""],
-            ["04/08/2026", "LMP", 1, "Marulak", "Jl. Cut Mutia", "082115", "Lampung", "Lampung", "Mitra", "Retur",
+            ["04/08/2026", "P-2", "LMP", 1, "Marulak", "Jl. Cut Mutia", "082115", "Lampung", "Lampung", "Mitra", "Retur",
              50000, 30000, 5000],
-            ["04/08/2026", "LMP", 1, "Joko", "", "", "", "", "Manual", "Batal", 50000, "", ""],
-            ["05/08/2026", "LMP", 1, "Sari", "", "", "", "", "Manual", "Sales", 50000, "", ""]]))
+            ["04/08/2026", "P-3", "LMP", 1, "Joko", "", "", "", "", "Manual", "Batal", 50000, "", ""],
+            ["05/08/2026", "P-4", "LMP", 1, "Sari", "", "", "", "", "Manual", "Sales", 50000, "", ""]]))
         self.assertEqual(len(text.splitlines()), 4)     # every row travels; the Batal row is left out when planned
         self.assertTrue(any("Retur" in n for n in notes) and any("selain Sales" in n for n in notes))
         plans = batch.parse_paste(self.store, text)
@@ -78,11 +87,11 @@ class InvoiceSheetTests(Base):
         from apps.settlements.models import ConsignmentPartner
         abshop = ConsignmentPartner.objects.create(store=self.store, name="ABShop")
         text, notes = sheet_import.invoice_rows(self.store, xlsx([SALES_HEAD,
-            ["03/08/2026", "KBL", 1, "Budi", "Jalan Pakan Dalam no.29, Kec. Daha Utara, Kab. Hulu Sungai Selatan",
+            ["03/08/2026", "P-1", "KBL", 1, "Budi", "Jalan Pakan Dalam no.29, Kec. Daha Utara, Kab. Hulu Sungai Selatan",
              "", "Hulu Sungai Selatan", "Kalimantan Selatan", "Shopee ABShop", "Sales", 1198000, 718800, ""],
-            ["04/08/2026", "LMP", 1, "Marulak Purba", "Jl. Cut Mutia No. 42", "082115108880", "Bandar Lampung",
+            ["04/08/2026", "P-2", "LMP", 1, "Marulak Purba", "Jl. Cut Mutia No. 42", "082115108880", "Bandar Lampung",
              "Lampung", "ABShop", "Sales", 998000, 598800, 26996],
-            ["05/08/2026", "KBL", 1, "H. Aidil Azwar", "JL. Palem Raya no. 9", "", "Bekasi", "Jawa Barat",
+            ["05/08/2026", "P-3", "KBL", 1, "H. Aidil Azwar", "JL. Palem Raya no. 9", "", "Bekasi", "Jawa Barat",
              "Tokopedia", "Sales", "1,198,000", "", ""]]))
         self.assertTrue(any("Penjualan Bersih" in n for n in notes) and any("6700" in n for n in notes))
         plans = batch.parse_paste(self.store, text)
@@ -138,15 +147,14 @@ class InvoiceSheetTests(Base):
     def test_other_order_number_headers_group_rows_too(self):
         for name in ("No. Order", "ID Pesanan", "Order SN", "nomor_pesanan"):
             head = ["Date", name, "SKU", "Qty", "Customer Name", "Sales"]
-            text, notes = sheet_import.invoice_rows(self.store, xlsx([head,
+            text, _notes = sheet_import.invoice_rows(self.store, xlsx([head,
                 ["02/10/2026", "261002HDV75HDU", "KBL", 1, "drskhariri", 100000],
                 ["02/10/2026", "261002HDV75HDU", "LMP", 1, "drskhariri", 50000]]))
             plans = batch.parse_paste(self.store, text)
             self.assertEqual((name, len(plans), len(plans[0].lines)), (name, 1, 2))
         head = ["Date", "SKU", "Qty", "Customer Name", "Sales"]
-        _text, notes = sheet_import.invoice_rows(self.store, xlsx([head, ["02/10/2026", "KBL", 1, "Budi", 1],
-            ["02/10/2026", "LMP", 1, "Budi", 1]]))
-        self.assertTrue(any("Tidak ada kolom No. Pesanan" in n for n in notes))
+        with self.assertRaisesRegex(ValueError, "kolom No. Pesanan tidak ada"):   # the standard asks for it
+            sheet_import.invoice_rows(self.store, xlsx([head, ["02/10/2026", "KBL", 1, "Budi", 1]]))
 
     def test_an_order_already_invoiced_is_skipped_on_the_next_upload(self):
         head = ["Date", "No. Pesanan", "SKU", "Qty", "Customer Name", "Sales"]
@@ -252,9 +260,37 @@ class InvoiceSheetTests(Base):
         book = load_workbook(io.BytesIO(response.content))
         self.assertEqual([c.value for c in book["Penjualan"][1]][:5], ["Tanggal", "No. Pesanan", "SKU", "Jumlah",
             "Nama Pelanggan"])
-        self.assertIn("Petunjuk", book.sheetnames)
-        text, _notes = sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", response.content))
-        self.assertEqual(len(text.splitlines()), 3)
+        self.assertEqual(book.sheetnames, ["Penjualan", "Daftar SKU", "Pilihan", "Petunjuk"])
+        self.assertEqual(book["Penjualan"].max_row, 2001)            # empty rows, formatted: no example to invoice
+        self.assertIn("KBL", [c.value for c in book["Daftar SKU"]["A"]])
+        rules = {str(rule.sqref).split(":")[0]: rule for rule in book["Penjualan"].data_validations.dataValidation}
+        self.assertEqual((rules["C2"].type, rules["D2"].type, rules["K2"].type), ("list", "whole", "list"))
+        with self.assertRaisesRegex(ValueError, "tidak berisi data"):
+            sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", response.content))
+        sheet = book["Penjualan"]
+        for column, value in zip("ABCDEJKL", ("03/08/2026", "SHP-1", "KBL", 2, "Budi", "Shopee", "Penjualan", 200000),
+                                 strict=True):
+            sheet[f"{column}2"] = value
+        buffer = io.BytesIO()
+        book.save(buffer)
+        text, _notes = sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", buffer.getvalue()))
+        plans = batch.parse_paste(self.store, text)
+        self.assertEqual([(p.reference, p.channel, p.ok) for p in plans], [("SHP-1", "shopee", True)])
+
+    def test_a_file_off_the_template_is_refused_naming_every_row(self):
+        head = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status",
+                "Penjualan"]
+        with self.assertRaises(ValueError) as refused:
+            sheet_import.invoice_rows(self.store, xlsx([head,
+                ["03/08/2026", "A-1", "KBL", 1, "Budi", "Shopee", "Penjualan", 100000],
+                ["", "A-2", "KBL", "", "Sari", "Shopee", "Slaes", 100000],
+                ["14/11/2099", "", "", 1.5, "", "", "Penjualan", "seratus"]]))
+        message = str(refused.exception)
+        self.assertIn("Perbaiki 2 baris", message)
+        self.assertIn("Baris 3: Tanggal kosong, Jumlah kosong, Status “Slaes”", message)
+        self.assertIn("Baris 4: Tanggal 14/11/2099 belum terjadi, No. Pesanan kosong, SKU kosong, Jumlah “1.5”",
+                      message)
+        self.assertIn("Penjualan “seratus” bukan angka", message)
 
     def test_a_pasted_ongkir_that_is_not_a_number_is_named(self):
         plans = batch.parse_paste(self.store, "A;Budi;03/08/2026;;KBL;1;100000;;;;;;abc")
@@ -262,7 +298,7 @@ class InvoiceSheetTests(Base):
 
     def test_the_page_checks_an_upload_then_creates(self):
         self.client.force_login(self.owner)
-        upload = xlsx([SALES_HEAD, ["03/08/2026", "KBL", 1, "Budi", "", "", "", "", "Manual", "Sales", 100000, "", ""]])
+        upload = xlsx([SALES_HEAD, ["03/08/2026", "P-1", "KBL", 1, "Budi", "", "", "", "", "Manual", "Sales", 100000, "", ""]])
         page = self.client.post(reverse("merchant-invoice-batch"), {"action": "upload", "file": upload})
         self.assertContains(page, "Buat 1 invoice")
         self.assertEqual(Invoice.objects.count(), 0)
