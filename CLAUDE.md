@@ -1061,8 +1061,13 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   columns, the option builder and Harga grosir are no longer on the product page (saved wholesale tiers are kept:
   `_clean_wholesale` skips a post without them). **Each size is an ordinary
   `ProductVariant`** (own SKU, price, stock), so stock per warehouse, invoices, SKU mapping and the books are unchanged:
-  named "<varian> / <size>", SKU `<varian SKU>-<SIZE>` (e.g. Zenko X M3601 → Black M3601-BLK → M3601-BLK-41; changed
-  only when typed in the varian dialog's per-size SKU fields, `update_group(size_skus=)`), attributes `{"Varian", fields…, "Ukuran"}`, **stock 0** (stock comes through Kelola stok / receipts /
+  named "<varian> / <size>", **SKU typed by the person per size** (user decision 2026-12-07: nothing is appended;
+  `static/js/size-skus.js` turns the typed sizes into one SKU box per size, posted as `new_size` / `new_size_sku`, or
+  `vg_size_<i>` / `vg_size_sku_<i>` on a new product; `variant_groups.check_size_skus` refuses an empty SKU, one typed
+  twice, or one another item uses, naming the size and the owner, and saves nothing; live check
+  `merchant-sku-check` `/books/stock/produk/cek-sku/`; tests `tests/test_size_skus.py`). Only callers that pass no
+  `size_skus` (the marketplace product import, tests) still get `<varian SKU>-<SIZE>`; an existing size's SKU changes
+  in the dialog's per-size fields (`update_group(size_skus=)`, swaps allowed), attributes `{"Varian", fields…, "Ukuran"}`, **stock 0** (stock comes through Kelola stok / receipts /
   Penyesuaian). Refused: digital products, products with larger units, a product holding stock without variants (use
   Gabung jadi varian), a duplicate varian name, deleting a varian while a size holds stock (sizes with history are
   switched off, not deleted). The SKU table's "Varian (warna/model)" field puts existing sizes in a varian.

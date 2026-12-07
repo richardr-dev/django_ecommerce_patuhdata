@@ -1763,6 +1763,16 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #f2f4f7; }
 .vg-st-head, .vg-st-row { display: grid; grid-template-columns: 52px minmax(0, 1.4fr) minmax(0, 1fr) 48px; gap: 8px; align-items: center; }
 .vg-st-head { font-size: 11.5px; font-weight: 600; color: var(--ds-muted, #5b7186); }
 .vg-st-row input { padding: 6px 9px; }
+/* SKU per ukuran (static/js/size-skus.js): one row per typed size, the SKU typed by the person */
+.vg-size-skus { display: grid; gap: 6px; grid-column: 1 / -1; padding: 10px 12px; border: 1px solid var(--ds-line, #d6e6f0); border-radius: 10px; background: #f7fbfe; }
+.vg-size-skus[hidden] { display: none; }
+.vg-ss-head { margin: 0 0 2px; font-size: 12px; color: #5b7186; }
+.vg-ss-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 8px; align-items: center; }
+.vg-ss-row b { font-variant-numeric: tabular-nums; }
+.vg-ss-row input { padding: 6px 9px; }
+.vg-st-row .vg-sku-msg, .vg-ss-row .vg-sku-msg { grid-column: 2 / -1; font-size: 12px; color: #c92a2a; }
+.vg-sku-msg:empty { display: none; }
+input.is-bad { outline: 2px solid #c92a2a; outline-offset: -1px; background: #fff5f5; }
 .vg-st-stock { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
 .vg-st-stock.empty { color: #b85d00; }
 @media (max-width: 560px) { .vl-row { grid-template-columns: 44px minmax(0, 1fr); } .vl-edit { grid-column: 1 / -1; justify-self: start; } }

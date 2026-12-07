@@ -87,7 +87,7 @@ class VariantGroupTests(Base):
         self.client.force_login(self.owner)
         url = reverse("merchant-variant-group", args=[self.shoe.pk])
         reply = self.client.post(url, {"action": "add", "name": "Navy", "sku": "SPT-NAVY", "sizes": "S, M, L",
-            "fields": "Warna: Biru dongker", "price": "550.000", "photo": photo()})
+            "new_size": ["S", "M", "L"], "new_size_sku": ["NV-S", "NV-M", "NV-L"], "fields": "Warna: Biru dongker", "price": "550.000", "photo": photo()})
         self.assertRedirects(reply, reverse("merchant-entity-edit", args=["products", self.shoe.pk]) + "#variants",
             fetch_redirect_response=False)
         group = VariantGroup.objects.get(product=self.shoe, name="Navy")
@@ -97,7 +97,8 @@ class VariantGroupTests(Base):
                 "Tambah varian"):
             self.assertContains(page, text)
         self.client.post(url, {"action": "edit", "group": group.pk, "name": "Navy", "sku": "SPT-NAVY", "sizes": "XL",
-            "fields": "Warna: Biru dongker"})
+            "new_size": ["XL"], "new_size_sku": ["NV-XL"], "fields": "Warna: Biru dongker"})
+        self.assertEqual(sorted(group.sizes.values_list("sku", flat=True)), ["NV-L", "NV-M", "NV-S", "NV-XL"])
         self.assertEqual(group.sizes.count(), 4)
         self.client.post(url, {"action": "delete", "group": group.pk})
         self.assertFalse(VariantGroup.objects.filter(pk=group.pk).exists())
@@ -180,7 +181,9 @@ class ZenkoTests(Base):
         self.assertContains(new, "data-vn-add")                    # varian are typed on the new product itself
         reply = self.client.post("/books/setup/products/new/", {"name": "Zenko Y", "slug": "zenko-y", "sku": "M3602",
             "price": "650000", "preorder_days": 1, "vg_name_0": "Black", "vg_sku_0": "M3602-BLACK", "vg_sizes_0": "39-50",
-            "vg_name_1": "White", "vg_sku_1": "M3602-WH", "vg_sizes_1": "40, 41", "vg_photo_1": photo()})
+            "vg_size_0": [str(n) for n in range(39, 51)], "vg_size_sku_0": [f"B{n}" for n in range(39, 51)],
+            "vg_name_1": "White", "vg_sku_1": "M3602-WH", "vg_sizes_1": "40, 41", "vg_photo_1": photo(),
+            "vg_size_1": ["40", "41"], "vg_size_sku_1": ["W40", "W41"]})
         self.assertEqual(reply.status_code, 302)
         made = Product.objects.get(sku="M3602")
         self.assertEqual(sorted(made.variant_groups.values_list("name", "sku")),
@@ -283,8 +286,10 @@ class AttributeColumnTests(Base):
         reply = self.client.post("/books/setup/products/new/", {"name": "Zenko X", "slug": "zenko-x2", "sku": "M3601",
             "price": "650000", "preorder_days": 1, "vg_attr_keys": '["Bahan", "Motif"]',
             "vg_name_0": "Black", "vg_sku_0": "M3601-BLACK", "vg_sizes_0": "39-41", "vg_attr_0_0": "Mesh", "vg_attr_0_1": "",
-            "vg_photo_0": photo(),
+            "vg_photo_0": photo(), "vg_size_0": ["39", "40", "41"],
+            "vg_size_sku_0": ["M3601-BLACK-39", "M3601-BLACK-40", "M3601-BLACK-41"],
             "vg_name_3": "White", "vg_sku_3": "M3601-WHITE", "vg_sizes_3": "40", "vg_attr_3_0": "Kanvas",
+            "vg_size_3": ["40"], "vg_size_sku_3": ["M3601-WHITE-40"],
             "vg_attr_3_1": "Polos"})
         self.assertEqual(reply.status_code, 302)
         zenko = Product.objects.get(sku="M3601")

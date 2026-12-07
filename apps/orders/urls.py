@@ -102,6 +102,7 @@ urlpatterns = [
     path("books/stock/minus/", deficit_views.merchant_stock_minus, name="merchant-stock-minus"),
     path("books/stock/satuan/", unit_views.merchant_units, name="merchant-units"),
     path("books/stock/gabung-varian/", variant_merge_views.merchant_variant_merge, name="merchant-variant-merge"),
+    path("books/stock/produk/cek-sku/", variant_group_views.merchant_sku_check, name="merchant-sku-check"),
     path("books/stock/produk/<int:product_id>/varian/", variant_group_views.merchant_variant_group,
         name="merchant-variant-group"),
     path("books/stock/lot/", lot_views.merchant_lots, name="merchant-lots"),

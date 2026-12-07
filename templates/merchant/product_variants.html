@@ -17,9 +17,10 @@
       {% include "merchant/_photo_tile.html" with name="vg_photo_"|add:r.index label="Foto varian" url="" remove="" %}
       <input name="vg_name_{{ r.index }}" value="{{ r.name }}" maxlength="80" placeholder="mis. Black" aria-label="Nama varian" data-vn-name>
       <input name="vg_sku_{{ r.index }}" value="{{ r.sku }}" maxlength="60" placeholder="mis. M3601-BLK" required aria-label="SKU varian" data-vn-sku{% if r.sku %} data-typed="1"{% endif %}>
-      <input name="vg_sizes_{{ r.index }}" value="{{ r.sizes }}" placeholder="39-50 atau S, M, L" aria-label="Ukuran">
+      <input name="vg_sizes_{{ r.index }}" value="{{ r.sizes }}" placeholder="39-50 atau S, M, L" aria-label="Ukuran" data-size-input data-size-name="vg_size_{{ r.index }}" data-sku-name="vg_size_sku_{{ r.index }}" autocomplete="off">
       {% for value in r.values %}<input name="vg_attr_{{ r.index }}_{{ forloop.counter0 }}" value="{{ value }}" maxlength="80" data-vn-attr>{% endfor %}
       <button type="button" class="vn-remove" data-vn-remove aria-label="Hapus varian ini">&times;</button>
+      <div class="vg-size-skus" data-size-skus data-sku-check-url="{% url 'merchant-sku-check' %}">{% for size, sku in r.size_skus %}<input type="hidden" data-size-sku data-size="{{ size }}" value="{{ sku }}">{% endfor %}</div>
     </div>{% endfor %}
     </div>
   </div>
@@ -31,8 +32,9 @@
       {% include "merchant/_photo_tile.html" with name="vg_photo___i__" label="Foto varian" url="" remove="" %}
       <input name="vg_name___i__" maxlength="80" placeholder="mis. Black" aria-label="Nama varian" data-vn-name>
       <input name="vg_sku___i__" maxlength="60" placeholder="mis. M3601-BLK" required aria-label="SKU varian" data-vn-sku>
-      <input name="vg_sizes___i__" placeholder="39-50 atau S, M, L" aria-label="Ukuran">
+      <input name="vg_sizes___i__" placeholder="39-50 atau S, M, L" aria-label="Ukuran" data-size-input data-size-name="vg_size___i__" data-sku-name="vg_size_sku___i__" autocomplete="off">
       <button type="button" class="vn-remove" data-vn-remove aria-label="Hapus varian ini">&times;</button>
+      <div class="vg-size-skus" data-size-skus data-sku-check-url="{% url 'merchant-sku-check' %}" hidden></div>
     </div></template>
   <script>
   (function () {
