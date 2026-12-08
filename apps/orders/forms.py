@@ -730,6 +730,8 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         super().clean()
         if any(self.errors):
             return
+        from django.db.models import Q
+
         seen = {}
         product = self.instance
         combos = set()
@@ -741,19 +743,30 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
             sku = form.cleaned_data.get("sku")
             if not sku:
                 continue
-            if sku in seen:
+            key = sku.upper()
+            if key in seen:
                 form.add_error("sku", "SKU ini dipakai dua kali di produk ini.")
-            seen[sku] = form
+            seen[key] = (sku, form)
         if not seen or not self.store:
             return
+        sku_q = Q()
+        for typed_sku, _ in seen.values():
+            sku_q |= Q(sku__iexact=typed_sku)
         own_variants = ProductVariant.objects.filter(product=product) if product.pk else (
             ProductVariant.objects.none())
-        taken = set(Product.objects.filter(store=self.store, sku__in=seen).exclude(
-            pk=product.pk).values_list("sku", flat=True))
-        taken |= set(ProductVariant.objects.filter(product__store=self.store, sku__in=seen)
-            .exclude(pk__in=own_variants.values("pk")).values_list("sku", flat=True))
-        for sku in taken:
-            seen[sku].add_error("sku", f"SKU {sku} sudah dipakai produk atau varian lain di perusahaan ini.")
+        owners = {}
+        for other in Product.objects.filter(sku_q, store=self.store).exclude(pk=product.pk):
+            status = "" if other.is_active else " [nonaktif]"
+            owners.setdefault(other.sku.upper(), f"produk “{other.name}”{status}")
+        for variant in (ProductVariant.objects.filter(sku_q, product__store=self.store)
+                .exclude(pk__in=own_variants.values("pk")).select_related("product")):
+            status = "" if (variant.is_active and variant.product.is_active) else " [nonaktif]"
+            owners.setdefault(variant.sku.upper(),
+                f"varian “{variant.name}” di produk “{variant.product.name}”{status}")
+        for key, owner in owners.items():
+            typed_sku, form = seen[key]
+            form.add_error("sku",
+                f"SKU {typed_sku} sudah dipakai produk atau varian lain di perusahaan ini ({owner}).")
 
     @staticmethod
     def _group(product, name):
@@ -778,16 +791,18 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         self.instance = product
         kept = 0
         with transaction.atomic():
+            # Process deletions before additions/updates so replacing a variant with the same SKU works cleanly.
+            for form in self.forms:
+                if self._should_delete_form(form) and form.instance.pk:
+                    try:
+                        with transaction.atomic():
+                            form.instance.delete()
+                    except ProtectedError:
+                        ProductVariant.objects.filter(pk=form.instance.pk).update(is_active=False)
+                        kept += 1
             for form in self.forms:
                 variant = form.instance
                 if self._should_delete_form(form):
-                    if variant.pk:
-                        try:
-                            with transaction.atomic():
-                                variant.delete()
-                        except ProtectedError:
-                            ProductVariant.objects.filter(pk=variant.pk).update(is_active=False)
-                            kept += 1
                     continue
                 if not form.has_changed() or not form.cleaned_data:
                     continue

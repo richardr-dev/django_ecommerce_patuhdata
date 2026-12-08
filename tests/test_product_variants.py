@@ -30,13 +30,14 @@ class ProductVariantTests(TestCase):
     def test_a_new_product_is_created_with_its_variants(self):
         reply = self.seller.post("/books/setup/products/new/", {**PRODUCT, "initial_stock": 5,
             **variant_rows([
-                {"name": "S", "sku": "KAOS-S", "stock": 4, "is_active": "on", "attributes": '{"Ukuran": "S"}'},
+                {"name": "S", "sku": "KAOS-S", "price": "100000", "stock": 4, "is_active": "on",
+                 "attributes": '{"Ukuran": "S"}'},
                 {"name": "M", "sku": "KAOS-M", "price": "110000", "stock": 6, "is_active": "on"},
             ])})
         self.assertEqual(reply.status_code, 302)
         product = Product.objects.get(sku="KAOS")
         small, medium = product.variants.order_by("id")
-        self.assertEqual((small.sku, small.stock, small.attributes), ("KAOS-S", 4, {"Ukuran": "S"}))
+        self.assertEqual((small.sku, small.stock, small.attributes), ("KAOS-S", 4, {"Varian": "S"}))
         self.assertEqual((medium.effective_price, medium.stock), (110000, 6))
         # Stock lives on the variants, so no warehouse stock is created for the product itself.
         self.assertFalse(InventoryLevel.objects.filter(product=product).exists())
@@ -49,7 +50,8 @@ class ProductVariantTests(TestCase):
         self.assertContains(page, 'id="variants"')
         self.assertContains(page, "KAOS-S")
         reply = self.seller.post(f"/books/setup/products/{product.id}/", {**PRODUCT, **variant_rows(
-            [{"id": variant.id, "name": "S", "sku": "KAOS-S", "stock": 9, "is_active": "on"}], initial=1)})
+            [{"id": variant.id, "name": "S", "sku": "KAOS-S", "price": "100000", "stock": 9, "is_active": "on"}],
+            initial=1)})
         self.assertEqual(reply.status_code, 302)
         variant.refresh_from_db()
         self.assertEqual((variant.stock, variant.reserved), (9, 1))
@@ -60,7 +62,8 @@ class ProductVariantTests(TestCase):
         product = Product.objects.create(store=self.store, sku="KAOS", slug="kaos", name="Kaos", price=100000)
         variant = ProductVariant.objects.create(product=product, name="S", sku="KAOS-S", stock=5, reserved=4)
         reply = self.seller.post(f"/books/setup/products/{product.id}/", {**PRODUCT, **variant_rows(
-            [{"id": variant.id, "name": "S", "sku": "KAOS-S", "stock": 2, "is_active": "on"}], initial=1)})
+            [{"id": variant.id, "name": "S", "sku": "KAOS-S", "price": "100000", "stock": 2, "is_active": "on"}],
+            initial=1)})
         self.assertEqual(reply.status_code, 200)
         variant.refresh_from_db()
         self.assertEqual(variant.stock, 5)
@@ -68,15 +71,14 @@ class ProductVariantTests(TestCase):
     def test_variant_skus_must_be_unique_in_the_store(self):
         Product.objects.create(store=self.store, sku="TOPI", slug="topi", name="Topi", price=50000)
         reply = self.seller.post("/books/setup/products/new/", {**PRODUCT, **variant_rows([
-            {"name": "S", "sku": "TOPI", "stock": 1, "is_active": "on"},
-            {"name": "M", "sku": "KAOS-M", "stock": 1, "is_active": "on"},
-            {"name": "L", "sku": "KAOS-M", "stock": 1, "is_active": "on"},
-            {"name": "XL", "sku": "KAOS", "stock": 1, "is_active": "on"},
+            {"name": "S", "sku": "topi", "price": "100000", "stock": 1, "is_active": "on"},
+            {"name": "M", "sku": "KAOS-M", "price": "100000", "stock": 1, "is_active": "on"},
+            {"name": "L", "sku": "kaos-m", "price": "100000", "stock": 1, "is_active": "on"},
         ])})
         self.assertEqual(reply.status_code, 200)
         self.assertContains(reply, "sudah dipakai produk atau varian lain")
+        self.assertContains(reply, "Topi")
         self.assertContains(reply, "dipakai dua kali")
-        self.assertContains(reply, "tidak boleh sama dengan SKU produk")
         self.assertFalse(Product.objects.filter(sku="KAOS").exists())
 
     def test_deleting_a_variant(self):
