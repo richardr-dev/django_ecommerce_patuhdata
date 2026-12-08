@@ -49,12 +49,12 @@ class StockEditingTests(TestCase):
 
     def test_kelola_stok_lists_products_without_a_stock_entry(self):
         page = self.seller.get("/books/stock/")
-        self.assertContains(page, "Produk belum punya stok")
+        self.assertContains(page, "Habis · 1")   # listed with stock 0, ready for "Ubah"
         self.assertContains(page, "Kopi")
         self.seller.post("/books/stock/", {"target_type": "product",
             "target_id": self.product.id, "stock": 7, "safety_stock": 0, "reason": "Stok awal"})
         self.assertEqual(InventoryLevel.objects.get(product=self.product).on_hand, 7)
-        self.assertNotContains(self.seller.get("/books/stock/"), "Produk belum punya stok")
+        self.assertContains(self.seller.get("/books/stock/"), "Habis · 0")
 
     def test_saving_without_dimensions_still_saves_stock(self):
         """A post missing Panjang/Lebar/Tinggi used to be refused silently, so stock never saved."""

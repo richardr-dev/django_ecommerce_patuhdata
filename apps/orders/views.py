@@ -2063,15 +2063,17 @@ def merchant_stock(request):
                     # A product that has no stock entry yet starts one in the main warehouse.
                     product = get_object_or_404(Product, id=request.POST.get("target_id"),
                         store=store, is_active=True)
-                    warehouse = sites.warehouses(request.user, store).filter(is_active=True).order_by(
-                        "priority", "id").first()
+                    allowed = sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id")
+                    warehouse = (allowed.filter(pk=request.POST.get("warehouse")).first()
+                        if request.POST.get("warehouse", "").isdigit() else None) or allowed.first()
                     if warehouse is None:
                         messages.error(request, "Tambahkan gudang terlebih dahulu.")
                         return redirect(back)
+                    stocked = InventoryLevel.objects.filter(product=product).exists()
                     level, _ = InventoryLevel.objects.select_for_update().get_or_create(
                         warehouse=warehouse, product=product)
                     target_type = "level"
-                    if reason_code == "correction":
+                    if reason_code == "correction" and not stocked:
                         reason_code = "opening"  # first stock of a product: goods held but never recorded
                 if target_type == "level":
                     level = get_object_or_404(InventoryLevel.objects.select_for_update().select_related(
@@ -2110,76 +2112,26 @@ def merchant_stock(request):
             return redirect(back)
         messages.success(request, f"Stok {label} berhasil diperbarui.")
         return redirect(back)
-    levels = sites.scope(InventoryLevel.objects.filter(warehouse__store=store), request.user, store).select_related(
-        "product", "warehouse").order_by("product__name", "warehouse__priority", "id")
-    # Sizes that belong to a varian are edited in "Stok per varian" (one row of boxes per varian); the flat list
-    # keeps only variants without one.
-    variants = ProductVariant.objects.filter(product__store=store, is_active=True, group__isnull=True).select_related(
-        "product").order_by("product__name", "name", "id")
-    query = request.GET.get("q", "").strip()
-    if query:
-        levels = levels.filter(models.Q(product__name__icontains=query) |
-            models.Q(product__sku__icontains=query))
-        variants = variants.filter(models.Q(product__name__icontains=query) |
-            models.Q(name__icontains=query) | models.Q(sku__icontains=query))
-    # Simple products nobody has stocked yet would otherwise be missing from this page.
-    unstocked = Product.objects.filter(store=store, is_active=True, is_preorder=False, is_digital=False,
-        inventory_levels__isnull=True).exclude(variants__is_active=True).order_by("name")
-    if query:
-        unstocked = unstocked.filter(models.Q(name__icontains=query) | models.Q(sku__icontains=query))
-    unstocked = list(unstocked.distinct()[:MERCHANT_PAGE_SIZE])
-    levels, level_range, level_query = paginate(request, levels, MERCHANT_PAGE_SIZE)
-    variants, variant_range, variant_query = paginate(request, variants, MERCHANT_PAGE_SIZE,
-        param="vpage")
-    from .variant_stock import locations
-    warehouses = list(sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id"))
-    names = {w.pk: w for w in warehouses}
-    for variant in variants:
-        # One row per location that holds units (the first warehouse when none does yet).
-        held = [(names[w], units) for w, units in locations(variant) if w in names and units]
-        variant.location_rows = held or ([(warehouses[0], 0)] if warehouses else [])
-    place = names.get(int(request.GET["gudang"])) if request.GET.get("gudang", "").isdigit() else None
-    place = place or (warehouses[0] if warehouses else None)
     from apps.billing.modules import full_books
     from apps.shops import permissions as perms
+
+    from . import stock_overview
+    warehouses = list(sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id"))
+    names = {w.pk: w for w in warehouses}
+    place = names.get(int(request.GET["gudang"])) if request.GET.get("gudang", "").isdigit() else None
+    status = request.GET.get("status", "") if request.GET.get("status") in dict(stock_overview.STATUSES) else ""
+    query = request.GET.get("q", "").strip()[:80]
+    overview = stock_overview.build(store, warehouses, query=query, place=place, status=status,
+        page=request.GET.get("page") or 1)
+    keep = request.GET.copy()
+    keep.pop("page", None)
+    statuses = [(key, label, overview["counts"].get(key)) for key, label in stock_overview.STATUSES]
     return render(request, "merchant/stock.html", _merchant_context(request, store,
         can_receive=full_books(store) and perms.can(request.user, store, "stock.receive"),
-        varian_products=_varian_stock_blocks(store, query, place), stock_place=place,
-        levels=levels, level_range=level_range, level_query=level_query, variants=variants,
-        unstocked=unstocked,
-        variant_range=variant_range, variant_query=variant_query, query=query,
-        books_started=_books_started(store), stock_reasons=_stock_reasons(),
+        overview=overview, page_obj=overview["page_obj"], page_range=overview["page_range"],
+        page_query=keep.urlencode(), place=place, status=status, statuses=statuses, query=query,
+        books_started=_books_started(store), stock_reasons=_stock_reasons(), all_warehouses=warehouses,
         warehouses=warehouses if len(warehouses) > 1 else []))
-
-
-def _varian_stock_blocks(store, query, place):
-    """Products with varian for Kelola stok: per product its varian (photo, name, SKU) and per varian its sizes with
-    the units held at ``place``."""
-    from apps.catalog.models import VariantGroup
-
-    from .variant_stock import at
-    groups = VariantGroup.objects.filter(product__store=store, product__is_active=True).select_related(
-        "product").prefetch_related("sizes").order_by("product__name", "position", "id")
-    if query:
-        groups = groups.filter(models.Q(product__name__icontains=query) | models.Q(product__sku__icontains=query)
-            | models.Q(name__icontains=query) | models.Q(sku__icontains=query)
-            | models.Q(sizes__sku__icontains=query)).distinct()
-    from .models import StockDeficit
-    first = Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id").first()
-    owed = {}   # (variant id, warehouse id) → units sold short and not yet received there
-    for variant_id, warehouse_id, quantity, covered in StockDeficit.objects.filter(store=store, variant__isnull=False,
-            released_at__isnull=True).values_list("variant_id", "warehouse_id", "quantity", "covered"):
-        key = (variant_id, warehouse_id or (first.pk if first else None))
-        owed[key] = owed.get(key, 0) + quantity - covered
-    blocks = {}
-    for group in groups[:200]:
-        sizes = [size for size in group.sizes.all() if size.is_active]
-        for size in sizes:
-            size.here = at(size, place) if place is not None else size.stock
-            size.shown_here = size.here - owed.get((size.pk, place.pk if place else None), 0)
-        block = blocks.setdefault(group.product_id, {"product": group.product, "groups": []})
-        block["groups"].append({"group": group, "sizes": sizes})
-    return list(blocks.values())
 
 
 def _save_varian_stock(request, store, back):
@@ -2190,7 +2142,15 @@ def _save_varian_stock(request, store, back):
     from apps.catalog.models import VariantGroup
 
     from .variant_stock import at
-    group = get_object_or_404(VariantGroup, pk=request.POST.get("group") or 0, product__store=store)
+    # One varian's sizes ("group"), or every size of a product ("product", Stok gudang's "Hitung semua ukuran").
+    if request.POST.get("product"):
+        product = get_object_or_404(Product, pk=request.POST.get("product"), store=store)
+        sizes, title, object_type, object_id = (ProductVariant.objects.filter(product=product), product.name, "Product",
+            product.pk)
+    else:
+        group = get_object_or_404(VariantGroup, pk=request.POST.get("group") or 0, product__store=store)
+        sizes, title, object_type, object_id = (group.sizes, f"{group.product.name} · {group.name}", "VariantGroup",
+            group.pk)
     place = sites.warehouses(request.user, store).filter(is_active=True, pk=request.POST.get("warehouse") or 0).first()
     if place is None and sites.limited(request.user, store):   # never the company-wide count
         messages.error(request, "Pilih lokasi Anda.")
@@ -2198,11 +2158,11 @@ def _save_varian_stock(request, store, back):
     reason_code = request.POST.get("reason_code") or "correction"
     if reason_code not in stock_adjustments.REASONS:
         reason_code = "correction"
-    notes = request.POST.get("reason", "").strip()[:200] or f"Stok varian {group.name}"
+    notes = request.POST.get("reason", "").strip()[:200] or f"Stok varian {title}"
     changed, waiting, documents = 0, 0, []
     try:
         with transaction.atomic():
-            for size in group.sizes.select_for_update().filter(is_active=True):
+            for size in sizes.select_for_update().filter(is_active=True):
                 raw = request.POST.get(f"qty_{size.pk}", "").strip()
                 if raw == "":
                     continue
@@ -2224,18 +2184,18 @@ def _save_varian_stock(request, store, back):
                     documents.append(result.number)
             if changed:
                 AuditLog.objects.create(store=store, actor=request.user, action="inventory.adjusted",
-                    object_type="VariantGroup", object_id=str(group.pk),
-                    details={"label": f"{group.product.name} · {group.name}", "sizes": changed})
+                    object_type=object_type, object_id=str(object_id),
+                    details={"label": title, "sizes": changed})
     except stock_adjustments.AdjustmentError as error:
         messages.error(request, str(error))
         return redirect(back)
     if not changed:
-        messages.info(request, f"Stok varian {group.name} tidak berubah.")
+        messages.info(request, f"Stok varian {title} tidak berubah.")
     elif waiting:
-        messages.info(request, f"{waiting} perubahan stok varian {group.name} di atas batas persetujuan: diajukan dan "
+        messages.info(request, f"{waiting} perubahan stok varian {title} di atas batas persetujuan: diajukan dan "
             "dibukukan setelah disetujui orang lain.")
     else:
-        messages.success(request, f"Stok {changed} ukuran varian {group.name} diperbarui"
+        messages.success(request, f"Stok {changed} ukuran {title} diperbarui"
             + (f" lewat penyesuaian {', '.join(documents)}." if documents else "."))
     return redirect(back)
 

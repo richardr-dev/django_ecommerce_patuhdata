@@ -2178,3 +2178,77 @@ input.is-bad { outline: 2px solid #c92a2a; outline-offset: -1px; background: #ff
 .pv-page { min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid #9fbfd6; border-radius: 8px; background: #fff; color: var(--ds-primary, #0b6fb8); cursor: pointer; font-variant-numeric: tabular-nums; }
 .pv-page.on { background: var(--ds-primary, #0b6fb8); border-color: var(--ds-primary, #0b6fb8); color: #fff; }
 .pv-page:disabled { opacity: .4; cursor: default; }
+
+/* ---------- Stok gudang (stock.html, apps/orders/stock_overview.py): one row per SKU under its product ---------- */
+.sg-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.sg-tile { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; background: #fff; border: 1px solid #d6e6f0;
+  border-radius: 14px; color: #012441; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+a.sg-tile:hover { border-color: #0b6fb8; }
+.sg-tile.on { border-color: #0b6fb8; box-shadow: 0 0 0 2px rgba(11,111,184,.15); }
+.sg-tile small { font-size: 12px; font-weight: 600; color: #5b7186; }
+.sg-tile strong { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sg-tile span { font-size: 12px; color: #5b7186; }
+.sg-tile.tone-low strong { color: #b85d00; } .sg-tile.tone-out strong { color: #5b7186; } .sg-tile.tone-minus strong { color: #c92a2a; }
+.sg-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sg-table thead th { position: sticky; top: 0; z-index: 1; background: #f4f8fb; color: #5b7186; font-size: 12px; font-weight: 600;
+  text-align: left; padding: 10px 12px; border-bottom: 1px solid #d6e6f0; white-space: nowrap; }
+.sg-table th.num, .sg-table td.num { text-align: right; }
+.sg-table td { padding: 10px 12px; border-bottom: 1px solid #edf3f8; vertical-align: middle; }
+.sg-block:hover td { background: #fbfdff; }
+.sg-parent td { background: #f7fbfe; border-bottom: 1px solid #e3eef6; }
+.sg-block:hover .sg-parent td { background: #f0f7fc; }
+.sg-child td:first-child { padding-left: 64px; }
+.sg-item { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sg-item a { color: #012441; text-decoration: none; } .sg-item a:hover { color: #0b6fb8; }
+.sg-item small { display: block; font-size: 12px; color: #5b7186; }
+.sg-sub { gap: 8px; } .sg-sub b { font-weight: 500; }
+.sg-photo { position: relative; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; background: #eaf7fe;
+  border: 1px solid #d6e6f0; display: grid; place-items: center; color: #0b6fb8; font-weight: 700; }
+.sg-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sg-photo.sm { width: 26px; height: 26px; border-radius: 7px; }
+.sg-sku { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #012441; background: #f4f8fb;
+  padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+.sg-where { font-size: 12.5px; color: #5b7186; } .sg-where span { display: inline-block; margin-right: 10px; white-space: nowrap; }
+.sg-where b { color: #012441; font-weight: 600; }
+.sg-table .muted { color: #9fb3c4; }
+.sg-avail { font-size: 15px; color: #012441; }
+.sg-owed { display: block; font-size: 11px; color: #c92a2a; }
+.sg-act { text-align: right; white-space: nowrap; } .sg-act-h { width: 1%; }
+.sg-btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #0b6fb8; background: #fff; color: #0b6fb8;
+  font-size: 13px; font-weight: 600; cursor: pointer; }
+.sg-btn:hover { background: #eaf7fe; }
+.sg-more { display: inline-block; position: relative; margin-left: 4px; vertical-align: middle; }
+.sg-more summary { list-style: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px;
+  border: 1px solid #d6e6f0; cursor: pointer; color: #5b7186; font-weight: 700; }
+.sg-more summary::-webkit-details-marker { display: none; }
+.sg-more[open] summary { border-color: #0b6fb8; color: #0b6fb8; }
+.sg-more > div { position: absolute; right: 0; top: 36px; z-index: 5; min-width: 180px; background: #fff; border: 1px solid #d6e6f0;
+  border-radius: 10px; box-shadow: 0 8px 24px -4px rgba(1,36,65,.12); padding: 4px; text-align: left; }
+.sg-more > div a, .sg-more > div button { display: block; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 6px;
+  font-size: 13px; color: #012441; text-decoration: none; text-align: left; cursor: pointer; }
+.sg-more > div a:hover, .sg-more > div button:hover { background: #eaf7fe; color: #0b6fb8; }
+.sg-empty { padding: 40px 12px !important; text-align: center; color: #5b7186; }
+.sg-foot { padding: 12px 16px; } .sg-foot .dp-help { margin: 0 0 8px; }
+.sg-count { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; max-height: 50vh; overflow: auto; }
+.sg-count small { font-size: 11px; color: #5b7186; font-family: ui-monospace, Menlo, monospace; }
+@media (max-width: 1100px) { .sg-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .sg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sg-table thead { display: none; }
+  .sg-table, .sg-table tbody, .sg-table tr, .sg-table td { display: block; width: 100%; }
+  .sg-table tr.sg-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 10px; padding: 12px; border-bottom: 1px solid #edf3f8; }
+  .sg-table tr.sg-row td { padding: 0; border: 0; text-align: left !important; }
+  .sg-table tr.sg-row td:nth-child(1) { grid-column: 1 / -1; padding-left: 0; }
+  .sg-table tr.sg-row td:nth-child(2), .sg-table tr.sg-row td:nth-child(3) { grid-column: span 3; }
+  .sg-table tr.sg-row td:nth-child(4)::before { content: "Fisik "; color: #5b7186; font-size: 12px; }
+  .sg-table tr.sg-row td:nth-child(5)::before { content: "Reservasi "; color: #5b7186; font-size: 12px; }
+  .sg-table tr.sg-row td:nth-child(6)::before { content: "Pengaman "; color: #5b7186; font-size: 12px; }
+  .sg-table tr.sg-row td:nth-child(7)::before { content: "Tersedia "; color: #5b7186; font-size: 12px; }
+  .sg-table tr.sg-row td:nth-child(8)::before { content: "Nilai "; color: #5b7186; font-size: 12px; }
+  .sg-table tr.sg-row td.sg-act { grid-column: 1 / -1; text-align: left !important; }
+  .sg-table tr.sg-parent { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f7fbfe; }
+  .sg-table tr.sg-parent td { padding: 0; border: 0; width: auto; background: none; }
+  .sg-table tr.sg-parent td:not(:first-child):not(.sg-act) { display: none; }
+}
+.sg-item > div { min-width: 0; max-width: 340px; }
+.sg-item > div b, .sg-sub b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

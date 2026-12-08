@@ -297,6 +297,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   Mutasi persediaan count with `inventory_reports.LEDGER_DELTA` / `ledger_moves`: `deficit` = −quantity on the invoice
   date, `deficit_release` (new kind, migration `orders/0054`, written by `deficits.release` for the open part of a voided
   or edited sale) = +quantity, `deficit_cover` = 0 (the receipt already added its units), everything else = shelf delta.
+  **Stok gudang page** (2026-12-08 redesign, user: "not appealing"; `orders/stock_overview.build`, `templates/merchant/stock.html`,
+  CSS block "Stok gudang" `sg-*`): one table, one row per sellable SKU (a product without variants, or each variant
+  under its product's header row with photo and totals), columns Lokasi (units per warehouse) / Fisik / Reservasi /
+  Pengaman / Tersedia (fisik − reservasi − pengaman − open minus) / Nilai (at cost) / Status (Tersedia, Menipis = at or
+  under safety stock or the `ReorderRule` minimum, Habis, Minus); tiles and chips filter by status and warehouse
+  (`?gudang=&status=&q=`), 25 products per page. Products never stocked are ordinary rows (stock 0). "Ubah" opens one
+  dialog (warehouse picker, count, safety stock for products, reason) posting the old `target_type` product/variant
+  (+`warehouse`; a product's first stock anywhere is "opening", a later one "correction"); "Hitung semua ukuran"
+  posts `action=varian_stock` with `product=` (every size, one warehouse); ⋯ has Pindah gudang, Terima barang, Kartu
+  stok, Riwayat stok. Earlier description, still true for the actions:
   **Kelola stok is a view first**: figures only; changing stock is a separate step per row: "Ubah stok" (opens the count
   boxes + reason → Penyesuaian stok), "Terima barang" (Penerimaan barang, shown when `full_books` and `stock.receive`),
   "Pindah" (other warehouse). **Terima barang** (`goods_receipt_new.html`, `views_receipts._receipt_catalog`) has the
