@@ -2440,7 +2440,7 @@ BACKOFFICE = {
     "flash-sales": (FlashSaleProduct, FlashSaleProductForm, "Produk flash sale", ("campaign", "product", "sale_price", "stock_limit", "per_customer_limit")),
     "campaigns": (MarketingCampaign, MarketingCampaignForm, "Flash sale & popup", ("name", "headline", "starts_at", "ends_at", "is_active")),
     "slides": (StorefrontSlide, StorefrontSlideForm, "Banner carousel", ("headline", "button_label", "position", "is_active")),
-    "products": (Product, ProductForm, "Produk", ("name", "sku", "price", "variant_count",
+    "products": (Product, ProductForm, "Produk", ("sku", "id", "name", "price", "variant_count",
         "stock_shown", "is_active")),
     "images": (ProductImage, ProductImageForm, "Foto produk", ("product", "alt_text", "position")),
     "categories": (Category, CategoryForm, "Kategori", ("path", "product_count")),
@@ -2490,9 +2490,12 @@ def merchant_entity_list(request, section):
             output_field=models.IntegerField()))
     query = request.GET.get("q", "").strip()
     if query:
-        if entity is Product: rows = rows.filter(models.Q(name__icontains=query) |
-            models.Q(sku__icontains=query) | models.Exists(ProductVariant.objects.filter(
-                product=models.OuterRef("pk"), sku__icontains=query)))
+        if entity is Product:
+            product_q = (models.Q(name__icontains=query) | models.Q(sku__icontains=query) |
+                models.Exists(ProductVariant.objects.filter(product=models.OuterRef("pk"), sku__icontains=query)))
+            if query.isdigit():
+                product_q |= models.Q(id=int(query))
+            rows = rows.filter(product_q)
         elif entity is Coupon: rows = rows.filter(code__icontains=query)
         elif entity is NewsletterSubscriber: rows = rows.filter(email__icontains=query)
         elif entity is StorePage: rows = rows.filter(title__icontains=query)
@@ -2509,7 +2512,7 @@ def merchant_entity_list(request, section):
 
 
 # Column headers of the back-office lists, in Indonesian.
-COLUMN_LABELS = {"path": "Kategori", "product_count": "Produk", "name": "Nama", "sku": "SKU", "price": "Harga", "stock_available": "Stok tersedia", "stock_shown": "Stok tersedia",
+COLUMN_LABELS = {"id": "ID Produk", "path": "Kategori", "product_count": "Produk", "name": "Nama", "sku": "SKU", "price": "Harga", "stock_available": "Stok tersedia", "stock_shown": "Stok tersedia",
     "is_active": "Status", "code": "Kode", "is_outlet": "Outlet", "priority": "Prioritas",
     "headline": "Judul", "starts_at": "Mulai", "ends_at": "Berakhir", "button_label": "Tombol",
     "position": "Urutan", "product": "Produk", "alt_text": "Keterangan", "stock": "Stok",

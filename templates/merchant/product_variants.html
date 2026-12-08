@@ -5,17 +5,17 @@ are no variants and is hidden once a row exists. "Buat varian sekaligus" turns c
 typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and are saved with the product.{% endcomment %}
 <section class="variant-card pv" id="variants" data-pv>
   <header class="vg-sec-head"><div><h2 id="pf-s3"><span class="pf-num">3</span>Varian <small class="pv-opt">opsional</small></h2>
-    <p>Untuk produk dengan warna dan ukuran (baju, sepatu, celana). Satu baris = satu barang yang dijual, dengan <b>SKU</b> sendiri (sama dengan SKU variasi di Shopee / TikTok Shop) dan stoknya. Begitu ada varian, SKU produk di atas tidak dipakai lagi.</p></div>
+    <p>Untuk produk dengan pilihan warna, ukuran, kapasitas, atau tipe (baju, sepatu, perkakas, perlengkapan rumah). Satu baris = satu barang yang dijual, dengan <b>SKU</b> sendiri (sama dengan SKU variasi di Shopee / TikTok Shop) dan stoknya. Begitu ada varian, SKU produk di atas tidak dipakai lagi.</p></div>
   </header>
 
   {{ variants.management_form }}
   {% if variants.non_form_errors %}<div class="notice" role="alert"><span>{{ variants.non_form_errors|join:" " }}</span></div>{% endif %}
 
   <div class="pv-quick" data-pv-quick>
-    <div class="pv-quick-title"><b>Buat varian sekaligus</b><small>Tulis warna dan ukurannya, pisahkan dengan koma. Semua kombinasinya dibuat jadi baris.</small></div>
+    <div class="pv-quick-title"><b>Buat varian sekaligus</b><small>Tulis varian dan ukuran/tipenya, pisahkan dengan koma. Semua kombinasinya dibuat jadi baris.</small></div>
     <div class="pv-quick-body">
-      <label class="field"><span>Warna</span><input data-pv-colors placeholder="mis. Hitam, Putih, Navy" autocomplete="off"></label>
-      <label class="field"><span>Ukuran</span><input data-pv-sizes placeholder="mis. S, M, L, XL atau 39-44" autocomplete="off"></label>
+      <label class="field"><span>Warna / Tipe</span><input data-pv-colors placeholder="mis. Hitam, Putih, Stainless" autocomplete="off"></label>
+      <label class="field"><span>Ukuran / Kapasitas</span><input data-pv-sizes placeholder="mis. S, M, L atau 1L, 5L, 10mm" autocomplete="off"></label>
       <button type="button" class="btn-primary" data-pv-generate>Buat baris</button>
     </div>
     <div class="pv-presets" aria-label="Ukuran cepat"><small>Ukuran cepat:</small>
@@ -23,6 +23,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       <button type="button" class="pv-chip" data-pv-preset="XS, S, M, L, XL, XXL">Baju XS–XXL</button>
       <button type="button" class="pv-chip" data-pv-preset="28, 29, 30, 31, 32, 33, 34">Celana 28–34</button>
       <button type="button" class="pv-chip" data-pv-preset="36-45">Sepatu 36–45</button>
+      <button type="button" class="pv-chip" data-pv-preset="1L, 2.5L, 5L, 20L">Kapasitas 1L–20L</button>
       <button type="button" class="pv-chip" data-pv-preset="All Size">All Size</button>
     </div>
   </div>
@@ -30,7 +31,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
   <input type="hidden" data-pv-keys value="">
   <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>
     <table>
-      <thead><tr data-pv-head><th>Warna</th><th>Ukuran</th><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th>Barcode</th><th>Harga jual <b class="pf-req" aria-hidden="true">*</b></th><th>Harga pokok</th><th>Stok</th><th>Aktif</th><th></th></tr></thead>
+      <thead><tr data-pv-head><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th>Warna / Tipe</th><th>Ukuran / Kapasitas</th><th class="pv-c-barcode">Barcode</th><th>Harga jual <b class="pf-req" aria-hidden="true">*</b></th><th>Harga pokok</th><th>Stok</th><th>Aktif</th><th></th></tr></thead>
       <tbody data-pv-rows>
       {% for row in variants.forms %}{% include "merchant/product_variant_row.html" %}{% endfor %}
       </tbody>
@@ -66,7 +67,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
     });
     function renderHead() {
       head.querySelectorAll("[data-key-head]").forEach(function (th) { th.remove(); });
-      var before = head.querySelector(".pv-c-sku");
+      var before = head.querySelector(".pv-c-barcode");
       keys.forEach(function (key) {
         var th = document.createElement("th"); th.dataset.keyHead = "1"; th.className = "pv-keyhead";
         th.appendChild(document.createTextNode(key));
@@ -76,7 +77,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       });
     }
     function renderCells(row) {
-      var data = readAttrs(row), before = row.querySelector(".pv-c-sku");
+      var data = readAttrs(row), before = row.querySelector(".pv-c-barcode");
       row.querySelectorAll("[data-key-cell]").forEach(function (td) { td.remove(); });
       keys.forEach(function (key) {
         var td = document.createElement("td"); td.dataset.keyCell = "1";

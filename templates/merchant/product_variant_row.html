@@ -1,10 +1,10 @@
-{# One variant row on the product page (ProductVariantRowForm): Warna, Ukuran, the person's own attribute columns (filled by the script from the hidden "attributes" JSON), SKU, barcode, price, cost, stock, active. The name is made from Warna / Ukuran. #}
+{# One variant row on the product page (ProductVariantRowForm): SKU (leftmost), Warna, Ukuran, the person's own attribute columns (filled by the script from the hidden "attributes" JSON), barcode, price, cost, stock, active. The name is made from Warna / Ukuran. #}
 <tr class="pv-row{% if row.errors %} has-errors{% endif %}" data-variant-row>
-  <td class="pv-c-color">{% for hidden in row.hidden_fields %}{{ hidden }}{% endfor %}<span hidden>{{ row.DELETE }}</span><input type="hidden" name="{{ row.name.html_name }}" value="{{ row.name.value|default:'' }}">
-    <label><span class="pv-cap">Warna</span>{{ row.variant_name }}</label></td>
-  <td class="pv-c-size"><label><span class="pv-cap">Ukuran</span>{{ row.size }}</label></td>
-  <td class="pv-c-sku"><label><span class="pv-cap">SKU</span>{{ row.sku }}</label></td>
-  <td><label><span class="pv-cap">Barcode</span>{{ row.barcode }}</label></td>
+  <td class="pv-c-sku">{% for hidden in row.hidden_fields %}{{ hidden }}{% endfor %}<span hidden>{{ row.DELETE }}</span><input type="hidden" name="{{ row.name.html_name }}" value="{{ row.name.value|default:'' }}">
+    <label><span class="pv-cap">SKU</span>{{ row.sku }}</label></td>
+  <td class="pv-c-color"><label><span class="pv-cap">Warna / Tipe</span>{{ row.variant_name }}</label></td>
+  <td class="pv-c-size"><label><span class="pv-cap">Ukuran / Kapasitas</span>{{ row.size }}</label></td>
+  <td class="pv-c-barcode"><label><span class="pv-cap">Barcode</span>{{ row.barcode }}</label></td>
   <td><label><span class="pv-cap">Harga jual</span>{{ row.price }}</label></td>
   <td><label><span class="pv-cap">Harga pokok</span>{{ row.cost_price }}</label></td>
   <td class="pv-c-stock"><label><span class="pv-cap">Stok</span>{{ row.stock }}</label></td>
