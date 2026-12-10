@@ -321,8 +321,15 @@ def _initial(store, source, mode, prefill):
         buyer = source.buyer_name
         company = ""
         lines, discount = invoice_lines(source), source.discount
+        shipping = source.shipping
         if source.prices_include_tax and source.seller_is_pkp:
             lines, discount = _typed_with_tax(store, lines, discount)
+        if source.currency and source.fx_rate:   # a foreign invoice shows the buyer's own prices again
+            rate = source.fx_rate
+            back = lambda value: (Decimal(value or 0) / rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            lines = [{**line, "unit_price": line["foreign_unit_price"] if line.get("foreign_unit_price") is not None
+                else back(line["unit_price"]), "discount": back(line["discount"])} for line in lines]
+            discount, shipping = back(discount), back(shipping)
         if " (" in buyer and buyer.endswith(")") and order.customer_id and (
                 order.customer.company_name and buyer.startswith(order.customer.company_name)):
             company = order.customer.company_name
@@ -340,7 +347,9 @@ def _initial(store, source, mode, prefill):
             "due_date": source.due_date if mode == "edit" else None,
             "discount": _plain(discount) if discount else "",
             "prices_include_tax": source.prices_include_tax,
-            "shipping": _plain(source.shipping) if source.shipping else "",
+            "shipping": _plain(shipping) if shipping else "",
+            "currency": source.currency, "fx_rate": _plain(source.fx_rate) if source.fx_rate else "",
+            "is_export": source.is_export,
             "on_credit": source.status != Invoice.STATUS_PAID if mode == "edit" else False,
             "warehouse": str(source.warehouse_id or ""),   # a copy sells from the same location
             "salesperson": str(source.salesperson_id or ""),
@@ -351,7 +360,8 @@ def _initial(store, source, mode, prefill):
         "phone": prefill.phone if prefill else "", "address": prefill.address if prefill else "",
         "channel": "manual", "reference": "", "notes": "", "issued_on": timezone.localdate(),
         "courier": "", "tracking_number": "", "partner_id": "", "due_date": None, "discount": "", "shipping": "", "on_credit": False, "lines": [],
-        "salesperson": str(prefill.salesperson_id or "") if prefill else "", "paid_to": ""}
+        "salesperson": str(prefill.salesperson_id or "") if prefill else "", "paid_to": "",
+        "currency": "", "fx_rate": "", "is_export": False}
 
 
 @login_required(login_url=LOGIN)
@@ -416,6 +426,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
     return render(request, "merchant/invoice_form.html", _merchant_context(request, store,
         allow_minus=may_sell_short(store, request.user),
         mode=mode, source=source, locks=locks, initial=initial, terms=TERMS, vat_rate=vat_rate,
+        **_fx_choices(store),
         price_lists=__import__("apps.tax.pricing", fromlist=["lists_for_form"]).lists_for_form(store),
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}],
         catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
@@ -449,8 +460,14 @@ def create_from_post(store, post, *, actor, override=False):
         courier=post.get("courier", ""), tracking_number=post.get("tracking_number", ""),
         partner=_partner(store, post.get("partner_id")), credit_check=not override, prices_include_tax=inclusive,
         salesperson=salespeople.find(store, post.get("salesperson")),
+        currency=post.get("currency", ""), fx_rate=post.get("fx_rate"), is_export=post.get("is_export") == "1",
         early_pay_percent=_early(post, "early_pay_percent", customer), early_pay_days=_early(post, "early_pay_days", customer),
         paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
+
+
+def _fx_choices(store):
+    from apps.accounting.views import _currency_choices
+    return _currency_choices(store)
 
 
 def _early(post, key, customer):
@@ -518,7 +535,8 @@ def _from_post(store, post, initial):
         "issued_on": _lenient_date(post.get("issued_on")) or initial.get("issued_on") or timezone.localdate(),
         "due_date": _lenient_date(post.get("due_date")),
         "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", ""),
-        "paid_to": post.get("paid_to", ""),
+        "paid_to": post.get("paid_to", ""), "currency": post.get("currency", ""), "fx_rate": post.get("fx_rate", ""),
+        "is_export": post.get("is_export") == "1",
         "salesperson": post.get("salesperson", "")})
     try:
         initial["lines"] = _rows(_post_lines(post, store))

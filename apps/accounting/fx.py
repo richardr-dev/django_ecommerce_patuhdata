@@ -19,7 +19,8 @@ Rp9.480.000 vs Rp9.300.000 carried → rugi kurs belum terealisasi Rp180.000, re
 USD 600 at 15.000: bank Rp9.000.000, the bill's last Rp9.300.000 cleared, laba kurs Rp300.000.
 
 PPh 26 may be held back when paying (``pay_bill(withholding=("pph26", rate))``): on the part before PPN at the
-day's rate; the bank pays the rest. Not built: foreign-currency sales invoices, foreign-currency bank accounts, debit
+day's rate; the bank pays the rest. Foreign sales invoices are ``tax/foreign_sales.py`` and are revalued here with the bills. Not built: foreign-currency
+bank accounts, debit
 notes on a foreign bill, gross-up (the company bearing the PPh 26), and fetching the rate (type the bank's rate or the Kurs Pajak KMK).
 """
 import datetime
@@ -29,7 +30,7 @@ from django.db import transaction
 
 from apps.shops.audit import log as audit_log
 
-from .ledger import FX_GAIN, FX_LOSS, PAYABLE, WITHHELD, LedgerError, money, post_entry
+from .ledger import FX_GAIN, FX_LOSS, PAYABLE, RECEIVABLE, WITHHELD, LedgerError, money, post_entry
 from .models import Bill, FxRevaluation
 
 ZERO = Decimal(0)
@@ -132,9 +133,32 @@ def exposure(store):
 
 @transaction.atomic
 def revalue(store, date, rates, *, actor=None):
-    """Restate open foreign bills at ``rates`` ``{currency: rate}`` on ``date`` and reverse it the next day.
-    Returns the revaluations made (a bill already revalued on that date is skipped)."""
+    """Restate open foreign bills and sales invoices at ``rates`` ``{currency: rate}`` on ``date`` and reverse it the
+    next day. Returns the revaluations made (a document already revalued on that date is skipped)."""
+    from apps.tax import foreign_sales
     made = []
+    for invoice in foreign_sales.open_invoices(store, on=date):
+        rate = rates.get(invoice.currency)
+        if not rate or FxRevaluation.objects.filter(invoice=invoice, date=date).exists():
+            continue
+        left = foreign_sales.foreign_open(invoice)
+        amount = to_book(left, rate) - invoice.amount_due     # receivable up = gain
+        if not amount:
+            continue
+        row = FxRevaluation.objects.create(store=store, invoice=invoice, date=date, currency=invoice.currency,
+            rate=rate, foreign_open=left, amount=amount, created_by=actor)
+        kurs = FX_GAIN if amount > 0 else FX_LOSS
+        memo = (f"Selisih kurs belum terealisasi piutang {invoice.buyer_name} {invoice.number} "
+            f"({invoice.currency} {rate:,.2f})")
+        try:
+            post_entry(store, date=date, strict=True, actor=actor, source=("fx_revalue", row.pk), memo=memo,
+                amounts={RECEIVABLE: amount, kurs: -amount})
+            post_entry(store, date=date + datetime.timedelta(days=1), actor=actor,
+                source=("fx_revalue_reversal", row.pk), memo=f"Balik: {memo}",
+                amounts={RECEIVABLE: -amount, kurs: amount})
+        except LedgerError as error:
+            raise FxError(str(error)) from error
+        made.append(row)
     for bill in open_bills(store, on=date):
         rate = rates.get(bill.currency)
         if not rate or FxRevaluation.objects.filter(bill=bill, date=date).exists():

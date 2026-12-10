@@ -157,7 +157,7 @@
           {% if item.dimension %}<div class="item-dim">{{ item.dimension }}</div>{% endif %}{% if item.note %}<div class="item-dim">{{ item.note }}</div>{% endif %}
         </td>
         <td class="r">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>
-        <td class="r">{{ item.unit_price|rp }}</td>
+        <td class="r">{{ item.unit_price|rp }}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>
         {% if invoice.has_line_discount %}
         <td class="r">{% if item.discount %}−{{ item.discount|rp }}{% else %}—{% endif %}</td>
         {% endif %}
@@ -183,7 +183,7 @@
       {% if invoice.other_charges %}
       <tr><td>Biaya Lain</td><td class="r">{{ invoice.other_charges|rp }}</td></tr>
       {% endif %}
-      <tr class="grand"><td>TOTAL</td><td class="r">{{ invoice.total|rp }}</td></tr>
+      <tr class="grand"><td>TOTAL</td><td class="r">{{ invoice.total|rp }}</td></tr>{% if invoice.currency %}<tr class="grand"><td>TOTAL ({{ invoice.currency }})</td><td class="r">{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }}</td></tr><tr><td>Kurs</td><td class="r">1 {{ invoice.currency }} = {{ invoice.fx_rate|floatformat:"-2" }}</td></tr>{% endif %}
       {% with paid=invoice.amount_paid credited=invoice.credited %}
       {% if credited %}
       {% for note in invoice.credit_notes.all %}{% if note.status != 'void' and note.applied %}<tr><td style="font-size:8pt;color:#6b7280">Nota Kredit {{ note.number }}</td><td class="r" style="font-size:8pt;color:#6b7280">−{{ note.applied|rp }}</td></tr>{% endif %}{% endfor %}

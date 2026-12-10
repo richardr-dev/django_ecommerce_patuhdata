@@ -1410,21 +1410,25 @@ class BupotSettings(models.Model):
 
 
 class FxRevaluation(models.Model):
-    """Month-end revaluation of an open foreign-currency bill at the closing rate (unrealised selisih kurs), booked
-    ``("fx_revalue", id)`` on ``date`` and reversed the next day, so the bill's own figures never change."""
+    """Month-end revaluation of an open foreign-currency bill or sales invoice at the closing rate (unrealised selisih
+    kurs), booked ``("fx_revalue", id)`` on ``date`` and reversed the next day, so the document's own figures never
+    change. Exactly one of ``bill`` / ``invoice`` is set."""
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="fx_revaluations")
-    bill = models.ForeignKey(Bill, on_delete=models.PROTECT, related_name="revaluations")
+    bill = models.ForeignKey(Bill, on_delete=models.PROTECT, related_name="revaluations", null=True, blank=True)
+    invoice = models.ForeignKey("tax.Invoice", on_delete=models.PROTECT, related_name="revaluations", null=True,
+        blank=True)
     date = models.DateField()
     currency = models.CharField(max_length=3)
     rate = models.DecimalField(max_digits=18, decimal_places=6)
     foreign_open = models.DecimalField(max_digits=16, decimal_places=2)
-    amount = models.DecimalField(max_digits=14, decimal_places=2)   # payable up (loss) > 0
+    amount = models.DecimalField(max_digits=14, decimal_places=2)   # the balance up > 0 (bill: loss, invoice: gain)
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-date", "bill"]
-        constraints = [models.UniqueConstraint(fields=["bill", "date"], name="one_fx_revaluation_per_bill_day")]
+        constraints = [models.UniqueConstraint(fields=["bill", "date"], name="one_fx_revaluation_per_bill_day"),
+            models.UniqueConstraint(fields=["invoice", "date"], name="one_fx_revaluation_per_invoice_day")]
 
 
 class BankFeed(models.Model):

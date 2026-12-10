@@ -65,7 +65,7 @@
     {% if invoice.tax %}<tr><td>Dasar pengenaan pajak (DPP)</td><td class="num">{{ invoice.tax_base|rp }}</td></tr><tr><td>PPN {{ invoice.tax_rate|floatformat:"-2" }}%</td><td class="num">{{ invoice.tax|rp }}</td></tr>{% endif %}
     {% if invoice.shipping %}<tr><td>Ongkos kirim</td><td class="num">{{ invoice.shipping|rp }}</td></tr>{% endif %}
     {% if invoice.other_charges %}<tr><td>Biaya lain</td><td class="num">{{ invoice.other_charges|rp }}</td></tr>{% endif %}
-    <tr class="grand"><td>Total</td><td class="num">{{ invoice.total|rp }}</td></tr>
+    <tr class="grand"><td>Total</td><td class="num">{{ invoice.total|rp }}</td></tr>{% if invoice.currency %}<tr class="grand"><td>Total ({{ invoice.currency }})</td><td class="num">{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }}</td></tr><tr><td>Kurs</td><td class="num">1 {{ invoice.currency }} = {{ invoice.fx_rate|floatformat:"-2" }}</td></tr>{% endif %}
   </table>
   <p class="muted" style="margin-top:32px">{% if invoice.seller_is_pkp %}Invoice ini bukan Faktur Pajak. Faktur Pajak diterbitkan penjual melalui Coretax DJP atas permintaan pembeli yang memiliki NPWP.{% elif not invoice.tax %}Penjual bukan Pengusaha Kena Pajak; invoice ini tidak memuat PPN.{% endif %}</p>
   {% if b.footer %}<p class="muted" style="margin-top:18px;white-space:pre-line;border-top:1px dashed #d3dcea;padding-top:10px">{{ b.footer }}</p>{% endif %}

@@ -116,7 +116,12 @@ def worksheet(store, year, month):
     itemised = [invoice for invoice in all_sales if invoice not in digunggung_sales]
     digunggung = {"count": len(digunggung_sales), "dpp": sum((i.tax_base for i in digunggung_sales), ZERO),
         "tax": sum((i.tax for i in digunggung_sales), ZERO)}
-    return {"year": year, "month": month, "start": first, "end": last, "out": out, "in": inn, "net": net,
+    # Ekspor (PPN 0%, tax/foreign_sales.py): no faktur keluaran, reported in the SPT as penyerahan ekspor through the
+    # PEB, so the month's export DPP is listed apart for whoever fills it in.
+    exports = list(Invoice.objects.filter(store=store, issued_on__gte=first, issued_on__lte=last, is_export=True)
+        .exclude(status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).order_by("issued_on", "number"))
+    return {"exports": exports, "export_dpp": sum((i.tax_base for i in exports), ZERO),
+        "year": year, "month": month, "start": first, "end": last, "out": out, "in": inn, "net": net,
         "carry_in": carry, "to_pay": position if position > 0 else ZERO,
         "overpaid": -position if position < 0 else ZERO, "dpp_out": dpp_out, "dpp_returns": dpp_returns,
         "sales": itemised, "digunggung": digunggung, "credits": credits, "purchases": purchases,

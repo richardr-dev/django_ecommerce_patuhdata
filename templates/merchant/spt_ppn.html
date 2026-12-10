@@ -44,6 +44,7 @@
 
 <div class="notice">Lembar Faktur keluaran membantu mengisi template Coretax dari DJP dan menandai pembeli tanpa NPWP/NIK. Ini bukan file XML siap impor; nomor Faktur Pajak diterbitkan Coretax.</div>
 {% if w.missing_npwp %}<div class="notice">{{ w.missing_npwp }} invoice bulan ini belum punya NPWP pembeli. Lengkapi bila faktur pajak harus diterbitkan atas nama pembeli.</div>{% endif %}
+{% if w.exports %}<div class="notice">{{ w.exports|length }} invoice ekspor (PPN 0%) bulan ini, DPP {{ w.export_dpp|rp }}: laporkan sebagai penyerahan ekspor dengan nomor PEB, bukan faktur keluaran ({% for i in w.exports %}{{ i.number }}{% if not forloop.last %}, {% endif %}{% endfor %}).</div>{% endif %}
 {% if w.digunggung.count %}<div class="notice">{{ w.digunggung.count }} struk kasir tanpa NPWP/NIK pembeli (DPP {{ w.digunggung.dpp|rp }}, PPN {{ w.digunggung.tax|rp }}) dilaporkan digunggung: satu angka, bukan faktur per struk.</div>{% endif %}
 
 <section class="panel"><header><div><h2>PPN keluaran</h2><p>Invoice penjualan ber-PPN bulan ini.</p></div></header>

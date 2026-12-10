@@ -148,6 +148,7 @@
     <section class="if-total">
       <p class="if-total-label">Total invoice</p>
       <p class="if-total-figure" id="s-total">Rp0</p>
+      <p class="text-xs text-slate-500" id="s-fx-book" hidden></p>
       <div class="if-total-rows">
         <div class="flex justify-between"><span>Subtotal</span><span id="s-sub" class="font-semibold">Rp0</span></div>
         <div class="flex items-center justify-between gap-3"><span>Diskon invoice</span>
@@ -170,6 +171,19 @@
         {% if vat_rate and not locks %}
         <label class="flex items-start gap-2.5 text-xs font-semibold text-slate-600"><input type="checkbox" name="prices_include_tax" value="1" id="f-incl" class="mt-0.5 h-4 w-4 rounded"{% if initial.prices_include_tax %} checked{% endif %}>
           <span>Harga sudah termasuk PPN <span class="block font-normal text-slate-400">Harga dan diskon yang diketik sudah memuat PPN {{ vat_rate|floatformat:"-2" }}%. Sistem memisahkan DPP dan PPN; selisih sen masuk pembulatan.</span></span></label>
+        {% endif %}
+        {% if mode != 'edit' %}
+        <div class="grid gap-1.5 text-xs font-semibold text-slate-600">
+          <label class="grid gap-1.5"><span>Mata uang invoice</span>
+            <select name="currency" id="f-currency" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">{{ book_code }} (mata uang buku)</option>{% for code, label in fx_currencies %}<option value="{{ code }}"{% if initial.currency == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label class="grid gap-1.5" id="f-rate-wrap"{% if not initial.currency %} hidden{% endif %}><span>Kurs per 1 <b id="f-rate-code">{{ initial.currency|default:"USD" }}</b> pada tanggal invoice <span class="font-normal text-slate-400">(Kurs Pajak KMK untuk penjualan kena PPN)</span></span>
+            <input name="fx_rate" id="f-rate" inputmode="decimal" value="{{ initial.fx_rate }}" placeholder="mis. 16.250" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"></label>
+          <small class="font-normal text-slate-400" id="f-fx-help"{% if not initial.currency %} hidden{% endif %}>Isi harga, diskon dan ongkir dalam mata uang ini. Invoice dicatat di buku dalam {{ book_code }} dengan kurs ini; selisih kurs saat dibayar masuk Laba/Rugi selisih kurs.</small>
+          {% if vat_rate %}<label class="flex items-start gap-2.5"><input type="checkbox" name="is_export" value="1" id="f-export" class="mt-0.5 h-4 w-4 rounded"{% if initial.is_export %} checked{% endif %}>
+            <span>Ekspor (PPN 0%) <span class="block font-normal text-slate-400">Barang atau jasa yang diekspor; dilaporkan lewat PEB, bukan faktur keluaran.</span></span></label>{% endif %}
+        </div>
+        {% elif source.currency %}
+        <p class="text-xs text-slate-500">Invoice dalam <b>{{ source.currency }}</b> dengan kurs {{ source.fx_rate|floatformat:"-2" }}{% if source.is_export %} · ekspor (PPN 0%){% endif %}. Jumlahnya tidak bisa diubah: batalkan dan terbitkan lagi.</p>
         {% endif %}
         {% if mode != 'edit' and warehouses %}
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Jual dari gudang <span class="font-normal text-slate-400">(opsional)</span></span>
@@ -264,7 +278,12 @@
     if (t.indexOf(",") > -1 && t.lastIndexOf(",") > t.lastIndexOf(".")) t = t.replace(/\./g, "").replace(",", ".");
     else if ((t.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(t)) t = t.replace(/\./g, ""); else t = t.replace(/,/g, "");
     return parseFloat(t) || 0; }
-  function fmt(n){return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID");}  // book currency
+  var currencyEl = document.getElementById("f-currency"), rateEl = document.getElementById("f-rate");
+  function fxCode() { return currencyEl ? currencyEl.value : ""; }
+  function fxRate() { return rateEl ? num(rateEl.value) : 0; }
+  function fmt(n){
+    if (fxCode()) return fxCode() + " " + Number(n).toLocaleString("id-ID", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID");}  // book currency
 
   /* ── optional columns, remembered per device ───────────────────────────── */
   var table = document.getElementById("lines"), KEY = "pd-invoice-columns-v2";
@@ -324,7 +343,7 @@
     // the price on an untouched edit.
     [["[data-price]", d.price], ["[data-disc]", d.discount]].forEach(function (pair) {
       var box = tr.querySelector(pair[0]), v = String(pair[1] || "");
-      if (/[.,]\d{1,2}$/.test(v)) box.removeAttribute("data-rupiah");
+      if (/[.,]\d{1,2}$/.test(v) || fxCode()) { box.removeAttribute("data-rupiah"); box.setAttribute("inputmode", "decimal"); }
       box.value = v;
     });
     tr.querySelector("[name='code[]']").value = d.code || "";
@@ -350,7 +369,7 @@
     // What was picked, readable even when the box cuts the label: "Zenko Max · BLACK · 41 · stok 0".
     var what = p ? [p.base_name || p.name, p["var"] || ""].filter(Boolean).join(" · ").replace(/ \/ /g, " · ") : "";
     var last = p && lastPrices[p.id];   // what this customer paid last: "terakhir Rp 80.000 · 02 Nov"
-    var lastText = last ? " · terakhir " + fmt(Number(last.price)) + " (" + last.date.slice(8, 10) + "/" + last.date.slice(5, 7) + ")" : "";
+    var lastText = last ? " · terakhir " + (window.pdMoney ? pdMoney(Number(last.price)) : last.price) + " (" + last.date.slice(8, 10) + "/" + last.date.slice(5, 7) + ")" : "";
     h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes + lastText :
       (tr.querySelector(".item").value.trim() ? "Jasa / biaya lain (tanpa stok)" : "");
   }
@@ -385,7 +404,10 @@
     calc();
   }
   function setAuto(price, p) {          // a price the system filled in: it follows the channel and the unit
-    price.value = Math.round(priceFor(p) * unitFactor(p, price.closest("tr"))).toLocaleString("id-ID"); price.dataset.auto = "1";
+    var value = priceFor(p) * unitFactor(p, price.closest("tr"));
+    if (fxCode()) { price.value = fxRate() ? (value / fxRate()).toFixed(2) : ""; }   // the catalog price at the rate
+    else price.value = Math.round(value).toLocaleString("id-ID");
+    price.dataset.auto = "1";
   }
   function pick(tr) {
     var item = tr.querySelector(".item"), p = byLabel[item.value.trim().toLowerCase()];
@@ -414,14 +436,19 @@
     });
     var disc = num(document.getElementById("i-disc").value), ship = num(document.getElementById("i-ship").value);
     var incl = document.getElementById("f-incl"), inclusive = !!(incl && incl.checked && vatRate);
-    var base = Math.max(sub - disc, 0), vat;
+    var base = Math.max(sub - disc, 0), vat, exportBox = document.getElementById("f-export");
     // PPN in whole rupiah rounded down, as the server books it (services.vat_amount)
     if (inclusive) { vat = Math.floor(base * 100 / (100 + vatRate) * vatRate / 100 + 1e-6); }   // inside the typed prices
+    else if (fxCode()) { vat = Math.round(base * vatRate) / 100; }   // the server books it in the book currency
     else { vat = Math.floor(base * vatRate / 100 + 1e-6); }
+    if (exportBox && exportBox.checked) vat = 0;
     document.getElementById("s-sub").textContent = fmt(sub);
     var v = document.getElementById("s-vat"); if (v) v.textContent = fmt(vat);
     var vi = document.getElementById("s-vat-incl"); if (vi) vi.hidden = !inclusive;
-    document.getElementById("s-total").textContent = fmt(inclusive ? base + ship : base + vat + ship);
+    var grand = inclusive ? base + ship : base + vat + ship;
+    document.getElementById("s-total").textContent = fmt(grand);
+    var eq = document.getElementById("s-fx-book");
+    if (eq) { eq.hidden = !(fxCode() && fxRate()); eq.textContent = "≈ " + (window.pdMoney ? pdMoney(grand * fxRate()) : Math.round(grand * fxRate())) + " di buku"; }
     var note = document.getElementById("stock-note");
     // With stok minus allowed the invoice goes through (the shortfall is recorded and covered by the next receipt),
     // so there is nothing to warn about; without it the invoice would be refused, and the note says so.
@@ -544,9 +571,24 @@
     document.getElementById("add-line").addEventListener("click", function () { addRow().querySelector(".item").focus(); });
     document.getElementById("inv-form").addEventListener("input", function (e) { if (e.target.id === "i-disc" || e.target.id === "i-ship") calc(); });
     var inclBox = document.getElementById("f-incl"); if (inclBox) inclBox.addEventListener("change", calc);
+    var exportBox = document.getElementById("f-export"); if (exportBox) exportBox.addEventListener("change", calc);
+    /* A foreign price has cents, so its boxes stop being rupiah boxes (which post whole digits only). */
+    function currencyMode() {
+      var foreign = !!fxCode();
+      ["f-rate-wrap", "f-fx-help"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = !foreign; });
+      if (rateEl) rateEl.required = foreign;
+      var code = document.getElementById("f-rate-code"); if (code) code.textContent = fxCode() || "USD";
+      if (inclBox) { if (foreign) inclBox.checked = false; inclBox.disabled = foreign; }
+      document.querySelectorAll("#inv-form [data-price], #inv-form [data-disc], #i-disc, #i-ship").forEach(function (input) {
+        if (foreign) { input.removeAttribute("data-rupiah"); input.setAttribute("inputmode", "decimal"); }
+      });
+      calc();
+    }
+    if (currencyEl) currencyEl.addEventListener("change", function () { currencyMode(); repriceAuto(); });
+    if (rateEl) rateEl.addEventListener("input", function () { repriceAuto(); });
     (initialLines.length ? initialLines : [{}, {}]).forEach(addRow);
     applyCols(loadCols());
-    calc();
+    if (fxCode()) currencyMode(); else calc();
   } else {
     var tot = {{ source.total|default:0|stringformat:"s" }}; document.getElementById("s-total").textContent = fmt(tot);
     document.getElementById("s-sub").textContent = fmt({{ source.subtotal|default:0|stringformat:"s" }});

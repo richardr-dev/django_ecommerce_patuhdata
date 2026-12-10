@@ -78,7 +78,7 @@ NAV = [
             Link("Biaya perolehan", "merchant-landed-costs", match=("/books/accounting/biaya-perolehan/",)),
             Link("Supplier", "merchant-suppliers", match=("/books/accounting/suppliers/",)),
             Link("Umur utang", "merchant-payables"),
-            Link("Utang mata uang asing", "merchant-fx"),
+            Link("Piutang & utang valas", "merchant-fx"),
             Link("Transfer antar brand", "merchant-intercompany", match=("/books/accounting/antar-brand/",)),
         ]),
     ]),

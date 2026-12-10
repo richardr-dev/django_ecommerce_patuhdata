@@ -123,6 +123,14 @@ class Invoice(models.Model):
     # (tax/early_pay.py), so PPN comes down with it; nothing is booked by the terms themselves.
     early_pay_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     early_pay_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # A sale in a foreign currency (``tax/foreign_sales.py``): every amount above stays in the book currency at
+    # ``fx_rate`` (book currency per 1 unit on the invoice date), so reports, aging, PPN and HPP read them unchanged;
+    # ``foreign_total`` is what the buyer is asked in ``currency``. Empty currency = the book currency.
+    currency = models.CharField(max_length=3, blank=True)
+    fx_rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    foreign_total = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    # Ekspor barang / jasa: PPN 0% (UU PPN Pasal 7(2)), reported through the PEB, not a faktur keluaran.
+    is_export = models.BooleanField(default=False)
     # Penjual: who the sale counts for (commission, sales per salesperson). Attribution only: it moves no money,
     # so it may change after the amounts lock (tax/salespeople.py).
     salesperson = models.ForeignKey("Salesperson", on_delete=models.SET_NULL, null=True, blank=True,
@@ -254,6 +262,7 @@ class InvoiceItem(models.Model):
     unit_price = models.DecimalField(max_digits=14, decimal_places=2)
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     line_total = models.DecimalField(max_digits=14, decimal_places=2)
+    foreign_unit_price = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
 
     class Meta:
         ordering = ["id"]
@@ -316,6 +325,12 @@ class InvoicePayment(models.Model):
     withheld = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     # Paid from a taxed uang muka: the PPN already charged on it comes off PPN keluaran with this payment.
     vat_settled = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    # A payment on a foreign-currency invoice (``tax/foreign_sales.py``): ``foreign_amount`` arrived at ``fx_rate``;
+    # ``amount`` is the part of the invoice (book currency, at the invoice's rate) it settles, and ``fx_difference`` is
+    # what the bank got above that (gain > 0, loss < 0), booked to 7300 / 8300 in the payment's entry.
+    foreign_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    fx_rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    fx_difference = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     method = models.CharField(max_length=20, choices=METHOD_CHOICES, default=METHOD_TRANSFER)
     reference = models.CharField(max_length=120, blank=True,
         help_text="Nomor referensi/bukti transfer atau kode transaksi.")

@@ -235,7 +235,8 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         external_order_id="", discount=0, shipping=0, on_credit=False, due_date=None, actor=None,
         courier="", tracking_number="", partner=None, delivered_costs=None, sales_order=None,
         warehouse=None, number_series=None, rounding=0, cost_center=None, credit_check=False,
-        prices_include_tax=False, salesperson=None, paid_to=None, early_pay_percent=None, early_pay_days=None):
+        prices_include_tax=False, salesperson=None, paid_to=None, early_pay_percent=None, early_pay_days=None,
+        currency="", fx_rate=None, is_export=False):
     """Create the order, take its stock, and issue the invoice. Returns the invoice. Stock leaves
     the shelf with the invoice and the cost of those goods is booked with it, so the two cannot
     disagree; a shortage refuses the invoice (``StockShortage``).
@@ -255,6 +256,10 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
     ``early_pay_percent`` / ``early_pay_days`` are the "2/10" terms (``tax/early_pay.py``); left out (None) they come
     from the customer, typed 0 means none. They only describe a discount the buyer may take; nothing is booked.
 
+    ``currency`` / ``fx_rate`` make a foreign-currency invoice (``tax/foreign_sales.py``): the prices, discount and
+    ongkir are typed in that currency and converted at ``fx_rate`` (book currency per unit); the invoice keeps both.
+    ``is_export`` is an export sale at PPN 0%.
+
     ``credit_check`` refuses a credit sale that takes the customer past ``Customer.credit_limit``
     (``tax/credit_limit.py``); only the invoice form asks for it, automatic flows never do.
 
@@ -262,6 +267,21 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
     (tax/sales_orders.py): no stock is taken, the costs given are the HPP, and the invoice is marked
     ``from_deliveries`` so posting credits 1410 instead of Persediaan."""
     lines = clean_lines(lines)
+    from . import foreign_sales
+    currency = (currency or "").strip().upper()
+    if currency and not foreign_sales.foreign(store, currency):
+        currency = ""   # the book currency typed by name is no foreign sale
+    if currency:
+        try:
+            foreign_sales.check_currency(currency)
+            fx_rate = foreign_sales.parse_rate(fx_rate)
+        except foreign_sales.FxError as error:
+            raise InvoiceError(str(error)) from error
+        if prices_include_tax:
+            raise InvoiceError("Invoice mata uang asing diisi dengan harga sebelum PPN.")
+        if Decimal(rounding or 0):
+            raise InvoiceError("Invoice mata uang asing tidak memakai pembulatan.")
+        lines, discount, shipping = foreign_sales.convert(lines, discount, shipping, fx_rate)
     from apps.orders.stock import StockError, check_warehouse
     try:
         check_warehouse(store, warehouse)
@@ -271,7 +291,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
     check_amounts(lines, discount, shipping, issued_on, due_date if on_credit else None)
     short = False if delivered_costs is not None else _check_stock(store, lines, actor, warehouse)
     discount, shipping = Decimal(discount or 0), Decimal(shipping or 0)
-    subtotal, tax, total = price_lines(lines, discount, shipping, store=store)
+    subtotal, tax, total = price_lines(lines, discount, shipping, store=store, is_pkp=False if is_export else None)
     rounding = Decimal(rounding or 0)
     if abs(rounding) >= 1000:
         raise InvoiceError("Pembulatan terlalu besar.")
@@ -303,7 +323,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         early_pay_percent, early_pay_days = customer.early_pay_percent, customer.early_pay_days
     percent, days = early_pay.clean_terms(early_pay_percent, early_pay_days)
     patch = {"buyer_name": _buyer_label(buyer_name, company_name), "warehouse": warehouse,
-        "early_pay_percent": percent, "early_pay_days": days,
+        "early_pay_percent": percent, "early_pay_days": days, "is_export": bool(is_export),
         "prices_include_tax": bool(prices_include_tax),
         "salesperson": salesperson or (customer.salesperson if customer is not None and customer.salesperson_id
             else None)}
@@ -313,6 +333,11 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         patch["buyer_npwp"] = buyer_npwp[:16]
     if on_credit and due_date:
         patch["due_date"] = due_date
+    if currency:
+        patch.update(currency=currency, fx_rate=fx_rate, foreign_total=foreign_sales.foreign_total(total, fx_rate))
+        for item, line in zip(invoice.items.order_by("id"), lines, strict=True):
+            item.foreign_unit_price = line["foreign_unit_price"]
+            item.save(update_fields=["foreign_unit_price"])
     Invoice.objects.filter(pk=invoice.pk).update(**patch)
     invoice.refresh_from_db()
     if delivered_costs is not None:
@@ -370,6 +395,8 @@ def invoice_locks(invoice):
         reasons.append("pesanan mitra")
     if invoice.from_deliveries:
         reasons.append("dibuat dari surat jalan")
+    if invoice.currency:
+        reasons.append("invoice mata uang asing (batalkan dan terbitkan lagi untuk mengubah jumlahnya)")
     return reasons
 
 
@@ -384,7 +411,7 @@ def invoice_lines(invoice):
     """An invoice's lines in the form the editor and the services use."""
     return [{"product": item.product, "variant": item.variant, "description": item.description, "qty": item.quantity,
         "unit_price": item.unit_price, "discount": item.discount, "unit": item.unit, "unit_factor": item.unit_factor,
-        "note": item.note, "code": "" if item.product_id else item.sku}
+        "note": item.note, "code": "" if item.product_id else item.sku, "foreign_unit_price": item.foreign_unit_price}
         for item in invoice.items.select_related("product", "variant")]
 
 

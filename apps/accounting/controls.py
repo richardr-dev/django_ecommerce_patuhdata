@@ -155,6 +155,10 @@ def invoice_open_balance(store, today, ledger):
         owner[("payment", str(pk))] = inv_id
     for pk, inv_id in Refund.objects.filter(order__invoice__in=ids).values_list("pk", "order__invoice"):
         owner[("refund", str(pk))] = inv_id
+    from .models import FxRevaluation
+    for pk, inv_id in FxRevaluation.objects.filter(invoice_id__in=ids).values_list("pk", "invoice_id"):
+        owner[("fx_revalue", str(pk))] = inv_id
+        owner[("fx_revalue_reversal", str(pk))] = inv_id
     moved = defaultdict(Decimal)
     kinds = {t for t, _ in owner}
     lines = JournalLine.objects.filter(entry__store=store, account__code=RECEIVABLE)

@@ -127,11 +127,17 @@ def post_invoice_payment(payment, *, strict=False, actor=None):
         received = payment.bank_account.account.code
     else:
         received = CASH
+    amounts = {received: payment.amount - payment.withheld, PPH_PREPAID: payment.withheld,
+        RECEIVABLE: -payment.amount}
+    memo = f"Pembayaran invoice {invoice.number} · {payment.get_method_display()}"
+    if payment.fx_difference:   # a foreign invoice received at another rate: selisih kurs (tax/foreign_sales.py)
+        from apps.accounting.ledger import FX_GAIN, FX_LOSS
+        amounts[received] += payment.fx_difference
+        amounts[FX_GAIN if payment.fx_difference > 0 else FX_LOSS] = -payment.fx_difference
+    if payment.foreign_amount:
+        memo += f" · {invoice.currency} {payment.foreign_amount:,.2f} @ {payment.fx_rate:,.2f}"
     return post_entry(invoice.store, date=payment.paid_on, strict=strict, actor=actor,
-        cost_center=invoice.cost_center, source=("invoice_payment", payment.pk),
-        memo=f"Pembayaran invoice {invoice.number} · {payment.get_method_display()}",
-        amounts={received: payment.amount - payment.withheld, PPH_PREPAID: payment.withheld,
-            RECEIVABLE: -payment.amount})
+        cost_center=invoice.cost_center, source=("invoice_payment", payment.pk), memo=memo, amounts=amounts)
 
 
 def status_for(invoice, today=None):

@@ -130,7 +130,7 @@
           <td data-col="foto" class="dp-foto">{% with url=item.photo_url %}<span class="line-pic">{% if url %}<img src="{{ url }}" alt="" onerror="this.remove()">{% endif %}</span>{% endwith %}</td>
           <td><strong>{{ item.description }}</strong>{% if item.sku or item.dimension %}<small>{% if item.sku %}SKU {{ item.sku }}{% endif %}{% if item.sku and item.dimension %} · {% endif %}{{ item.dimension }}</small>{% endif %}{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td>
           <td class="num">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>
-          <td class="num">{{ item.unit_price|rp }}</td>
+          <td class="num">{{ item.unit_price|rp }}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>
           {% if invoice.has_line_discount %}<td class="num">{% if item.discount %}−{{ item.discount|rp }}{% else %}—{% endif %}</td>{% endif %}
           <td class="num"><strong>{{ item.line_total|rp }}</strong></td>
         </tr>
@@ -156,7 +156,7 @@
         {% endif %}
         {% if invoice.shipping %}<div><span>Ongkos kirim</span><span>{{ invoice.shipping|rp }}</span></div>{% endif %}
         {% if invoice.other_charges %}<div><span>Biaya lain</span><span>{{ invoice.other_charges|rp }}</span></div>{% endif %}
-        <div class="grand"><span>Total</span><span>{{ invoice.total|rp }}</span></div>
+        <div class="grand"><span>Total</span><span>{{ invoice.total|rp }}</span></div>{% if invoice.currency %}<div><span>Total ({{ invoice.currency }}) · kurs {{ invoice.fx_rate|floatformat:"-2" }}</span><span>{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }}</span></div>{% endif %}
         {% for note in credit_notes %}{% if note.status != 'void' and note.applied %}<div><span>Nota kredit {{ note.number }}</span><span>−{{ note.applied|rp }}</span></div>{% endif %}{% endfor %}
         {% if amount_paid %}<div><span>Sudah dibayar</span><span>−{{ amount_paid|rp }}</span></div>{% endif %}
         {% if invoice.status != 'void' %}
@@ -188,6 +188,8 @@
           {% if credited %}<div><span>Nota kredit</span><span>−{{ credited|rp }}</span></div>{% endif %}
           <div><span>{% if paid_elsewhere %}Dibayar lewat {{ invoice.order.get_channel_display }}{% else %}Sudah dibayar{% endif %}</span><span>{{ amount_paid|rp }}</span></div>
           {% if invoice.due_date %}<div><span>Jatuh tempo</span><span>{{ invoice.due_date|date:"d M Y" }}</span></div>{% endif %}
+          {% if fx %}<div><span>Mata uang</span><span>{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }} · kurs {{ invoice.fx_rate|floatformat:"-2" }}{% if invoice.is_export %} · ekspor PPN 0%{% endif %}</span></div>
+          <div><span>Sisa ({{ invoice.currency }})</span><span>{{ invoice.currency }} {{ fx.open|floatformat:2 }}</span></div>{% endif %}
           {% if early %}<div><span>Syarat bayar cepat</span><span>{{ early.label }} · sampai {{ early.deadline|date:"d M Y" }}</span></div>{% endif %}
         </div>
         {% if early and early.open and invoice.status != 'void' %}
@@ -334,9 +336,19 @@
     {% csrf_token %}<input type="hidden" name="action" value="pay">
     <header><h2 id="pay-title">Catat pembayaran</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div>
+      {% if fx %}
+      <div class="field-row">
+        <label class="field"><span>Jumlah diterima ({{ invoice.currency }})</span>
+          <input type="text" inputmode="decimal" name="foreign_amount" value="{{ fx.open|stringformat:'s' }}" required></label>
+        <label class="field"><span>Kurs per 1 {{ invoice.currency }} hari ini</span>
+          <input type="text" inputmode="decimal" name="fx_rate" placeholder="kurs invoice {{ invoice.fx_rate|floatformat:'-2' }}" required></label>
+      </div>
+      <p class="dp-help">Sisa tagihan {{ invoice.currency }} {{ fx.open|floatformat:2 }} (tercatat {{ amount_due|rp }} dengan kurs invoice {{ invoice.fx_rate|floatformat:"-2" }}). Bank menerima jumlah × kurs hari ini; selisihnya dengan kurs invoice dibukukan ke Laba/Rugi selisih kurs.</p>
+      {% else %}
       <label class="field"><span>Jumlah diterima</span>
         <input type="number" name="amount" value="{{ amount_due|floatformat:0 }}" min="0" step="1" required></label>
-      <label class="field"><span>PPh dipotong pembeli <em>(opsional)</em></span><input type="text" inputmode="numeric" name="withheld" data-rupiah value="0"><small class="dp-help">Isi bila pembeli memotong PPh 23 atau 4(2) dan memberi bukti potong. Jumlah diterima + potongan = yang melunasi invoice.</small></label>
+      {% endif %}
+      {% if not fx %}<label class="field"><span>PPh dipotong pembeli <em>(opsional)</em></span><input type="text" inputmode="numeric" name="withheld" data-rupiah value="0"><small class="dp-help">Isi bila pembeli memotong PPh 23 atau 4(2) dan memberi bukti potong. Jumlah diterima + potongan = yang melunasi invoice.</small></label>{% endif %}
       <div class="field-row">
         <label class="field"><span>Tanggal bayar</span><input type="date" name="paid_on" value="{{ today }}" required></label>
         <label class="field"><span>Metode</span>

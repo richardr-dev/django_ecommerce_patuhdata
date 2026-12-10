@@ -218,8 +218,12 @@ def issue_invoice_for_order(order, issued_on=None, notes="", number_series=None,
 
 
 def record_payment(invoice, amount, paid_on, method, reference="", note="", user=None,
-        bank_account=None, receipt=None, withheld=0, vat_settled=0):
+        bank_account=None, receipt=None, withheld=0, vat_settled=0, foreign_amount=None, fx_rate=None):
     """Record a payment against an invoice, book it, and update the invoice status.
+
+    A foreign-currency invoice (``tax/foreign_sales.py``) is received with ``foreign_amount`` at ``fx_rate`` instead
+    of ``amount``: the payment settles the same share of the invoice at its own rate, and the bank's extra (or
+    shortfall) is selisih kurs in the payment's entry.
 
     `amount` is the money received; `withheld` is PPh the buyer kept back (bukti potong). Together they
     settle the invoice, so the receivable falls by both and only `amount` reaches the bank."""
@@ -229,6 +233,11 @@ def record_payment(invoice, amount, paid_on, method, reference="", note="", user
 
     if method == InvoicePayment.METHOD_WRITEOFF:
         raise InvoiceError("Gunakan Hapus piutang untuk menghapus sisa tagihan.")
+    if invoice.currency and method not in (InvoicePayment.METHOD_CREDIT,):
+        return _record_foreign_payment(invoice, foreign_amount, fx_rate, paid_on, method, reference, note, user,
+            bank_account, receipt, withheld)
+    if foreign_amount is not None:
+        raise InvoiceError("Invoice ini dalam mata uang buku; isi jumlah dalam rupiah.")
     amount = Decimal(str(amount))
     withheld = Decimal(str(withheld or 0))
     if withheld < 0:
@@ -254,6 +263,36 @@ def record_payment(invoice, amount, paid_on, method, reference="", note="", user
             if booked_by_invoice(invoice):
                 post_invoice(invoice, actor=user)  # invoices older than ledger posting
                 post_invoice_payment(payment, strict=True, actor=user)
+        except LedgerError as error:
+            raise InvoiceError(str(error)) from error
+        refresh_status(invoice)
+    return payment
+
+
+def _record_foreign_payment(invoice, foreign_amount, fx_rate, paid_on, method, reference, note, user, bank_account,
+        receipt, withheld):
+    from apps.accounting.ledger import LedgerError
+
+    from . import foreign_sales
+    from .posting import post_invoice_payment, refresh_status
+    if Decimal(str(withheld or 0)):
+        raise InvoiceError("PPh dipotong tidak bisa dicatat pada invoice mata uang asing.")
+    if receipt is not None:
+        raise InvoiceError(f"Invoice {invoice.number} dalam {invoice.currency}: terima pembayarannya di halaman invoice.")
+    if invoice.status in {Invoice.STATUS_DRAFT, Invoice.STATUS_VOID}:
+        raise InvoiceError("Invoice ini tidak bisa menerima pembayaran.")
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        try:
+            rate = foreign_sales.parse_rate(fx_rate)
+            carrying, _cash, difference = foreign_sales.settle(invoice, foreign_amount or 0, rate)
+        except foreign_sales.FxError as error:
+            raise InvoiceError(str(error)) from error
+        payment = InvoicePayment.objects.create(invoice=invoice, paid_on=paid_on, amount=carrying, method=method,
+            reference=reference, note=note, recorded_by=user, bank_account=bank_account,
+            foreign_amount=Decimal(str(foreign_amount)), fx_rate=rate, fx_difference=difference)
+        try:
+            post_invoice_payment(payment, strict=True, actor=user)
         except LedgerError as error:
             raise InvoiceError(str(error)) from error
         refresh_status(invoice)

@@ -584,7 +584,7 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   stays 0), before they saved Rp0. **Recurring invoices may repeat a size** (`RecurringInvoiceItem.variant`, migration
   `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales:
   delivery returns (retur surat jalan against 1410), sales targets per salesperson, the
-  customer's last price on the invoice form, foreign-currency invoices, a lot or serial chosen on a sale, POS phases 3-4.
+  a lot or serial chosen on a sale, POS phases 3-4.
 - **Last price and early-payment terms** (2026-12-10, user: "sales module needs to have all this"; tests
   `tests/test_last_prices.py`, `tests/test_early_pay.py` with the worked example). **Last price**
   (`tax/last_prices.py:for_customer`, JSON `merchant-customer-last-prices`): the invoice form's line hint adds
@@ -596,6 +596,24 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   audit `invoice.early_pay_taken`) makes one credit note "Diskon bayar cepat" (`receipt_import._discount_note`, PPN backed
   out) for the percent of what is still owed, once, up to the deadline. Pages for the terms: invoice form (new and
   duplicate) and the customer's Ketentuan penjualan.
+- **Invoice mata uang asing** (2026-12-10, user: "make sure foreign currency runs well from the sales invoice on";
+  `tax/foreign_sales.py`, the twin of `accounting/fx.py`; tests `tests/test_foreign_sales.py` with the worked example;
+  migrations `tax/0032`, `accounting/0046`). The invoice form (new and duplicate) has Mata uang + Kurs (+ "Ekspor (PPN
+  0%)" for a PKP); `create_sales_invoice(currency=, fx_rate=, is_export=)` converts the typed prices, discount and
+  ongkir at the rate (`foreign_sales.convert`) and stores everything in the book currency, keeping
+  `InvoiceItem.foreign_unit_price`, `Invoice.currency/fx_rate/foreign_total` (= total / rate), so aging, PPN, HPP,
+  reports and checks are unchanged. PPN is computed in rupiah on the converted DPP (type the Kurs Pajak KMK for a taxed
+  sale); an export has PPN 0, stays out of the faktur keluaran (tax 0) and is listed on SPT Masa PPN as penyerahan
+  ekspor (`worksheet["exports"]`, PEB). Receiving: the invoice page asks Jumlah diterima (USD) + Kurs hari ini →
+  `record_payment(foreign_amount=, fx_rate=)` settles the same share at the invoice's rate (the last payment clears
+  what is left); `InvoicePayment.foreign_amount/fx_rate/fx_difference` (gain > 0), booked in the payment's entry to
+  7300 / 8300. Month end: `fx.revalue` restates open foreign invoices with the bills (`FxRevaluation.invoice`, Piutang
+  up = gain, reversed the next day); `controls.invoice_open_balance` counts them. Page Piutang & utang valas
+  (`merchant-fx`, was "Utang mata uang asing") lists both sides. Buyer documents print the foreign price per line,
+  the foreign total and the rate beside the rupiah figures. Refused on a foreign invoice: PPh withheld, the
+  multi-invoice receipt, "harga termasuk PPN", rounding, and changing amounts on edit (`invoice_locks`: void and issue
+  again). Credit notes, early-pay and write-off work in rupiah at the invoice's figures. Not built: foreign bank
+  accounts, fetching rates, Banyak invoice / sheet imports in a foreign currency.
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission
@@ -1670,7 +1688,7 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
   `currency.ENABLED`. The currency is activated per request (`_staff_store`, `StoreResolverMiddleware`, `{% brand %}`), Excel
   uses `exports.money_format()`, scripts use `pdMoney(n)` (reads `<body data-currency-*>`). It can only be set before the
   books have a journal entry (`currency.can_change`). Never type "Rp" in new markup. Every template amount goes through `|rp` and every back-office script through `pdMoney` (2026-11-20); the only typed "Rp" left is the platform's own subscription fee (`_plan_banner`, `billing_demo_pay`), which is billed in Rupiah whatever the books use, and the storefront's cart script. This is a book currency only:
-  foreign-currency invoices (rates, revaluation) are not built.
+  foreign documents (bills, sales invoices) keep their own currency beside the book figures (`fx.py`, `foreign_sales.py`).
 - Detail pages show the journal behind the document with `{% include "merchant/_journal_card.html" %}`.
 - Dialogs use `<dialog class="pd-dialog">` with `data-open` / `data-close` and
   `{% include "merchant/_dialog_js.html" %}`.
