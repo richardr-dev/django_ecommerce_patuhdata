@@ -1152,7 +1152,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   variant** (2026-12-08, user: "does the parent price still needed?"): each row's Harga jual is required (an older row
   that followed the product shows the product's price); with variants the product's Harga panel is hidden and
   `Product.price` = the lowest variant price ("mulai dari", set by `_settle_product_sku`); without variants SKU and
-  price are required there. **Full width with variants** (2026-12-10): `.pf-layout.pf-wide` (server class from `form.has_variants`,
+  price are required there. **Saving the page** (2026-12-10, user: "fix the product save, cater for client needs"; tests
+  `tests/test_product_save.py`): money boxes are read as typed (`forms.typed_amount`: 55.000, Rp 89.000, 89.000,50,
+  89000.00); a new product's Stok awal goes through `set_quantity` "opening" (movement `setup`, a Penyesuaian once the
+  books run, which needs a harga pokok), never a bare `on_hand`; Gudang awal prefers a warehouse over an outlet; a deleted
+  variant row whose stock has movements is set to 0 as a "correction" first, then switched off (message says so); a
+  product holding stock that gets its first variant rows must divide it (row stocks add up to it, notice on the page)
+  and the units move as `transfer_out`/`transfer_in` at the product's old cost, no journal (`variant_merge.move_units`).
+  "Buat varian sekaligus" also takes Harga jual / Harga pokok / Stok for every new row.
+  **Full width with variants** (2026-12-10): `.pf-layout.pf-wide` (server class from `form.has_variants`,
   toggled by the script) lets the Varian table span the page under sections 1-2 while the rail stays beside them; the
   script's first refresh waits for DOMContentLoaded because the rail is parsed after it (before, a full page load never
   hid the product's Harga panel). **Pages of 20 rows** in the browser (`paginate` in `product_variants.html`): every row

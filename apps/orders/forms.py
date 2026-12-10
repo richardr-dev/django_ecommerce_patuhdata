@@ -135,6 +135,39 @@ class ProductSkuFormMixin:
         self.fields["product"].store = self.store
 
 
+def typed_amount(text):
+    """An amount as people type it: "55.000", "Rp 89.000", "89.000,50", "89000.00" (a saved value shown again),
+    "1,250,000". Returns plain digits with a dot decimal, or the text unchanged when it is not an amount."""
+    raw = re.sub(r"(?i)^\s*rp\.?\s*", "", str(text or "")).replace(" ", "").replace("\u00a0", "")
+    if not re.fullmatch(r"[0-9.,]+", raw or "x"):
+        return text
+    if "," in raw and "." in raw:   # the later sign is the decimal one
+        decimal, thousands = (",", ".") if raw.rfind(",") > raw.rfind(".") else (".", ",")
+        raw = raw.replace(thousands, "").replace(decimal, ".")
+    elif raw.count(".") > 1 or re.search(r"\.\d{3}$", raw):   # 1.250.000 or 55.000: thousands
+        raw = raw.replace(".", "")
+    elif raw.count(",") > 1 or re.search(r",\d{3}$", raw):   # 1,250,000 or 55,000: thousands
+        raw = raw.replace(",", "")
+    else:
+        raw = raw.replace(",", ".")   # 89000,5 or 89000.00
+    return raw
+
+
+def normalise_amounts(form, names):
+    """Read the money boxes of a bound form with ``typed_amount`` (the page's formatter normally posts plain digits,
+    but a pasted or unformatted "55.000" was refused as "lebih dari 2 angka desimal")."""
+    if not form.is_bound:
+        return
+    keys = [form.add_prefix(name) for name in names if name in form.fields]
+    if not any(form.data.get(key) for key in keys):
+        return
+    data = form.data.copy()
+    for key in keys:
+        if data.get(key):
+            data[key] = typed_amount(data[key])
+    form.data = data
+
+
 def parse_attributes(text):
     """"Garansi: 1 tahun" lines → {"Garansi": "1 tahun"}; None when a line has no name or no colon."""
     found = {}
@@ -197,7 +230,8 @@ class ProductForm(StyledModelForm):
                 ("seo_description", "Deskripsi SEO")):
             if name in self.fields:
                 self.fields[name].label = label
-        # Money typed as 1.250.000 (merchant-ui.js posts the plain digits), never 1250000,00.
+        # Money typed as 1.250.000 (merchant-ui.js posts the plain digits; the server reads it too).
+        normalise_amounts(self, ("price", "compare_at_price", "cost_price"))
         for name in ("price", "compare_at_price", "cost_price"):
             if name in self.fields:
                 self.fields[name].widget.attrs["data-rupiah"] = ""
@@ -650,6 +684,7 @@ class ProductVariantRowForm(StyledModelForm):
             self.initial["price"] = self.instance.product.price   # it followed the product's price until now
         if self.instance.pk and self.instance.cost_price is None and self.instance.product_id:
             self.initial["cost_price"] = self.instance.product.cost_price
+        normalise_amounts(self, ("price", "cost_price"))
         for name in ("price", "cost_price"):
             self.fields[name].widget.attrs.update({"data-rupiah": "", "inputmode": "numeric"})
         self.fields["weight_grams"].widget.attrs["placeholder"] = "Berat produk"
@@ -727,10 +762,30 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         return [form for form in self.forms if getattr(form, "cleaned_data", None)
             and (form.has_changed() or form.instance.pk) and not self._should_delete_form(form)]
 
+    def parent_stock(self):
+        """Units the product itself holds (stocked before it had variants). Once variant rows are added they are
+        divided over the new rows, so it must reach 0: the product is then sold only through its variants."""
+        product = self.instance
+        if not product or not product.pk or product.variants.filter(is_active=True).exists():
+            return 0
+        from django.db.models import Sum
+        return product.inventory_levels.aggregate(total=Sum("on_hand"))["total"] or 0
+
     def clean(self):
         super().clean()
         if any(self.errors):
             return
+        held = self.parent_stock()
+        # The cost those units carry, read before the product form saves (its hidden price panel may post nothing).
+        self.held_cost = (Product.objects.filter(pk=self.instance.pk).values_list("cost_price", flat=True).first()
+            if held else None)
+        rows = self.live_forms()
+        if held and rows:
+            typed = sum(form.cleaned_data.get("stock") or 0 for form in rows)
+            if typed != held:
+                raise forms.ValidationError(f"Produk ini sudah punya stok {held} sebelum ada varian. Bagi stok itu "
+                    f"ke varian: jumlah stok semua varian harus {held} (sekarang {typed}). Stoknya dipindahkan "
+                    "ke varian dengan harga pokok yang sama, tanpa jurnal.")
         from django.db.models import Q
 
         seen = {}
@@ -789,12 +844,27 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
 
         from apps.accounting import stock_adjustments
 
+        held = self.parent_stock()   # read before any row is saved
+        held_cost = getattr(self, "held_cost", None)
         self.instance = product
+        self.cleared = []   # (variant name, units) taken off the shelf because the row was deleted
         kept = 0
         with transaction.atomic():
             # Process deletions before additions/updates so replacing a variant with the same SKU works cleanly.
             for form in self.forms:
                 if self._should_delete_form(form) and form.instance.pk:
+                    held = ProductVariant.objects.select_for_update().get(pk=form.instance.pk)
+                    from apps.orders.models import InventoryMovement
+                    if held.stock and InventoryMovement.objects.filter(variant=held).exists():
+                        # A deleted row's recorded units leave the shelf as a correction (a Penyesuaian once the
+                        # books run), never hidden in a switched-off variant. A figure no movement ever recorded
+                        # goes with the row.
+                        try:
+                            stock_adjustments.set_quantity(product.store, variant=held, new_quantity=0,
+                                reason="correction", notes="Varian dihapus di halaman produk", actor=actor)
+                        except stock_adjustments.AdjustmentError as error:
+                            raise forms.ValidationError(f"{held.name}: {error}") from error
+                        self.cleared.append((held.name, held.stock))
                     try:
                         with transaction.atomic():
                             form.instance.delete()
@@ -808,7 +878,8 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
                 if not form.has_changed() or not form.cleaned_data:
                     continue
                 data = form.cleaned_data
-                if variant.pk:
+                is_new = not variant.pk
+                if not is_new:
                     locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
                     previous = locked.stock
                     for name in ("name", "sku", "attributes", "price", "cost_price", "barcode",
@@ -827,6 +898,18 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
                     locked.stock = 0
                     locked.save()
                     reason = "opening"
+                if held and is_new and new_stock:
+                    # Units the product held before it had variants move to this row (transfer, no journal).
+                    from apps.catalog.variant_merge import MergeError, move_units
+                    if locked.cost_price is None and held_cost is not None:
+                        locked.cost_price = held_cost
+                        locked.save(update_fields=["cost_price"])
+                    try:
+                        move_units(product.store, product, locked, actor=actor, quantity=new_stock, cost=held_cost,
+                            reason="Stok produk dibagi ke varian")
+                    except MergeError as error:
+                        raise forms.ValidationError(str(error)) from error
+                    continue
                 if new_stock != previous:
                     try:
                         stock_adjustments.set_quantity(product.store, variant=locked, new_quantity=new_stock,

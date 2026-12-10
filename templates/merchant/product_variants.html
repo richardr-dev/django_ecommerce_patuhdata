@@ -9,6 +9,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
   </header>
 
   {{ variants.management_form }}
+  {% with held=variants.parent_stock %}{% if held %}<div class="notice" data-pv-held="{{ held }}"><span><b>Produk ini sudah punya stok {{ held }}.</b> Kalau Anda menambah varian, bagi stok itu ke varian: jumlah stok semua varian harus {{ held }}. Barangnya dipindahkan ke varian dengan harga pokok yang sama, tanpa jurnal.</span></div>{% endif %}{% endwith %}
   {% if variants.non_form_errors %}<div class="notice" role="alert"><span>{{ variants.non_form_errors|join:" " }}</span></div>{% endif %}
 
   <div class="pv-quick" data-pv-quick>

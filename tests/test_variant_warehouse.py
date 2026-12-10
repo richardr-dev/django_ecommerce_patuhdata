@@ -115,7 +115,8 @@ class VariantWarehouseTests(Base):
         self.assertEqual(self.where(), (13, 10, 3))
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-stock"))
-        self.assertContains(page, "Toko Depan · KAOS-M")
+        self.assertContains(page, "KAOS-M")   # one row per SKU, its units per location (Stok gudang, 2026-12-08)
+        self.assertContains(page, "<span>Toko Depan <b>3</b></span>", html=False)
         self.assertContains(page, "Pindah gudang")
         self.client.post(reverse("merchant-stock"), {"target_type": "variant", "target_id": self.m.pk,
             "warehouse": self.toko.pk, "stock": "1", "safety_stock": "0", "reason_code": "lost"})

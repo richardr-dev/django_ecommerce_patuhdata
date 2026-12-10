@@ -2692,8 +2692,11 @@ def merchant_entity_edit(request, section, object_id=None):
             form.add_error(None, error.messages)
         else:
             if kept:
-                messages.info(request, f"{kept} varian sudah punya riwayat pesanan, jadi dinonaktifkan "
-                    "dan tidak dihapus.")
+                messages.info(request, f"{kept} varian sudah punya riwayat (pesanan atau mutasi stok), jadi "
+                    "dinonaktifkan dan tidak dihapus.")
+            for name, units in getattr(variants, "cleared", None) or []:
+                messages.info(request, f"Stok {units} varian {name} dikeluarkan sebagai koreksi stok karena "
+                    "variannya dihapus.")
             messages.success(request, f"Produk “{saved_obj.name}” ({saved_obj.sku}) disimpan." if entity is Product
                 else f"{title} berhasil disimpan.")
             if entity is Product and request.POST.get("then") == "varian":
@@ -2803,10 +2806,18 @@ def _save_entity(request, store, section, entity, form, instance, variants):
         form.save_stock(saved, request.user)
     if entity is Product and not instance and not has_variants:
         warehouse = (form.cleaned_data.get("warehouse") or
-            Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id").first())
+            Warehouse.objects.filter(store=store, is_active=True).order_by("is_outlet", "priority", "id").first())
         if warehouse:
-            InventoryLevel.objects.get_or_create(warehouse=warehouse, product=saved,
-                defaults={"on_hand": form.cleaned_data.get("initial_stock") or 0})
+            level, _ = InventoryLevel.objects.get_or_create(warehouse=warehouse, product=saved)
+            opening = form.cleaned_data.get("initial_stock") or 0
+            if opening:
+                # Starting stock is a movement like any other (a Penyesuaian once the books run), never a bare figure.
+                from apps.accounting import stock_adjustments
+                try:
+                    stock_adjustments.set_quantity(store, level=level, new_quantity=opening, reason="opening",
+                        notes="Stok awal di halaman produk", actor=request.user)
+                except stock_adjustments.AdjustmentError as error:
+                    raise ValidationError(f"Stok awal: {error}") from error
     AuditLog.objects.create(store=store, actor=request.user,
         action=f"{section}.{'updated' if instance else 'created'}", object_type=entity.__name__,
         object_id=str(saved.id), details={"label": str(saved)})

@@ -289,20 +289,30 @@ def _new_parent(store, sources, name, sku):
     return parent
 
 
-def _move_units(store, source, variant, reason, actor):
-    """Every unit of ``source`` to ``variant``, warehouse by warehouse. Returns the units moved."""
+def move_units(store, source, variant, *, actor=None, quantity=None, cost=None, reason="Dipindah ke varian"):
+    """``quantity`` units (all when None) of product ``source`` to ``variant``, warehouse by warehouse in priority
+    order, as transfer movements at the same cost (no journal). Used when a stocked product gets variants."""
+    return _move_units(store, source, variant, reason, actor, limit=quantity, cost=cost)
+
+
+def _move_units(store, source, variant, reason, actor, limit=None, cost=None):
+    """Every unit of ``source`` (or ``limit`` of them) to ``variant``, warehouse by warehouse. Returns the units
+    moved."""
     from apps.orders.inventory import record_movement
     moved = 0
-    cost = source.cost_price
+    cost = source.cost_price if cost is None else cost
     for level in InventoryLevel.objects.select_for_update().filter(product=source, on_hand__gt=0).select_related(
             "warehouse").order_by("warehouse__priority", "warehouse_id"):
+        if limit is not None and moved >= limit:
+            break
         if level.reserved:
             raise MergeError(f"{source.sku}: {level.reserved} unit sedang dicadangkan di {level.warehouse.name}.")
-        quantity, before = level.on_hand, level.on_hand
-        level.on_hand = 0
+        before = level.on_hand
+        quantity = before if limit is None else min(before, limit - moved)
+        level.on_hand = before - quantity
         level.save(update_fields=["on_hand", "updated_at"])
         record_movement(store=store, kind="transfer_out", quantity=quantity, reason=reason, inventory_level=level,
-            previous_on_hand=before, new_on_hand=0, previous_reserved=0, new_reserved=0, actor=actor,
+            previous_on_hand=before, new_on_hand=level.on_hand, previous_reserved=0, new_reserved=0, actor=actor,
             source_type="variant_merge", source_id=variant.pk, unit_cost=cost)
         held = ProductVariant.objects.select_for_update().get(pk=variant.pk)
         total = held.stock
