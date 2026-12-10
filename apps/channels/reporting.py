@@ -114,6 +114,14 @@ def sales_report(store, start, end, *, channel=None, jenis=""):
         item = row(r["channel_order__order__channel"])
         item["fees"] += _money(r["fees"])
         item["fee_orders"] += r["n"]
+    # A sale entered from a sales sheet carries what the marketplace kept as a MarketplaceSaleCost instead.
+    from apps.tax.models import MarketplaceSaleCost
+    for r in MarketplaceSaleCost.objects.filter(invoice__order__in=selling).exclude(invoice__status="void").exclude(
+            invoice__order__channel_order__income__isnull=False).values("invoice__order__channel").annotate(
+            fees=Sum(F("fee") + F("shipping")), n=Count("invoice__order", distinct=True)):
+        item = row(r["invoice__order__channel"])
+        item["fees"] += _money(r["fees"])
+        item["fee_orders"] += r["n"]
     ads, general_ads = ad_spend(store, start, end)
     for code, amount in ads.items():
         if jenis != "mitra" and (not channel or channel == code):   # own ads are not a mitra's sale

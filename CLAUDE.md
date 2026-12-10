@@ -640,6 +640,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `payouts.outstanding_by_provider`, `marketplace_costs.owed_by_marketplace`, open selisih; any rest shows as "Belum
   terinci"), EDC/QRIS 1210, Piutang (aging, overdue part), Utang (open bills, due ≤ 7 days). `in_hand`, `soon` (without
   chasing a customer) and `net`.
+- **Laba per pesanan** (2026-12-10, user: "reconcile all the shopee, tiktokshop margin"; `channels/order_profit.py`,
+  page Marketplace › Laba per pesanan `/books/marketplace/laba/` `profit_views.merchant_order_profit` (`?period=`,
+  `start/end`, `channel`, `status=rugi|tipis|untung`, `q`, `sort=tanggal`, `format=csv`), open to Starter; tests
+  `tests/test_order_profit.py` with the worked example). One row per invoice issued in the period (void and opening
+  out), every channel on one basis: penjualan bersih (lines − invoice discount) + ongkir ditagih − retur (credit notes
+  on that invoice, whenever issued, before PPN) − HPP (`OrderItem.unit_cost` less restocked cost) − potongan
+  marketplace (income report without ads, else the sheet's `MarketplaceSaleCost`, else **estimated** from
+  `margin_guard.rates_for` and marked *) − ongkir dibayar (the sheet's Expense "Ongkir <number> · …"). `channels` sums
+  the rows per channel (so channel = sum of its orders) and takes ads from the ledger (`reporting.ad_spend`), worst
+  margin first. A sale with both an income report and a sheet cost is flagged `double` (cut booked twice). Losses
+  first; tipis = margin < `THIN_PCT` (5%). `reporting.sales_report` now also counts a sheet sale's
+  `MarketplaceSaleCost` as fees (it showed sheet marketplace sales without a cut). Note: `sales_report` is
+  order-based and leaves out orders still `pending` (credit invoices); Laba per pesanan is invoice-based.
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission

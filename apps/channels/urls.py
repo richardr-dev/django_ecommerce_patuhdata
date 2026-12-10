@@ -2,11 +2,21 @@ from django.urls import path
 
 from apps.tax import batch_views, exchange_views, invoice_form_views
 
-from . import hub_views, income_views, mapping_views, margin_views, recon_views, report_views, views
+from . import (
+    hub_views,
+    income_views,
+    mapping_views,
+    margin_views,
+    profit_views,
+    recon_views,
+    report_views,
+    views,
+)
 
 urlpatterns = [
     path("books/marketplace/", views.merchant_channels, name="merchant-channels"),
     path("books/marketplace/harga/", margin_views.merchant_margin_calculator, name="merchant-margin-calculator"),
+    path("books/marketplace/laba/", profit_views.merchant_order_profit, name="merchant-order-profit"),
     path("platform/tarif-marketplace/", margin_views.platform_marketplace_fees, name="platform-marketplace-fees"),
     path("books/sales/", views.merchant_sales, name="merchant-sales"),
     path("books/sales/stats/", views.merchant_sales_stats, name="merchant-sales-stats"),
