@@ -2,6 +2,7 @@
 the ledger per item, and the per-item controls name what is off. Worked example in the first test."""
 from decimal import Decimal
 
+from django.urls import reverse
 from test_sales_docs import Base
 
 from apps.accounting import controls, inventory_reports
@@ -56,3 +57,51 @@ class ValueByItemTests(Base):
         stock_adjustments.set_quantity(self.store, new_quantity=140, level=level)
         move = InventoryMovement.objects.filter(store=self.store, source_type="setup", inventory_level=level).latest("id")
         self.assertEqual(move.unit_cost, Decimal(30_000))
+
+
+class PositionAtBookValueTests(Base):
+    """Roadmap phase Next: Posisi stok is worth what the movements were worth, not today's cost price."""
+
+    def setUp(self):
+        super().setUp()
+        record_opening_balances(self.store)
+
+    def test_the_position_value_is_the_card_value_even_after_the_cost_price_changes(self):
+        supplier = Supplier.objects.create(store=self.store, name="S")
+        create_receipt(self.store, supplier=supplier, received_on=self.today,
+            lines=[{"sku": "KBL", "qty": Decimal(20), "unit_cost": Decimal(66_000)}])
+        self.invoice(kabel=10, lampu=0)
+        post_everything()
+        card = inventory_reports.stock_card(self.store, self.kabel)
+        self.kabel.cost_price = Decimal(90_000)                     # today's price moves; the history must not
+        self.kabel.save(update_fields=["cost_price"])
+        report = inventory_reports.stock_position(self.store, self.today, query="KBL")
+        row = report["rows"][0]
+        self.assertEqual(row["units"], card["closing"])
+        self.assertEqual(row["value"], card["closing_value"])       # not units x Rp90.000
+        self.assertEqual(row["estimated"], 0)
+        self.assertNotEqual(row["value"], row["units"] * Decimal(90_000))
+
+
+class QuotePriceTests(Base):
+    """Quotes and sales orders fill a blank price like the invoice form: the customer's list, else the catalog."""
+
+    def post_quote(self, price):
+        self.client.force_login(self.owner)
+        return self.client.post(reverse("merchant-quote-new"), {"customer_id": str(self.customer.pk),
+            "issued_on": self.today.isoformat(), "valid_until": "", "product[]": [str(self.kabel.pk)], "qty[]": ["2"],
+            "unit_price[]": [price]})
+
+    def test_a_blank_price_takes_the_customers_price_list_then_the_catalog(self):
+        from apps.catalog.models import PriceList
+        from apps.tax.models import Quote
+        self.post_quote("")
+        self.assertEqual(Quote.objects.get().items.get().unit_price, Decimal(100_000))        # no list: catalog price
+        Quote.objects.all().delete()
+        self.customer.price_list = PriceList.objects.create(store=self.store, name="Grosir", discount_percent=10)
+        self.customer.save(update_fields=["price_list"])
+        self.post_quote("")
+        self.assertEqual(Quote.objects.get().items.get().unit_price, Decimal(90_000))         # retail less 10%
+        Quote.objects.all().delete()
+        self.post_quote("0")                                                                  # a typed 0 stays 0
+        self.assertEqual(Quote.objects.get().items.get().unit_price, Decimal(0))

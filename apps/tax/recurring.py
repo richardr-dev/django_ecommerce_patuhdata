@@ -58,7 +58,7 @@ def save_recurring(store, *, name, lines, buyer_name, interval, next_run, custom
         recurring.save()
         recurring.items.all().delete()
     RecurringInvoiceItem.objects.bulk_create(RecurringInvoiceItem(recurring=recurring,
-        product=line["product"], quantity=line["qty"], unit_price=line["unit_price"])
+        product=line["product"], variant=line.get("variant"), quantity=line["qty"], unit_price=line["unit_price"])
         for line in lines)
     return recurring
 
@@ -74,8 +74,8 @@ def run_one(recurring, today=None):
                     or (row.end_date and row.next_run > row.end_date)):
                 break
             run_date = row.next_run
-            lines = [{"product": item.product, "qty": item.quantity, "unit_price": item.unit_price}
-                for item in row.items.select_related("product")]
+            lines = [{"product": item.product, "variant": item.variant, "qty": item.quantity,
+                "unit_price": item.unit_price} for item in row.items.select_related("product", "variant")]
             try:
                 with transaction.atomic():
                     RecurringRun.objects.create(recurring=row, run_date=run_date)

@@ -86,7 +86,7 @@ def merchant_sales_order_new(request):
     if request.method == "POST":
         try:
             customer = _customer(store, request.POST.get("customer_id"))
-            order = sales_orders.create_sales_order(store, lines=_goods_lines(request, store),
+            order = sales_orders.create_sales_order(store, lines=_goods_lines(request, store, customer),
                 buyer_name=request.POST.get("buyer_name") or (customer.name if customer else ""), customer=customer,
                 issued_on=parse_date(request.POST.get("issued_on", "") or "") or None,
                 expected_on=parse_date(request.POST.get("expected_on", "") or "") or None,

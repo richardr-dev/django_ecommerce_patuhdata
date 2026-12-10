@@ -77,21 +77,6 @@ def _customer(store, value):
         return None
 
 
-def _product_lines(request, store):
-    """Lines of a quote/recurring form: ``product[]``, ``qty[]``, ``unit_price[]``."""
-    lines = []
-    for product_id, qty, price in zip(request.POST.getlist("product[]"),
-            request.POST.getlist("qty[]"), request.POST.getlist("unit_price[]"), strict=False):
-        if not product_id:
-            continue
-        product = Product.objects.filter(store=store, pk=product_id).first()
-        quantity = int(Decimal(qty or 0))
-        if not product or quantity <= 0:
-            continue
-        lines.append({"product": product, "qty": quantity, "unit_price": _amount(price)})
-    return lines
-
-
 def _goods_items(store):
     """What the quote and sales order forms offer: products without variants, and each active variant as its own row
     (value ``v<id>``), so a size is ordered, delivered and invoiced as itself."""
@@ -109,9 +94,12 @@ def _goods_items(store):
     return found
 
 
-def _goods_lines(request, store):
-    """The submitted rows: ``product[]`` is a product id or ``v<id>`` for a variant."""
+def _goods_lines(request, store, customer=None):
+    """The submitted rows: ``product[]`` is a product id or ``v<id>`` for a variant. A row left without a price takes
+    what the picker would have filled: the customer's price list, else the size's or product's catalog price (never
+    Rp0 by accident; a typed 0 stays 0). Quotes and sales orders use it, the way the invoice form does."""
     from .invoice_form_views import _item
+    from .pricing import customer_price
     lines = []
     for value, qty, price in zip(request.POST.getlist("product[]"), request.POST.getlist("qty[]"),
             request.POST.getlist("unit_price[]"), strict=False):
@@ -121,7 +109,13 @@ def _goods_lines(request, store):
         quantity = int(Decimal(qty or 0))
         if product is None or quantity <= 0:
             continue
-        lines.append({"product": product, "variant": variant, "qty": quantity, "unit_price": _amount(price)})
+        if str(price or "").strip():
+            unit_price = _amount(price)
+        else:
+            listed = customer_price(customer, product, variant)
+            unit_price = listed if listed is not None else (
+                variant.price if variant is not None and variant.price is not None else product.price) or Decimal(0)
+        lines.append({"product": product, "variant": variant, "qty": quantity, "unit_price": unit_price})
     return lines
 
 
@@ -437,7 +431,7 @@ def merchant_quote_edit(request, quote_id=None):
         try:
             customer = _customer(store, request.POST.get("customer_id"))
             valid_until = _date(request.POST.get("valid_until"))
-            quote = quotes.save_quote(store, quote=quote, lines=_goods_lines(request, store),
+            quote = quotes.save_quote(store, quote=quote, lines=_goods_lines(request, store, customer),
                 buyer_name=request.POST.get("buyer_name") or (customer.name if customer else ""),
                 customer=customer, issued_on=_date(request.POST.get("issued_on")),
                 valid_until=valid_until, company_name=request.POST.get("company_name", ""),
@@ -527,7 +521,7 @@ def merchant_recurring_edit(request, recurring_id=None):
         try:
             customer = _customer(store, request.POST.get("customer_id"))
             template = recurring.save_recurring(store, recurring=template,
-                name=request.POST.get("name", ""), lines=_product_lines(request, store),
+                name=request.POST.get("name", ""), lines=_goods_lines(request, store, customer),
                 buyer_name=request.POST.get("buyer_name") or (customer.name if customer else ""),
                 customer=customer, interval=request.POST.get("interval", "month"),
                 next_run=_date(request.POST.get("next_run"), timezone.localdate()),
@@ -547,7 +541,7 @@ def merchant_recurring_edit(request, recurring_id=None):
     prefill = _customer(store, request.GET.get("customer"))
     return render(request, "merchant/quote_form.html", _doc_form_context(request, store,
         quote=template, prefill=prefill or defaultdict(str), kind="recurring", intervals=RecurringInvoice.INTERVALS,
-        items=template.items.all() if template else []))
+        products=_goods_items(store), items=template.items.select_related("variant") if template else []))
 
 
 

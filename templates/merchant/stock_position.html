@@ -14,7 +14,7 @@
   <button class="btn-primary" style="align-self:end">Tampilkan</button></div></form>
 
 <div class="tiles"><div class="tile accent"><small>Per {{ on|date:"d M Y" }}{% if place %} · {{ place.name }}{% endif %}</small><strong>{{ report.units }}</strong><span>unit di {{ report.rows|length }} baris SKU · lokasi</span></div>
-  <div class="tile"><small>Nilai</small><strong>{{ report.value|rp }}</strong><span>pada harga pokok rata-rata saat ini</span></div>
+  <div class="tile"><small>Nilai</small><strong>{{ report.value|rp }}</strong><span>nilai buku pada tanggal itu (sama dengan Kartu stok)</span></div>
   <div class="tile{% if report.minus %} warn{% endif %}"><small>Stok minus</small><strong>{{ report.minus }}</strong><span>baris di bawah nol</span></div>
   <div class="tile{% if report.no_cost %} warn{% endif %}"><small>Tanpa harga pokok</small><strong>{{ report.no_cost }}</strong><span>baris tidak bernilai</span></div></div>
 

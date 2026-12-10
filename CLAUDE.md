@@ -575,6 +575,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   is made (PostgreSQL test). Background jobs that move stock are already idempotent by their own key (recurring by template
   and date, holds by order, imports by order number). Not built yet: phases Next (Posisi stok at book value, drill from
   Neraca, card per warehouse, nota debit for sizes, Penyesuaian covering minus) and Later (cost pool per warehouse).
+- **Inventory roadmap "Next" and sales fixes** (2026-12-10; tests `PositionAtBookValueTests` and `QuotePriceTests` in
+  `tests/test_stock_value_by_item.py`, `tests/test_recurring_variants.py`): **Posisi stok per tanggal is worth what its
+  movements were worth** (`stock_position` sums `ledger_delta x MOVE_COST`, the Kartu stok figure, so a later change of the
+  cost price no longer moves a past date; `cost` is the average on that date). The Buku besar of 1400 / 1450 links Per
+  barang, Mutasi persediaan and Kartu stok. **Quotes and sales orders fill a blank price** like the invoice form
+  (`sales_views._goods_lines(customer=)`: the customer's price list, else the size's or product's catalog price; a typed 0
+  stays 0), before they saved Rp0. **Recurring invoices may repeat a size** (`RecurringInvoiceItem.variant`, migration
+  `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales:
+  early-payment terms (2/10 n/30), delivery returns (retur surat jalan against 1410), sales targets per salesperson, the
+  customer's last price on the invoice form, foreign-currency invoices, a lot or serial chosen on a sale, POS phases 3-4.
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission

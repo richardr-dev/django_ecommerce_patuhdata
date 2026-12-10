@@ -604,8 +604,15 @@ class RecurringInvoice(models.Model):
 class RecurringInvoiceItem(models.Model):
     recurring = models.ForeignKey(RecurringInvoice, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
+    variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+")  # a size of the product; the invoice then takes that size's stock and cost
     quantity = models.PositiveIntegerField()
     unit_price = models.DecimalField(max_digits=14, decimal_places=2)
+
+    @property
+    def pick_id(self):
+        """The value the line editor's product picker uses: ``v<id>`` for a variant."""
+        return f"v{self.variant_id}" if self.variant_id else str(self.product_id)
 
     class Meta:
         ordering = ["id"]

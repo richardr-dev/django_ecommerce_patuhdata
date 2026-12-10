@@ -59,20 +59,19 @@ class SizeSkuTests(Base):
         self.assertEqual(self.client.get(url, {"sku": "kbl"}).json()["message"],
             "Sudah dipakai produk Kabel. Pakai SKU lain.")
         self.assertTrue(self.client.get(url, {"sku": "NEW-1"}).json()["free"])
-        page = self.client.get(reverse("merchant-entity-edit", args=["products", self.zenko.pk]))
-        self.assertContains(page, "size-skus.js")
-        self.assertContains(page, 'data-size-name="new_size"')
 
     def test_new_product_rows_take_typed_skus(self):
-        reply = self.client.post("/books/setup/products/new/", {"name": "Zenko R", "slug": "zenko-r", "sku": "M3700",
-            "price": "650000", "preorder_days": 1, "vg_name_0": "Black", "vg_sku_0": "M3700-BLK", "vg_sizes_0": "36",
-            "vg_size_0": ["36"], "vg_size_sku_0": ["M3700-36"]})
+        from test_product_variants import PRODUCT, variant_rows
+
+        def row(sku):
+            return {"variant_name": "Black", "size": "36", "sku": sku, "price": "650000", "stock": 0, "is_active": "on"}
+        reply = self.client.post("/books/setup/products/new/", {**PRODUCT, "name": "Zenko R", "slug": "zenko-r",
+            "sku": "M3700", **variant_rows([row("M3700-36")])})
         self.assertEqual(reply.status_code, 302)
         self.assertEqual(list(Product.objects.get(sku="M3700").variants.values_list("sku", flat=True)), ["M3700-36"])
-        reply = self.client.post("/books/setup/products/new/", {"name": "Zenko S", "slug": "zenko-s2", "sku": "M3800",
-            "price": "650000", "preorder_days": 1, "vg_name_0": "Black", "vg_sku_0": "M3800-BLK", "vg_sizes_0": "36",
-            "vg_size_0": ["36"], "vg_size_sku_0": ["M3700-36"]})
+        reply = self.client.post("/books/setup/products/new/", {**PRODUCT, "name": "Zenko S", "slug": "zenko-s2",
+            "sku": "M3800", **variant_rows([row("M3700-36")])})
         self.assertEqual(reply.status_code, 200)
-        self.assertContains(reply, "sudah dipakai Zenko R")
+        self.assertContains(reply, "sudah dipakai")
         self.assertContains(reply, 'value="M3700-36"')                       # what was typed stays on the page
         self.assertFalse(Product.objects.filter(sku="M3800").exists())

@@ -224,8 +224,11 @@ def document_label(move, docs):
 
 def stock_position(store, on, *, warehouse=None, query="", show_zero=False):
     """Posisi stok per tanggal: units per SKU and location at the end of day ``on``, summed from the movement ledger
-    (``LEDGER_DELTA``, so open stok minus shows as a negative figure), valued at today's cost price. Movements of a
-    variant stocked before locations existed fall under "Tanpa lokasi"."""
+    (``LEDGER_DELTA``, so open stok minus shows as a negative figure). Each row is valued at **what its movements were
+    worth** (``MOVE_COST`` per movement, the Kartu stok figure), so the value is the book value of that date, not
+    today's cost price; ``cost`` is that value over the units, the average cost on the date. A movement that carries
+    no cost (older than the cost-on-every-movement rule) falls back to the cost price now and counts in ``estimated``.
+    Movements of a variant stocked before locations existed fall under "Tanpa lokasi"."""
     from apps.catalog.models import Product, ProductVariant, Warehouse
     moves = ledger_moves(InventoryMovement.objects.filter(store=store, created_at__date__lte=on))
     if warehouse is not None:
@@ -235,8 +238,12 @@ def stock_position(store, on, *, warehouse=None, query="", show_zero=False):
             | Q(inventory_level__product__name__icontains=query) | Q(variant__sku__icontains=query)
             | Q(variant__product__name__icontains=query) | Q(variant__name__icontains=query))
     grouped = (moves.annotate(item=Coalesce("variant__product_id", "inventory_level__product_id"),
-            place=Coalesce("inventory_level__warehouse_id", "warehouse_id"))
-        .values("item", "variant_id", "place").annotate(units=Sum("ledger_delta")).order_by())
+            place=Coalesce("inventory_level__warehouse_id", "warehouse_id"), move_cost=MOVE_COST, cost_known=COST_KNOWN)
+        .values("item", "variant_id", "place")
+        .annotate(units=Sum("ledger_delta"), moved=Sum(F("ledger_delta") * F("move_cost"), output_field=MONEY),
+            estimated=Sum(Case(When(cost_known__isnull=True, then=Value(1)), default=Value(0),
+                output_field=IntegerField())))
+        .order_by())
     grouped = [g for g in grouped if show_zero or g["units"]]
     products = Product.objects.in_bulk({g["item"] for g in grouped})
     variants = ProductVariant.objects.in_bulk({g["variant_id"] for g in grouped if g["variant_id"]})
@@ -246,16 +253,21 @@ def stock_position(store, on, *, warehouse=None, query="", show_zero=False):
         product, variant = products.get(g["item"]), variants.get(g["variant_id"])
         if product is None:
             continue
-        cost = (variant.cost_price if variant and variant.cost_price is not None else product.cost_price)
+        known = (variant.cost_price if variant and variant.cost_price is not None else product.cost_price) is not None
         place = places.get(g["place"])
+        units = g["units"] or 0
+        value = (g["moved"] or ZERO).quantize(CENT, ROUND_HALF_UP) if (known or g["moved"]) else None
         rows.append({"sku": variant.sku if variant else product.sku, "product": product, "variant": variant,
             "name": f"{product.name} · {variant.name}" if variant else product.name,
-            "warehouse": place.name if place else "Tanpa lokasi", "units": g["units"], "cost": cost,
-            "value": (cost * g["units"]).quantize(CENT, ROUND_HALF_UP) if cost is not None else None})
+            "warehouse": place.name if place else "Tanpa lokasi", "units": units,
+            "cost": (value / units).quantize(CENT, ROUND_HALF_UP) if value is not None and units else (
+                None if value is None else ZERO),
+            "value": value, "estimated": g["estimated"] or 0})
     rows.sort(key=lambda r: (r["sku"].lower(), r["warehouse"]))
     return {"rows": rows, "on": on, "units": sum(r["units"] for r in rows),
         "value": sum((r["value"] for r in rows if r["value"] is not None), ZERO),
-        "no_cost": sum(1 for r in rows if r["cost"] is None), "minus": sum(1 for r in rows if r["units"] < 0)}
+        "no_cost": sum(1 for r in rows if r["value"] is None), "minus": sum(1 for r in rows if r["units"] < 0),
+        "estimated": sum(r["estimated"] for r in rows)}
 
 
 DOCUMENT_URLS = {"stock_adjustment": "merchant-stock-adjustment", "stock_count": "merchant-stock-count",
