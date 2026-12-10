@@ -63,6 +63,57 @@ CARDS = [
     ("opening_ap", "Saldo awal utang", "Tagihan supplier lama yang belum dibayar: hanya utangnya.",
      "Tempel dari Excel", "merchant-opening-bills", "", "books.edit", "Saldo awal"),
 ]
+# One line icon per import (24 × 24, stroke only, drawn for Patuhdata), shown in the card's corner.
+ICONS = {
+    "sales": '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    "marketplace": '<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/><path d="M9.5 13.5l2 2 3.5-4"/>',
+    "income": '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5h.01M17.5 14.5h.01"/>',
+    "wallet": '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4z"/><path d="M4 7V6a2 2 0 0 1 2-2h10"/><path d="M15.5 13.5h4.5"/>',
+    "receipts": '<circle cx="12" cy="12" r="9"/><path d="M8 12.2l2.8 2.8L16 9.5"/>',
+    "products": '<path d="M3 7.5l9-4.5 9 4.5-9 4.5z"/><path d="M3 7.5v9l9 4.5 9-4.5v-9"/><path d="M12 12v9"/>',
+    "marketplace_products": '<path d="M3 12.5V4h8.5L21 13.5 13.5 21z"/><circle cx="7.5" cy="8" r="1.5"/>',
+    "customers": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.9 2.6 2.6 3 5.2"/>',
+    "suppliers": '<path d="M2 6h12v10H2z"/><path d="M14 9h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+    "bills": '<path d="M6 2.5h8.5L19 7v14.5H6z"/><path d="M14 2.5V7h5"/><path d="M9 12h7M9 16h7"/>',
+    "cash_book": '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/><path d="M9 7.5h6M9 11h4"/>',
+    "trial_balance": '<path d="M12 3.5v17M7 20.5h10M4.5 7h15"/><path d="M4.5 7 2 13a2.6 2.6 0 0 0 5 0z"/><path d="M19.5 7 17 13a2.6 2.6 0 0 0 5 0z"/>',
+    "opening_stock": '<path d="M3 10l9-6 9 6v11H3z"/><path d="M7 21v-7h10v7M7 17.5h10"/>',
+    "opening_ar": '<path d="M3 5h11v14H3z"/><path d="M21 12h-8.5M15.5 9l-3 3 3 3"/>',
+    "opening_ap": '<path d="M10 5h11v14H10z"/><path d="M2.5 12H11M8 9l3 3-3 3"/>',
+}
+# Where each import's file comes from: shown as badges. A logo is used when the official file was put in
+# static/img/marketplaces/<slug>.svg (or .png); otherwise the badge is the name in text.
+SOURCES = {
+    "sales": ["Excel", "Accurate"], "marketplace": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"],
+    "income": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"], "wallet": ["Shopee", "TikTok Shop"],
+    "receipts": ["Excel", "Accurate"], "products": ["Excel", "CSV", "Accurate"],
+    "marketplace_products": ["Shopee", "TikTok Shop"], "customers": ["Excel", "Accurate"],
+    "suppliers": ["Excel", "Accurate"], "bills": ["Excel", "Accurate"], "cash_book": ["Excel", "CSV"],
+    "trial_balance": ["Accurate"], "opening_stock": ["Excel", "Accurate"], "opening_ar": ["Excel"],
+    "opening_ap": ["Excel"],
+}
+LOGO_DIR = "img/marketplaces"
+
+
+def _slug(name):
+    return name.lower().replace(" ", "-")
+
+
+def source_badges(key):
+    """``[{"name", "logo"}]`` for a card: ``logo`` is the static path of the official logo when one was added."""
+    from django.contrib.staticfiles import finders
+    out = []
+    for name in SOURCES.get(key, []):
+        logo = ""
+        for ext in ("svg", "png", "webp"):
+            path = f"{LOGO_DIR}/{_slug(name)}.{ext}"
+            if finders.find(path):
+                logo = path
+                break
+        out.append({"name": name, "logo": logo, "short": name[:1]})
+    return out
+
+
 LAST_ACTION = {"sales": ("invoice.created", {"details__mode": "batch"}), "income": ("channel.income_imported", {}),
     "receipts": ("receipts.imported", {}), "products": ("products.csv_imported", {}),
     "marketplace_products": ("products.marketplace_imported", {}),
@@ -133,5 +184,6 @@ def cards(store, user):
         if not url or not can(user, store, permission) or (not everything and not path_open(url)):
             continue
         out.append({"key": key, "title": title, "what": what, "accepts": accepts, "url": url,
-            "template": _url(template) if template else "", "group": group, "last": _last(store, key)})
+            "template": _url(template) if template else "", "group": group, "last": _last(store, key),
+            "icon": ICONS.get(key, ""), "sources": source_badges(key)})
     return out

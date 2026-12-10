@@ -119,6 +119,9 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       var priceCard = form.querySelector("[data-pf-price]"), priceNote = form.querySelector("[data-pf-varprice]");
       if (priceCard) priceCard.hidden = has;
       if (priceNote) priceNote.hidden = !has;
+      // With variants the Varian section takes the page's full width (the table has many columns).
+      var layout = form.querySelector(".pf-layout");
+      if (layout) layout.classList.toggle("pf-wide", has);
       var priceBox = form.querySelector('.pf-rail [name="price"]');
       if (priceBox) priceBox.required = !has;
       paginate();
@@ -214,10 +217,16 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       var boxes = [].slice.call(rows.querySelectorAll("[data-variant-row]:not([hidden]) input:not([type=hidden]):not([type=checkbox])"));
       var next = boxes[boxes.indexOf(e.target) + 1]; if (next) next.focus();
     });
-    redraw(); refresh();
-    // After a refused save, open the page holding the first row with an error.
-    var bad = live().filter(function (r) { return r.classList.contains("has-errors"); })[0];
-    if (bad) paginate(Math.floor(live().indexOf(bad) / PAGE));
+    // The rail (price and stock cards) comes after this script in the page: on a full page load wait until it is
+    // parsed, or the first refresh cannot hide them (soft navigation inserts the whole page at once).
+    function start() {
+      redraw(); refresh();
+      // After a refused save, open the page holding the first row with an error.
+      var bad = live().filter(function (r) { return r.classList.contains("has-errors"); })[0];
+      if (bad) paginate(Math.floor(live().indexOf(bad) / PAGE));
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+    else start();
     // Enter from the last box of a page continues on the next page.
     rows.addEventListener("focusin", function (e) {
       var row = e.target.closest("[data-variant-row]");

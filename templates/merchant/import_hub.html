@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons %}{% block title %}Impor data{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons static %}{% block title %}Impor data{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Impor data</h1><p>Semua impor di satu tempat. Setiap file diperiksa dulu dan ditampilkan sebelum disimpan; bila ada baris yang salah, tidak ada yang tersimpan.</p></div></div>
 
 <div class="notice info" style="margin-bottom:16px"><b>Pindah dari Accurate atau Excel?</b> Urutannya: <b>1</b> Produk → <b>2</b> Pelanggan → <b>3</b> Saldo awal (piutang dan utang lama) → <b>4</b> Penjualan → <b>5</b> Penerimaan pembayaran. Penjualan dan pembayaran sebelum tanggal mulai masuk ke Saldo awal, bukan diimpor sebagai penjualan baru.</div>
@@ -6,8 +6,10 @@
 <div class="ih-grid">
 {% for c in cards %}
   <article class="ih-card">
-    <header><span class="ih-tag">{{ c.group }}</span><h2>{{ c.title }}</h2></header>
+    <header class="ih-head"><span class="ih-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{{ c.icon|safe }}</svg></span>
+      <div><span class="ih-tag">{{ c.group }}</span><h2>{{ c.title }}</h2></div></header>
     <p>{{ c.what }}</p>
+    {% if c.sources %}<ul class="ih-sources" aria-label="Sumber file">{% for src in c.sources %}<li>{% if src.logo %}<img src="{% static src.logo %}" alt="{{ src.name }}">{% else %}<span class="ih-mono" aria-hidden="true">{{ src.short }}</span>{{ src.name }}{% endif %}</li>{% endfor %}</ul>{% endif %}
     <p class="ih-accepts"><b>File:</b> {{ c.accepts }}</p>
     <p class="ih-last">{% if c.last %}{% icon "clock" %} Terakhir {{ c.last.0|date:"d M Y H:i" }}{% if c.last.1 %} oleh {{ c.last.1.get_full_name|default:c.last.1.username }}{% endif %} · {{ c.last.2 }}{% else %}Belum pernah diimpor.{% endif %}</p>
     <footer><a class="btn-primary" href="{{ c.url }}">{% icon "upload" %} Impor</a>{% if c.template %}<a class="btn" href="{{ c.template }}" data-no-soft>{% icon "download" %} Template</a>{% endif %}</footer>
@@ -19,6 +21,16 @@
 <style>
 .ih-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
 .ih-card{display:flex;flex-direction:column;gap:8px;padding:18px 20px;background:#fff;border:1px solid var(--ds-line,#d6e6f0);border-radius:14px}
+.ih-head{display:flex;align-items:flex-start;gap:12px}
+.ih-icon{flex:0 0 auto;width:44px;height:44px;border-radius:12px;background:#eaf7fe;color:#0b6fb8;display:grid;place-items:center;border:1px solid #d6eef9}
+.ih-icon svg{width:24px;height:24px}
+.ih-card:hover .ih-icon{background:#0b6fb8;color:#fff;border-color:#0b6fb8}
+.ih-sources{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
+.ih-sources li{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 4px;border:1px solid #d6e6f0;border-radius:999px;font-size:12px;font-weight:600;color:#012441;background:#fff}
+.ih-sources li img{height:16px;width:auto;max-width:84px;margin-left:6px}
+.ih-sources li:has(img){padding:0 8px}
+.ih-mono{width:18px;height:18px;border-radius:50%;background:#eaf7fe;color:#0b6fb8;display:grid;place-items:center;font-size:10.5px;font-weight:800}
+.ih-card{transition:border-color .15s,box-shadow .15s}.ih-card:hover{border-color:#9fbfd6;box-shadow:0 6px 18px -8px rgba(1,36,65,.18)}
 .ih-card header h2{margin:4px 0 0;font-size:16px;font-weight:700;color:var(--ds-ink,#012441)}
 .ih-tag{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ds-primary,#0b6fb8)}
 .ih-card p{margin:0;font-size:13.5px;color:var(--ds-ink,#012441);line-height:1.5}

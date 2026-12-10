@@ -631,6 +631,9 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   "sisi lain transfer".
 - **Impor data and Bulan marketplace** (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
   `channels/hub_views.py`, pages `/books/impor/` and `/books/marketplace/bulan/`; tests `tests/test_marketplace_month.py`).
+  Each card has its own line icon (`import_hub.ICONS`, drawn for Patuhdata, 24 × 24 stroke) and source badges
+  (`SOURCES`, `source_badges`): a badge shows the official logo only when the file is put in
+  `static/img/marketplaces/<name>.svg|png|webp` (e.g. shopee.svg, tiktok-shop.svg; see the README there), else the name.
   Impor data lists every import as a card (what it does, files accepted incl. Accurate, template, last run from
   `AuditLog` / `ImportBatch.imported_at`), only those the person may use and the plan opens; a new import gets a card in
   `import_hub.CARDS`. Bulan marketplace shows per active shop five steps (pesanan, invoice, penghasilan, cek selisih,
@@ -1149,7 +1152,10 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   variant** (2026-12-08, user: "does the parent price still needed?"): each row's Harga jual is required (an older row
   that followed the product shows the product's price); with variants the product's Harga panel is hidden and
   `Product.price` = the lowest variant price ("mulai dari", set by `_settle_product_sku`); without variants SKU and
-  price are required there. **Pages of 20 rows** in the browser (`paginate` in `product_variants.html`): every row
+  price are required there. **Full width with variants** (2026-12-10): `.pf-layout.pf-wide` (server class from `form.has_variants`,
+  toggled by the script) lets the Varian table span the page under sections 1-2 while the rail stays beside them; the
+  script's first refresh waits for DOMContentLoaded because the rail is parsed after it (before, a full page load never
+  hid the product's Harga panel). **Pages of 20 rows** in the browser (`paginate` in `product_variants.html`): every row
   stays in the form, new rows open the last page, a refused save opens the first page with an error. `views._settle_product_sku` refuses a product with neither SKU nor variants. The
   varian dialogs (`_variant_group_dialogs.html`, `merchant-variant-group`) are no longer on the page (the view stays for
   old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again.

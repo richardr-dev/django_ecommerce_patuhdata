@@ -2252,3 +2252,17 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 }
 .sg-item > div { min-width: 0; max-width: 340px; }
 .sg-item > div b, .sg-sub b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Product page with variants (product_form.html .pf-wide, toggled by product_variants.html): the Varian table spans the
+   page under sections 1-2; the rail (status, channels) stays beside those two. */
+@media (min-width: 1024px) {
+  .pf-layout.pf-wide { row-gap: 0; grid-template-rows: auto 1fr; }
+  .pf-layout.pf-wide > .pf-main { display: contents; }
+  .pf-layout.pf-wide > .pf-main > * { grid-column: 1; align-self: start; }
+  .pf-layout.pf-wide > .pf-main > .pf-variants { grid-column: 1 / -1; }
+  .pf-layout.pf-wide > .pf-rail { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+}
+.pv-table .pv-c-sku input { min-width: 150px; }
+.pv-table .pv-c-barcode input { min-width: 130px; }
+.sg-table th:first-child, .sg-table td:first-child { min-width: 200px; }
+.sg-table td, .sg-table thead th { padding-left: 10px; padding-right: 10px; }

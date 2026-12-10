@@ -356,7 +356,7 @@ class TypedSkuAndStockTests(Base):
         black = vg.create_group(self.zenko, name="Black", sku="M3601-BLK", sizes=["40", "41", "42"])
         sizes = {v.size: v for v in black.sizes.all()}
         page = self.client.get(reverse("merchant-stock"))
-        self.assertContains(page, "Hitung semua ukuran")
+        self.assertContains(page, "Hitung ukuran")
         self.assertContains(page, f'&quot;id&quot;: {sizes["41"].pk}')
         reply = self.client.post(reverse("merchant-stock"), {"action": "varian_stock", "group": black.pk,
             f"qty_{sizes['40'].pk}": "0", f"qty_{sizes['41'].pk}": "5", f"qty_{sizes['42'].pk}": "3",

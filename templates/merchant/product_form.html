@@ -26,7 +26,7 @@
   <ul class="pf-errors">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}{% if variants.total_error_count %}{% for row in variants.forms %}{% for field in row %}{% for error in field.errors %}<li>Varian {{ row.sku.value|default:forloop.parentloop.parentloop.counter }}: {{ error }}</li>{% endfor %}{% endfor %}{% endfor %}{% for error in variants.non_form_errors %}<li>Varian: {{ error }}</li>{% endfor %}{% endif %}</ul></span></div>{% endif %}
 {% for field in form.hidden_fields %}{{ field }}{% endfor %}
 
-<div class="pf-layout">
+<div class="pf-layout{% if form.has_variants %} pf-wide{% endif %}">
   <div class="pf-main">
     <section class="panel pf-sec" aria-labelledby="pf-s1"><header><div><h2 id="pf-s1"><span class="pf-num">1</span>Informasi produk</h2>
       {% if not editing %}<p>Cukup isi nama, SKU dan harga jual (produk dengan varian: SKU diisi per varian di bagian 3). Bagian bertanda “opsional” boleh dilewati dan diisi kapan saja.</p>{% endif %}</div></header>

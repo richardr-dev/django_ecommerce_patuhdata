@@ -32,7 +32,7 @@
     {% if b.has_variants %}<tr class="sg-parent"><td colspan="3"><div class="sg-item"><span class="sg-photo">{% if b.photo %}<img src="{{ b.photo }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}<span>{{ b.product.name|slice:":1"|upper }}</span></span>
         <div><a href="{% url 'merchant-entity-edit' 'products' b.product.pk %}#variants" title="{{ b.product.name }}"><b>{{ b.product.name }}</b></a><small>{{ b.count }} SKU varian</small></div></div></td>
       <td class="num"><b>{{ b.units }}</b></td><td></td><td></td><td class="num"><b{% if b.available < 0 %} class="stock-minus"{% endif %}>{{ b.available }}</b></td><td class="num">{{ b.value|rp }}</td><td></td>
-      <td class="sg-act">{% if b.sizes_json %}<button type="button" class="sg-btn" data-count data-product="{{ b.product.pk }}" data-name="{{ b.product.name }}" data-sizes="{{ b.sizes_json }}">Hitung semua ukuran</button>{% endif %}</td></tr>{% endif %}
+      <td class="sg-act">{% if b.sizes_json %}<button type="button" class="sg-btn" data-count data-product="{{ b.product.pk }}" data-name="{{ b.product.name }}" data-sizes="{{ b.sizes_json }}" title="Hitung stok semua ukuran di satu gudang">Hitung ukuran</button>{% endif %}</td></tr>{% endif %}
     {% for r in b.rows %}<tr class="sg-row{% if b.has_variants %} sg-child{% endif %}">
       <td>{% if b.has_variants %}<div class="sg-item sg-sub">{% if r.photo %}<span class="sg-photo sm"><img src="{{ r.photo }}" alt="" loading="lazy" onerror="this.remove()"></span>{% endif %}<b>{{ r.name }}</b></div>
         {% else %}<div class="sg-item"><span class="sg-photo">{% if b.photo %}<img src="{{ b.photo }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}<span>{{ b.product.name|slice:":1"|upper }}</span></span>

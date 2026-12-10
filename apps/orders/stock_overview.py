@@ -51,7 +51,7 @@ def build(store, warehouses, *, query="", place=None, status="", page=1):
 
     variants = defaultdict(list)
     for variant in (ProductVariant.objects.filter(product_id__in=ids, is_active=True).select_related("group")
-            .order_by("group__position", "group_id", "name", "id")):
+            .order_by("group__position", "group_id", "id")):   # sizes in the order they were made (S, M, L, XL)
         variants[variant.product_id].append(variant)
     levels = defaultdict(dict)
     for level in InventoryLevel.objects.filter(product_id__in=ids, warehouse_id__in=list(allowed)):
