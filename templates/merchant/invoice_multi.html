@@ -19,13 +19,18 @@
 <form method="post" id="multi-form" data-unsaved>
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="multi" value="1">
 
-  <details class="mi-panel mi-settings"{% if shared.warehouse or shared.prices_include_tax == "1" or shared.channel and shared.channel != "manual" or request.POST.credit_override %} open{% endif %}>
-    <summary><span>{% icon "sliders" %} Pengaturan untuk semua kartu</span><small>channel, gudang, harga termasuk PPN</small></summary>
+  <details class="mi-panel mi-settings"{% if shared.warehouse or shared.paid_to or shared.prices_include_tax == "1" or shared.channel and shared.channel != "manual" or request.POST.credit_override %} open{% endif %}>
+    <summary><span>{% icon "sliders" %} Pengaturan untuk semua kartu</span><small>channel, gudang, rekening penerima, harga termasuk PPN</small></summary>
     <div class="mi-shared">
       <label class="mi-field"><span>Channel penjualan</span>
         <select name="channel">{% for code, label in channels %}<option value="{{ code }}"{% if shared.channel == code or not shared.channel and code == 'manual' %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       {% if warehouses %}<label class="mi-field"><span>Gudang (jual dan terima retur)</span>
         <select name="warehouse"><option value="">Otomatis (urutan prioritas gudang)</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if shared.warehouse == w.pk|stringformat:"s" %} selected{% endif %}>{{ w.name }}{% if w.is_outlet %} · outlet{% endif %}</option>{% endfor %}</select></label>{% endif %}
+      {% if money_accounts %}<label class="mi-field"><span>Uang invoice Lunas diterima di</span>
+        <select name="paid_to" id="mi-paid-to" data-chosen="{{ shared.paid_to }}">{% for a in money_accounts %}<option value="{{ a.pk }}"{% if shared.paid_to == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.name }}{% if a.account_number %} · {{ a.account_number }}{% endif %}</option>{% endfor %}</select></label>
+      <script>(function () { var s = document.getElementById("mi-paid-to"); if (!s) return;
+        try { var v = localStorage.getItem("pd-paid-to"); if (!s.dataset.chosen && v && s.querySelector('option[value="' + v + '"]')) s.value = v; } catch (e) {}
+        s.addEventListener("change", function () { try { localStorage.setItem("pd-paid-to", s.value); } catch (e) {} }); })();</script>{% endif %}
       {% if vat_rate %}<label class="mi-check"><input type="checkbox" name="prices_include_tax" value="1" id="mi-incl"{% if shared.prices_include_tax == "1" %} checked{% endif %}>
         <span>Harga sudah termasuk PPN {{ vat_rate|floatformat:"-2" }}%<small>Untuk semua invoice di halaman ini.</small></span></label>{% endif %}
       {% if may_override_credit %}<label class="mi-check"><input type="checkbox" name="credit_override" value="1"{% if request.POST.credit_override %} checked{% endif %}>
@@ -201,11 +206,13 @@
   var storeQ = "{% if merchant_stores|length > 1 %}store={{ merchant_store.id }}&{% endif %}";
   var searchUrl = "{% url 'merchant-customer-search' %}?" + storeQ + "q=";
   var returnUrl = "{% url 'merchant-invoice-returnable' %}?" + storeQ;
-  var byLabel = {}, byId = {}, list = document.getElementById("mi-catalog"), nextKey = 1;
+  var byLabel = {}, bySku = {}, byId = {}, list = document.getElementById("mi-catalog"), nextKey = 1;
   catalog.forEach(function (p) {
     byId[p.id] = p;
     if (p.pick === false) return;   // sold through its sizes, each its own entry
     byLabel[(p.label || "").toLowerCase()] = p;
+    if (p.sku) bySku[p.sku.toLowerCase()] = p;          // typing or scanning just the SKU / barcode picks it too
+    if (p.barcode) bySku[p.barcode.toLowerCase()] = p;
     var o = document.createElement("option"); o.value = p.label;
     o.textContent = fmt(num(p.price)) + (p.stock === null ? "" : " · stok " + p.stock); list.appendChild(o);
   });
@@ -251,7 +258,9 @@
       (text ? "Jasa / biaya lain (tanpa stok)" : "");
   }
   function pick(tr) {
-    var card = tr.closest("[data-card]"), item = tr.querySelector(".mi-item"), p = byLabel[item.value.trim().toLowerCase()];
+    var card = tr.closest("[data-card]"), item = tr.querySelector(".mi-item"), typed = item.value.trim().toLowerCase();
+    var p = byLabel[typed] || bySku[typed];
+    if (p && !byLabel[typed]) item.value = p.label;
     f(tr, "product[]").value = p ? p.id : "";
     f(tr, "description[]").value = p ? "" : item.value.trim();
     if (p) {

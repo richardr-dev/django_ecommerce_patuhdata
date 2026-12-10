@@ -39,6 +39,7 @@ from .sales import (
     invoice_lines,
     invoice_locks,
     line_net,
+    move_settled_payment,
     update_sales_invoice,
 )
 from .services import InvoiceError, exclusive_price, normalize_npwp, vat_for
@@ -108,6 +109,19 @@ def _customer(store, value):
         return None
 
 
+def _money_accounts(store):
+    """Where a paid sale's money can land ("Diterima di"): the company's active cash, bank and e-wallet accounts."""
+    from apps.accounting.models import BankAccount
+    return list(BankAccount.objects.filter(store=store, is_active=True).select_related("account"))
+
+
+def _paid_to(store, value):
+    from apps.accounting.models import BankAccount
+    if not str(value or "").isdigit():
+        return None
+    return BankAccount.objects.filter(store=store, is_active=True, pk=value).first()
+
+
 def _partners(store):
     from apps.settlements.models import ConsignmentPartner
     return list(ConsignmentPartner.objects.filter(store=store, is_active=True).order_by("name"))
@@ -143,6 +157,10 @@ def _post_lines(post, store):
         product, variant = _item(store, product_id)
         if not product and not text.strip():
             continue
+        if not product:   # a SKU or barcode typed without picking it is that product, never a service without stock
+            product, variant = _by_code(store, text)
+            if product:
+                text = ""
         if product and variant is None and product.variants.filter(is_active=True).exists():
             raise InvoiceError(f"{product.name} punya varian: pilih ukuran/warnanya (SKU varian), bukan produk induknya.")
         if not str(price or "").strip() and not product:
@@ -158,6 +176,20 @@ def _post_lines(post, store):
             "qty": _number(qty, Decimal(1)), "unit_price": unit_price,
             "discount": _number(discount), "unit": unit, "note": note, "code": code})
     return lines
+
+
+def _by_code(store, text):
+    """``(product, variant)`` whose SKU or barcode is exactly ``text`` (any case), else ``(None, None)``."""
+    code = (text or "").strip()
+    if not code or " " in code or len(code) > 64:
+        return None, None
+    from django.db.models import Q
+    variant = ProductVariant.objects.select_related("product").filter(Q(sku__iexact=code) | Q(barcode__iexact=code),
+        product__store=store, is_active=True, product__is_active=True).first()
+    if variant is not None:
+        return variant.product, variant
+    product = Product.objects.filter(Q(sku__iexact=code) | Q(barcode__iexact=code), store=store, is_active=True).first()
+    return (product, None) if product is not None else (None, None)
 
 
 def _item(store, value):
@@ -244,13 +276,13 @@ def _catalog(store):
             "base": p.base_unit or "pcs", "units": units.get(p.pk, []),
             "ab_price": f"{p.ab_shop_price:.0f}" if p.ab_shop_price is not None else "",
             "mitra": mitra.get(p.pk, {}), "lists": lists.get(p.pk, {}), "pick": not sizes,
-            "stock": getattr(p, "stock_shown", None), "img": photo})
+            "stock": getattr(p, "stock_shown", None), "img": photo, "barcode": p.barcode or ""})
         for v in sizes:   # the parent's list and mitra prices apply unless the variant has its own row
             found.append({"id": f"v{v.pk}", "label": _label(p, v), "sku": v.sku, "name": f"{p.name} / {v.name}",
                 "price": f"{v.effective_price:.0f}", "ab_price": f"{v.effective_ab_shop_price:.0f}"
                 if v.ab_shop_price is not None or p.ab_shop_price is not None else "",
                 "mitra": mitra.get(p.pk, {}), "lists": {**lists.get(p.pk, {}), **variant_lists.get(v.pk, {})},
-                "pick": True, "stock": v.available_shown,
+                "pick": True, "stock": v.available_shown, "barcode": v.barcode or "",
                 "img": (v.group.image.url if v.group_id and v.group.image else photo),
                 "var": " · ".join(x for x in ((v.group.name if v.group_id else v.name), v.size if v.group_id else "") if x),
                 "base_name": p.name})
@@ -287,13 +319,14 @@ def _initial(store, source, mode, prefill):
             "on_credit": source.status != Invoice.STATUS_PAID if mode == "edit" else False,
             "warehouse": str(source.warehouse_id or ""),   # a copy sells from the same location
             "salesperson": str(source.salesperson_id or ""),
+            "paid_to": str(getattr(_settled(source), "bank_account_id", "") or ""),   # where its money went
             "lines": _rows(lines)}
     return {"customer": prefill, "buyer_name": prefill.name if prefill else "",
         "company_name": prefill.company_name if prefill else "", "npwp": prefill.npwp if prefill else "",
         "phone": prefill.phone if prefill else "", "address": prefill.address if prefill else "",
         "channel": "manual", "reference": "", "notes": "", "issued_on": timezone.localdate(),
         "courier": "", "tracking_number": "", "partner_id": "", "due_date": None, "discount": "", "shipping": "", "on_credit": False, "lines": [],
-        "salesperson": str(prefill.salesperson_id or "") if prefill else ""}
+        "salesperson": str(prefill.salesperson_id or "") if prefill else "", "paid_to": ""}
 
 
 @login_required(login_url=LOGIN)
@@ -363,6 +396,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
         may_override_credit=can(request.user, store, "sales.credit"),
         today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store, request.user),
+        money_accounts=_money_accounts(store), settled_payment=_settled(source) if editing else None,
         salespeople=list(salespeople.active(store)),
         draft=draft, drafts=[] if editing else invoice_drafts.InvoiceDraft.objects.filter(store=store)
             .select_related("created_by")))
@@ -389,7 +423,8 @@ def create_from_post(store, post, *, actor, override=False):
         phone=post.get("phone", "-"), customer=customer, issued_on=issued_on, notes=post.get("notes", ""),
         courier=post.get("courier", ""), tracking_number=post.get("tracking_number", ""),
         partner=_partner(store, post.get("partner_id")), credit_check=not override, prices_include_tax=inclusive,
-        salesperson=salespeople.find(store, post.get("salesperson")))
+        salesperson=salespeople.find(store, post.get("salesperson")),
+        paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
 
 
 def _update_from_post(source, post, *, actor, locks, override=False):
@@ -415,12 +450,20 @@ def _update_from_post(source, post, *, actor, locks, override=False):
         shipping=_number(post.get("shipping")) if lines is not None else None,
         rounding=rounding, prices_include_tax=inclusive if lines is not None else None,
         actor=actor, credit_check=not override)
+    if post.get("paid_to"):   # a cash sale's money moved to the account it really went into
+        move_settled_payment(invoice, _paid_to(store, post.get("paid_to")), actor=actor)
     if "salesperson" in post:   # attribution only: changes even after the amounts lock
         salespeople.assign(invoice, salespeople.find(store, post.get("salesperson")), actor=actor)
     Order.objects.filter(pk=invoice.order_id).update(
         courier_code=post.get("courier", "").strip().lower()[:40],
         tracking_number=post.get("tracking_number", "").strip()[:100])
     return invoice
+
+
+def _settled(invoice):
+    """The payment a cash sale got when it was issued, if any (its account can still be changed on the edit form)."""
+    from .posting import SETTLED_ON_ISSUE
+    return invoice.payments.filter(note=SETTLED_ON_ISSUE).select_related("bank_account").first() if invoice else None
 
 
 def _from_post(store, post, initial):
@@ -436,6 +479,7 @@ def _from_post(store, post, initial):
         "issued_on": parse_date(post.get("issued_on", "")) or timezone.localdate(),
         "due_date": parse_date(post.get("due_date", "")),
         "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", ""),
+        "paid_to": post.get("paid_to", ""),
         "salesperson": post.get("salesperson", "")})
     try:
         initial["lines"] = _rows(_post_lines(post, store))
@@ -550,6 +594,7 @@ def _multi(request, store):
     vat_rate, _ = vat_for(store, Decimal(100))
     return render(request, "merchant/invoice_multi.html", _merchant_context(request, store,
         cards=cards, error_key=error_key, vat_rate=vat_rate, today=timezone.localdate().isoformat(),
+        money_accounts=_money_accounts(store),
         catalog=_catalog(store), terms=TERMS, idem_key=idempotency.new_key(),
         price_lists=__import__("apps.tax.pricing", fromlist=["lists_for_form"]).lists_for_form(store),
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}], warehouses=_warehouses(store, request.user),

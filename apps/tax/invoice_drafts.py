@@ -104,7 +104,7 @@ def issue(store, drafts, *, actor, override=False):
 # Each card posts its fields as ``c<k>-<field>`` (``c3-buyer_name``, ``c3-product[]``); ``card`` lists the
 # keys in page order. Choices made once for the page (channel, warehouse, prices with PPN) are copied into
 # every card, so each card reads exactly like one submitted invoice form.
-SHARED = ("channel", "warehouse", "prices_include_tax")
+SHARED = ("channel", "warehouse", "prices_include_tax", "paid_to")   # paid_to: "Diterima di" for Lunas cards
 LINE_FIELDS = ("product[]", "description[]", "qty[]", "unit_price[]", "line_discount[]")
 RETURN = "return"       # a card's ``type``: a sale (default) or goods coming back (a nota kredit)
 RETURN_FIELDS = ("ret_item[]", "ret_qty[]", "ret_restock[]")

@@ -233,7 +233,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         external_order_id="", discount=0, shipping=0, on_credit=False, due_date=None, actor=None,
         courier="", tracking_number="", partner=None, delivered_costs=None, sales_order=None,
         warehouse=None, number_series=None, rounding=0, cost_center=None, credit_check=False,
-        prices_include_tax=False, salesperson=None):
+        prices_include_tax=False, salesperson=None, paid_to=None):
     """Create the order, take its stock, and issue the invoice. Returns the invoice. Stock leaves
     the shelf with the invoice and the cost of those goods is booked with it, so the two cannot
     disagree; a shortage refuses the invoice (``StockShortage``).
@@ -244,6 +244,9 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
     ("POS") numbers the invoice from its own sequence instead of the INV series. ``rounding``
     (signed) is added to the total and booked to Pembulatan penjualan (4950): a register rounds what
     the buyer pays to whole rupiah. ``cost_center`` is the outlet the sale counts for.
+
+    ``paid_to`` (a ``BankAccount``) is where a sale issued as paid was paid into ("Diterima di"): cash, a bank or an
+    e-wallet; without it the payment goes to Kas (1100). A marketplace sale ignores it (the money is with 1300).
 
     ``salesperson`` (Penjual) is who the sale counts for; empty takes the customer's own (``Customer.salesperson``).
 
@@ -283,8 +286,12 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
             item.unit_cost = delivered_costs.get((item.product_id, item.variant_id),
                 delivered_costs.get(item.product_id))
             item.save(update_fields=["unit_cost"])
-    invoice, _ = issue_invoice_for_order(order, issued_on=issued_on, notes=notes, number_series=number_series,
-        rounding=rounding, cost_center=cost_center)
+    if paid_to is not None and paid_to.store_id != store.pk:
+        raise InvoiceError("Rekening penerima tidak ditemukan.")
+    from .posting import paid_into
+    with paid_into(None if on_credit else paid_to):
+        invoice, _ = issue_invoice_for_order(order, issued_on=issued_on, notes=notes, number_series=number_series,
+            rounding=rounding, cost_center=cost_center)
     _write_items(invoice, lines)  # keeps services and per-line discounts; the order has only goods
     patch = {"buyer_name": _buyer_label(buyer_name, company_name), "warehouse": warehouse,
         "prices_include_tax": bool(prices_include_tax),
@@ -307,6 +314,30 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
 # ---------------------------------------------------------------------------
 # Editing an issued invoice
 # ---------------------------------------------------------------------------
+
+def move_settled_payment(invoice, bank_account, *, actor=None):
+    """Point a cash sale's own payment ("Lunas saat invoice diterbitkan") at another money account: its entry is
+    reversed and booked again. Refused once that money was matched on a bank statement."""
+    from apps.accounting.ledger import live_entry, reverse_source
+    from apps.accounting.models import BankStatementLine
+
+    from .posting import SETTLED_ON_ISSUE, method_for, post_invoice_payment
+    payment = invoice.payments.filter(note=SETTLED_ON_ISSUE).first()
+    if payment is None or bank_account is None or payment.bank_account_id == bank_account.pk:
+        return False
+    if bank_account.store_id != invoice.store_id:
+        raise InvoiceError("Rekening penerima tidak ditemukan.")
+    entry = live_entry(invoice.store, "invoice_payment", payment.pk)
+    if entry and BankStatementLine.objects.filter(matched_line__entry=entry).exists():
+        raise InvoiceError("Pembayaran invoice ini sudah dicocokkan di rekonsiliasi bank, jadi rekening penerimanya "
+            "tidak bisa diganti.")
+    reverse_source(invoice.store, "invoice_payment", payment.pk, actor=actor,
+        memo=f"Pindah rekening penerima {invoice.number}")
+    payment.bank_account, payment.method = bank_account, method_for(bank_account)
+    payment.save(update_fields=["bank_account", "method"])
+    post_invoice_payment(payment, actor=actor)
+    return True
+
 
 def invoice_locks(invoice):
     """Why the amounts of an invoice can no longer be edited (empty: they can). Money that has

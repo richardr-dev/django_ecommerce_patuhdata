@@ -3,6 +3,8 @@
 An order paid through a gateway or a marketplace is booked by its payment, so its invoice is
 only a document. Every other invoice (written by hand, sold on credit, B2B) is booked here: the
 sale against Piutang usaha when issued, and each payment received against that receivable."""
+import contextlib
+import contextvars
 import logging
 
 from django.db import transaction
@@ -44,6 +46,25 @@ logger = logging.getLogger(__name__)
 
 UNPOSTED_STATUSES = {Invoice.STATUS_DRAFT, Invoice.STATUS_VOID}
 SETTLED_ON_ISSUE = "Lunas saat invoice diterbitkan"
+
+# The money account a sale issued as paid was paid into ("Diterima di" on the invoice form). Set around the issue by
+# ``sales.create_sales_invoice(paid_to=)``; without it the payment goes to Kas (1100) as before.
+_PAID_INTO = contextvars.ContextVar("paid_into", default=None)
+
+
+@contextlib.contextmanager
+def paid_into(bank_account):
+    token = _PAID_INTO.set(bank_account)
+    try:
+        yield
+    finally:
+        _PAID_INTO.reset(token)
+
+
+def method_for(bank_account):
+    """How money reached ``bank_account``: cash in hand, an e-wallet / QRIS, or a bank transfer."""
+    return {"cash": InvoicePayment.METHOD_CASH, "ewallet": InvoicePayment.METHOD_QRIS}.get(
+        getattr(bank_account, "kind", ""), InvoicePayment.METHOD_TRANSFER)
 
 
 def booked_by_invoice(invoice):
@@ -172,9 +193,10 @@ def sync_invoice(invoice, *, actor=None):
             and not invoice.payments.exists()):
         # Issued as already paid (cash sale, marketplace sale typed in by hand): record the
         # payment the status claims, so the receivable closes and the invoice shows no balance.
+        into = None if invoice.order.channel in PLATFORMS else _PAID_INTO.get()
         method = (InvoicePayment.METHOD_MARKETPLACE if invoice.order.channel in PLATFORMS
-            else InvoicePayment.METHOD_OTHER)
-        InvoicePayment.objects.create(invoice=invoice, paid_on=invoice.issued_on,
+            else method_for(into) if into is not None else InvoicePayment.METHOD_OTHER)
+        InvoicePayment.objects.create(invoice=invoice, paid_on=invoice.issued_on, bank_account=into,
             amount=invoice.total, method=method, note=SETTLED_ON_ISSUE, recorded_by=actor)
     for payment in invoice.payments.all():
         post_invoice_payment(payment, actor=actor)

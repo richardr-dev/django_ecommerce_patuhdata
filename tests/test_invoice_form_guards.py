@@ -80,8 +80,83 @@ class InvoiceFormGuardTests(TestCase):
         self.assertEqual(reply.status_code, 302)
         self.assertEqual(made.total, Decimal(190000))   # the size's own price
 
+    def test_a_sku_typed_without_picking_is_the_product_not_a_service(self):
+        from apps.orders.models import OrderItem
+        self.refused(self.post(text="KAOS", price="1000")[0], "pilih ukuran/warnanya")   # a parent's SKU
+        reply, made = self.post(text="topi", price="")   # just the SKU, any case
+        self.assertEqual(reply.status_code, 302)
+        self.assertEqual(made.total, Decimal(69000))
+        self.assertEqual(OrderItem.objects.get(order=made.order).product, self.topi)   # stock and HPP follow
+        self.assertEqual(InventoryLevel.objects.get(product=self.topi).on_hand, 49)
+
     def test_a_typed_date_is_kept(self):
         day = self.today - timedelta(days=2)
         reply, made = self.post(product=str(self.topi.pk), issued_on=day.strftime("%d/%m/%Y"), price="55.000")
         self.assertEqual(reply.status_code, 302)
         self.assertEqual((made.issued_on, made.total), (day, Decimal(55000)))
+
+
+class PaidIntoTests(TestCase):
+    """"Diterima di" (2026-12-10): a Lunas invoice's money lands in the cash, bank or e-wallet account chosen, so cash
+    balances and bank reconciliation agree. Before, every cash sale went to Kas (1100)."""
+
+    def setUp(self):
+        from apps.accounting.bank import add_bank_account
+        self.owner = User.objects.create_user("seller")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma")
+        self.warehouse = Warehouse.objects.create(store=self.store, name="Gudang Utama", code="MAIN")
+        self.topi = Product.objects.create(store=self.store, sku="TOPI", slug="topi", name="Topi", price=69000,
+            cost_price=20000)
+        InventoryLevel.objects.create(warehouse=self.warehouse, product=self.topi, on_hand=50)
+        self.cash = add_bank_account(self.store, name="Kas toko", kind="cash")
+        self.bca = add_bank_account(self.store, name="BCA", bank_name="BCA", account_number="123")
+        self.client = Client()
+        self.client.force_login(self.owner)
+
+    def post(self, url=URL, **fields):
+        data = {"idem": uuid.uuid4().hex, "buyer_name": "Budi", "phone": "0812", "address": "Jl. A",
+            "channel": "manual", "payment_status": "paid", "issued_on": timezone.localdate().isoformat(),
+            "product[]": [str(self.topi.pk)], "description[]": [""], "qty[]": ["1"], "unit_price[]": ["69000"],
+            "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""], **fields}
+        return self.client.post(url, data)
+
+    def booked_to(self, invoice):
+        from apps.accounting.ledger import live_entry
+        payment = invoice.payments.get()
+        entry = live_entry(self.store, "invoice_payment", payment.pk)
+        return payment, {line.account.code for line in entry.lines.all() if line.debit}
+
+    def test_a_cash_sale_lands_in_the_chosen_account_and_can_be_moved(self):
+        page = self.client.get(URL)
+        self.assertContains(page, "Diterima di")
+        self.assertEqual(self.post(paid_to=str(self.bca.pk)).status_code, 302)
+        invoice = Invoice.objects.get(store=self.store)
+        payment, debited = self.booked_to(invoice)
+        self.assertEqual((payment.bank_account, payment.method, invoice.status), (self.bca, "transfer", "paid"))
+        self.assertEqual(debited, {self.bca.account.code})
+        edit = f"/books/sales/invoices/{invoice.pk}/edit/"
+        self.assertContains(self.client.get(edit), "Diterima di")
+        reply = self.client.post(edit, {"buyer_name": "Budi", "issued_on": invoice.issued_on.isoformat(),
+            "product[]": [str(self.topi.pk)], "description[]": [""], "qty[]": ["1"], "unit_price[]": ["69000"],
+            "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""], "paid_to": str(self.cash.pk)})
+        self.assertEqual(reply.status_code, 302)
+        payment, debited = self.booked_to(invoice)
+        self.assertEqual((payment.bank_account, payment.method), (self.cash, "cash"))
+        self.assertEqual(debited, {self.cash.account.code})
+
+    def test_credit_and_marketplace_sales_ignore_it(self):
+        self.post(paid_to=str(self.bca.pk), payment_status="credit")
+        self.assertFalse(Invoice.objects.get(store=self.store).payments.exists())
+        self.post(paid_to=str(self.bca.pk), channel="shopee")
+        payment = Invoice.objects.filter(store=self.store, status="paid").get().payments.get()
+        self.assertEqual((payment.bank_account, payment.method), (None, "marketplace"))
+
+    def test_banyak_invoice_shares_the_account_over_its_cards(self):
+        card = {"c1-buyer_name": "Budi", "c1-payment_status": "paid", "c1-issued_on": timezone.localdate().isoformat(),
+            "c1-product[]": [str(self.topi.pk)], "c1-description[]": [""], "c1-qty[]": ["2"],
+            "c1-unit_price[]": ["69000"], "c1-line_discount[]": [""]}
+        reply = self.client.post(URL, {"multi": "1", "idem": uuid.uuid4().hex, "card": ["1"], "channel": "manual",
+            "paid_to": str(self.bca.pk), **card})
+        self.assertEqual(reply.status_code, 302, reply.content.decode()[:300])
+        payment = Invoice.objects.get(store=self.store).payments.get()
+        self.assertEqual(payment.bank_account, self.bca)

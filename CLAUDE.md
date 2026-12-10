@@ -259,6 +259,19 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   service line needs a typed price (0 allowed); a product with active variants cannot be sold from its parent.
   `sales.check_amounts` (create and edit): no negative discount or ongkir (a negative ongkir was a database error
   page), the invoice discount never above the lines, due date never before the invoice date.
+- **Diterima di and daily entry** (2026-12-10, user: "continue the sales invoice, single and multiple, the client will
+  use it the most"; tests `PaidIntoTests` and `test_a_sku_typed_*` in `tests/test_invoice_form_guards.py`): a Lunas
+  invoice is paid into the money account chosen ("Diterima di" on the single form, "Uang invoice Lunas diterima di" in
+  Banyak invoice's shared settings, `invoice_drafts.SHARED` has `paid_to`; last choice remembered per device
+  `pd-paid-to`): `create_sales_invoice(paid_to=)` sets `posting.paid_into` around the issue, so the automatic
+  "Lunas saat invoice diterbitkan" payment carries that `bank_account` and `method_for` (cash / transfer / qris);
+  marketplace sales ignore it (1300). The edit form moves it (`sales.move_settled_payment`: reverse + post, refused once
+  matched in bank reconciliation). Without it the payment still goes to Kas 1100. A line whose text is exactly a SKU
+  or barcode is that product on the server (`_by_code`), and Banyak invoice's picker matches SKU/barcode too (it used to
+  become a service line without stock or HPP). The single form's lines fit their card (container query `invlines`,
+  two rows per line under 820px; Jumlah and × were off-screen at 1280-1440px); Enter in a line never submits (Barang →
+  Qty → Harga → next line), picking a product jumps to Qty, an exact SKU/barcode is listed first, and Enter on an empty
+  product box picks nothing (it used to add the first catalog item).
 - **The invoice form takes PPN-inclusive prices and a sales location**: "Harga sudah termasuk PPN"
   (`prices_include_tax=1`) runs `tax/sales.py:from_inclusive`, which backs each price and discount out to before PPN with
   `exclusive_price` and returns the leftover cents as `rounding` (Pembulatan 4950), so the total is what was typed. The
