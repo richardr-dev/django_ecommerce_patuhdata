@@ -90,6 +90,7 @@
     <dl class="dp-meta">
       <div><dt>Tanggal invoice</dt><dd>{{ invoice.issued_on|date:"d M Y" }}</dd></div>
       <div><dt>Jatuh tempo</dt><dd>{{ invoice.due_date|date:"d M Y"|default:"Saat diterima" }}</dd></div>
+      {% if invoice.early_pay_label %}<div><dt>Syarat pembayaran</dt><dd>{{ invoice.early_pay_label }} · diskon {{ invoice.early_pay_percent_shown }}% bila lunas s.d. {{ invoice.early_pay_until|date:"d M Y" }}</dd></div>{% endif %}
       <div><dt>No. pesanan</dt><dd>{{ invoice.order_number|default:"—" }}</dd></div>
       <div><dt>Channel</dt><dd>{{ order.get_channel_display }}{% if order.ab_shop_source %} · {{ order.get_ab_shop_source_display }}{% endif %}</dd></div>
       {% if invoice.warehouse %}<div><dt>Dijual dari</dt><dd>{{ invoice.warehouse.name }}</dd></div>{% endif %}

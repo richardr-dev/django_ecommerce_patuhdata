@@ -121,6 +121,9 @@
       {% if invoice.due_date %}
       <div class="meta-row">Jatuh Tempo: <strong>{{ invoice.due_date|date:"d M Y" }}</strong></div>
       {% endif %}
+      {% if invoice.early_pay_label %}
+      <div class="meta-row">Syarat Bayar: <strong>{{ invoice.early_pay_label }}</strong> (diskon {{ invoice.early_pay_percent_shown }}% bila lunas s.d. {{ invoice.early_pay_until|date:"d M Y" }})</div>
+      {% endif %}
       {% if invoice.order.invoice_number %}
       <div class="meta-row">No. Order: <strong>{{ invoice.order.invoice_number }}</strong></div>
       {% endif %}

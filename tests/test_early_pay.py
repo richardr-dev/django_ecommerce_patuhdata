@@ -62,3 +62,21 @@ class EarlyPayTests(Base):
         self.client.post(url, {"action": "early_pay"})
         self.assertEqual(Invoice.objects.get(pk=invoice.pk).amount_due, Decimal(1_087_800))
         self.assertNotContains(self.client.get(url), "Terapkan diskon bayar cepat")
+
+    def test_the_terms_print_on_every_buyer_document(self):
+        """2,5/10 n/30 issued today: the discount applies until today + 10 days; the PDF, the invoice page and the
+        buyer link all say so in the buyer's words."""
+        from django.template.loader import render_to_string
+        invoice = self.make(early_pay_percent=Decimal("2.5"), early_pay_days=10)
+        self.assertEqual((invoice.early_pay_label, invoice.early_pay_percent_shown), ("2.5/10 n/30", "2,5"))
+        self.assertEqual(invoice.early_pay_until, self.today + timedelta(days=10))
+        self.client.force_login(self.owner)
+        until = (self.today + timedelta(days=10)).strftime("%d")
+        pdf = render_to_string("merchant/invoice_pdf.html", {"invoices": [invoice]})
+        page = self.client.get(reverse("merchant-invoice-detail", kwargs={"invoice_id": invoice.id})).content.decode()
+        for html in (pdf, page):
+            self.assertIn("2.5/10 n/30", html)
+            self.assertIn("diskon 2,5% bila lunas s.d. " + until, html)
+        plain = self.make()
+        self.assertNotIn("Syarat Bayar", render_to_string("merchant/invoice_pdf.html", {"invoices": [plain]}))
+        self.assertIsNone(plain.early_pay_until)

@@ -599,7 +599,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   unit); a hint only, never fills the price. **Diskon bayar cepat** (`tax/early_pay.py`, `Customer.early_pay_percent/days`,
   `Invoice.early_pay_percent/days`, migrations `shops/0044`, `tax/0031`): the terms are a promise, nothing is booked at
   issue (`create_sales_invoice(early_pay_percent=, early_pay_days=)`, blank = the customer's, typed 0 = none; printed as
-  "2/10 n/30" on the buyer page). "Terapkan diskon bayar cepat" on the invoice page (`action=early_pay`, `sales.edit`,
+  "2/10 n/30 (diskon 2% bila lunas s.d. <date>)" on the invoice page, PDF and buyer link: `Invoice.early_pay_label`,
+  `early_pay_percent_shown`, `early_pay_until`). "Terapkan diskon bayar cepat" on the invoice page (`action=early_pay`, `sales.edit`,
   audit `invoice.early_pay_taken`) makes one credit note "Diskon bayar cepat" (`receipt_import._discount_note`, PPN backed
   out) for the percent of what is still owed, once, up to the deadline. Pages for the terms: invoice form (new and
   duplicate) and the customer's Ketentuan penjualan.

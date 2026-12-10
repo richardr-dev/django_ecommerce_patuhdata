@@ -156,6 +156,18 @@ class Invoice(models.Model):
         from . import early_pay
         return early_pay.label(self)
 
+    @property
+    def early_pay_percent_shown(self):
+        """The early-payment percent as a buyer reads it: "2", "2,5" (never "2.00")."""
+        percent = self.early_pay_percent or 0
+        return f"{percent.normalize():f}".replace(".", ",") if percent else "0"
+
+    @property
+    def early_pay_until(self):
+        """The last day the early-payment discount applies, or None without early-payment terms."""
+        from . import early_pay
+        return early_pay.deadline(self) if self.early_pay_label else None
+
     def __str__(self):
         return self.number
 
