@@ -57,6 +57,20 @@ def from_inclusive(store, lines, discount=0):
     return converted, converted_discount, money(typed - total)
 
 
+def check_amounts(lines, discount, shipping, issued_on=None, due_date=None):
+    """Invoice-level figures a person types: never negative, the discount never above the lines, and the due date
+    not before the invoice date (a negative ongkir used to stop at a database error page)."""
+    discount, shipping = Decimal(discount or 0), Decimal(shipping or 0)
+    if discount < 0:
+        raise InvoiceError("Diskon invoice tidak boleh negatif.")
+    if shipping < 0:
+        raise InvoiceError("Ongkir tidak boleh negatif.")
+    if discount > sum((line_net(line) for line in lines), Decimal(0)):
+        raise InvoiceError("Diskon invoice melebihi jumlah barisnya.")
+    if issued_on and due_date and due_date < issued_on:
+        raise InvoiceError("Jatuh tempo tidak boleh sebelum tanggal invoice.")
+
+
 def clean_lines(lines):
     """Drop empty rows and refuse a half-filled one."""
     kept = []
@@ -245,8 +259,9 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         check_warehouse(store, warehouse)
     except StockError as exc:
         raise InvoiceError(str(exc)) from exc
-    short = False if delivered_costs is not None else _check_stock(store, lines, actor, warehouse)
     issued_on = issued_on or timezone.localdate()
+    check_amounts(lines, discount, shipping, issued_on, due_date if on_credit else None)
+    short = False if delivered_costs is not None else _check_stock(store, lines, actor, warehouse)
     discount, shipping = Decimal(discount or 0), Decimal(shipping or 0)
     subtotal, tax, total = price_lines(lines, discount, shipping, store=store)
     rounding = Decimal(rounding or 0)
@@ -356,6 +371,7 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
         lines = clean_lines(lines)
         discount = Decimal(discount if discount is not None else invoice.discount)
         shipping = Decimal(shipping if shipping is not None else invoice.shipping)
+        check_amounts(lines, discount, shipping)
         same = (_signature(lines) == _signature(invoice_lines(invoice))
             and discount == invoice.discount and shipping == invoice.shipping)
         if not same:
@@ -364,6 +380,8 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
                 raise InvoiceError("Jumlah invoice tidak bisa diubah karena " + ", ".join(locks)
                     + ". Koreksi lewat nota kredit.")
             amounts_changed = True
+    if issued_on and due_date and due_date < issued_on:
+        raise InvoiceError("Jatuh tempo tidak boleh sebelum tanggal invoice.")
     date_changed = issued_on != invoice.issued_on
     settled = [p for p in invoice.payments.all() if p.note == SETTLED_ON_ISSUE]
 

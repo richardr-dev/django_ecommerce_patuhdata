@@ -58,7 +58,7 @@ class ReceivedReturnTests(Base):
         self.assertEqual(ret.status, "refunded")
         self.assertEqual(ret.credit_note.items.get().quantity, 2)   # 0 = every unit
         self.assertEqual(self.on_hand(self.kabel), 98)
-        self.assertFalse(InventoryMovement.objects.filter(source_type="credit_note").exists())
+        self.assertFalse(InventoryMovement.objects.filter(source_type="credit_note").exclude(kind="return_kept").exists())
         self.assertEqual(self.checks(), ("ok", "ok"))
 
     def test_goods_kept_for_promotion_move_their_cost_to_6250(self):

@@ -250,6 +250,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   before PPN with the invoice discount spread by value, shipping and rounding out, void and opening invoices out;
   credit notes on their own date (before PPN) as Retur; HPP = `OrderItem.unit_cost` less restocked cost; every grouping
   adds up to the same totals (pinned). Lines without a cost price are counted and warned.
+- **Invoice form guards** (2026-12-10, user: "sales invoice, search for the flaws and fix"; tests
+  `tests/test_invoice_form_guards.py`): numbers are read strictly (`invoice_form_views._number`: 1.250.000 / Rp 89.000 /
+  89.000,50; "1e3" or "12abc" refused, the bank reader would make them 13 and 12); dates `_date` read 2026-12-31 or
+  31/12/2026 and refuse anything else (before, it silently became today); a date more than 31 days ahead is refused;
+  Tempo without a due date takes the customer's terms, else 30 days (`DEFAULT_TERMS_DAYS`; it used to have none and
+  never went overdue); a goods line without a price takes mitra price → customer's price list → catalog price, a
+  service line needs a typed price (0 allowed); a product with active variants cannot be sold from its parent.
+  `sales.check_amounts` (create and edit): no negative discount or ongkir (a negative ongkir was a database error
+  page), the invoice discount never above the lines, due date never before the invoice date.
 - **The invoice form takes PPN-inclusive prices and a sales location**: "Harga sudah termasuk PPN"
   (`prices_include_tax=1`) runs `tax/sales.py:from_inclusive`, which backs each price and discount out to before PPN with
   `exclusive_price` and returns the leftover cents as `rounding` (Pembulatan 4950), so the total is what was typed. The

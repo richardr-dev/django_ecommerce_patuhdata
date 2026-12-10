@@ -1,5 +1,7 @@
 """The one invoice form: new, edit and duplicate are the same page, and a customer can be added
 to the CRM from inside it."""
+import re
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -47,14 +49,54 @@ TERMS = [("0", "Lunas saat diterima"), ("7", "7 hari"), ("14", "14 hari"), ("30"
     ("45", "45 hari"), ("60", "60 hari")]
 
 
+AMOUNT = re.compile(r"^(?i:rp\.?)?\s*[-+]?[\d.,\s]+$")
+LATEST_DAYS_AHEAD = 31
+DEFAULT_TERMS_DAYS = 30   # a date further ahead is a typo (2027 for 2026) that would also take the next year's number
+
+
 def _number(text, default=Decimal(0)):
+    """A number typed in the form: 1.250.000, Rp 89.000, 89.000,50, 2. Anything else ("1e3", "12abc", which the bank
+    statement reader would turn into 13 and 12) is refused with the text, never guessed."""
     text = str(text or "").strip()
     if not text:
         return default
-    parsed = parse_amount(text)
+    parsed = parse_amount(text) if AMOUNT.match(text) else None
     if parsed is None:
-        raise InvalidOperation(text)
+        raise InvoiceError(f"Angka tidak terbaca: “{text[:30]}”. Tulis angka saja, mis. 150.000.")
     return parsed
+
+
+def _date(text, label):
+    """A date from the form: 2026-12-31 (the date box) or 31/12/2026 typed. Empty is None; anything unreadable is
+    refused rather than quietly becoming today."""
+    text = str(text or "").strip()
+    if not text:
+        return None
+    value = parse_date(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else None
+    match = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", text)
+    if value is None and match:
+        import datetime
+        try:
+            value = datetime.date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+        except ValueError:
+            value = None
+    if value is None:
+        raise InvoiceError(f"{label} tidak terbaca: “{text[:20]}”. Pilih tanggal dari kalender.")
+    return value
+
+
+def _dates(post, on_credit, customer):
+    """Invoice date and due date, checked: not far in the future, a credit sale needs a due date."""
+    issued_on = _date(post.get("issued_on"), "Tanggal invoice") or timezone.localdate()
+    if (issued_on - timezone.localdate()).days > LATEST_DAYS_AHEAD:
+        raise InvoiceError(f"Tanggal invoice {issued_on:%d/%m/%Y} terlalu jauh ke depan. Periksa tahunnya.")
+    due = _date(post.get("due_date"), "Jatuh tempo")
+    if due is None and on_credit:
+        from .pricing import due_date_for  # the customer's terms fill a due date left empty
+        # Without the customer's terms a Tempo invoice is due in the usual 30 days: before, it had no due date at all and
+        # could never become overdue (aging, reminders and credit hold all read it).
+        due = due_date_for(customer, issued_on) or issued_on + timedelta(days=DEFAULT_TERMS_DAYS)
+    return issued_on, due
 
 
 def _customer(store, value):
@@ -80,9 +122,14 @@ def _partner(store, value):
 
 
 def _post_lines(post, store):
-    """The submitted rows. A row with a product id is stock; one without is a service or fee."""
+    """The submitted rows. A row with a product id is stock; one without is a service or fee. A goods row left without
+    a price takes what the picker would have filled (mitra price, the customer's price list, else the catalog price);
+    a service row needs one typed."""
     from apps.settlements.pricing import partner_price
+
+    from .pricing import customer_price
     partner = _partner(store, post.get("partner_id"))
+    customer = _customer(store, post.get("customer_id"))
     count = len(post.getlist("product[]"))
 
     def column(name):
@@ -96,9 +143,17 @@ def _post_lines(post, store):
         product, variant = _item(store, product_id)
         if not product and not text.strip():
             continue
+        if product and variant is None and product.variants.filter(is_active=True).exists():
+            raise InvoiceError(f"{product.name} punya varian: pilih ukuran/warnanya (SKU varian), bukan produk induknya.")
+        if not str(price or "").strip() and not product:
+            raise InvoiceError(f"Isi harga “{text.strip()[:60]}” (tulis 0 bila memang gratis).")
         unit_price = _number(price)
         if not unit_price and product and partner is not None:
             unit_price = partner_price(partner, product, variant) or unit_price  # the mitra's own price
+        if not str(price or "").strip() and product and not unit_price:
+            listed = customer_price(customer, product, variant)
+            unit_price = listed if listed is not None else (
+                variant.price if variant is not None and variant.price is not None else product.price) or Decimal(0)
         lines.append({"product": product, "variant": variant, "description": text.strip(),
             "qty": _number(qty, Decimal(1)), "unit_price": unit_price,
             "discount": _number(discount), "unit": unit, "note": note, "code": code})
@@ -319,12 +374,8 @@ def create_from_post(store, post, *, actor, override=False):
     customer = _customer(store, post.get("customer_id"))
     lines = _post_lines(post, store)
     clean_lines(lines)
-    issued_on = parse_date(post.get("issued_on", "")) or timezone.localdate()
     on_credit = post.get("payment_status") == "credit"
-    due = parse_date(post.get("due_date", ""))
-    if due is None and on_credit:
-        from .pricing import due_date_for  # the customer's terms fill a due date left empty
-        due = due_date_for(customer, issued_on)
+    issued_on, due = _dates(post, on_credit, customer)
     inclusive = post.get("prices_include_tax") == "1"
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
@@ -352,12 +403,13 @@ def _update_from_post(source, post, *, actor, locks, override=False):
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
         lines, discount, rounding = from_inclusive(store, lines, discount)
+    issued_on = _date(post.get("issued_on"), "Tanggal invoice") or timezone.localdate()
+    due_date = _date(post.get("due_date"), "Jatuh tempo")
     invoice = update_sales_invoice(source, buyer_name=post.get("buyer_name", "").strip() or (
             customer.name if customer else "Pelanggan"), company_name=post.get("company_name", ""),
         buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")), phone=post.get("phone", "-"),
         customer=customer, notes=post.get("notes", ""),
-        issued_on=parse_date(post.get("issued_on", "")) or timezone.localdate(),
-        buyer_address=post.get("address", ""), due_date=parse_date(post.get("due_date", "")),
+        issued_on=issued_on, buyer_address=post.get("address", ""), due_date=due_date,
         external_order_id=post.get("reference", ""), lines=lines,
         discount=discount if lines is not None else None,
         shipping=_number(post.get("shipping")) if lines is not None else None,

@@ -19,8 +19,9 @@ class ExchangeFlowTests(Base):
         self.client.force_login(self.owner)
         self.shoe = Product.objects.create(store=self.store, sku="ZX", name="Zenko X", slug="zenko-xf", price=100_000,
             cost_price=Decimal(60_000))
-        self.black = vg.create_group(self.shoe, name="Black", sku="ZX-BLK", sizes=["41", "42"])
-        self.white = vg.create_group(self.shoe, name="White", sku="ZX-WHT", sizes=["41"])
+        self.black = vg.create_group(self.shoe, name="Black", sizes=["41", "42"],
+            size_skus={"41": "ZX-BLK-41", "42": "ZX-BLK-42"})
+        self.white = vg.create_group(self.shoe, name="White", sizes=["41"], size_skus={"41": "ZX-WHT-41"})
         self.b41 = self.black.sizes.get(sku="ZX-BLK-41")
         self.store.allow_negative_stock = True
         self.store.save(update_fields=["allow_negative_stock"])

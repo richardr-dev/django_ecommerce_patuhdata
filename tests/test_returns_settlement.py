@@ -48,8 +48,8 @@ class RefundReturnTests(Base):
         cogs_before = balances(self.store).get(COGS, 0)
         note = returns.settle_refund(ret, quantities={line.pk: 1}, issued_on=self.today)
         self.assertEqual(self.on_hand(self.kabel), 98)
-        self.assertFalse(InventoryMovement.objects.filter(source_type="credit_note",
-            source_id=str(note.pk)).exists())
+        self.assertFalse(InventoryMovement.objects.filter(source_type="credit_note",   # only the return_kept log line
+            source_id=str(note.pk)).exclude(kind="return_kept").exists())
         self.assertEqual(balances(self.store).get(COGS, 0), cogs_before)
         self.assertTrue(CreditNote.objects.filter(pk=note.pk).exists())
 
