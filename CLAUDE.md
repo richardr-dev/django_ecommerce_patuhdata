@@ -259,6 +259,14 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   service line needs a typed price (0 allowed); a product with active variants cannot be sold from its parent.
   `sales.check_amounts` (create and edit): no negative discount or ongkir (a negative ongkir was a database error
   page), the invoice discount never above the lines, due date never before the invoice date.
+  Second round (2026-12-10, `SecondRoundTests`): a date the person chose must be after `locked_through`
+  (`_open_period`; before, the journal moved silently to the first open day), and `update_sales_invoice` refuses to
+  rebook amounts or date of an invoice whose own date is in a closed period (credit note instead); an edit left without
+  a date keeps the invoice's, an unpaid one left without a due date keeps its due date (else 30 days);
+  `_update_from_post` is one transaction (a refused "Diterima di" move saves nothing); a refused line redraws every
+  typed line as typed (`_raw_rows`; before, a new invoice came back empty); amounts with cents reach the form as
+  33333.33 (`_plain`) and those boxes drop `data-rupiah` (whole rupiah only), so an untouched edit of an imported
+  invoice no longer changes its price; a typed 0 price for a mitra stays 0.
 - **Diterima di and daily entry** (2026-12-10, user: "continue the sales invoice, single and multiple, the client will
   use it the most"; tests `PaidIntoTests` and `test_a_sku_typed_*` in `tests/test_invoice_form_guards.py`): a Lunas
   invoice is paid into the money account chosen ("Diterima di" on the single form, "Uang invoice Lunas diterima di" in

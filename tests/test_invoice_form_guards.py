@@ -160,3 +160,98 @@ class PaidIntoTests(TestCase):
         self.assertEqual(reply.status_code, 302, reply.content.decode()[:300])
         payment = Invoice.objects.get(store=self.store).payments.get()
         self.assertEqual(payment.bank_account, self.bca)
+
+
+class SecondRoundTests(TestCase):
+    """Second round (2026-12-10): a refused line kept the rest of the typing, a date in a closed period was booked on
+    another day, an edit left without a date became today, an untouched edit of a price with cents changed it, and a
+    refused account move left the rest of the edit saved."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user("seller")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma")
+        self.warehouse = Warehouse.objects.create(store=self.store, name="Gudang Utama", code="MAIN")
+        self.topi = Product.objects.create(store=self.store, sku="TOPI", slug="topi", name="Topi", price=69000,
+            cost_price=20000)
+        InventoryLevel.objects.create(warehouse=self.warehouse, product=self.topi, on_hand=50)
+        self.client = Client()
+        self.client.force_login(self.owner)
+        self.today = timezone.localdate()
+
+    def lines(self, rows):
+        keys = ("product[]", "description[]", "qty[]", "unit_price[]", "line_discount[]", "unit[]", "note[]", "code[]")
+        return {key: [row[i] if i < len(row) else "" for row in rows] for i, key in enumerate(keys)}
+
+    def post(self, url=URL, rows=None, **fields):
+        rows = rows or [(str(self.topi.pk), "", "1", "69000")]
+        data = {"idem": uuid.uuid4().hex, "buyer_name": "Budi", "phone": "0812", "address": "Jl. A",
+            "channel": "manual", "payment_status": "paid", "issued_on": self.today.isoformat(),
+            **self.lines(rows), **fields}
+        return self.client.post(url, data)
+
+    def test_a_refused_line_keeps_every_typed_line(self):
+        reply = self.post(rows=[(str(self.topi.pk), "", "3", "69000"), ("", "Jasa jahit", "1", "")])
+        self.assertEqual(reply.status_code, 200)
+        drawn = reply.context["initial"]["lines"]
+        self.assertEqual([(r["product_id"], r["qty"]) for r in drawn], [(str(self.topi.pk), "3"), ("", "1")])
+        self.assertEqual(drawn[1]["text"], "Jasa jahit")
+
+    def test_a_date_in_a_closed_period_is_refused(self):
+        from apps.accounting.models import LedgerLock
+        LedgerLock.objects.create(store=self.store, locked_through=self.today - timedelta(days=10))
+        reply = self.post(issued_on=(self.today - timedelta(days=12)).isoformat())
+        self.assertEqual(reply.status_code, 200)
+        self.assertIn("sudah ditutup", " ".join(str(m) for m in reply.context["messages"]))
+        self.assertFalse(Invoice.objects.filter(store=self.store).exists())
+        self.assertEqual(self.post().status_code, 302)   # today is open
+
+    def test_an_edit_keeps_its_date_and_due_date_when_left_empty(self):
+        past, due = self.today - timedelta(days=5), self.today + timedelta(days=9)
+        self.post(issued_on=past.isoformat(), payment_status="credit", due_date=due.isoformat())
+        invoice = Invoice.objects.get(store=self.store)
+        reply = self.post(f"/books/sales/invoices/{invoice.pk}/edit/", issued_on="", due_date="",
+            buyer_name="Budi Santoso")
+        self.assertEqual(reply.status_code, 302)
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.issued_on, invoice.due_date, invoice.buyer_name), (past, due, "Budi Santoso"))
+
+    def test_an_invoice_in_a_closed_period_is_not_rebooked_by_an_edit(self):
+        from apps.accounting.models import LedgerLock
+        past = self.today - timedelta(days=5)
+        self.post(issued_on=past.isoformat(), payment_status="credit")
+        invoice = Invoice.objects.get(store=self.store)
+        LedgerLock.objects.create(store=self.store, locked_through=past)
+        edit = f"/books/sales/invoices/{invoice.pk}/edit/"
+        reply = self.post(edit, rows=[(str(self.topi.pk), "", "2", "69000")], issued_on=past.isoformat(),
+            payment_status="credit")
+        self.assertIn("periode yang sudah ditutup", " ".join(str(m) for m in reply.context["messages"]))
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.total, Decimal(69000))
+        reply = self.post(edit, issued_on=past.isoformat(), buyer_name="Budi S")   # the buyer may still change
+        self.assertEqual(reply.status_code, 302)
+
+    def test_a_price_with_cents_survives_an_untouched_edit(self):
+        from apps.tax.sales import create_sales_invoice
+        invoice = create_sales_invoice(self.store, lines=[{"product": self.topi, "description": "", "qty": 3,
+            "unit_price": Decimal("33333.33")}], buyer_name="Budi", on_credit=True)
+        edit = f"/books/sales/invoices/{invoice.pk}/edit/"
+        page = self.client.get(edit)
+        self.assertEqual(page.context["initial"]["lines"][0]["price"], "33333.33")
+        reply = self.post(edit, rows=[(str(self.topi.pk), "", "3", "33333.33")], payment_status="credit",
+            issued_on=invoice.issued_on.isoformat())
+        self.assertEqual(reply.status_code, 302)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.items.get().unit_price, Decimal("33333.33"))
+
+    def test_a_refused_account_move_saves_nothing_of_the_edit(self):
+        from apps.accounting.bank import add_bank_account
+        from apps.tax.services import InvoiceError
+        bca = add_bank_account(self.store, name="BCA", bank_name="BCA", account_number="123")
+        self.post()
+        invoice = Invoice.objects.get(store=self.store)
+        from unittest import mock
+        with mock.patch("apps.tax.invoice_form_views.move_settled_payment", side_effect=InvoiceError("dicocokkan")):
+            reply = self.post(f"/books/sales/invoices/{invoice.pk}/edit/", buyer_name="Nama Baru", paid_to=str(bca.pk))
+        self.assertEqual(reply.status_code, 200)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.buyer_name, "Budi")

@@ -151,10 +151,10 @@
       <div class="if-total-rows">
         <div class="flex justify-between"><span>Subtotal</span><span id="s-sub" class="font-semibold">Rp0</span></div>
         <div class="flex items-center justify-between gap-3"><span>Diskon invoice</span>
-          {% if locks %}<span class="font-semibold">{{ initial.discount|default:"0" }}</span>{% else %}<input name="discount" id="i-disc" inputmode="decimal" data-rupiah placeholder="0" value="{{ initial.discount }}" class="if-total-input">{% endif %}</div>
+          {% if locks %}<span class="font-semibold">{{ initial.discount|default:"0" }}</span>{% else %}<input name="discount" id="i-disc" inputmode="decimal" {% if "." not in initial.discount %}data-rupiah {% endif %}placeholder="0" value="{{ initial.discount }}" class="if-total-input">{% endif %}</div>
         {% if vat_rate %}<div class="flex justify-between"><span>PPN {{ vat_rate|floatformat:"-2" }}%<span id="s-vat-incl" hidden> (termasuk)</span></span><span id="s-vat" class="font-semibold">Rp0</span></div>{% endif %}
         <div class="flex items-center justify-between gap-3"><span>Ongkos kirim</span>
-          {% if locks %}<span class="font-semibold">{{ initial.shipping|default:"0" }}</span>{% else %}<input name="shipping" id="i-ship" inputmode="decimal" data-rupiah placeholder="0" value="{{ initial.shipping }}" class="if-total-input">{% endif %}</div>
+          {% if locks %}<span class="font-semibold">{{ initial.shipping|default:"0" }}</span>{% else %}<input name="shipping" id="i-ship" inputmode="decimal" {% if "." not in initial.shipping %}data-rupiah {% endif %}placeholder="0" value="{{ initial.shipping }}" class="if-total-input">{% endif %}</div>
       </div>
     </section>
 
@@ -319,8 +319,13 @@
     tr.querySelector("[name='product[]']").value = d.product_id || "";
     tr.querySelector("[name='description[]']").value = d.product_id ? "" : (d.text || "");
     tr.querySelector("[data-qty]").value = d.qty || "";
-    tr.querySelector("[data-price]").value = d.price || "";
-    tr.querySelector("[data-disc]").value = d.discount || "";
+    // An amount with cents (an imported or PPN-inclusive line) keeps them: the rupiah box would drop them and change
+    // the price on an untouched edit.
+    [["[data-price]", d.price], ["[data-disc]", d.discount]].forEach(function (pair) {
+      var box = tr.querySelector(pair[0]), v = String(pair[1] || "");
+      if (/[.,]\d{1,2}$/.test(v)) box.removeAttribute("data-rupiah");
+      box.value = v;
+    });
     tr.querySelector("[name='code[]']").value = d.code || "";
     tr.querySelector("[name='unit[]']").value = d.unit || "";
     tr.querySelector("[name='note[]']").value = d.note || "";

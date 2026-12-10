@@ -414,6 +414,12 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
     if issued_on and due_date and due_date < issued_on:
         raise InvoiceError("Jatuh tempo tidak boleh sebelum tanggal invoice.")
     date_changed = issued_on != invoice.issued_on
+    if amounts_changed or date_changed:
+        from apps.accounting.ledger import locked_through
+        locked = locked_through(invoice.store)
+        if locked and invoice.issued_on <= locked:   # its entries are in a closed period: never rebooked from here
+            raise InvoiceError(f"Invoice ini ada di periode yang sudah ditutup (sampai {locked:%d/%m/%Y}): "
+                "jumlah dan tanggalnya tidak bisa diubah. Koreksi lewat nota kredit.")
     settled = [p for p in invoice.payments.all() if p.note == SETTLED_ON_ISSUE]
 
     if lines is not None and not amounts_changed:

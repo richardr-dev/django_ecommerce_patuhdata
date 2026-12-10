@@ -86,11 +86,35 @@ def _date(text, label):
     return value
 
 
-def _dates(post, on_credit, customer):
-    """Invoice date and due date, checked: not far in the future, a credit sale needs a due date."""
-    issued_on = _date(post.get("issued_on"), "Tanggal invoice") or timezone.localdate()
+def _plain(value):
+    """An amount for a form box: whole rupiah as 89000, cents kept as 89000.50 (``.0f`` rounded them away, so an
+    untouched edit of an imported invoice with cents changed its price, or was refused once paid)."""
+    value = Decimal(value or 0)
+    return f"{value:.0f}" if value == value.to_integral_value() else f"{value:.2f}"
+
+
+def _open_period(store, issued_on):
+    """A date the person chose must lie in an open period: the journal would otherwise move to the first open day
+    and the invoice would say one month while the books say another."""
+    from apps.accounting.ledger import locked_through
+    locked = locked_through(store)
+    if locked and issued_on <= locked:
+        raise InvoiceError(f"Pembukuan sampai {locked:%d/%m/%Y} sudah ditutup: tanggal invoice harus setelahnya, "
+            "atau buka kembali periodenya di Tutup buku.")
+
+
+def _issue_date(post, store, default):
+    issued_on = _date(post.get("issued_on"), "Tanggal invoice") or default
     if (issued_on - timezone.localdate()).days > LATEST_DAYS_AHEAD:
         raise InvoiceError(f"Tanggal invoice {issued_on:%d/%m/%Y} terlalu jauh ke depan. Periksa tahunnya.")
+    return issued_on
+
+
+def _dates(post, on_credit, customer, store=None):
+    """Invoice date and due date, checked: not far in the future, in an open period, a credit sale gets a due date."""
+    issued_on = _issue_date(post, store, timezone.localdate())
+    if store is not None:
+        _open_period(store, issued_on)
     due = _date(post.get("due_date"), "Jatuh tempo")
     if due is None and on_credit:
         from .pricing import due_date_for  # the customer's terms fill a due date left empty
@@ -166,9 +190,10 @@ def _post_lines(post, store):
         if not str(price or "").strip() and not product:
             raise InvoiceError(f"Isi harga “{text.strip()[:60]}” (tulis 0 bila memang gratis).")
         unit_price = _number(price)
-        if not unit_price and product and partner is not None:
+        typed = bool(str(price or "").strip())
+        if not typed and product and partner is not None:
             unit_price = partner_price(partner, product, variant) or unit_price  # the mitra's own price
-        if not str(price or "").strip() and product and not unit_price:
+        if not typed and product and not unit_price:
             listed = customer_price(customer, product, variant)
             unit_price = listed if listed is not None else (
                 variant.price if variant is not None and variant.price is not None else product.price) or Decimal(0)
@@ -211,9 +236,9 @@ def _rows(lines):
     return [{"product_id": (f"v{line['variant'].pk}" if line.get("variant") else line["product"].pk)
         if line.get("product") else "",
         "text": line["description"] if not line.get("product") else _label(line["product"], line.get("variant")),
-        "qty": f"{Decimal(line['qty']).normalize():f}", "price": f"{Decimal(line['unit_price']):.0f}",
-        "discount": f"{Decimal(line.get('discount') or 0):.0f}" if line.get("discount") else "",
-        "net": f"{line_net(line):.0f}", "unit": line.get("unit", ""), "note": line.get("note", ""),
+        "qty": f"{Decimal(line['qty']).normalize():f}", "price": _plain(line["unit_price"]),
+        "discount": _plain(line.get("discount")) if line.get("discount") else "",
+        "net": _plain(line_net(line)), "unit": line.get("unit", ""), "note": line.get("note", ""),
         "code": line.get("code", "")} for line in lines]
 
 
@@ -313,9 +338,9 @@ def _initial(store, source, mode, prefill):
             "partner_id": order.consignment_partner_id or "",
             "issued_on": source.issued_on if mode == "edit" else timezone.localdate(),
             "due_date": source.due_date if mode == "edit" else None,
-            "discount": f"{discount:.0f}" if discount else "",
+            "discount": _plain(discount) if discount else "",
             "prices_include_tax": source.prices_include_tax,
-            "shipping": f"{source.shipping:.0f}" if source.shipping else "",
+            "shipping": _plain(source.shipping) if source.shipping else "",
             "on_credit": source.status != Invoice.STATUS_PAID if mode == "edit" else False,
             "warehouse": str(source.warehouse_id or ""),   # a copy sells from the same location
             "salesperson": str(source.salesperson_id or ""),
@@ -409,7 +434,7 @@ def create_from_post(store, post, *, actor, override=False):
     lines = _post_lines(post, store)
     clean_lines(lines)
     on_credit = post.get("payment_status") == "credit"
-    issued_on, due = _dates(post, on_credit, customer)
+    issued_on, due = _dates(post, on_credit, customer, store)
     inclusive = post.get("prices_include_tax") == "1"
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
@@ -427,8 +452,10 @@ def create_from_post(store, post, *, actor, override=False):
         paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
 
 
+@transaction.atomic
 def _update_from_post(source, post, *, actor, locks, override=False):
-    """Change an invoice from the form's fields; locked amounts are left as they are."""
+    """Change an invoice from the form's fields; locked amounts are left as they are. One transaction: a refused
+    account move or salesperson leaves the whole edit unsaved, never half of it."""
     store = source.store
     customer = _customer(store, post.get("customer_id"))
     lines = _post_lines(post, store) if not locks else None
@@ -438,8 +465,12 @@ def _update_from_post(source, post, *, actor, locks, override=False):
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
         lines, discount, rounding = from_inclusive(store, lines, discount)
-    issued_on = _date(post.get("issued_on"), "Tanggal invoice") or timezone.localdate()
+    issued_on = _issue_date(post, store, source.issued_on)   # left empty: the invoice keeps its own date
+    if issued_on != source.issued_on:
+        _open_period(store, issued_on)
     due_date = _date(post.get("due_date"), "Jatuh tempo")
+    if due_date is None and source.status != Invoice.STATUS_PAID:   # still owed: it must be able to fall due
+        due_date = source.due_date or issued_on + timedelta(days=DEFAULT_TERMS_DAYS)
     invoice = update_sales_invoice(source, buyer_name=post.get("buyer_name", "").strip() or (
             customer.name if customer else "Pelanggan"), company_name=post.get("company_name", ""),
         buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")), phone=post.get("phone", "-"),
@@ -476,15 +507,46 @@ def _from_post(store, post, initial):
         "partner_id": post.get("partner_id", ""),
         "notes": post.get("notes", ""), "discount": post.get("discount", ""),
         "shipping": post.get("shipping", ""), "on_credit": post.get("payment_status") == "credit",
-        "issued_on": parse_date(post.get("issued_on", "")) or timezone.localdate(),
-        "due_date": parse_date(post.get("due_date", "")),
+        "issued_on": _lenient_date(post.get("issued_on")) or initial.get("issued_on") or timezone.localdate(),
+        "due_date": _lenient_date(post.get("due_date")),
         "prices_include_tax": post.get("prices_include_tax") == "1", "warehouse": post.get("warehouse", ""),
         "paid_to": post.get("paid_to", ""),
         "salesperson": post.get("salesperson", "")})
     try:
         initial["lines"] = _rows(_post_lines(post, store))
-    except (InvalidOperation, InvoiceError):
-        pass
+    except (InvalidOperation, InvoiceError, ValueError):
+        initial["lines"] = _raw_rows(store, post)   # the refused line too, as typed, so it can be corrected
+
+
+def _raw_rows(store, post):
+    """The posted lines exactly as typed, unchecked: what the form redraws when a line itself was refused (before,
+    every typed line vanished and had to be entered again)."""
+    count = len(post.getlist("product[]"))
+
+    def column(name):
+        values = post.getlist(name)
+        return values + [""] * (count - len(values))
+    rows = []
+    for product_id, text, qty, price, discount, unit, note, code in zip(
+            column("product[]"), column("description[]"), column("qty[]"), column("unit_price[]"),
+            column("line_discount[]"), column("unit[]"), column("note[]"), column("code[]"), strict=False):
+        try:
+            product, variant = _item(store, product_id)
+        except InvoiceError:
+            product, variant = None, None
+        if not product and not text.strip():
+            continue
+        rows.append({"product_id": product_id if product else "",
+            "text": _label(product, variant) if product else text.strip(), "qty": qty, "price": price,
+            "discount": discount, "net": "", "unit": unit, "note": note, "code": code})
+    return rows
+
+
+def _lenient_date(text):
+    try:
+        return _date(text, "")
+    except InvoiceError:
+        return None
 
 
 def _draft_pk(value):
