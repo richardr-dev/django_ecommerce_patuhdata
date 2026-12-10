@@ -187,6 +187,9 @@ def _line(text, qty, price, discount, *, products, customer):
     elif product is not None:
         listed = customer_price(customer, product, variant)   # None: the list says nothing, sell at retail
         unit_price = Decimal(listed if listed is not None else (variant.effective_price if variant else product.price))
+    elif _looks_like_sku(text):
+        return None, (f"SKU “{text}” belum ada di katalog: cocokkan di daftar “SKU belum dikenal” di bawah, "
+            "atau tambahkan produknya")
     else:
         return None, f"“{text}” bukan SKU produk; isi harganya untuk baris jasa"
     if product is None and _looks_like_sku(text):
@@ -430,7 +433,11 @@ def suggest_sku(code, catalog):
         return same[0]
     starts = [sku for sku in catalog if lowered.startswith(sku) and lowered[len(sku):len(sku) + 1] in {"-", "_", " ",
         ".", "/"}]
-    return max(starts, key=len) if starts else ""
+    if starts:
+        return max(starts, key=len)
+    # The first letters left off (2602-38 for M2602-38): only when exactly one catalog SKU ends that way.
+    ends = [sku for sku in catalog if sku.endswith(lowered) and sku != lowered and sku[:-len(lowered)].isalpha()]
+    return ends[0] if len(ends) == 1 else ""
 
 
 def catalog_codes(store):
@@ -794,7 +801,12 @@ def _run_job(job, deadline):
         job.first_number = job.first_number or made[0].number
         job.last_number = made[-1].number
         job.save(update_fields=["made", "first_number", "last_number", "updated_at"])
-    if not pending:
+    if pending:
+        # Out of time with invoices left: back in the queue, so the next worker pass carries on at once (left
+        # "running", it waited STALE_AFTER before anyone took it over, and a big upload crawled).
+        job.status = InvoiceBatchJob.QUEUED
+        job.save(update_fields=["status", "updated_at"])
+    else:
         job.status, job.finished_at = InvoiceBatchJob.DONE, timezone.now()
         job.save(update_fields=["status", "finished_at", "updated_at"])
         if job.created_by_id:

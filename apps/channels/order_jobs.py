@@ -88,6 +88,10 @@ def run_job(job, deadline=None):
     try:
         while job.position < job.total:
             if deadline is not None and time.monotonic() >= deadline:
+                # Out of time: back in the queue so the next worker pass carries on at once (left "running", it
+                # waited STALE_AFTER before being taken over and a large file crawled).
+                job.status = OrderImportJob.QUEUED
+                job.save(update_fields=["status", "updated_at"])
                 return job
             part = [_decode(data) for data in job.orders[job.position:job.position + CHUNK]]
             summary = import_orders(job.channel, part, file_name=job.file_name, imported_by=job.created_by,

@@ -2,8 +2,11 @@
 the rows the two bulk pages already understand: ``invoice_rows`` for Buat banyak invoice (tab separated, the
 paste format) and ``receipt_rows`` for Impor penerimaan. Nothing is written here; the pages check the rows and
 show what is wrong before anything is saved."""
+import datetime
 import re
 from decimal import ROUND_HALF_UP, Decimal
+
+from django.utils import timezone
 
 from apps.shops.models import Customer
 from apps.shops.tabular import read_rows, read_sheets
@@ -176,6 +179,7 @@ def _sales_sheets(store, upload, notes):
     (the same rows give the same number, so uploading them again finds the invoice already made)."""
     from .sales_template import HEAD, check, is_sales_row
     sheets, short, helpers = [], [], set()
+    fixes = {key: [] for key, _text in FIX_NOTES}
     for title, headers, rows, merges, numbers in read_sheets(upload):
         if title.strip().lower() in TEMPLATE_SHEETS:
             helpers.add(title.strip().lower())
@@ -192,7 +196,9 @@ def _sales_sheets(store, upload, notes):
         order = _order_header(renamed)
         for row in rows:
             row[ORDER_KEY] = (row.get(order) or "").strip() if order else ""
-        sheets.append((title, [(row, number) for row, number in zip(rows, numbers) if is_sales_row(row)]))
+        kept = [(row, number) for row, number in zip(rows, numbers) if is_sales_row(row)]
+        _fill_gaps(title, kept, fixes)
+        sheets.append((title, kept))
     if not sheets and not short and "contoh" in helpers:
         raise ValueError("Sheet Penjualan masih kosong. Sheet Contoh hanya contoh dan tidak pernah diimpor: tulis "
                          "penjualan Anda di sheet Penjualan, lalu unggah lagi.")
@@ -205,6 +211,7 @@ def _sales_sheets(store, upload, notes):
         notes.append(f"Sheet {title} dilewati: kolom {', '.join(missing)} tidak ada. Bila sheet itu berisi "
                      "penjualan, lengkapi judul kolomnya lalu unggah lagi.")
     named = len([1 for _title, kept in sheets if kept]) > 1
+    _say_fixes(fixes, named, notes)
     rows = [row for _title, kept in sheets for row, _n in kept]
     labels = [f"Sheet {title} baris {n}" if named else f"Baris {n}" for title, kept in sheets for _row, n in kept]
     if not rows:
@@ -230,6 +237,136 @@ def _sales_sheets(store, upload, notes):
                      + ", ".join(title for title, kept in sheets if kept) + ".")
     _number_orders(rows, notes)
     return rows
+
+
+MONTH_WORDS = {"jan": 1, "januari": 1, "january": 1, "feb": 2, "februari": 2, "february": 2, "mar": 3, "maret": 3,
+    "march": 3, "apr": 4, "april": 4, "mei": 5, "may": 5, "jun": 6, "juni": 6, "june": 6, "jul": 7, "juli": 7,
+    "july": 7, "agu": 8, "agt": 8, "agustus": 8, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "okt": 10, "oktober": 10, "oct": 10, "october": 10, "nov": 11, "november": 11, "des": 12, "desember": 12,
+    "dec": 12, "december": 12}
+CARRIED = ("date", "customer name", "phone number", "address", "district", "province", "sales channel", "status")
+
+
+def sheet_months(title):
+    """The months a sheet is named after: "November" → {11}, "Juni-Juli" → {6, 7}, "Penjualan" → set()."""
+    return {MONTH_WORDS[word] for word in re.findall(r"[a-z]+", (title or "").lower()) if word in MONTH_WORDS}
+
+
+NOT_SOLD = "Tanpa pembeli"   # the status given to a row with neither buyer nor channel: listed, skipped by default
+NO_CHANNEL = "Tanpa saluran"  # a buyer but no channel: listed, skipped unless the person chooses Penjualan
+SENT_AWAY = re.compile(r"\b(ke|kirim\s*ke)\s*(gudang|gdg)\b|\bkirim\s*ke\b", re.IGNORECASE)   # goods sent to a warehouse or mitra
+ORDER_DATE = re.compile(r"(\d{2})(\d{2})(\d{2})[0-9A-Z]{6,}")   # Shopee's order number starts yymmdd
+
+
+def _fill_gaps(title, kept, fixes):
+    """What a person's own sales book leaves out, filled the way they meant it, never guessed beyond that (2026-12-10,
+    read against the owner's "Stock Keluar"). Returns the rows to keep; every change is counted for the notes.
+
+    * **the next item of an order**: a row with an item but no buyer and no channel, dated like the row above (or not
+      dated), is that order continued; it takes its date, buyer, address, channel, status and No. Pesanan.
+    * **not a sale**: an item with neither buyer nor channel on a day of its own (goods sent to another warehouse, a
+      sample) gets the status "Tanpa pembeli", which "Status di file" skips unless the person chooses otherwise.
+    * **a buyer the marketplace hid**: a channel but no name → "Pembeli <channel>"; a name but no channel → "Langsung".
+    * **dates**: in a sheet named after a month, a date Excel turned around (02/11 read month-first as 11 February) is
+      turned back, and a year Excel's fill handle counted up (14/11/2027, 2028…) is set back to the row above's; an
+      empty or time-only date ("00:00:00") takes the date of the row above.
+    * **Jumlah** empty on an item row is 1 (one pair); a row with no item at all (and no ongkir) is left out."""
+    from .sales_template import _date
+    months, today = sheet_months(title), timezone.localdate()
+    above, out = None, []
+    for row, number in kept:
+        where = (title, number)
+        text = {key: " ".join((row.get(key) or "").split()) for key in ("sku", "date", "customer name", "sales channel")}
+        if not text["sku"]:
+            # Nothing to sell and nothing to count (no Jumlah, no amount): a remark line, left out. A row with a
+            # quantity or an amount but no SKU stays, and the check names it.
+            if not any(_number(row.get(key) or "") for key in ("ongkir", "ongkos kirim", "qty", "sales", "net sales")):
+                fixes["no_item"].append(where)
+                continue
+            out.append((row, number))
+            continue
+        day = _date(text["date"]) if text["date"] else None
+        if months and day:
+            if day.month not in months and day.day in months:     # Excel read 02/11 as 11 February
+                try:
+                    day = day.replace(month=day.day, day=day.month)
+                    fixes["dates"].append(where)
+                except ValueError:
+                    pass
+            if day.year > today.year and day.month in months:      # the fill handle counted the year up
+                day = day.replace(year=(_date(above["date"]).year if above and _date(above.get("date", ""))
+                                        else today.year))
+                fixes["years"].append(where)
+            if day.month not in months:                            # still outside the sheet: the order number says
+                found = ORDER_DATE.match((row.get(ORDER_KEY) or "").upper())
+                try:
+                    from_order = found and datetime.date(2000 + int(found[1]), int(found[2]), int(found[3]))
+                except ValueError:
+                    from_order = None
+                if from_order and from_order.month in months:
+                    day = from_order
+                    fixes["order_dates"].append(where)
+            row["date"] = f"{day:%d/%m/%Y}"
+        if not text["customer name"] and not text["sales channel"] and above is not None and (
+                day is None or _date(above.get("date", "")) == day):
+            for key in CARRIED:
+                row[key] = above.get(key, "")
+            if not row.get(ORDER_KEY):
+                row[ORDER_KEY] = above.get(ORDER_KEY, "")
+            fixes["items"].append(where)
+        else:
+            # Only an empty cell or one that lost its date ("00:00:00") takes the row above's; a date typed wrong
+            # (31/02/2026) is named by the check, never replaced.
+            lost = not text["date"] or re.fullmatch(r"\d{1,2}:\d{2}(:\d{2})?", text["date"])
+            if day is None and lost and above is not None and above.get("date"):
+                row["date"] = above["date"]
+                fixes["undated"].append(where)
+            remark = " ".join(str(value or "") for key, value in row.items()
+                              if any(word in key for word in ("ongkir", "ongkos", "description", "keterangan", "catatan")))
+            if (not text["customer name"] and not text["sales channel"]) or (
+                    not text["customer name"] and SENT_AWAY.search(remark)):
+                row["customer name"], row["sales channel"], row["status"] = NOT_SOLD, "Langsung", NOT_SOLD
+                fixes["not_sold"].append(where)
+            elif not text["customer name"]:
+                row["customer name"] = f"Pembeli {text['sales channel']}"
+                fixes["buyers"].append(where)
+            elif not text["sales channel"]:
+                row["sales channel"], row["status"] = "Langsung", NO_CHANNEL
+                fixes["channels"].append(where)
+        if not (row.get("qty") or "").strip():
+            row["qty"] = "1"
+            fixes["qty"].append(where)
+        out.append((row, number))
+        above = row   # a row set aside passes that on to the items under it
+    kept[:] = out
+
+
+FIX_NOTES = (
+    ("items", ("baris hanya berisi SKU dan Jumlah: dianggap barang kedua dari pesanan di atasnya (tanggal, pembeli, "
+               "saluran dan status ikut baris di atas)")),
+    ("not_sold", ("baris tanpa pembeli (dan tanpa saluran, atau bertulisan “ke gudang” / “kirim ke”: barang dikirim ke "
+                  "gudang lain atau mitra, sampel) diberi status “Tanpa "
+                  "pembeli” dan dilewati; catat di Pindah gudang atau Penyesuaian stok, atau pilih lain di Status di "
+                  "file")),
+    ("dates", "tanggal tertukar hari dan bulannya oleh Excel, dibetulkan sesuai bulan di nama sheet"),
+    ("years", "tahun ikut bertambah saat tanggal ditarik di Excel (mis. 14/11/2027), dikembalikan ke tahun baris di atasnya"),
+    ("order_dates", "tanggal di luar bulan sheet diganti tanggal dari No. Pesanan (Shopee: yymmdd di depan)"),
+    ("undated", "baris tanpa tanggal yang terbaca memakai tanggal baris di atasnya"),
+    ("buyers", "baris tanpa Nama Pelanggan (nama disembunyikan marketplace) dicatat atas nama “Pembeli <saluran>”"),
+    ("channels", ("baris tanpa Saluran Penjualan diberi status “Tanpa saluran” dan dilewati; isi salurannya, atau "
+                  "pilih Penjualan di Status di file untuk mencatatnya sebagai penjualan langsung")),
+    ("qty", "baris tanpa Jumlah dihitung 1"),
+    ("no_item", "baris tanpa SKU dan tanpa ongkir dilewati"),
+)
+
+
+def _say_fixes(fixes, named, notes):
+    def where(found):
+        shown = [f"sheet {t} baris {n}" if named else f"baris {n}" for t, n in found[:8]]
+        return ", ".join(shown) + (f", dan {len(found) - 8} lagi" if len(found) > 8 else "")
+    for key, text in FIX_NOTES:
+        if fixes[key]:
+            notes.append(f"{len(fixes[key])} {text}: {where(fixes[key])}.")
 
 
 def _number_orders(rows, notes):

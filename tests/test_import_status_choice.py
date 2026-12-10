@@ -111,3 +111,9 @@ class SheetStatusTests(Base):
         self.assertEqual(status_choice.saved(self.owner, self.store, "sheet"), {"batal": "sale"})
         page = self.client.post(url, {"action": "preview", "cara": "tempel", "rows": self.PASTE})
         self.assertEqual(page.context["summary"]["count"], 3)
+
+
+def test_a_sale_word_typed_wrong_is_still_a_sale():
+    from apps.channels.status_choice import RETURN, SALE, SKIP, sheet_guess
+    assert [sheet_guess(w) for w in ("Slaes", "Penjulan", "Sample", "Batal", "Retur", "Sale", "Terjual")] == [
+        SALE, SALE, SKIP, SKIP, RETURN, SALE, SALE]

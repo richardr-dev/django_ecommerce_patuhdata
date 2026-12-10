@@ -188,12 +188,8 @@ class InvoiceSheetTests(Base):
         buffer = io.BytesIO()
         book.save(buffer)
         upload = lambda: SimpleUploadedFile("bulanan.xlsx", buffer.getvalue())
-        with self.assertRaisesRegex(ValueError, "Sheet September baris 2: Jumlah kosong"):
-            sheet_import.invoice_rows(self.store, upload())
-        september["C2"] = 2
-        buffer = io.BytesIO()
-        book.save(buffer)
         text, notes = sheet_import.invoice_rows(self.store, upload())
+        self.assertTrue(any("tanpa Jumlah dihitung 1: sheet September baris 2" in n for n in notes))
         plans = batch.parse_paste(self.store, text)
         self.assertEqual((len(plans), [p.errors for p in plans]), (2, [[], []]))
         self.assertTrue(any("dari 2 sheet" in n for n in notes))
@@ -410,16 +406,20 @@ class InvoiceSheetTests(Base):
                 ["", "A-2", "KBL", "", "Sari", "Shopee", "Slaes", 100000],
                 ["14/11/2099", "", "", 1.5, "", "", "Penjualan", "seratus"]]))
         message = str(refused.exception)
-        self.assertIn("Perbaiki 2 baris", message)
-        self.assertIn("Baris 3: Tanggal kosong, Jumlah kosong;", message)   # a status is chosen on the page
+        # Row 3 is what a hand-kept book leaves out (no date: the row above's; no Jumlah: 1), so it is filled, not
+        # refused; a status is chosen on the page. Row 4 cannot be read as anything and is named.
+        self.assertIn("Perbaiki 1 baris", message)
+        self.assertNotIn("Baris 3", message)
         self.assertIn("Baris 4: Tanggal 14/11/2099 belum terjadi, SKU kosong, Jumlah “1.5”", message)
         self.assertIn("Penjualan “seratus” bukan angka", message)
 
-    def stock_keluar(self, rows):
+    def stock_keluar(self, rows, title=None):
         """The owner's own Stock Keluar layout: rows 1-2 empty, English titles on row 3 (with "Adress" and
         "Sales Chanel (Pilih Salah Satu)"), a hint line on row 4, sales from row 5, and no Penjualan column."""
         book = Workbook()
         sheet = book.active
+        if title:
+            sheet.title = title
         lines = [["Date", "No Order", "SKU", "Qty", "Customer Name", "Phone Number", "Adress", "Provinsi",
                   "Sales Chanel (Pilih Salah Satu)", "Status", "Description (Isi Jika ada)", "Ongkir"],
                  ["", "", "", "", "", "", "", "", "Direct/ Shopee/ Tokopedia"], *rows]
@@ -449,10 +449,47 @@ class InvoiceSheetTests(Base):
             sheet_import.invoice_rows(self.store, self.stock_keluar([
                 ["05/08/2026", "SK-1", "KBL", 1, "Aidil", "", "", "", "Langsung", "Sales", "", ""],
                 [],
-                ["06/08/2026", "SK-2", "KBL", "", "", "", "", "", "Langsung", "Sample", "", ""],
+                ["31/02/2026", "SK-2", "KBL", "1,5", "Sari", "", "", "", "Langsung", "Sales", "", ""],
             ]))
         self.assertIn("Perbaiki 1 baris", str(refused.exception))
-        self.assertIn("Baris 7: Jumlah kosong, Nama Pelanggan kosong.", str(refused.exception))
+        self.assertIn("Baris 7: Tanggal “31/02/2026” tidak terbaca", str(refused.exception))
+        self.assertIn("Jumlah “1,5” bukan bilangan bulat", str(refused.exception))
+
+    def test_a_hand_kept_book_goes_in_as_the_person_meant_it(self):
+        """The owner's real Stock Keluar (2026-12-10): Excel turned 02/11 into 11 February, the fill handle counted the
+        year up, the second pair of an order sits on a row of its own, Tokopedia hid the buyer, Jumlah was left
+        empty, and stock sent to the other warehouse was written as a row without buyer or channel."""
+        import datetime as dt
+        text, notes = sheet_import.invoice_rows(self.store, self.stock_keluar([
+            [dt.datetime(2026, 2, 11), "", "KBL", 1, "Lia", "", "Jl. A", "Jakarta", "Shopee ABShop", "Sales", "", ""],
+            ["", "", "LMP", 1],                                                  # her second item
+            [dt.datetime(2026, 2, 11), "", "KBL", "", "", "", "Jl. B", "Bali", "Tokopedia ABShop", "Sales", "", ""],
+            ["14/11/2026", "N-1", "KBL", 1, "Zidan", "", "", "", "Shopee Zenko", "Sales", "", ""],
+            ["14/11/2027", "N-2", "KBL", 1, "Ai", "", "", "", "Shopee Zenko", "Sales", "", ""],   # fill handle
+            ["17/11/2026", "", "LMP", 1, "", "", "", "", "", "Sales", "", "Kirim Ke ABShop"],   # not a sale
+            ["", "", "KBL", 1],                                                  # sent with it
+            ["18/11/2026", "", "KBL", 1, "", "", "Jl. C", "", "Shopee ABShop", "Sales", "", "Ke Gudang AB Shop"],
+            [dt.datetime(2026, 1, 13), "261102ABCDEF", "LMP", 1, "Anaa", "", "", "", "Shopee Zenko", "Slaes", "", ""],
+            ["19/11/2026", "", "KBL", 1, "Dwi", "", "Jl. D", "", "", "", "", ""],   # no channel: the person decides
+        ], title="November"))
+        plans = {p.buyer_name: p for p in batch.parse_paste(self.store, text) if not p.errors}
+        lia = plans["Lia"]
+        self.assertEqual((lia.issued_on.isoformat(), len(lia.lines)), ("2026-11-02", 2))
+        self.assertEqual(plans["Pembeli Tokopedia ABShop"].lines[0]["qty"], 1)
+        self.assertEqual((plans["Ai"].issued_on.isoformat(), len(plans["Ai"].lines)), ("2026-11-14", 1))
+        self.assertNotIn("Tanpa pembeli", plans)                                  # skipped, with its item
+        self.assertNotIn("Pembeli Shopee ABShop", plans)                          # sent to the warehouse
+        self.assertEqual(plans["Anaa"].issued_on.isoformat(), "2026-11-02")       # from Shopee's order number
+        self.assertNotIn("Dwi", plans)                                            # "Tanpa saluran", listed
+        said = " ".join(notes)
+        for words in ("barang kedua dari pesanan", "tertukar hari dan bulannya", "tahun ikut bertambah",
+                      "Pembeli <saluran>", "tanpa Jumlah dihitung 1", "Tanpa pembeli", "dari No. Pesanan",
+                      "Tanpa saluran"):
+            self.assertIn(words, said)
+
+    def test_an_unknown_code_missing_its_first_letter_is_suggested(self):
+        self.assertEqual(batch.suggest_sku("2602-38", ["m2602-38", "w2601-38"]), "m2602-38")
+        self.assertEqual(batch.suggest_sku("2602-38", ["m2602-38", "w2602-38"]), "")   # two fit: the person picks
 
     def test_a_pasted_ongkir_that_is_not_a_number_is_named(self):
         plans = batch.parse_paste(self.store, "A;Budi;03/08/2026;;KBL;1;100000;;;;;;abc")

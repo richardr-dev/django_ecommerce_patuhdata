@@ -23,7 +23,8 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (1615 tests, 2026-11-23); the four files that used to fail (`test_digital_products`,
+The full suite passes (2279 tests, 2026-12-10; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
 ## Architecture rules
@@ -614,6 +615,23 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   multi-invoice receipt, "harga termasuk PPN", rounding, and changing amounts on edit (`invoice_locks`: void and issue
   again). Credit notes, early-pay and write-off work in rupiah at the invoice's figures. Not built: foreign bank
   accounts, fetching rates, Banyak invoice / sheet imports in a foreign currency.
+- **A hand-kept sales book goes in as the person meant it** (2026-12-10, user: "the product needs to be working… do not
+  make the client troublesome"; read against the owner's real `docs/Stock Keluar.xlsx`, which was refused whole
+  before; tests `test_a_hand_kept_book_goes_in_as_the_person_meant_it`, `test_a_sale_word_typed_wrong_is_still_a_sale`).
+  `sheet_import._fill_gaps` per sheet, each change listed in the notes after upload (`FIX_NOTES`): a row with an item
+  but no buyer and no channel (same date or none) is the next item of the order above; in a sheet named after a month
+  (`sheet_months`: "November", "Juni-Juli") a date Excel turned around (02/11 → 11 Feb) is swapped back, a year the
+  fill handle counted up (14/11/2027) goes back, and a date still outside the sheet takes Shopee's yymmdd from the No.
+  Pesanan; an empty or "00:00:00" date takes the row above's (a date typed wrong is still refused); empty Jumlah = 1;
+  channel but no name → "Pembeli <saluran>"; no buyer and no channel, or no name and a remark "ke gudang" / "kirim
+  ke" → status "Tanpa pembeli" (skipped, listed: goods sent to a warehouse or mitra); a name without channel →
+  status "Tanpa saluran" (skipped unless chosen); a remark row without SKU, Jumlah or amount is left out. A sale word
+  typed wrong ("Slaes", "Penjulan") is a sale (`status_choice.sheet_guess`: same letters, or one off on 7+ letters;
+  "Sample" never). Unknown SKUs get a clearer message, and a code missing its first letters is suggested when only
+  one catalog SKU ends that way (`suggest_sku`). Checked: the raw file read this way matches the hand-corrected
+  `Stock Keluar - rapi.xlsx` on 937 of 938 lines (the last is a "Shopee x" channel the person held back).
+  **Background runs no longer stall**: a Buat banyak invoice or marketplace import job that runs out of its 45 s goes
+  back to `queued` (it stayed `running` and waited `STALE_AFTER` between passes).
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission

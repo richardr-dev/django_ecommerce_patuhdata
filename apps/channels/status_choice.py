@@ -44,7 +44,26 @@ def sheet_guess(text):
     word = key(text)
     if any(part in word for part in RETURN_WORDS):
         return RETURN
-    return SALE if word in SALE_WORDS else SKIP
+    if word in SALE_WORDS:
+        return SALE
+    # A sale word typed with two letters swapped ("Slaes") or, in a long word, one letter off ("Penjulan"): still a
+    # sale. Never looser: "Sample" (a free pair) is one letter from nothing but must not become a sale.
+    for sale in SALE_WORDS:
+        if len(word) >= 4 and sorted(word) == sorted(sale):
+            return SALE
+        if len(sale) >= 7 and _one_off(word, sale):
+            return SALE
+    return SKIP
+
+
+def _one_off(a, b):
+    """One letter added, dropped or changed."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b, strict=True)) == 1
+    short, long_ = (a, b) if len(a) < len(b) else (b, a)
+    return any(long_[:i] + long_[i + 1:] == short for i in range(len(long_)))
 
 
 def choices_for(kind):

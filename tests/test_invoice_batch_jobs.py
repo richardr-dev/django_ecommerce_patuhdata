@@ -30,6 +30,18 @@ class BatchJobTests(Base):
         self.assertEqual((job.status, job.made, Invoice.objects.count()), ("done", 60, 60))
         self.assertContains(self.client.get(reverse("merchant-invoice-batch-job", args=[job.pk])), "Selesai")
 
+    def test_a_run_out_of_time_goes_back_in_the_queue(self):
+        """A pass that ends with invoices left hands the job back at once; before, it stayed "running" and waited
+        STALE_AFTER (2 minutes) between every 45-second pass."""
+        job = batch.queue(self.store, rows(30), batch.parse_paste(self.store, rows(30)), options={}, actor=self.owner)
+        batch.run_jobs(seconds=0.000001)
+        batch._run_job(InvoiceBatchJob.objects.get(pk=job.pk), deadline=0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, "queued")
+        batch.run_jobs(seconds=120)
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.made), ("done", 30))
+
     def test_a_stop_keeps_what_was_made_and_the_same_file_finishes_it(self):
         InventoryLevel.objects.filter(product=self.kabel).update(on_hand=30)   # enough for one chunk and a bit
         job = batch.queue(self.store, rows(50), batch.parse_paste(self.store, rows(50)), options={}, actor=self.owner)
