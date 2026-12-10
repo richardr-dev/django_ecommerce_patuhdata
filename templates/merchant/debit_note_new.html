@@ -7,7 +7,7 @@
   <div class="space-y-5">
     <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Yang dikembalikan</h2><p>Barang hanya bisa dikembalikan sebanyak yang sudah diterima.</p></div></div></header>
       <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang / biaya</th><th class="num">Harga</th><th class="num">Bisa diretur</th><th class="num" style="width:130px">Jumlah retur</th></tr></thead><tbody>
-      {% for i in items %}<tr><td>{{ i.description }}{% if i.is_goods %}<small>barang · stok keluar</small>{% else %}<small>biaya · tanpa stok</small>{% endif %}</td><td class="num">{{ i.unit_price|rp }}</td><td class="num">{{ i.max_return|floatformat:"-2" }}</td>
+      {% for i in items %}<tr><td>{{ i.description }}{% if i.variant_id %}<small>Varian {{ i.variant.name }} · SKU {{ i.variant.sku }}</small>{% endif %}{% if i.is_goods %}<small>barang · stok keluar</small>{% else %}<small>biaya · tanpa stok</small>{% endif %}</td><td class="num">{{ i.unit_price|rp }}</td><td class="num">{{ i.max_return|floatformat:"-2" }}</td>
         <td><input type="number" name="qty_{{ i.pk }}" min="0" max="{{ i.max_return }}" step="{% if i.is_goods %}1{% else %}0.01{% endif %}" class="num" {% if not i.max_return %}disabled{% endif %} aria-label="Jumlah retur {{ i.description }}"></td></tr>{% endfor %}
       </tbody></table></div></section>
     <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><h2>Alasan</h2></div></header><div class="dp-card-body"><div class="field-row">

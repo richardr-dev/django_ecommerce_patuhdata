@@ -612,7 +612,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   and `controls.sale_cost_tie` (a sale's movement cost equals its line's HPP). Two invoices for the last unit: exactly one
   is made (PostgreSQL test). Background jobs that move stock are already idempotent by their own key (recurring by template
   and date, holds by order, imports by order number). Not built yet: phases Next (Posisi stok at book value, drill from
-  Neraca, card per warehouse, nota debit for sizes, Penyesuaian covering minus) and Later (cost pool per warehouse).
+  Neraca, card per warehouse, Penyesuaian covering minus; nota debit for sizes was built 2026-12-10) and Later (cost pool per warehouse).
 - **Inventory roadmap "Next" and sales fixes** (2026-12-10; tests `PositionAtBookValueTests` and `QuotePriceTests` in
   `tests/test_stock_value_by_item.py`, `tests/test_recurring_variants.py`): **Posisi stok per tanggal is worth what its
   movements were worth** (`stock_position` sums `ledger_delta x MOVE_COST`, the Kartu stok figure, so a later change of the
@@ -1969,7 +1969,9 @@ interface, Celery/Redis, microservices, the `core/ master_data/ ...` folder layo
 - Valuation: one cost per product per store. No per-warehouse pool, no cost layers, no landed cost
   (freight, duty). A returned item leaves at the bill's price without recomputing the average.
 - Debit note: only up to what is unpaid on the bill (money already paid is a cash entry, no supplier
-  credit balance); goods lines without variants only. **Void built 2026-12-06** (`supplier_notes.void_debit_note`, button
+  credit balance). **Sizes too** (2026-12-10, `VariantDebitNoteTests` in `tests/test_supplier_notes.py` with the worked
+  example): a bill line with `variant` leaves that size's shelf (its warehouse rows in priority order) and a void puts
+  it back on that size; the form names the size and its SKU. **Void built 2026-12-06** (`supplier_notes.void_debit_note`, button
   "Batalkan nota debit" with a reason on the note page, permission `books.edit`, audit `debit_note.voided`, migration
   `accounting/0040`: `voided_at` / `voided_by` / `void_reason`): units back on the shelf as a
   `purchase_return` movement (source `debit_note_void`, no change to the average), entry reversed, bill reopens.

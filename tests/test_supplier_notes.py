@@ -170,3 +170,65 @@ class SupplierPageTests(Base):
             {f"amount_{self.bill.pk}": "500000", "paid_on": self.today.isoformat(), "method": "transfer", "idem": "p2"})
         self.bill.refresh_from_db()
         self.assertEqual(self.bill.status, "paid")
+
+
+class VariantDebitNoteTests(Base):
+    """A size bought on a bill goes back to the supplier on its own: worked example.
+
+    Bill: 10 x KAOS-M at 40.000 (PPN 44.000), received into Gudang. Nota debit 3 x KAOS-M:
+    subtotal 120.000, PPN 13.200, total 133.200; KAOS-M stock 10 -> 7 (its warehouse rows too), Persediaan
+    -120.000, PPN masukan -13.200, Utang usaha -133.200. Void: back to 10 and every account back to zero."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.catalog.models import Product, ProductVariant
+        self.kaos = Product.objects.create(store=self.store, sku="KAOS", name="Kaos", slug="kaos", price=80_000)
+        self.m = ProductVariant.objects.create(product=self.kaos, name="M", sku="KAOS-M", cost_price=Decimal(40_000))
+        self.supplier = Supplier.objects.create(store=self.store, name="PT Konveksi")
+        self.bill = create_bill(self.store, supplier=self.supplier, bill_date=self.today, actor=self.owner,
+            due_date=self.today + timedelta(days=14), tax=Decimal(44_000),
+            lines=[{"description": "Kaos M", "qty": Decimal(10), "unit_price": Decimal(40_000), "sku": "KAOS-M"}])
+        receive_bill(self.bill, actor=self.owner)
+        self.item = self.bill.items.get()
+        self.before = balances(self.store)
+
+    def delta(self, code):
+        return balances(self.store).get(code, 0) - self.before.get(code, 0)
+
+    def stock(self):
+        from apps.orders import variant_stock
+        self.m.refresh_from_db()
+        return self.m.stock, sum(qty for _, qty in variant_stock.locations(self.m))
+
+    def test_a_size_goes_back_and_comes_back_on_void(self):
+        self.assertEqual(self.item.variant_id, self.m.pk)
+        self.assertEqual(self.stock(), (10, 10))
+        note = supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 3}, reason="jahitan lepas",
+            note_date=self.today, actor=self.owner)
+        self.assertEqual((note.subtotal, note.tax, note.total), (Decimal(120_000), Decimal(13_200), Decimal(133_200)))
+        self.assertEqual(self.stock(), (7, 7))                                        # the size and its rows
+        move = InventoryMovement.objects.get(kind="purchase_return")
+        self.assertEqual((move.variant_id, move.quantity), (self.m.pk, 3))
+        self.assertEqual(self.delta(PAYABLE), Decimal(-133_200))
+        self.assertEqual(self.delta(INVENTORY), Decimal(-120_000))
+        self.assertEqual(self.delta(INPUT_VAT), Decimal(-13_200))
+        self.assertEqual(supplier_notes.returnable(self.item), 7)
+        supplier_notes.void_debit_note(note, reason="salah barang", actor=self.owner)
+        self.assertEqual(self.stock(), (10, 10))
+        for code in (PAYABLE, INVENTORY, INPUT_VAT):
+            self.assertEqual(self.delta(code), 0, code)
+        from apps.orders import variant_stock
+        self.assertFalse(variant_stock.drift(self.store))
+
+    def test_a_size_already_sold_cannot_go_back(self):
+        from apps.orders.stock import stock_out
+        stock_out(store=self.store, product=self.kaos, variant=self.m, quantity=9, kind="adjust", reason="terjual")
+        with self.assertRaises(supplier_notes.NoteError):
+            supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 3}, reason="rusak",
+                note_date=self.today, actor=self.owner)
+        self.assertEqual(self.stock(), (1, 1))                                        # nothing moved
+
+    def test_the_form_names_the_size(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-debit-note-new") + f"?bill={self.bill.pk}")
+        self.assertContains(page, "SKU KAOS-M")

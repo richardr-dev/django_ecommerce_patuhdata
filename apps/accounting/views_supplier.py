@@ -45,7 +45,7 @@ def merchant_debit_note_new(request):
         bill = get_object_or_404(Bill.objects.select_related("supplier"), pk=_uuid.UUID(str(request.GET.get("bill") or request.POST.get("bill"))), store=store)
     except (ValueError, TypeError):
         raise Http404 from None
-    items = list(bill.items.select_related("product"))
+    items = list(bill.items.select_related("product", "variant"))
     for item in items:
         item.max_return = supplier_notes.returnable(item)
         item.is_goods = bool(item.product_id)

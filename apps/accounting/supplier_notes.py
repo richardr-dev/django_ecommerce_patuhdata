@@ -3,7 +3,8 @@ over several bills.
 
 A debit note against bill B of supplier S, for returned goods:
     Utang usaha (debit)  /  Persediaan (credit, at the bill's price)  /  PPN masukan (credit, if B credited it)
-and the returned units leave the shelf (``purchase_return`` movement). For a non-goods bill the credit
+and the returned units leave the shelf (``purchase_return`` movement); a size (``BillItem.variant``) leaves that
+size's shelf, its warehouses in priority order, and a void puts it back on that size. For a non-goods bill the credit
 goes to the bill's expense account and no stock moves. A non-PKP never credited PPN, so the whole
 amount comes off the cost. The note lowers ``Bill.amount_due``; it cannot exceed what is unpaid, and
 money already paid back by the supplier is an ordinary cash entry, not a note."""
@@ -63,8 +64,6 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
         qty = Decimal(quantities.get(item.pk, 0) or 0)
         if qty <= 0:
             continue
-        if item.variant_id:
-            raise NoteError(f"{item.description}: retur barang bervarian belum didukung.")
         if bill.category != "1400" and item.product_id:
             raise NoteError(f"{item.description}: barang pada tagihan non-persediaan tidak dikembalikan lewat stok.")
         if item.product_id and qty != int(qty):
@@ -90,7 +89,8 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
     try:
         for item, qty in picks:
             if item.product_id:
-                stock_out(store=bill.store, product=item.product, quantity=int(qty), kind="purchase_return",
+                stock_out(store=bill.store, product=item.product, variant=item.variant, quantity=int(qty),
+                    kind="purchase_return",
                     reason=f"Retur ke {bill.supplier.name} {note.number}"[:200], source=("debit_note", str(note.pk)),
                     unit_cost=item.unit_price, actor=actor)
         post_debit_note(note, strict=True, actor=actor)
@@ -122,10 +122,11 @@ def void_debit_note(note, *, reason, actor=None):
     if bill.status == Bill.STATUS_VOID:
         raise NoteError("Tagihannya sudah dibatalkan; nota debitnya ikut tidak berlaku.")
     try:
-        for line in note.items.select_related("bill_item__product"):
+        for line in note.items.select_related("bill_item__product", "bill_item__variant"):
             item = line.bill_item
             if item.product_id:
-                stock_in(store=bill.store, product=item.product, quantity=int(line.quantity), kind="purchase_return",
+                stock_in(store=bill.store, product=item.product, variant=item.variant, quantity=int(line.quantity),
+                    kind="purchase_return",
                     reason=f"Batal retur ke {bill.supplier.name} {note.number}"[:200],
                     source=("debit_note_void", str(note.pk)), unit_cost=line.unit_price, actor=actor)
         reverse_source(bill.store, "debit_note", note.pk, memo=f"Batal nota debit {note.number}", actor=actor)
