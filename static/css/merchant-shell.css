@@ -2266,3 +2266,25 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .pv-table .pv-c-barcode input { min-width: 130px; }
 .sg-table th:first-child, .sg-table td:first-child { min-width: 200px; }
 .sg-table td, .sg-table thead th { padding-left: 10px; padding-right: 10px; }
+
+/* Product page, variants (2026-12-10): quick box takes price, cost and stock for every new row; phone cards compact */
+.pv-quick-body { grid-template-columns: 1.4fr 1.4fr 1fr 1fr .6fr auto; }
+@media (max-width: 1100px) { .pv-quick-body { grid-template-columns: 1fr 1fr 1fr; } }
+@media (max-width: 760px) {
+  .pv-quick-body { grid-template-columns: 1fr 1fr; }
+  .pv-quick-body > label:nth-child(-n+2), .pv-quick-body [data-pv-generate] { grid-column: 1 / -1; }
+  .pv-table tr.pv-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 8px; padding: 10px 10px 8px; }
+  .pv-table tr.pv-row td { grid-column: span 3; order: 5; }
+  .pv-table tr.pv-row td.pv-c-sku { order: 1; } .pv-table tr.pv-row td.pv-check { order: 2; } .pv-table tr.pv-row td.pv-c-x { order: 3; }
+  .pv-table tr.pv-row td.pv-c-color, .pv-table tr.pv-row td.pv-c-size { order: 4; }
+  .pv-table tr.pv-row td.pv-c-barcode { order: 6; }
+  .pv-table tr.pv-row td.pv-c-price, .pv-table tr.pv-row td.pv-c-cost, .pv-table tr.pv-row td.pv-c-stock { order: 7; }
+  .pv-table tr.pv-row td.pv-c-sku { grid-column: span 4; }
+  .pv-table tr.pv-row td.pv-check { grid-column: span 1; text-align: center; }
+  .pv-table tr.pv-row td.pv-c-x { grid-column: span 1; justify-self: end; align-self: center; }
+  .pv-table tr.pv-row td.pv-c-barcode { grid-column: 1 / -1; }
+  .pv-table tr.pv-row td.pv-c-price, .pv-table tr.pv-row td.pv-c-cost, .pv-table tr.pv-row td.pv-c-stock { grid-column: span 2; }
+  .pv-table .pv-c-sku input, .pv-table .pv-c-barcode input, .pv-table .pv-c-color input { min-width: 0; }
+  .pv-table .pv-c-stock input { max-width: none; }
+  .pv-table td input:not([type=checkbox]) { min-width: 0; height: 38px; }
+}

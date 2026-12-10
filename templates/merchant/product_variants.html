@@ -16,6 +16,9 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
     <div class="pv-quick-body">
       <label class="field"><span>Warna / Tipe</span><input data-pv-colors placeholder="mis. Hitam, Putih, Stainless" autocomplete="off"></label>
       <label class="field"><span>Ukuran / Kapasitas</span><input data-pv-sizes placeholder="mis. S, M, L atau 1L, 5L, 10mm" autocomplete="off"></label>
+      <label class="field"><span>Harga jual</span><input data-pv-price data-rupiah inputmode="numeric" placeholder="untuk semua baris" autocomplete="off"></label>
+      <label class="field"><span>Harga pokok</span><input data-pv-cost data-rupiah inputmode="numeric" placeholder="boleh kosong" autocomplete="off"></label>
+      <label class="field"><span>Stok</span><input data-pv-stock inputmode="numeric" placeholder="0" autocomplete="off"></label>
       <button type="button" class="btn-primary" data-pv-generate>Buat baris</button>
     </div>
     <div class="pv-presets" aria-label="Ukuran cepat"><small>Ukuran cepat:</small>
@@ -178,6 +181,13 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
     card.querySelectorAll("[data-pv-preset]").forEach(function (chip) {
       chip.addEventListener("click", function () { var box = card.querySelector("[data-pv-sizes]"); box.value = chip.dataset.pvPreset; box.focus(); });
     });
+    function digits(sel) { var box = card.querySelector(sel); return box ? String(box.value || "").replace(/[^0-9]/g, "") : ""; }
+    function shared(c, s) {   // price, cost and stock typed once in the quick box go to every new row
+      var v = { variant_name: c, size: s, stock: digits("[data-pv-stock]") || "0" };
+      if (digits("[data-pv-price]")) v.price = digits("[data-pv-price]");
+      if (digits("[data-pv-cost]")) v.cost_price = digits("[data-pv-cost]");
+      return v;
+    }
     card.querySelector("[data-pv-generate]").addEventListener("click", function () {
       var colors = list(card.querySelector("[data-pv-colors]").value), sizes = list(card.querySelector("[data-pv-sizes]").value);
       if (!colors.length && !sizes.length) { card.querySelector("[data-pv-colors]").focus(); return; }
@@ -185,7 +195,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       (colors.length ? colors : [""]).forEach(function (c) {
         (sizes.length ? sizes : [""]).forEach(function (s) {
           if (made >= 100 || have.indexOf([c, s].join("|").toLowerCase()) > -1) return;
-          var row = addRow({ variant_name: c, size: s, stock: "0" }); first = first || row; made++;
+          var row = addRow(shared(c, s)); first = first || row; made++;
         });
       });
       if (first) { paginate(Math.floor(live().indexOf(first) / PAGE)); field(first, "sku").focus(); }

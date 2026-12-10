@@ -226,7 +226,8 @@ class ProductForm(StyledModelForm):
         self.fields["category"].queryset = Category.objects.filter(store=self.store).select_related("parent__parent")
         self.fields["category"].label_from_instance = lambda c: c.path
         self.fields["category"].empty_label = "Tanpa kategori"
-        warehouses = Warehouse.objects.filter(store=self.store, is_active=True).order_by("priority", "id")
+        # a warehouse before a shop outlet: opening stock usually lands in the main warehouse
+        warehouses = Warehouse.objects.filter(store=self.store, is_active=True).order_by("is_outlet", "priority", "id")
         self.fields["warehouse"].queryset = warehouses
         self.fields["warehouse"].empty_label = None   # empty meant the first warehouse anyway: show it chosen
         if len(warehouses) < 2:   # one location: nothing to choose
