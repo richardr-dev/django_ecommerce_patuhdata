@@ -357,7 +357,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     reserve/commit/release loops skip such lines (`inventory._short_lines`). `receive_goods(variant=)` covers the
     variant's open minus first (`deficits.cover(variant=, warehouse=)`), and void/edit releases it. A marketplace import does (the sale already happened) when the switch
     is on. Voiding or editing the sale releases its deficit; units a receipt already gave it return to
-    the shelf and the correction is reversed. A manual stock edit on Kelola stok does not cover a deficit.
+    the shelf and the correction is reversed. A manual stock edit on Kelola stok does not cover a deficit (its figure
+    is a count of the shelf). **A Penyesuaian stok document does** (2026-12-10, `post_adjustment(cover_minus=True)` from
+    its page and carried through approval; `CoverMinusTests` in `tests/test_stock_adjustments.py` with the worked
+    example): units added go to open minus first through `deficits.cover` (movement reason names the PS number, HPP
+    corrected at the typed cost), only the rest joins the average, and the message says how many covered; such a
+    penyesuaian cannot be voided once those units went to the sale.
 - **Minus stock is shown, and counted, as a real figure** (2026-11-30, user decision; tests `tests/test_minus_ledger.py`).
   Back-office screens show `stock_shown` (free stock less open deficits): `catalog.annotate_stock_shown` (product list
   column "Stok", invoice picker), `ProductVariant.stock_shown` / `available_shown`, `InventoryLevel.available_shown`,
@@ -612,7 +617,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   and `controls.sale_cost_tie` (a sale's movement cost equals its line's HPP). Two invoices for the last unit: exactly one
   is made (PostgreSQL test). Background jobs that move stock are already idempotent by their own key (recurring by template
   and date, holds by order, imports by order number). Not built yet: phases Next (Posisi stok at book value, drill from
-  Neraca, card per warehouse, Penyesuaian covering minus; nota debit for sizes was built 2026-12-10) and Later (cost pool per warehouse).
+  Neraca, card per warehouse; nota debit for sizes and Penyesuaian covering minus were built 2026-12-10) and Later (cost pool per warehouse).
 - **Inventory roadmap "Next" and sales fixes** (2026-12-10; tests `PositionAtBookValueTests` and `QuotePriceTests` in
   `tests/test_stock_value_by_item.py`, `tests/test_recurring_variants.py`): **Posisi stok per tanggal is worth what its
   movements were worth** (`stock_position` sums `ledger_delta x MOVE_COST`, the Kartu stok figure, so a later change of the

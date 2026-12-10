@@ -199,3 +199,65 @@ class MutationTests(Started):
         self.assertContains(card, reverse("merchant-stock-adjustment", args=[damaged.pk]))
         self.assertContains(card, reverse("merchant-invoice", args=[invoice.pk]))
         self.assertEqual(self.client.get(reverse("merchant-report-xlsx", args=["mutasi-persediaan"])).status_code, 200)
+
+
+class CoverMinusTests(Started):
+    """Penyesuaian stok covers open stok minus first, like a goods receipt. Worked example: Kabel 100 at 60.000,
+    sold 120 (minus 20, HPP 7.200.000 provisional for 20); "Ditemukan" +30 at 66.000 → 20 cover the minus (HPP
+    +20 × 6.000 = 120.000), the shelf shows 10 at 66.000. Persediaan 9.000.000 − 7.200.000 + 1.980.000 − 120.000 =
+    3.660.000 = Kabel 10 × 66.000 + Lampu 100 × 30.000."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.tax.sales import create_sales_invoice
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        create_sales_invoice(self.store, buyer_name="Budi", on_credit=True, actor=self.owner,
+            lines=[{"product": self.kabel, "qty": 120, "unit_price": D(100_000)}])
+
+    def test_the_worked_example(self):
+        from apps.accounting.ledger import COGS
+        from apps.orders import deficits
+        cogs = balance(self.store, COGS)
+        self.assertEqual(deficits.summary(self.store)["units"], 20)
+        found = self.adjust("found", (self.kabel, 30, D(66_000)), cover_minus=True)
+        self.assertEqual(found.covered_minus, 20)
+        self.assertEqual(self.on_hand(self.kabel), 10)
+        self.assertEqual(deficits.summary(self.store)["units"], 0)
+        self.assertEqual(balance(self.store, COGS) - cogs, D(120_000))
+        self.kabel.refresh_from_db()
+        self.assertEqual(self.kabel.cost_price, D("66000.00"))
+        self.assertEqual(balance(self.store, INVENTORY), D(3_660_000))
+        self.assertEqual(inventory.reconciliation(self.store)["difference"], 0)
+        self.assertEqual(stock_audit(self.store), [])
+        cover = InventoryMovement.objects.get(kind="deficit_cover")
+        self.assertIn(found.number, cover.reason)                                   # traceable to the document
+        with self.assertRaises(AdjustmentError):
+            stock_adjustments.void_adjustment(found, actor=self.owner)              # 20 units went to the sale
+
+    def test_a_count_on_kelola_stok_does_not_cover(self):
+        from apps.orders import deficits
+        level = InventoryLevel.objects.get(product=self.kabel)
+        stock_adjustments.set_quantity(self.store, level=level, new_quantity=10, actor=self.owner)
+        self.assertEqual(self.on_hand(self.kabel), 10)                              # the shelf is what was counted
+        self.assertEqual(deficits.summary(self.store)["units"], 20)
+
+    def test_the_page_covers_and_says_so(self):
+        from apps.orders import deficits
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("merchant-stock-adjustment-new"), {"reason": "found",
+            "warehouse": self.warehouse.pk, "adjusted_on": self.today.isoformat(), "idem": "k1",
+            "sku[]": ["KBL"], "qty[]": ["30"], "sign[]": ["+"], "cost[]": ["66000"]}, follow=True)
+        self.assertContains(response, "20 unit menutup stok minus")
+        self.assertEqual(deficits.summary(self.store)["units"], 0)
+
+    def test_after_approval_it_covers_too(self):
+        from apps.orders import deficits
+        ApprovalPolicy.objects.create(store=self.store, kind="stock_adjustment", threshold=D(1), enabled=True)
+        manager = User.objects.create_user("mgr", password="x")
+        StoreStaff.objects.create(store=self.store, user=manager, role="manager")
+        request = self.adjust("found", (self.kabel, 30, D(66_000)), cover_minus=True)
+        self.assertIsInstance(request, ApprovalRequest)
+        approve(request, manager)
+        self.assertEqual(deficits.summary(self.store)["units"], 0)
+        self.assertEqual(self.on_hand(self.kabel), 10)

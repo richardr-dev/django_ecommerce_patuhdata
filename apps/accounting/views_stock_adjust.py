@@ -115,7 +115,8 @@ def merchant_stock_adjustment_new(request):
             warehouse = sites.resolve_site(request.user, store, warehouse)
             reason = post.get("reason", "")
             result = stock_adjustments.post_adjustment(store, warehouse=warehouse, adjusted_on=when, reason=reason,
-                lines=_lines(store, reason, _rows(post)), notes=post.get("notes", "").strip(), actor=request.user)
+                lines=_lines(store, reason, _rows(post)), notes=post.get("notes", "").strip(), actor=request.user,
+                cover_minus=True)
         except (stock_adjustments.AdjustmentError, ValueError) as error:
             idempotency.release(store, SCOPE, idem)
             messages.error(request, str(error))
@@ -126,7 +127,10 @@ def merchant_stock_adjustment_new(request):
                     "setelah disetujui orang lain.")
                 return redirect("merchant-stock-adjustments")
             idempotency.finish(store, SCOPE, idem, result.pk)
-            messages.success(request, f"Penyesuaian {result.number} dibukukan: stok dan Persediaan sudah disesuaikan.")
+            covered = (f" {result.covered_minus} unit menutup stok minus lebih dulu (HPP penjualannya dikoreksi ke "
+                "harga pokok ini)." if result.covered_minus else "")
+            messages.success(request, f"Penyesuaian {result.number} dibukukan: stok dan Persediaan sudah "
+                f"disesuaikan.{covered}")
             return redirect("merchant-stock-adjustment", adjustment_id=result.pk)
     return render(request, "merchant/stock_adjustment_new.html", _merchant_context(request, store,
         warehouses=warehouses, reasons=stock_adjustments.REASONS, catalog=_catalog(store),

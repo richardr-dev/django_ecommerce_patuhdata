@@ -140,7 +140,7 @@ def _stock_adjustment(store, p, actor):
         for product_id, variant_id, quantity, cost, *rest in p["lines"]]
     post_adjustment(store, warehouse=Warehouse.objects.get(pk=p["warehouse_id"], store=store),
         adjusted_on=datetime.date.fromisoformat(p["adjusted_on"]), reason=p["reason"], lines=lines,
-        notes=p.get("notes", ""), actor=actor, approved=True)
+        notes=p.get("notes", ""), actor=actor, approved=True, cover_minus=bool(p.get("cover_minus")))
 
 
 def _commission_pay(store, p, actor):

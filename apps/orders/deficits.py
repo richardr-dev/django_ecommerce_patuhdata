@@ -110,7 +110,7 @@ def take_variant_short(order_item, variant, quantity, *, warehouse=None, actor=N
 
 
 @transaction.atomic
-def cover(*, store, product, quantity, unit_cost, actor=None, variant=None, warehouse=None):
+def cover(*, store, product, quantity, unit_cost, actor=None, variant=None, warehouse=None, via=""):
     """Use up to ``quantity`` just-received units to cover the product's (or the variant's) open deficits.
     Returns how many units were used; the caller averages only the rest into the cost price."""
     from .stock import stock_out
@@ -121,7 +121,7 @@ def cover(*, store, product, quantity, unit_cost, actor=None, variant=None, ware
         if matched <= 0:
             break
         stock_out(store=store, product=product, variant=variant, quantity=matched, kind="deficit_cover",
-            reason=f"Menutup stok minus pesanan {deficit.order_item.order_id}"[:200],
+            reason=f"Menutup stok minus pesanan {deficit.order_item.order_id}{f' · {via}' if via else ''}"[:200],
             source=("deficit", deficit.pk), unit_cost=unit_cost, actor=actor,
             warehouse=warehouse if variant is not None else None)
         deficit.covered += matched

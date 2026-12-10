@@ -131,9 +131,15 @@ def _clean_lines(store, warehouse, reason, lines):
     return cleaned
 
 
-def post_adjustment(store, *, warehouse, adjusted_on, reason, lines, notes="", actor=None, approved=False):
+def post_adjustment(store, *, warehouse, adjusted_on, reason, lines, notes="", actor=None, approved=False,
+        cover_minus=False):
     """Move the stock and book its value. Returns the ``StockAdjustment``, or the ``ApprovalRequest`` when
-    the value is above the store's approval threshold and someone else must approve it first."""
+    the value is above the store's approval threshold and someone else must approve it first.
+
+    ``cover_minus`` (the Penyesuaian stok page, where the person types units added): units added go to the item's
+    open stok minus first, oldest first, exactly as a goods receipt does (``deficits.cover``: a ``deficit_cover``
+    movement and the HPP correction at the typed cost), and only the rest joins the moving average. So the stock
+    shown moves by what was typed. ``set_quantity`` never passes it: there the figure is a count of the shelf."""
     from apps.orders.stock import check_warehouse
     from apps.shops.audit import log as audit_log
 
@@ -152,12 +158,13 @@ def post_adjustment(store, *, warehouse, adjusted_on, reason, lines, notes="", a
     if not approved and approvals.required(store, "stock_adjustment", abs(value), actor):
         payload = {"warehouse_id": warehouse.pk, "adjusted_on": adjusted_on.isoformat(), "reason": reason,
             "notes": notes[:300], "lines": [[line["product"].pk, line["variant"].pk if line["variant"] else None,
-            line["quantity"], str(line["unit_cost"]), line["anywhere"]] for line in cleaned]}
+            line["quantity"], str(line["unit_cost"]), line["anywhere"]] for line in cleaned], "cover_minus": cover_minus}
         summary = f"Penyesuaian stok {rule.label}: {', '.join(line['name'] for line in cleaned)}"
         return approvals.submit(store, "stock_adjustment", abs(value), summary, payload, actor)
     try:
         with transaction.atomic():
-            adjustment = _post(store, warehouse, adjusted_on, reason, rule, cleaned, value, notes, actor)
+            adjustment = _post(store, warehouse, adjusted_on, reason, rule, cleaned, value, notes, actor,
+                cover_minus=cover_minus)
     except LedgerError as error:
         raise AdjustmentError(str(error)) from error
     audit_log(store, actor, "stock_adjustment.posted", adjustment, number=adjustment.number, reason=rule.label,
@@ -165,11 +172,13 @@ def post_adjustment(store, *, warehouse, adjusted_on, reason, lines, notes="", a
     return adjustment
 
 
-def _post(store, warehouse, adjusted_on, reason, rule, cleaned, value, notes, actor):
+def _post(store, warehouse, adjusted_on, reason, rule, cleaned, value, notes, actor, *, cover_minus=False):
+    from apps.orders.deficits import cover
     from apps.orders.stock import StockError, moving_average, stock_in, stock_out
     adjustment = StockAdjustment.objects.create(store=store, warehouse=warehouse, adjusted_on=adjusted_on,
         reason=reason, account_code=rule.account, notes=notes[:300], value=value, created_by=actor,
         number=next_number(store, adjusted_on))
+    adjustment.covered_minus = 0  # units that went to open stok minus (not saved; the movements say it)
     memo = f"Penyesuaian stok {adjustment.number}: {rule.label}"
     source = (SOURCE, str(adjustment.pk))
     try:
@@ -186,8 +195,11 @@ def _post(store, warehouse, adjusted_on, reason, rule, cleaned, value, notes, ac
             holder = ProductVariant.objects.select_for_update().get(pk=variant.pk) if variant else product
             held = _held(product, variant)
             stock_in(warehouse=warehouse, **kwargs)
-            if holder.cost_price != line["unit_cost"]:
-                holder.cost_price = moving_average(max(held, 0), holder.cost_price, quantity, line["unit_cost"])
+            used = cover(store=store, product=product, variant=variant, quantity=quantity, unit_cost=line["unit_cost"],
+                warehouse=warehouse, actor=actor, via=adjustment.number) if cover_minus else 0
+            adjustment.covered_minus += used
+            if quantity - used > 0 and holder.cost_price != line["unit_cost"]:
+                holder.cost_price = moving_average(max(held, 0), holder.cost_price, quantity - used, line["unit_cost"])
                 holder.save(update_fields=["cost_price"])
     except StockError as error:
         raise AdjustmentError(str(error)) from error
