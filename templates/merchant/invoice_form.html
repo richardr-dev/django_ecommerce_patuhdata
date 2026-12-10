@@ -62,7 +62,7 @@
 </div>
 {% endif %}
 
-<form method="post" id="inv-form" data-unsaved class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+<form method="post" id="inv-form" data-unsaved class="if-page grid gap-5">
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   {% if draft %}<input type="hidden" name="draft_id" value="{{ draft.pk }}">{% endif %}
   <input type="hidden" name="customer_id" id="customer-id" value="{{ initial.customer.id|default:'' }}" data-list="{% if initial.customer and initial.customer.price_list_id %}{{ initial.customer.price_list_id }}{% endif %}" data-terms="{% if initial.customer and initial.customer.payment_terms_days != None %}{{ initial.customer.payment_terms_days }}{% endif %}">
@@ -138,41 +138,44 @@
       </div>
       <datalist id="catalog"></datalist>
       <datalist id="units"><option value="pcs"><option value="dus"><option value="unit"><option value="box"><option value="pak"><option value="lusin"><option value="kg"><option value="gram"><option value="liter"><option value="meter"><option value="set"><option value="paket"><option value="jam"><option value="hari"><option value="bulan"></datalist>
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
-        {% if not locks %}<button type="button" id="add-line" class="inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700 ring-1 ring-blue-100 transition hover:bg-blue-100">+ Tambah baris</button>{% else %}<span></span>{% endif %}
-        <p class="text-xs font-medium text-slate-500" id="stock-note"></p>
-        <p class="text-xs font-medium" id="discount-note" hidden></p>
+      <div class="if-foot">
+        <div class="if-foot-left">
+          {% if not locks %}<button type="button" id="add-line" class="inline-flex items-center gap-2 self-start rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700 ring-1 ring-blue-100 transition hover:bg-blue-100">+ Tambah baris</button>{% endif %}
+          {% if vat_rate and not locks %}
+          <label class="flex items-start gap-2.5 text-xs font-semibold text-slate-600"><input type="checkbox" name="prices_include_tax" value="1" id="f-incl" class="mt-0.5 h-4 w-4 rounded"{% if initial.prices_include_tax %} checked{% endif %}>
+            <span>Harga sudah termasuk PPN <span class="block font-normal text-slate-400">Harga dan diskon yang diketik sudah memuat PPN {{ vat_rate|floatformat:"-2" }}%. Sistem memisahkan DPP dan PPN; selisih sen masuk pembulatan.</span></span></label>
+          {% endif %}
+          <p class="text-xs font-medium text-slate-500" id="stock-note"></p>
+          <p class="text-xs font-medium" id="discount-note" hidden></p>
+        </div>
+      <div class="if-total">
+        <p class="if-total-label">Total invoice</p>
+        <p class="if-total-figure" id="s-total">Rp0</p>
+        <p class="text-xs text-slate-500" id="s-fx-book" hidden></p>
+        <div class="if-total-rows">
+          <div class="flex justify-between"><span>Subtotal</span><span id="s-sub" class="font-semibold">Rp0</span></div>
+          <div class="flex items-center justify-between gap-3"><span>Diskon invoice</span>
+            {% if locks %}<span class="font-semibold">{{ initial.discount|default:"0" }}</span>{% else %}<input name="discount" id="i-disc" inputmode="decimal" {% if "." not in initial.discount %}data-rupiah {% endif %}placeholder="0" value="{{ initial.discount }}" class="if-total-input">{% endif %}</div>
+          {% if vat_rate %}<div class="flex justify-between"><span>PPN {{ vat_rate|floatformat:"-2" }}%<span id="s-vat-incl" hidden> (termasuk)</span></span><span id="s-vat" class="font-semibold">Rp0</span></div>{% endif %}
+          <div class="flex items-center justify-between gap-3"><span>Ongkos kirim</span>
+            {% if locks %}<span class="font-semibold">{{ initial.shipping|default:"0" }}</span>{% else %}<input name="shipping" id="i-ship" inputmode="decimal" {% if "." not in initial.shipping %}data-rupiah {% endif %}placeholder="0" value="{{ initial.shipping }}" class="if-total-input">{% endif %}</div>
+        </div>
       </div>
-    </section>
-  </div>
-
-  <aside class="grid gap-5 lg:sticky lg:top-20">
-    <section class="if-total">
-      <p class="if-total-label">Total invoice</p>
-      <p class="if-total-figure" id="s-total">Rp0</p>
-      <p class="text-xs text-slate-500" id="s-fx-book" hidden></p>
-      <div class="if-total-rows">
-        <div class="flex justify-between"><span>Subtotal</span><span id="s-sub" class="font-semibold">Rp0</span></div>
-        <div class="flex items-center justify-between gap-3"><span>Diskon invoice</span>
-          {% if locks %}<span class="font-semibold">{{ initial.discount|default:"0" }}</span>{% else %}<input name="discount" id="i-disc" inputmode="decimal" {% if "." not in initial.discount %}data-rupiah {% endif %}placeholder="0" value="{{ initial.discount }}" class="if-total-input">{% endif %}</div>
-        {% if vat_rate %}<div class="flex justify-between"><span>PPN {{ vat_rate|floatformat:"-2" }}%<span id="s-vat-incl" hidden> (termasuk)</span></span><span id="s-vat" class="font-semibold">Rp0</span></div>{% endif %}
-        <div class="flex items-center justify-between gap-3"><span>Ongkos kirim</span>
-          {% if locks %}<span class="font-semibold">{{ initial.shipping|default:"0" }}</span>{% else %}<input name="shipping" id="i-ship" inputmode="decimal" {% if "." not in initial.shipping %}data-rupiah {% endif %}placeholder="0" value="{{ initial.shipping }}" class="if-total-input">{% endif %}</div>
       </div>
     </section>
 
     <section class="if-rail">
-      <div class="grid gap-4">
+      <header class="if-sec-head">
+        <span class="grid h-8 w-8 place-items-center rounded-full bg-blue-600 text-sm font-bold text-white shadow-md shadow-blue-600/30">3</span>
+        <div><h2 class="font-bold text-slate-900">Pembayaran &amp; detail</h2><p class="text-xs text-slate-500">Lunas atau tempo, tanggal, channel, dan keterangan yang dicetak di invoice.</p></div>
+      </header>
+      <div class="if-fields">
         {% if partners %}
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Jual ke mitra <span class="font-normal text-slate-400">(opsional)</span></span>
           {% if mode == 'edit' %}<input type="hidden" name="partner_id" value="{{ initial.partner_id }}">
           <span class="flex h-11 items-center rounded-xl bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200">{% for p in partners %}{% if p.id == initial.partner_id %}{{ p.name }}{% endif %}{% empty %}—{% endfor %}{% if not initial.partner_id %}Bukan penjualan ke mitra{% endif %}</span>
           {% else %}<select name="partner_id" id="f-partner" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">Bukan penjualan ke mitra</option>{% for p in partners %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-phone="{{ p.contact_phone }}" data-term="{{ p.payment_term_days }}"{% if initial.partner_id == p.id|stringformat:'s' or initial.partner_id == p.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
           <small class="font-normal text-slate-400">Harga khusus mitra terisi otomatis (atur di Produk &rsaquo; Harga mitra).</small>{% endif %}</label>
-        {% endif %}
-        {% if vat_rate and not locks %}
-        <label class="flex items-start gap-2.5 text-xs font-semibold text-slate-600"><input type="checkbox" name="prices_include_tax" value="1" id="f-incl" class="mt-0.5 h-4 w-4 rounded"{% if initial.prices_include_tax %} checked{% endif %}>
-          <span>Harga sudah termasuk PPN <span class="block font-normal text-slate-400">Harga dan diskon yang diketik sudah memuat PPN {{ vat_rate|floatformat:"-2" }}%. Sistem memisahkan DPP dan PPN; selisih sen masuk pembulatan.</span></span></label>
         {% endif %}
         {% if mode != 'edit' %}
         <div class="grid gap-1.5 text-xs font-semibold text-slate-600">
@@ -227,15 +230,18 @@
         <datalist id="courier-codes"><option value="jne"><option value="jnt"><option value="sicepat"><option value="anteraja"><option value="ninja"><option value="tiki"><option value="pos"><option value="wahana"><option value="lion"><option value="idexpress"><option value="sap"></datalist>
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Catatan di invoice <span class="font-normal text-slate-400">(opsional)</span></span><input name="notes" maxlength="500" value="{{ initial.notes }}" placeholder="mis. Pembayaran ke BCA 123-456-7890" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
       </div>
-      <div class="mt-5 grid gap-2">
+    </section>
+  </div>
+
+  <div class="if-bar">
+      <div class="if-bar-total"><span>Total invoice</span><b id="s-total-bar">Rp0</b>{% if mode != 'edit' %}<small id="autosave-note" aria-live="polite">{% if draft %}Draft tersimpan {{ draft.updated_at|date:"H:i" }}{% endif %}</small>{% endif %}</div>
+      <div class="if-bar-actions">
+        <a href="{% if source and mode == 'edit' %}{% url 'merchant-invoice-detail' source.id %}{% else %}{% url 'merchant-sales-invoices' %}{% endif %}" class="if-cancel">Batal</a>
         <button type="submit" class="btn-primary if-save">{% icon "check" %}{% if mode == 'edit' %}Simpan perubahan{% else %}Simpan invoice{% endif %}</button>
         {% if mode != 'edit' %}<button type="submit" name="next" value="new" class="btn if-save">Simpan & buat lagi</button>
         <button type="submit" name="next" value="draft" formnovalidate class="btn if-save" title="Belum diterbitkan: tanpa nomor, stok, dan jurnal">{% icon "note" %}{% if draft %}Perbarui draft{% else %}Simpan draft & tambah invoice lain{% endif %}</button>{% endif %}
-        <a href="{% if source and mode == 'edit' %}{% url 'merchant-invoice-detail' source.id %}{% else %}{% url 'merchant-sales-invoices' %}{% endif %}" class="if-cancel">Batal</a>
-        {% if mode != 'edit' %}<p id="autosave-note" class="text-center text-xs text-slate-400" aria-live="polite">{% if draft %}Draft tersimpan {{ draft.updated_at|date:"H:i" }}{% endif %}</p>{% endif %}
       </div>
-    </section>
-  </aside>
+  </div>
 </form>
 
 {% if mode != 'edit' %}{% include "merchant/_invoice_drafts.html" %}{% endif %}
@@ -484,6 +490,7 @@
     var vi = document.getElementById("s-vat-incl"); if (vi) vi.hidden = !inclusive;
     var grand = inclusive ? base + ship : base + vat + ship;
     document.getElementById("s-total").textContent = fmt(grand);
+    var bar = document.getElementById("s-total-bar"); if (bar) bar.textContent = fmt(grand);
     var eq = document.getElementById("s-fx-book");
     if (eq) { eq.hidden = !(fxCode() && fxRate()); eq.textContent = "≈ " + (window.pdMoney ? pdMoney(grand * fxRate()) : Math.round(grand * fxRate())) + " di buku"; }
     var note = document.getElementById("stock-note");
@@ -627,7 +634,7 @@
     applyCols(loadCols());
     if (fxCode()) currencyMode(); else calc();
   } else {
-    var tot = {{ source.total|default:0|stringformat:"s" }}; document.getElementById("s-total").textContent = fmt(tot);
+    var tot = {{ source.total|default:0|stringformat:"s" }}; document.getElementById("s-total").textContent = fmt(tot); var lockedBar = document.getElementById("s-total-bar"); if (lockedBar) lockedBar.textContent = fmt(tot);
     document.getElementById("s-sub").textContent = fmt({{ source.subtotal|default:0|stringformat:"s" }});
     var lv = document.getElementById("s-vat"); if (lv) lv.textContent = fmt({{ source.tax|default:0|stringformat:"s" }});
     applyCols(loadCols());
@@ -830,15 +837,32 @@
 {% endif %}
 {% include "merchant/_dialog_js.html" %}
 <style>
-.if-total,.if-rail{background:#fff;border:1px solid var(--ds-line,#d6e6f0);border-radius:14px;padding:20px}
-.if-total{border-top:3px solid var(--ds-primary,#0b6fb8)}
+/* One wide column (2026-12-10, user: "fix the sales invoice page"): the lines get the page's width, the totals sit
+   under them like on the printed invoice, details are section 3, and the save buttons live in a bar that stays at
+   the bottom of the screen. */
+.if-rail{background:#fff;border:1px solid var(--ds-line,#d6e6f0);border-radius:14px}
+.if-sec-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #f1f5f9}
+.if-fields{display:grid;gap:16px 20px;padding:18px 20px 20px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-items:start}
+.if-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 28px;border-top:1px solid #f1f5f9;padding:14px 20px 18px}
+.if-foot-left{display:grid;gap:10px;align-content:start;flex:1 1 280px;max-width:560px}
+.if-total{flex:0 1 380px;margin-left:auto}
+.if-bar{position:sticky;bottom:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;
+  margin:0 -4px;padding:12px 16px;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border:1px solid var(--ds-line,#d6e6f0);
+  border-radius:14px 14px 0 0;box-shadow:0 -8px 24px -16px rgba(1,36,65,.35)}
+.if-bar-total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.if-bar-total span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ds-muted,#5b7186)}
+.if-bar-total b{font-size:22px;font-weight:800;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums}
+.if-bar-total small{font-size:12px;color:#94a3b8}
+.if-bar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.if-bar .if-save{width:auto;height:42px!important;padding:0 18px}
+@media (max-width:640px){.if-bar{position:static;border-radius:14px}.if-bar-actions{width:100%}.if-bar .if-save{flex:1 1 100%}.if-bar .if-cancel{order:9;width:100%}}
 .if-total-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ds-muted,#5b7186);margin:0}
 .if-total-figure{margin:4px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums}
 .if-total-rows{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--ds-line,#d6e6f0);font-size:14px;color:var(--ds-ink,#012441)}
 .if-total-input{height:34px;width:128px;border:0;border-radius:8px;padding:0 10px;text-align:right;font-weight:600;background:#fff;box-shadow:inset 0 0 0 1px var(--ds-line-strong,#9fbfd6)}
 .if-total-input:focus{outline:none;box-shadow:inset 0 0 0 1px var(--ds-primary,#0b6fb8),0 0 0 3px rgba(11,111,184,.18)}
-.if-save{width:100%;justify-content:center;height:44px!important}
-.if-cancel{display:grid;place-items:center;height:40px;font-size:14px;font-weight:600;color:var(--ds-muted,#5b7186)}
+.if-save{justify-content:center}
+.if-cancel{display:grid;place-items:center;height:40px;padding:0 10px;font-size:14px;font-weight:600;color:var(--ds-muted,#5b7186)}
 .if-cancel:hover{color:var(--ds-ink,#012441)}
 </style>
 {% endblock %}

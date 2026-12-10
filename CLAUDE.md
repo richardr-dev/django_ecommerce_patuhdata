@@ -310,6 +310,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   two rows per line under 820px; Jumlah and × were off-screen at 1280-1440px); Enter in a line never submits (Barang →
   Qty → Harga → next line), picking a product jumps to Qty, an exact SKU/barcode is listed first, and Enter on an empty
   product box picks nothing (it used to add the first catalog item).
+- **Layout of the invoice form, product page and Impor pesanan** (2026-12-10, user: "fix the layout or looks"): the invoice
+  form is one column (no right rail): totals sit under the lines (`if-foot`, with "Harga sudah termasuk PPN" and the stock /
+  discount notes), section 3 "Pembayaran & detail" is a grid of fields (`if-rail` / `if-fields`), and a sticky bar
+  (`if-bar`, `#s-total-bar`, static on phones) holds the total and the save buttons. Product page: with variants the
+  folded sections below the Varian table span the full width; "Buat varian sekaligus" is a `<details>` closed once rows
+  exist, its button secondary; the photo picker is a dashed drop box. Impor pesanan: the marketplace marks are one hue
+  (`pick-mark`, frost on primary; never a brand colour per marketplace), two cards per row, and the rare options
+  (Tampil di Pesanan, impor historis) are folded in "Pilihan lain" (`imp-more`, open when not on the default).
 - **The invoice form takes PPN-inclusive prices and a sales location**: "Harga sudah termasuk PPN"
   (`prices_include_tax=1`) runs `tax/sales.py:from_inclusive`, which backs each price and discount out to before PPN with
   `exclusive_price` and returns the leftover cents as `rounding` (Pembulatan 4950), so the total is what was typed. The

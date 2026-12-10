@@ -10,7 +10,7 @@
 <div class="pick-grid">
   {% for code, p in import_platforms.items %}
   <a class="pick-card" href="?platform={{ code }}" aria-label="Impor pesanan dari {{ p.label }}">
-    <span class="pick-mark" style="background:{{ p.color }}" aria-hidden="true">{{ p.mark }}</span>
+    <span class="pick-mark" aria-hidden="true">{{ p.mark }}</span>
     <span class="pick-text"><strong>{{ p.label }}</strong><small>{{ p.tagline }} · {{ p.badge }}</small></span>
     <span class="pick-go"><span>Pilih</span> {% icon "chevron" %}</span>
   </a>
@@ -21,7 +21,7 @@
 {# ── Langkah 2: unggah file ── #}
 <div class="dp-grid">
   <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
-    <header><div><h2><span class="pick-mark" style="display:inline-grid;width:28px;height:28px;font-size:13px;vertical-align:middle;margin-right:8px;background:{{ selected.color }}" aria-hidden="true">{{ selected.mark }}</span>File pesanan {{ selected.label }}</h2><p>Format {{ selected.accept }}, maksimal 10 MB per file. Boleh memilih beberapa file sekaligus (maks 20).</p></div></header>
+    <header><div><h2><span class="pick-mark pick-mark-sm" aria-hidden="true">{{ selected.mark }}</span>File pesanan {{ selected.label }}</h2><p>Format {{ selected.accept }}, maksimal 10 MB per file. Boleh memilih beberapa file sekaligus (maks 20).</p></div></header>
     <div class="dp-card-body">
       <input type="hidden" name="platform" value="{{ platform }}">
       {% if form.file.errors %}<div class="notice">{% icon "alert" %}<span>{{ form.file.errors.0 }}</span></div>{% endif %}
@@ -48,12 +48,16 @@
         <div id="status-map" class="sm-wrap"></div>
       </fieldset>
 
-      <label class="field" style="margin-top:18px"><span>Tampil di Pesanan</span>
+      <details class="imp-more"{% if not chosen_show or chosen_soft %} open{% endif %}>
+        <summary><b>Pilihan lain</b> <small>tampil di Pesanan, impor data historis</small></summary>
+      <label class="field" style="margin-top:12px"><span>Tampil di Pesanan</span>
         <select name="show_in_orders"><option value="1"{% if chosen_show %} selected{% endif %}>Ya, tampilkan juga di Pesanan</option><option value="0"{% if not chosen_show %} selected{% endif %}>Tidak, cukup di Invoice penjualan</option></select>
         <small style="color:var(--ds-muted)">Pesanan hasil impor selalu tercatat di Invoice penjualan, rekap channel dan pembukuan. Pilih “Tidak” bila halaman Pesanan hanya untuk pesanan yang Anda kemas sendiri; Anda tetap bisa melihatnya lewat “Tampilkan juga” di Pesanan.</small></label>
 
       <div class="ds-check-wrap" style="margin-top:14px"><label class="ds-check"><input type="checkbox" name="soft" value="1"{% if chosen_soft %} checked{% endif %}> Impor data historis (tanpa potong stok)</label>
         <small>Centang bila produk belum ada di katalog. Pesanan tetap masuk, stok tidak dikurangi. Cocok untuk data lama.</small></div>
+
+      </details>
 
       <div class="ds-check-wrap" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--ds-line,#d6e6f0)"><label class="ds-check"><input type="checkbox" name="save_default" value="1"> Simpan pilihan ini sebagai bawaan saya</label>
         <small>Kategori, status, tampil di Pesanan dan mode historis akan langsung terpilih setiap kali Anda membuka Impor pesanan. Hanya untuk akun Anda di perusahaan ini.</small></div>

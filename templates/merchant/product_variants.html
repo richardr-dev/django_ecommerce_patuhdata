@@ -12,15 +12,15 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
   {% with held=variants.parent_stock %}{% if held %}<div class="notice" data-pv-held="{{ held }}"><span><b>Produk ini sudah punya stok {{ held }}.</b> Kalau Anda menambah varian, bagi stok itu ke varian: jumlah stok semua varian harus {{ held }}. Barangnya dipindahkan ke varian dengan harga pokok yang sama, tanpa jurnal.</span></div>{% endif %}{% endwith %}
   {% if variants.non_form_errors %}<div class="notice" role="alert"><span>{{ variants.non_form_errors|join:" " }}</span></div>{% endif %}
 
-  <div class="pv-quick" data-pv-quick>
-    <div class="pv-quick-title"><b>Buat varian sekaligus</b><small>Tulis varian dan ukuran/tipenya, pisahkan dengan koma. Semua kombinasinya dibuat jadi baris.</small></div>
+  <details class="pv-quick" data-pv-quick{% if not variants.forms %} open{% endif %}>
+    <summary class="pv-quick-title"><b>Buat varian sekaligus</b><small>Tulis varian dan ukuran/tipenya, pisahkan dengan koma. Semua kombinasinya dibuat jadi baris.</small></summary>
     <div class="pv-quick-body">
       <label class="field"><span>Warna / Tipe</span><input data-pv-colors placeholder="mis. Hitam, Putih, Stainless" autocomplete="off"></label>
       <label class="field"><span>Ukuran / Kapasitas</span><input data-pv-sizes placeholder="mis. S, M, L atau 1L, 5L, 10mm" autocomplete="off"></label>
       <label class="field"><span>Harga jual</span><input data-pv-price data-rupiah inputmode="numeric" placeholder="untuk semua baris" autocomplete="off"></label>
       <label class="field"><span>Harga pokok</span><input data-pv-cost data-rupiah inputmode="numeric" placeholder="boleh kosong" autocomplete="off"></label>
       <label class="field"><span>Stok</span><input data-pv-stock inputmode="numeric" placeholder="0" autocomplete="off"></label>
-      <button type="button" class="btn-primary" data-pv-generate>Buat baris</button>
+      <button type="button" class="btn" data-pv-generate>Buat baris</button>
     </div>
     <div class="pv-presets" aria-label="Ukuran cepat"><small>Ukuran cepat:</small>
       <button type="button" class="pv-chip" data-pv-preset="S, M, L, XL">Baju S–XL</button>
@@ -30,7 +30,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
       <button type="button" class="pv-chip" data-pv-preset="1L, 2.5L, 5L, 20L">Kapasitas 1L–20L</button>
       <button type="button" class="pv-chip" data-pv-preset="All Size">All Size</button>
     </div>
-  </div>
+  </details>
 
   <input type="hidden" data-pv-keys value="">
   <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>

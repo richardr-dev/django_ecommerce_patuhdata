@@ -1204,14 +1204,16 @@ html[data-density="compact"] .tile strong { font-size: 20px; }
 
 /* Pick cards and the file drop area (impor pesanan): the whole card is the button, so it is easy to hit
    with a mouse or a thumb. Marketplace colours appear only as the small round mark. */
-.pick-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.pick-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
 .pick-card { display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 18px 20px; border-radius: 24px;
   background: var(--ds-surface); border: var(--ds-hairline); box-shadow: var(--ds-shadow); color: var(--ds-ink);
   text-decoration: none; transition: transform .15s, box-shadow .15s, background .15s; }
 .pick-card:hover, .pick-card:focus-visible { transform: translateY(-2px); box-shadow: var(--ds-shadow-lift); background: var(--ds-subcard);
   outline: 2px solid var(--ds-primary); outline-offset: 2px; }
-.pick-mark { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: #fff;
-  font-weight: 800; font-size: 22px; }
+.pick-mark { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px;
+  background: var(--ds-frost, #eaf7fe); color: var(--ds-primary, #0b6fb8); border: 1px solid var(--ds-ice, #bfe8fb);
+  font-weight: 800; font-size: 20px; }
+.pick-mark-sm { display: inline-grid; width: 28px; height: 28px; border-radius: 8px; font-size: 13px; vertical-align: middle; margin-right: 8px; }
 .pick-text { flex: 1; min-width: 0; }
 .pick-text strong { display: block; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
 .pick-text small { display: block; margin-top: 2px; color: var(--ds-muted); font-size: 13px; }
@@ -1228,6 +1230,12 @@ html[data-density="compact"] .tile strong { font-size: 20px; }
 .drop .ico { width: 34px !important; height: 34px !important; color: var(--ds-primary); }
 .drop input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .drop-wrap { position: relative; }
+.imp-more { margin-top: 18px; border: 1px solid var(--ds-line, #d6e6f0); border-radius: 12px; padding: 12px 16px; }
+.imp-more > summary { cursor: pointer; list-style: none; position: relative; padding-left: 20px; }
+.imp-more > summary::-webkit-details-marker { display: none; }
+.imp-more > summary::before { content: "›"; position: absolute; left: 2px; top: -3px; font-size: 18px; font-weight: 700; color: var(--ds-primary, #0b6fb8); transition: transform .15s; }
+.imp-more[open] > summary::before { transform: rotate(90deg); }
+.imp-more > summary small { color: var(--ds-muted, #5b7186); font-size: 12.5px; margin-left: 4px; }
 .btn-lg { min-height: 52px; font-size: 15.5px !important; }
 @media (max-width: 480px) { .pick-card { padding: 16px; gap: 12px; } .pick-go span { display: none; } }
 
@@ -2130,6 +2138,11 @@ input.is-bad { outline: 2px solid #c92a2a; outline-offset: -1px; background: #ff
 .pv-quick-title b { display: block; color: var(--ds-ink, #012441); }
 .pv-quick-title small { color: var(--ds-muted, #5b7186); font-size: 12.5px; }
 .pv-quick-body { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.pv-quick > summary { list-style: none; cursor: pointer; position: relative; padding-left: 22px; }
+.pv-quick > summary::-webkit-details-marker { display: none; }
+.pv-quick > summary::before { content: "›"; position: absolute; left: 2px; top: -2px; font-size: 18px; font-weight: 700; color: var(--ds-primary, #0b6fb8); transition: transform .15s; }
+.pv-quick[open] > summary::before { transform: rotate(90deg); }
+.pv-quick:not([open]) { padding-top: 10px; padding-bottom: 10px; }
 .pv-quick-body .field { margin: 0; }
 .pv-quick-body input { background: #fff; }
 .pv-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -2259,7 +2272,8 @@ a.sg-tile:hover { border-color: #0b6fb8; }
   .pf-layout.pf-wide { row-gap: 0; grid-template-rows: auto 1fr; }
   .pf-layout.pf-wide > .pf-main { display: contents; }
   .pf-layout.pf-wide > .pf-main > * { grid-column: 1; align-self: start; }
-  .pf-layout.pf-wide > .pf-main > .pf-variants { grid-column: 1 / -1; }
+  .pf-layout.pf-wide > .pf-main > .pf-variants,
+  .pf-layout.pf-wide > .pf-main > .pf-variants ~ * { grid-column: 1 / -1; }
   .pf-layout.pf-wide > .pf-rail { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
 }
 .pv-table .pv-c-sku input { min-width: 150px; }
@@ -2343,3 +2357,10 @@ a.sg-tile:hover { border-color: #0b6fb8; }
   .pl-variants > td { padding-left: 12px !important; }
   .pl-groups { grid-template-columns: 1fr; }
 }
+
+/* Product page photo picker (2026-12-10): the file box reads as a drop zone instead of a bare browser control. */
+.pf-sec input[type="file"] { display: block; width: 100%; padding: 22px 16px; border: 1.5px dashed #9fbfd6; border-radius: 12px;
+  background: var(--ds-frost, #eaf7fe); color: var(--ds-muted, #5b7186); font-size: 13px; cursor: pointer; }
+.pf-sec input[type="file"]:hover, .pf-sec input[type="file"]:focus { border-color: var(--ds-primary, #0b6fb8); outline: none; }
+.pf-sec input[type="file"]::file-selector-button { margin-right: 12px; padding: 7px 14px; border: 1px solid var(--ds-primary, #0b6fb8);
+  border-radius: 8px; background: #fff; color: var(--ds-primary, #0b6fb8); font-weight: 600; cursor: pointer; }
