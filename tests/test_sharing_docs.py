@@ -35,6 +35,7 @@ class Base(TestCase):
     def invoice(self, days=7):
         return create_sales_invoice(self.store, lines=[{"product": self.kabel, "qty": 1, "unit_price": Decimal(100_000)}],
             buyer_name="Toko Ani", customer=self.ani, phone=self.ani.phone, on_credit=True,
+            issued_on=self.today - timedelta(days=30 if days < 0 else 0),   # due is never before the invoice date
             due_date=self.today + timedelta(days=days))
 
 

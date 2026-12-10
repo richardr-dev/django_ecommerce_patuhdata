@@ -976,8 +976,24 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   (3 @ 10,00 + 7 @ 10,01 → cost 10,01; selling 10 books 100,10 for goods that cost 100,07 → −0,03 on an empty shelf):
   `accounting/inventory_rounding.py` books that rest to HPP 5100 / Persediaan 1400 as `("inventory_rounding", "YYYY-MM")`
   on the month end (`run_books` does last month), only when it is within half a cent per unit moved since the last
-  true-up + Rp1; anything larger is a real difference and stays on Tutup buku & kontrol. PPN is still rounded to the
-  cent, not floored to whole rupiah (to confirm with a tax consultant before changing).
+  true-up + Rp1; anything larger is a real difference and stays on Tutup buku & kontrol. **PPN keluaran is whole
+  rupiah, rounded down** (user decision 2026-12-10, "round down", the e-Faktur convention; still to confirm with the
+  tax consultant): `tax/services.vat_amount` is the one place it is computed (`vat_for`, storefront
+  `orders/pricing.py`, credit notes, Coretax XML lines, bill import's "PPN 11%"); the invoice form, Banyak invoice and
+  POS scripts floor the same way. Before, PPN kept cents (DPP 12.345 → 1.357,95) while every document prints whole
+  rupiah (`currency.format` half up), so the printed 13.703 was not the booked 13.702,95. A credit note's PPN is
+  never more than is left on the invoice, and the note that credits the last of every line takes exactly the rest
+  (`PpnRoundingTests`: 3 returns of 1 → 3.666 + 3.666 + 3.668 = 11.000). Invoices issued before keep their cents.
+  **Invoice money** (2026-12-10, user: "money matters, number 1 priority"; `InvoiceRoundingTests` in
+  `tests/test_rounding.py` with the worked example): `sales.line_net` rounds each line once, half up (before, a
+  decimal qty x a price with cents went raw into the subtotal and the database rounded each saved line half-even, so
+  the printed lines need not add up); PPN once on the invoice's DPP. A sheet's Penjualan per line becomes a **whole
+  rupiah** price rounded up plus the rupiah over as the line's discount (`sheet_import.whole_price`: 100.000 for 3 =
+  3 x 33.334 − 2), so the line is exactly the file's amount (dividing gave 33.333,33 and a line 0,01 short).
+  `create_credit_note` credits the **last units of a line** at exactly what is left of it (`credited_amount`) when the
+  price given is within a cent per unit of that (the per-unit "what the buyer paid" rounded down), so a full return
+  leaves nothing owed; a price chosen on purpose is kept. Sheet figures are rounded with `Decimal` half up, never
+  float `round` (`_paste_number`, Accurate's discount %).
 - **Five additions of 2026-12-07** (user: "make this more useful"; tests `tests/test_ebupot.py`, `test_cash_forecast.py`,
   `test_portfolio.py`, `test_fx.py`, `test_bank_feeds.py`):
   - **e-Bupot Coretax** (`tax/ebupot.py`, `ebupot_views.py`, Pajak › PPh dipotong › e-Bupot `/books/tax/pph/ebupot/`,
@@ -1210,6 +1226,15 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   `variant_merge._problems` names a reason. Refused: a SKU of another product's size, a colour + size twice, a SKU induk
   that is a size, or a SKU induk product still holding stock without sizes. The CSV template shows the pattern (M2601 with
   M2601-BLK-41 / -42 / M2601-WHT-41, and a product without sizes).
+- **Product list** (2026-12-10, user: "product list ... toggle to see the variants ... easy for the user to read";
+  `orders/views.py:_product_rows`, `templates/merchant/product_list.html`, CSS block "Product list" `pl-*`; tests in
+  `tests/test_product_variants.py`): `/books/setup/products/` is its own page now, not `entity_list.html`. One row per
+  product: photo, name with "2 warna · 8 varian" (or its SKU when it has no variants: the parent SKU stays hidden),
+  category path, price or price range of its active variants, stock (free less open stok minus, red when minus,
+  "Habis" at 0), status, Ubah. The › button (or "Buka semua varian") opens the sizes under the product, grouped by
+  warna (`VariantGroup`, photo), each with Ukuran / SKU / Harga / Stok / Status. A search (name, SKU, variant SKU or
+  name, barcode) opens the matching product with that size marked; chips Semua / Aktif / Nonaktif (`?status=`). Open
+  minus is fetched once per page (no query per row); the script binds to the table, never `document`.
 - **Varian & ukuran** (`catalog/variant_groups.py`, model `VariantGroup`, `ProductVariant.group`, migration
   `catalog/0032`; view `catalog/variant_group_views.py` at `/books/stock/produk/<id>/varian/` (POST add / edit /
   delete, permission `catalog.edit`); cards in `merchant/product_variants.html`, dialogs in

@@ -425,7 +425,8 @@
     });
     var incl = document.getElementById("mi-incl"), inclusive = !!(incl && incl.checked && vatRate);
     var base = Math.max(sub - num(f(card, "discount").value), 0), ship = num(f(card, "shipping").value);
-    var vat = inclusive ? Math.round(base - base * 100 / (100 + vatRate)) : Math.round(base * vatRate / 100);
+    // PPN in whole rupiah rounded down, as the server books it (services.vat_amount)
+    var vat = inclusive ? Math.floor(base * 100 / (100 + vatRate) * vatRate / 100 + 1e-6) : Math.floor(base * vatRate / 100 + 1e-6);
     card.querySelector("[data-sub-total]").textContent = fmt(sub);
     var v = card.querySelector("[data-vat]"); if (v) v.textContent = fmt(vat);
     var vi = card.querySelector("[data-incl]"); if (vi) vi.hidden = !inclusive;
@@ -441,7 +442,7 @@
       tr.querySelector("[data-ret-net]").textContent = q ? fmt(net) : "";
       sub += net;
     });
-    var vat = Math.round(sub * (parseFloat(card.dataset.taxRate) || 0) / 100);
+    var vat = Math.floor(sub * (parseFloat(card.dataset.taxRate) || 0) / 100 + 1e-6);   // as services.vat_amount
     card.querySelector("[data-ret-sub]").textContent = fmt(sub);
     card.querySelector("[data-ret-vat]").textContent = fmt(vat);
     if (!card.classList.contains("mi-bad")) {

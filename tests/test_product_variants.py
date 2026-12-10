@@ -104,3 +104,43 @@ class ProductVariantTests(TestCase):
         page = self.seller.get("/books/setup/products/?q=KAOS-M")
         self.assertContains(page, "Varian")
         self.assertContains(page, "Kaos")
+        self.assertContains(page, "KAOS-S")
+        self.assertContains(page, "KAOS-M")
+        self.assertContains(page, "2 varian")
+        self.assertContains(page, 'class="is-hit"')   # the size searched for is marked, its product opened
+        self.assertNotContains(page, 'id="pl-v%d" data-pl-for="%d" hidden' % (product.id, product.id))
+
+    def test_the_product_list_groups_sizes_by_warna_with_price_range_and_minus(self):
+        """Easy to read (2026-12-10, user: "the product list ... toggle to see the variants, easy to read"): a product
+        row says "2 warna · 3 varian" and its price range; opened, its sizes sit under their warna with SKU, price and
+        stock, a size owed shows -2 in red. Closed by default without a search; the page does not query per row."""
+        from apps.catalog.models import VariantGroup
+        from apps.orders.models import StockDeficit
+        product = Product.objects.create(store=self.store, sku="SPT", slug="spt", name="Sepatu Lari", price=300000)
+        black = VariantGroup.objects.create(product=product, name="Hitam")
+        white = VariantGroup.objects.create(product=product, name="Putih")
+        b41 = ProductVariant.objects.create(product=product, group=black, name="Hitam / 41", sku="SPT-H-41",
+            price=300000, stock=5, attributes={"Ukuran": "41"})
+        ProductVariant.objects.create(product=product, group=black, name="Hitam / 42", sku="SPT-H-42", price=320000,
+            stock=0, attributes={"Ukuran": "42"})
+        ProductVariant.objects.create(product=product, group=white, name="Putih / 41", sku="SPT-P-41", price=300000,
+            stock=1, attributes={"Ukuran": "41"})
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        b41.cost_price = 150000
+        b41.save(update_fields=["cost_price"])
+        from apps.tax.sales import create_sales_invoice
+        create_sales_invoice(self.store, buyer_name="Budi", actor=self.owner,   # 5 on the shelf, 7 sold
+            lines=[{"product": product, "variant": b41, "qty": 7, "unit_price": 300000}])
+        self.assertTrue(StockDeficit.objects.filter(variant=b41).exists())
+        for n in range(5):
+            Product.objects.create(store=self.store, sku=f"P{n}", slug=f"p{n}", name=f"Produk {n}", price=1000)
+        with self.assertNumQueries(16):
+            page = self.seller.get("/books/setup/products/")
+        html = page.content.decode()
+        self.assertIn("2 warna · 3 varian", html)
+        self.assertIn("Rp300.000 – Rp320.000", html)
+        self.assertIn('<b class="stock-minus">-2</b>', html)   # 5 on the shelf, 7 sold
+        self.assertIn("SPT-P-41", html)
+        self.assertIn(f'id="pl-v{product.id}" data-pl-for="{product.id}" hidden', html)   # closed until opened
+        self.assertIn("Buka semua varian", html)

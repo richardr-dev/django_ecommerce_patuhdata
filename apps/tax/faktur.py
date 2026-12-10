@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from apps.accounting.exports import Sheet
 from apps.tax.models import CreditNote, Invoice
+from apps.tax.services import vat_amount
 
 ZERO = Decimal(0)
 LIMITATION = ("Lembar ini membantu mengisi template Faktur Pajak Keluaran dari DJP; ini bukan file XML "
@@ -222,7 +223,7 @@ def xml_document(store, year, month):
         booked_vat = ZERO
         for item, line_dpp in zip(items, dpp, strict=True):
             other = (line_dpp * Decimal(11) / Decimal(12)).quantize(Decimal(1), ROUND_HALF_UP) if other_base_mode else line_dpp
-            vat = (other * (Decimal(12) if other_base_mode else rate) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP)
+            vat = vat_amount(other, Decimal(12) if other_base_mode else rate)   # rounded down, as the invoice
             booked_vat += vat
             line = ET.SubElement(goods, "GoodService")
             for tag, text in (("Opt", "A" if item.product_id else "B"), ("Code", "000000"), ("Name", item.description),

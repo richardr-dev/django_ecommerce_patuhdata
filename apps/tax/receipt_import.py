@@ -8,7 +8,7 @@ and account) are one receipt that settles several invoices. ``plan`` checks ever
 ``create_all`` makes all receipts or none."""
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -150,13 +150,19 @@ def _spread_discount(planned, spent):
 
 def _discount_note(invoice, amount, on, actor, receipt_number):
     """A credit note "Diskon pelunasan" worth ``amount`` with PPN, so the invoice is settled and PPN comes down."""
+    from decimal import ROUND_FLOOR
+
     from .credit_notes import create_credit_note
-    rate = invoice.tax_rate or Decimal(0)
-    base = (amount * 100 / (100 + rate)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    while base > 0 and base + (base * rate / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) > amount:
-        base -= Decimal("0.01")
+    from .services import vat_amount
+    rate = invoice.tax_rate if invoice.tax else Decimal(0)
+    amount = Decimal(amount)
+    # DPP in whole rupiah, the largest whose rounded-down PPN still fits; the PPN is the rest, so the note is exactly
+    # the discount agreed (rounded-down PPN steps by Rp1 and cannot reach every total by itself).
+    base = (amount * 100 / (100 + rate)).quantize(Decimal(1), rounding=ROUND_FLOOR) + 2
+    while base > 0 and base + vat_amount(base, rate) > amount:
+        base -= 1
     return create_credit_note(invoice, issued_on=on, reason="discount", actor=actor,
-        notes=f"Diskon pelunasan{' ' + receipt_number if receipt_number else ''}",
+        notes=f"Diskon pelunasan{' ' + receipt_number if receipt_number else ''}", tax=amount - base,
         lines=[{"item": None, "description": "Diskon pelunasan", "quantity": 1, "unit_price": base}])
 
 

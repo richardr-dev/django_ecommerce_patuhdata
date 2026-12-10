@@ -26,9 +26,11 @@ class StockShortage(InvoiceError):
 
 
 def line_net(line):
-    """What a line comes to: quantity times price less its own discount (never below zero)."""
+    """What a line comes to: quantity times price less its own discount (never below zero), rounded half up to the
+    cent once, here. Unrounded (1,5 x 33.333,33 = 49.999,995) the subtotal summed the raw figures while each line was
+    saved rounded by the database (banker's rounding), so the printed lines need not add up to the subtotal."""
     gross = Decimal(line["qty"]) * Decimal(line["unit_price"])
-    return max(gross - Decimal(line.get("discount") or 0), ZERO)
+    return money(max(gross - Decimal(line.get("discount") or 0), ZERO))
 
 
 def price_lines(lines, discount=0, shipping=0, *, store, is_pkp=None):

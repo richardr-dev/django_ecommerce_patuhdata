@@ -54,9 +54,21 @@ def _number(text):
 
 
 def _paste_number(value):
-    """A number as the paste reads it: whole rupiah plain, cents after a comma (a dot is a thousands mark)."""
-    value = round(value, 2)
-    return str(int(value)) if value == int(value) else f"{value:.2f}".replace(".", ",")
+    """A number as the paste reads it: whole rupiah plain, cents after a comma (a dot is a thousands mark). Rounded
+    half up (Python's ``round`` on a float rounds 0,125 to 0,12 and works on binary fractions)."""
+    value = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return str(int(value)) if value == value.to_integral_value() else f"{value:.2f}".replace(".", ",")
+
+
+def whole_price(total, qty):
+    """``(unit price, discount)`` in whole rupiah for a line whose total is given: the price rounded up and the few
+    rupiah over taken off as the line's discount, so qty x price - discount is exactly the total (100.000 for 3 pcs =
+    3 x 33.334 - 2). Dividing instead gave 33.333,33 a unit and a line of 99.999,99, short of the file."""
+    from decimal import ROUND_CEILING
+    total = Decimal(str(total)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    qty = Decimal(str(qty))
+    price = (total / qty).quantize(Decimal(1), rounding=ROUND_CEILING)
+    return price, price * qty - total
 
 
 # Indonesian headers of the sales sheet → the English ones the reader works with (both are accepted).
@@ -283,10 +295,12 @@ def invoice_rows(store, upload):
                 discount = row.get("item:item discount (rp)", "")
                 percent = row.get("item:item discount (%)", "")
                 if not discount and percent and price:
-                    try:
-                        discount = str(round(float(qty or 1) * float(price) * float(percent.replace(",", ".")) / 100))
-                    except ValueError:
+                    amounts = (_number(qty or "1"), _number(price), _number(percent))
+                    if None in amounts:
                         discount = ""
+                    else:   # whole rupiah, half up (``round`` on floats rounds 0,5 to even and drifts)
+                        count, unit, pct = (Decimal(str(x)) for x in amounts)
+                        discount = str((count * unit * pct / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
                 out.append([number, name, date, due, row["item:item no"], qty, _amount(price), _amount(discount),
                             "", "", "", "", "", ""])
             # An expense ("biaya lain") may share the row with an item or stand alone. Shipping by its name is the
@@ -332,10 +346,16 @@ def invoice_rows(store, upload):
             status = " ".join(row.get("status", "").split())
             qty = row.get("qty", "") or "1"
             price = _first(row, "unit price", "harga satuan", "harga")
+            discount = _first(row, "discount", "diskon")
             if not price and row.get("sales"):
                 total, count = _number(row["sales"]), _number(qty)
-                price = _paste_number(total / count) if total is not None and count else row["sales"]
-            discount = _first(row, "discount", "diskon")
+                if total is not None and count and count > 0:
+                    unit, over = whole_price(total, count)
+                    price = _paste_number(unit)
+                    if over:   # the line still comes to the file's Penjualan
+                        discount = _paste_number(Decimal(str(_number(discount) or 0)) + over)
+                else:
+                    price = row["sales"]
             # Penjualan Bersih travels as its own column: on a marketplace sale the difference is the
             # marketplace's fee, on a mitra's or own sale a line discount (decided per invoice by parse_paste).
             net = ""

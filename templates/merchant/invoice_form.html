@@ -411,8 +411,9 @@
     var disc = num(document.getElementById("i-disc").value), ship = num(document.getElementById("i-ship").value);
     var incl = document.getElementById("f-incl"), inclusive = !!(incl && incl.checked && vatRate);
     var base = Math.max(sub - disc, 0), vat;
-    if (inclusive) { vat = Math.round(base - base * 100 / (100 + vatRate)); }   // PPN already inside the typed prices
-    else { vat = Math.round(base * vatRate / 100); }
+    // PPN in whole rupiah rounded down, as the server books it (services.vat_amount)
+    if (inclusive) { vat = Math.floor(base * 100 / (100 + vatRate) * vatRate / 100 + 1e-6); }   // inside the typed prices
+    else { vat = Math.floor(base * vatRate / 100 + 1e-6); }
     document.getElementById("s-sub").textContent = fmt(sub);
     var v = document.getElementById("s-vat"); if (v) v.textContent = fmt(vat);
     var vi = document.getElementById("s-vat-incl"); if (vi) vi.hidden = !inclusive;

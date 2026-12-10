@@ -47,6 +47,12 @@ def credited_quantity(invoice_item):
         total=Sum("quantity", default=0))["total"]
 
 
+def credited_amount(invoice_item):
+    """Amount of an invoice line already credited by notes that stand (before PPN)."""
+    return invoice_item.credited_lines.exclude(note__status=CreditNote.STATUS_VOID).aggregate(
+        total=Sum("line_total", default=0))["total"]
+
+
 def creditable(invoice):
     """Lines of an invoice with what is left to credit on each."""
     rows = []
@@ -95,10 +101,12 @@ def _post(note, *, strict=False, actor=None):
 
 @transaction.atomic
 def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
-        excess_action=CreditNote.EXCESS_CREDIT, bank_account=None, warehouse=None, actor=None):
+        excess_action=CreditNote.EXCESS_CREDIT, bank_account=None, warehouse=None, actor=None, tax=None):
     """``lines`` is ``[{"item": InvoiceItem or None, "description", "quantity", "unit_price",
     "restock": bool}]``. Raises CreditNoteError when the note is not allowed. Restocked units go to
-    ``warehouse`` (the store's default when not given, e.g. a register refund names its own outlet)."""
+    ``warehouse`` (the store's default when not given, e.g. a register refund names its own outlet).
+    ``tax`` fixes the note's PPN (never above what is left on the invoice): an amount agreed with PPN in it, such as
+    a settlement discount, whose whole-rupiah DPP + rounded-down PPN cannot reach it exactly."""
     invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
     if invoice.status in {Invoice.STATUS_DRAFT, Invoice.STATUS_VOID}:
         raise CreditNoteError("Invoice ini tidak bisa dibuatkan nota kredit.")
@@ -130,11 +138,32 @@ def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
                 raise CreditNoteError(f"{item.description}: barang yang kembali harus utuh dalam satuan dasar "
                     f"({quantity:g} {item.unit or ''} = {units:g}).")
         total = money(quantity * price)
+        if item is not None and quantity == left:
+            # The last units of a line credited at what the buyer paid per unit: that unit price is rounded down to
+            # the cent (100.000 for 3 → 33.333,33), so the note would credit 99.999,99 and leave Rp0,01 owed forever.
+            # They take exactly what is left of the line; a price deliberately different is kept as typed.
+            rest = money(Decimal(item.line_total) - credited_amount(item))
+            if rest >= 0 and abs(rest - total) <= quantity * Decimal("0.01"):
+                total = rest
         subtotal += total
         rows.append({**line, "quantity": quantity, "unit_price": price, "line_total": total})
     if not rows or subtotal <= 0:
         raise CreditNoteError("Isi minimal satu baris dengan jumlah lebih dari nol.")
-    tax = money(subtotal * invoice.tax_rate / 100) if invoice.tax_rate else Decimal(0)
+    from .services import vat_amount
+    # PPN rounded down like the invoice's, never more than is left of it; the note that credits the last of every line
+    # takes exactly the rest, so returns in parts never leave Rp1 of PPN owed.
+    fixed = tax
+    tax = vat_amount(subtotal, invoice.tax_rate) if invoice.tax_rate and invoice.tax else Decimal(0)
+    if fixed is not None:
+        tax = money(fixed) if invoice.tax else Decimal(0)
+    if tax or invoice.tax:
+        earlier = invoice.credit_notes.exclude(status=CreditNote.STATUS_VOID).aggregate(
+            total=Sum("tax", default=0))["total"]
+        left = max(invoice.tax - earlier, Decimal(0))
+        now = {row["item"].pk: row["quantity"] for row in rows if row.get("item") is not None}
+        finished = invoice.items.exists() and all(
+            item.quantity - credited_quantity(item) - now.get(item.pk, 0) <= 0 for item in invoice.items.all())
+        tax = left if finished and fixed is None else min(tax, left)
     total = subtotal + tax
     already = invoice.credit_notes.exclude(status=CreditNote.STATUS_VOID).aggregate(
         total=Sum("total", default=0))["total"]

@@ -1,6 +1,6 @@
 """Faktur Pajak Keluaran worksheet: one row per line, whole-rupiah split, problems flagged."""
 import io
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 
 from django.urls import reverse
 from openpyxl import load_workbook
@@ -88,7 +88,7 @@ class FakturXmlTests(Base):
             line = node.find("ListOfGoodService/GoodService")
             base, other = Decimal(line.find("TaxBase").text), Decimal(line.find("OtherTaxBase").text)
             self.assertEqual((line.find("VATRate").text, other), ("12", (base * 11 / 12).quantize(Decimal(1))))
-            self.assertEqual(Decimal(line.find("VAT").text), (other * 12 / 100).quantize(Decimal(1)))
+            self.assertEqual(Decimal(line.find("VAT").text), (other * 12 / 100).quantize(Decimal(1), ROUND_FLOOR))   # rounded down
 
     def test_what_cannot_be_written_is_listed_not_dropped(self):
         invoice = self.make(npwp="", unit="")

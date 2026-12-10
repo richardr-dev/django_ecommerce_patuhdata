@@ -1,0 +1,90 @@
+{% extends "merchant/base.html" %}{% load icons books %}{% block title %}{{ title }}{% endblock %}{% block content %}
+<div class="pg-head"><div><h1>Produk</h1><p>Semua barang yang dijual, dengan varian (warna &amp; ukuran) di bawah produknya.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">Atur stok</a><a class="btn" href="{% url 'merchant-product-import' %}">Impor CSV</a>
+    {% if merchant_role != 'viewer' %}<a class="btn-primary" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Tambah produk</a>{% endif %}</div></div>
+
+<form class="bb-filter pl-filter" method="get">
+  <div class="bb-filter-top">
+    <label class="field pl-search"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ query }}" placeholder="Cari nama, SKU, SKU varian, atau barcode…"></label>
+    <button class="btn-primary">Cari</button>
+  </div>
+  <div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
+    <label><input class="peer sr-only" type="radio" name="status" value=""{% if not status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
+    <label><input class="peer sr-only" type="radio" name="status" value="aktif"{% if status == 'aktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Aktif</span></label>
+    <label><input class="peer sr-only" type="radio" name="status" value="nonaktif"{% if status == 'nonaktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Nonaktif</span></label>
+  </div></div></div>
+</form>
+
+<section class="panel pl-panel">
+  <div class="pl-bar"><span>{{ page_obj.paginator.count }} produk{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}</span>
+    <button type="button" class="btn pl-all" data-pl-all>Buka semua varian</button></div>
+  <div class="scroll-x"><table class="tbl pl-table" id="pl-table">
+    <thead><tr><th class="pl-col-x"><span class="sr-only">Varian</span></th><th>Produk</th><th class="pl-col-cat">Kategori</th><th class="num">Harga jual</th><th class="num">Stok</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for row in products %}{% with p=row.product %}
+      <tr class="pl-row{% if row.open %} is-open{% endif %}">
+        <td class="pl-col-x" data-no-row>{% if row.groups %}<button type="button" class="pl-toggle" data-pl-toggle="{{ p.pk }}" aria-expanded="{% if row.open %}true{% else %}false{% endif %}" aria-controls="pl-v{{ p.pk }}" aria-label="Lihat varian {{ p.name }}"><span aria-hidden="true">›</span></button>{% endif %}</td>
+        <td><a class="pl-name" href="{% url 'merchant-entity-edit' 'products' p.pk %}">
+          <span class="pl-pic">{% if row.photo %}<img src="{{ row.photo }}" alt="" loading="lazy">{% else %}{{ p.name|slice:":1"|upper }}{% endif %}</span>
+          <span><b>{{ p.name }}</b>
+            <small>{% if row.groups %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} varian{% else %}SKU {{ p.sku }}{% endif %}</small></span></a></td>
+        <td class="pl-col-cat">{{ row.category|default:"—" }}</td>
+        <td class="num">{% if row.low != row.high %}{{ row.low|rp }} – {{ row.high|rp }}{% else %}{{ row.low|rp }}{% endif %}</td>
+        <td class="num">{% if p.is_digital %}<span class="pl-muted">Digital</span>{% elif row.stock < 0 %}<b class="stock-minus">{{ row.stock }}</b>{% elif row.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ row.stock }}{% endif %}</td>
+        <td>{% if p.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td>
+        <td class="num" data-no-row>{% if merchant_role != 'viewer' %}<a class="btn" href="{% url 'merchant-entity-edit' 'products' p.pk %}">Ubah</a>{% endif %}</td>
+      </tr>
+      {% if row.groups %}<tr class="pl-variants" id="pl-v{{ p.pk }}" data-pl-for="{{ p.pk }}"{% if not row.open %} hidden{% endif %}><td colspan="7" data-no-row>
+        <div class="pl-groups">{% for group in row.groups %}
+          <div class="pl-group">
+            {% if group.name %}<div class="pl-group-head">{% if group.image %}<img src="{{ group.image }}" alt="" loading="lazy">{% endif %}<b>{{ group.name }}</b><small>{{ group.sizes|length }} ukuran</small></div>{% endif %}
+            <table class="pl-sizes"><thead><tr><th>Ukuran</th><th>SKU</th><th class="num">Harga</th><th class="num">Stok</th><th>Status</th></tr></thead><tbody>
+              {% for s in group.sizes %}<tr class="{% if s.hit %}is-hit{% endif %}{% if not s.variant.is_active %} is-off{% endif %}">
+                <td><b>{{ s.size }}</b></td><td class="pl-sku">{{ s.variant.sku }}</td>
+                <td class="num">{{ s.variant.effective_price|rp }}</td>
+                <td class="num">{% if s.stock < 0 %}<b class="stock-minus">{{ s.stock }}</b>{% elif s.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ s.stock }}{% endif %}</td>
+                <td>{% if s.variant.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td></tr>{% endfor %}
+            </tbody></table>
+          </div>{% endfor %}</div>
+        <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }} →</a>
+      </td></tr>{% endif %}
+    {% endwith %}{% empty %}
+      <tr><td colspan="7" class="pl-empty">{% if query or status %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</section>
+{% include "storefront/pagination.html" %}
+<script>
+(function () {
+  // Bound to this page's own table and button (the page is swapped in by soft navigation; a document listener would
+  // pile up and toggle twice).
+  var table = document.getElementById("pl-table"), all = document.querySelector("[data-pl-all]");
+  if (!table) return;
+  function set(btn, open) {
+    var row = document.getElementById(btn.getAttribute("aria-controls"));
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.closest("tr").classList.toggle("is-open", open);
+    if (row) row.hidden = !open;
+  }
+  function label() {
+    var btns = table.querySelectorAll("[data-pl-toggle]");
+    var closed = Array.prototype.some.call(btns, function (b) { return b.getAttribute("aria-expanded") !== "true"; });
+    if (all) { all.hidden = !btns.length; all.textContent = closed ? "Buka semua varian" : "Tutup semua varian"; }
+    return closed;
+  }
+  table.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-pl-toggle]");
+    if (!btn) return;
+    e.preventDefault();
+    set(btn, btn.getAttribute("aria-expanded") !== "true");
+    label();
+  });
+  if (all) all.addEventListener("click", function () {
+    var open = label();
+    table.querySelectorAll("[data-pl-toggle]").forEach(function (b) { set(b, open); });
+    label();
+  });
+  label();
+})();
+</script>
+{% endblock %}

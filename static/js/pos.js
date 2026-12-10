@@ -58,7 +58,9 @@
     var shelf = cart.reduce(function (s, l) { return s + l.qty * l.price - l.discount; }, 0), d = Math.min(digits(disc.value), shelf);
     var net = shelf - d, tax = 0, total = net;
     if (setup.taxRate) {
-      if (setup.inclusive) tax = net - net / (1 + setup.taxRate / 100); else { tax = net * setup.taxRate / 100; total = net + tax; }
+      // PPN in whole rupiah rounded down, as the server books it (services.vat_amount)
+      if (setup.inclusive) tax = Math.floor(net / (1 + setup.taxRate / 100) * setup.taxRate / 100 + 1e-6);
+      else { tax = Math.floor(net * setup.taxRate / 100 + 1e-6); total = net + tax; }
     }
     var payable = setup.rounding > 1 ? Math.floor(total / setup.rounding) * setup.rounding : Math.round(total);
     return {shelf: shelf, discount: d, tax: tax, total: total, payable: payable, rounding: payable - total};

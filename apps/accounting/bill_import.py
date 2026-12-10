@@ -156,7 +156,8 @@ def plan(store, text, *, add_vat=False):
         if not planned.lines and not planned.errors:
             planned.errors.append("tidak ada baris barang atau biaya")
         if planned.tax is None:
-            planned.tax = (planned.subtotal * VAT_RATE).quantize(Decimal(1), rounding=ROUND_HALF_UP) if add_vat else ZERO
+            from apps.tax.services import vat_amount  # whole rupiah, rounded down, as a faktur
+            planned.tax = vat_amount(planned.subtotal, VAT_RATE * 100) if add_vat else ZERO
         if planned.due_date is None and planned.supplier is not None and planned.supplier.payment_terms_days:
             planned.due_date = planned.bill_date + timedelta(days=planned.supplier.payment_terms_days)
         if planned.due_date and planned.due_date < planned.bill_date:

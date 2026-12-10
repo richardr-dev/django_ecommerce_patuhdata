@@ -2487,12 +2487,21 @@ def merchant_entity_list(request, section):
         rows = annotate_stock_shown(rows).annotate(variant_count=models.Subquery(
             ProductVariant.objects.filter(product=models.OuterRef("pk"), is_active=True)
             .values("product").annotate(total=Count("id")).values("total"),
-            output_field=models.IntegerField()))
+            output_field=models.IntegerField())).select_related("category__parent__parent").prefetch_related(
+            "images", models.Prefetch("variants", queryset=ProductVariant.objects.select_related("group")
+                .order_by("-is_active", "group__position", "group_id", "id")))
+        state = request.GET.get("status", "")
+        if state == "aktif":
+            rows = rows.filter(is_active=True)
+        elif state == "nonaktif":
+            rows = rows.filter(is_active=False)
     query = request.GET.get("q", "").strip()
     if query:
         if entity is Product:
             product_q = (models.Q(name__icontains=query) | models.Q(sku__icontains=query) |
-                models.Exists(ProductVariant.objects.filter(product=models.OuterRef("pk"), sku__icontains=query)))
+                models.Q(barcode__iexact=query) | models.Exists(ProductVariant.objects.filter(
+                    models.Q(sku__icontains=query) | models.Q(name__icontains=query) | models.Q(barcode__iexact=query),
+                    product=models.OuterRef("pk"))))
             if query.isdigit():
                 product_q |= models.Q(id=int(query))
             rows = rows.filter(product_q)
@@ -2502,13 +2511,53 @@ def merchant_entity_list(request, section):
         elif entity is ProductReview: rows = rows.filter(models.Q(product__name__icontains=query) | models.Q(body__icontains=query))
         elif hasattr(entity, "name"): rows = rows.filter(name__icontains=query)
     page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
-    table_rows = [{"object": row, "values": [_list_cell(getattr(row, column), column)
-        for column in columns]} for row in page.object_list]
+    if entity is Product:
+        return render(request, "merchant/product_list.html", _merchant_context(request, store,
+            section=section, title=title, products=_product_rows(list(page.object_list), query),
+            page_obj=page, page_range=page_range, page_query=page_query, query=query,
+            status=request.GET.get("status", ""), can_edit=True))
+    table_rows = [{"object": row, "values": [_list_cell(getattr(row, column), column) for column in columns]}
+        for row in page.object_list]
     return render(request, "merchant/entity_list.html", _merchant_context(request, store,
         section=section, title=title, columns=[_column_label(entity, column) for column in columns],
         table_rows=table_rows, page_obj=page,
         page_range=page_range, page_query=page_query,
         can_create=section not in NO_CREATE_SECTIONS, can_edit=section not in READ_ONLY_SECTIONS))
+
+
+def _product_rows(products, query=""):
+    """The product list made to read at a glance: one row per product (photo, name, category, price or price range,
+    stock, status) and, for a product with variants, its sizes grouped by varian (warna) with SKU, price and stock,
+    shown when the row is opened. Stock is the back-office figure: free units less open stok minus, so a size owed
+    two shows -2, as on Stok gudang. A search that matches a size opens its product with that size marked."""
+    from apps.orders.models import StockDeficit
+    owed = dict(StockDeficit.objects.filter(variant__product__in=[p.pk for p in products], released_at__isnull=True)
+        .values("variant").annotate(n=Sum(F("quantity") - F("covered"))).values_list("variant", "n"))
+    needle = query.lower()
+    out = []
+    for product in products:
+        images = list(product.images.all())
+        groups, sizes, prices, total, matched = {}, [], [], 0, False
+        for variant in product.variants.all():
+            free = variant.stock - variant.reserved - (owed.get(variant.pk) or 0)
+            hit = bool(needle) and (needle in variant.sku.lower() or needle == (variant.barcode or "").lower()
+                or needle in variant.name.lower())
+            matched = matched or hit
+            name = variant.group.name if variant.group_id else ""
+            group = groups.setdefault(name, {"name": name, "image": variant.group.image_url if variant.group_id
+                else "", "sizes": []})
+            group["sizes"].append({"variant": variant, "size": variant.size or variant.name, "stock": free, "hit": hit})
+            if variant.is_active:
+                sizes.append(variant)
+                prices.append(variant.effective_price)
+                total += free
+        low, high = (min(prices), max(prices)) if prices else (product.price, product.price)
+        out.append({"product": product, "photo": images[0].image_url if images else "",
+            "category": product.category.path if product.category_id else "",
+            "groups": list(groups.values()), "colours": len([g for g in groups.values() if g["name"]]),
+            "sizes": len(sizes), "low": low, "high": high,
+            "stock": total if sizes else (product.stock_shown or 0), "open": matched})
+    return out
 
 
 # Column headers of the back-office lists, in Indonesian.

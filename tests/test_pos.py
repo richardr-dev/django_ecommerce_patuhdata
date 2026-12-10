@@ -133,8 +133,8 @@ class SaleTests(PosBase):
         self.assertEqual(sale.number, f"KMG-K1-{self.today:%Y%m%d}-0001")
         self.assertTrue(invoice.number.startswith("POS/"))
         self.assertEqual((invoice.status, invoice.order.channel, invoice.order.status), (Invoice.STATUS_PAID, "pos", "completed"))   # handed over: nothing to pack
-        # Shelf price includes PPN: Rp200.000 = Rp180.180,18 + PPN Rp19.819,82
-        self.assertEqual((invoice.total, invoice.tax), (Decimal(200_000), Decimal("19819.82")))
+        # Shelf price includes PPN: Rp200.000 = Rp180.180,18 + PPN Rp19.819 (rounded down) + Pembulatan 0,82
+        self.assertEqual((invoice.total, invoice.tax), (Decimal(200_000), Decimal(19819)))   # PPN rounded down to whole rupiah
         self.assertEqual(balance(self.store, SALES) - sales_before, Decimal("180180.18"))
         self.assertEqual(self.shelf(self.outlet, self.kabel), 18)
         self.assertEqual(self.shelf(self.gudang, self.kabel), 80)             # the warehouse is untouched
@@ -204,9 +204,9 @@ class SaleTests(PosBase):
         self.lampu.save(update_fields=["price"])
         sale = self.sell(lines=[{"product": self.lampu, "qty": 1}], tenders=[{"method": "cash", "amount": 50_000}])
         self.assertEqual((sale.total, sale.invoice.total, sale.invoice.rounding), (Decimal(50_000), Decimal(50_000),
-            Decimal(-250)))
-        self.assertEqual(balance(self.store, ROUNDING), Decimal(-250))       # revenue account, debit side
-        self.assertEqual(sale.invoice.tax, Decimal("4979.73"))                # PPN on the full shelf price
+            Decimal("-249.27")))   # Rp250 cash rounding less the 0,73 PPN dropped by rounding it down
+        self.assertEqual(balance(self.store, ROUNDING), Decimal("-249.27"))  # revenue account, debit side
+        self.assertEqual(sale.invoice.tax, Decimal(4979))                   # PPN on the full shelf price, rounded down
 
     def test_the_books_still_tie_after_a_day_at_the_register(self):
         from apps.accounting import controls
@@ -214,9 +214,9 @@ class SaleTests(PosBase):
         sale = self.sell(lines=[{"product": self.kabel, "qty": 2}, {"product": self.lampu, "qty": 1}],
             tenders=[{"method": "qris", "amount": 250_000}])
         self.assertEqual(balance(self.store, COGS) - cogs_before, Decimal(150_000))    # 2 × 60.000 + 30.000
-        # Backing PPN out of three shelf prices leaves one cent; the buyer still pays Rp250.000.
-        self.assertEqual(balance(self.store, VAT) - vat_before, Decimal("24774.78"))
-        self.assertEqual((sale.invoice.total, sale.invoice.rounding), (Decimal(250_000), Decimal("-0.01")))
+        # Backing PPN out of three shelf prices and rounding it down leaves 0,77; the buyer still pays Rp250.000.
+        self.assertEqual(balance(self.store, VAT) - vat_before, Decimal(24774))
+        self.assertEqual((sale.invoice.total, sale.invoice.rounding), (Decimal(250_000), Decimal("0.77")))
         pos.close_shift(self.shift, counted_cash=500_000, actor=self.kasir)
         results = {check.key: check.status for check in controls.run_checks(self.store, self.today)}
         for key in ("trial_balance", "unposted", "invoice_journal", "invoice_status", "receivable"):

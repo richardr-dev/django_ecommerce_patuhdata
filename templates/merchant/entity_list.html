@@ -2,9 +2,48 @@
 <div class="pg-head"><div><span class="pg-kicker">Back office</span><h1>{{ title }}</h1><p>Kelola data {{ title|lower }} untuk brand ini.</p></div>
   <div class="dp-actions">{% if section == 'products' %}<a class="btn" href="{% url 'merchant-stock' %}">Atur stok</a><a class="btn" href="{% url 'merchant-product-import' %}">Impor CSV</a>{% endif %}{% if section == 'subscribers' %}<a class="btn" href="{% url 'merchant-subscribers-csv' %}" data-no-soft>{% icon "download" %} Ekspor CSV</a>{% endif %}
     {% if can_create and merchant_role != 'viewer' %}<a class="btn-primary" href="{% url 'merchant-entity-new' section %}">{% icon "plus" %} Tambah {{ title }}</a>{% endif %}</div></div>
-<form class="toolbar" method="get"><label class="field" style="flex:1;min-width:220px"><span>Cari</span><input type="search" name="q" value="{{ request.GET.q }}" placeholder="Cari {{ title|lower }}…"></label><button class="btn-primary">Cari</button></form>
+<form class="toolbar" method="get"><label class="field" style="flex:1;min-width:220px"><span>Cari</span><input type="search" name="q" value="{{ request.GET.q }}" placeholder="Cari {{ title|lower }}…"></label><button class="btn-primary">Cari</button>{% if section == 'products' %}<button type="button" class="btn" data-toggle-all-variants>{% if request.GET.q %}Sembunyikan semua varian{% else %}Tampilkan semua varian{% endif %}</button>{% endif %}</form>
 <section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr>{% for column in columns %}<th>{{ column }}</th>{% endfor %}<th></th></tr></thead><tbody>
-  {% for row in table_rows %}<tr>{% for value in row.values %}<td>{% if value is True %}<span class="pill pill-paid">Aktif</span>{% elif value is False %}<span class="pill pill-draft">Nonaktif</span>{% elif value is None %}—{% else %}{{ value }}{% endif %}</td>{% endfor %}
+  {% for row in table_rows %}<tr>{% for value in row.values %}<td>{% if forloop.first and section == 'products' and row.variants %}<button type="button" class="btn" style="padding:2px 7px;margin-right:6px;font-size:.78rem" data-pv-toggle="{{ row.object.id }}" data-no-row aria-expanded="{% if request.GET.q %}true{% else %}false{% endif %}">{% if request.GET.q %}▾{% else %}▸{% endif %}</button>{% endif %}{% if value is True %}<span class="pill pill-paid">Aktif</span>{% elif value is False %}<span class="pill pill-draft">Nonaktif</span>{% elif value is None %}—{% else %}{{ value }}{% endif %}</td>{% endfor %}
     <td class="num" data-no-row>{% if can_edit and merchant_role != 'viewer' %}<a class="btn" href="{% url 'merchant-entity-edit' section row.object.id %}">{% if section == 'reviews' %}Moderasi{% else %}Edit{% endif %}</a>{% endif %}</td></tr>
+    {% if section == 'products' %}{% for v in row.variants %}
+    <tr class="pv-subrow" data-pv-parent="{{ row.object.id }}" style="background:#f8fafc{% if not request.GET.q %};display:none{% endif %}">
+      <td style="padding-left:28px;color:#475569;font-family:monospace">↳ {{ v.sku }}</td>
+      <td style="color:#64748b">V-{{ v.id }}</td>
+      <td style="color:#334155">{{ v.name }}</td>
+      <td>{{ v.price }}</td>
+      <td><span class="pill pill-draft" style="font-size:.72rem">Subproduk</span></td>
+      <td>{{ v.stock }}</td>
+      <td>{% if v.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td>
+      <td class="num" data-no-row>{% if can_edit and merchant_role != 'viewer' %}<a class="btn" href="{% url 'merchant-entity-edit' 'products' row.object.id %}#variants">Edit</a>{% endif %}</td>
+    </tr>
+    {% endfor %}{% endif %}
   {% empty %}<tr><td colspan="{{ columns|length|add:1 }}" class="!py-10 text-center text-slate-400">Belum ada data {{ title|lower }}.</td></tr>{% endfor %}</tbody></table></div></section>
-<p class="dp-help">{{ page_obj.paginator.count }} data{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}</p>{% include "storefront/pagination.html" %}{% endblock %}
+<p class="dp-help">{{ page_obj.paginator.count }} data{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}</p>{% include "storefront/pagination.html" %}
+{% if section == 'products' %}<script>
+(function () {
+  function setOpen(btn, open) {
+    var id = btn.getAttribute("data-pv-toggle");
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.textContent = open ? "▾" : "▸";
+    document.querySelectorAll('tr[data-pv-parent="' + id + '"]').forEach(function (tr) {
+      tr.style.display = open ? "" : "none";
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-pv-toggle]");
+    if (btn) {
+      e.preventDefault(); e.stopPropagation();
+      setOpen(btn, btn.getAttribute("aria-expanded") !== "true");
+      return;
+    }
+    var allBtn = e.target.closest("[data-toggle-all-variants]");
+    if (allBtn) {
+      var buttons = document.querySelectorAll("[data-pv-toggle]");
+      var anyClosed = Array.prototype.some.call(buttons, function (b) { return b.getAttribute("aria-expanded") !== "true"; });
+      buttons.forEach(function (b) { setOpen(b, anyClosed); });
+      allBtn.textContent = anyClosed ? "Sembunyikan semua varian" : "Tampilkan semua varian";
+    }
+  });
+})();
+</script>{% endif %}{% endblock %}

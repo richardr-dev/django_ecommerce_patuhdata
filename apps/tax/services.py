@@ -2,7 +2,7 @@ import calendar
 import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
@@ -52,6 +52,17 @@ def ensure_vat_rate(store, is_pkp):
     return False
 
 
+def vat_amount(tax_base, rate):
+    """PPN on ``tax_base`` at ``rate`` %, in whole rupiah rounded down (user decision 2026-12-10, "round down": the
+    e-Faktur convention, to confirm with the tax consultant). Every PPN keluaran is worked out here, so the total
+    printed in whole rupiah is the total booked: before, PPN kept its cents (DPP 12.345 → 1.357,95) while every
+    document printed 13.703 and the books held 13.702,95."""
+    tax_base, rate = Decimal(tax_base or 0), Decimal(rate or 0)
+    if tax_base <= 0 or rate <= 0:
+        return Decimal(0)
+    return (tax_base * rate / 100).quantize(Decimal(1), rounding=ROUND_FLOOR)
+
+
 def vat_for(store, tax_base, *, is_pkp=None):
     """PPN to charge on a sale of ``tax_base``: ``(rate, amount)``. Only a PKP seller charges
     PPN, at the store's rate; everyone else charges none."""
@@ -59,7 +70,7 @@ def vat_for(store, tax_base, *, is_pkp=None):
         is_pkp = tax_profile(store).is_pkp
     if not is_pkp or not store.tax_rate or tax_base <= 0:
         return Decimal(0), Decimal(0)
-    return store.tax_rate, money(tax_base * store.tax_rate / 100)
+    return store.tax_rate, vat_amount(tax_base, store.tax_rate)
 
 
 def exclusive_price(store, inclusive_price, *, is_pkp=None):
@@ -79,7 +90,7 @@ def _tax_rate(store, tax_base, tax):
     otherwise the rate implied by the amounts (the store changed its rate since)."""
     if not tax or not tax_base:
         return Decimal(0)
-    if money(tax_base * store.tax_rate / 100) == tax:
+    if vat_amount(tax_base, store.tax_rate) == tax or money(tax_base * store.tax_rate / 100) == tax:
         return store.tax_rate
     return (tax * 100 / tax_base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
