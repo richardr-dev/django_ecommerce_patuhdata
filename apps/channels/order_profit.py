@@ -268,3 +268,30 @@ def search(rows, q="", status=""):
         rows = [r for r in rows if hit(r)]
     return rows
 
+
+
+def unbooked_cut(store, start, end):
+    """The marketplace's cut on sales issued ``start``..``end`` that the books did not hold by ``end``: no sales-sheet
+    cost (booked with the sale) and no income report released by then. Estimated from the Kalkulator harga table on
+    the sale after the returns credited by ``end``. Returns ``(amount, sales)``; the month-end accrual books it."""
+    from django.db.models import Sum
+
+    from apps.tax.models import CreditNote, Invoice, InvoiceItem
+
+    found = (_invoices(store, start, end).filter(order__channel__in=MARKETPLACES, order__consignment_partner__isnull=True)
+        .filter(marketplace_cost__isnull=True)
+        .exclude(order__channel_order__income__released_on__lte=end))
+    ids = list(found.values_list("pk", flat=True))
+    if not ids:
+        return ZERO, 0
+    lines = dict(InvoiceItem.objects.filter(invoice_id__in=ids).values("invoice_id").annotate(t=Sum("line_total"))
+        .values_list("invoice_id", "t"))
+    credited = dict(CreditNote.objects.filter(invoice_id__in=ids, issued_on__lte=end).exclude(
+        status=CreditNote.STATUS_VOID).values("invoice_id").annotate(t=Sum("subtotal")).values_list("invoice_id", "t"))
+    estimate, total, count = _estimate(store), ZERO, 0
+    for invoice in Invoice.objects.filter(pk__in=ids).select_related("order").only("pk", "discount", "order__channel"):
+        base = (lines.get(invoice.pk) or ZERO) - invoice.discount - (credited.get(invoice.pk) or ZERO)
+        if base > 0:
+            total += estimate(invoice.order.channel, base)
+            count += 1
+    return _money(total), count

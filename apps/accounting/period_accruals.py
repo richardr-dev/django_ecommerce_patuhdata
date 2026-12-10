@@ -10,7 +10,14 @@ where a cost is otherwise only booked when it is paid.
   is not paid yet is accrued, ``("loan_interest_accrual", "<loan>:YYYY-MM")`` Beban bunga 8200 / Utang biaya 2310,
   and reversed on the first day of the next month (the payment then books the whole installment as before).
 
-Both start with ``ACCRUE_FROM``: months before it were booked when paid, and accruing them now would count them twice.
+* **Potongan marketplace** on the month's marketplace sales: the cut is booked when the marketplace releases the
+  money (income report or API, often next month), so at each month end ``("mp_fee_accrual", "YYYY-MM")`` books the
+  estimated cut of sales that have no actual figure yet (``order_profit.unbooked_cut``: no sales-sheet cost, no
+  income released by then) as Biaya komisi marketplace 6110 / Utang biaya 2310, reversed the next day
+  (``mp_fee_accrual_reversal``), so the actual cut on release is never counted twice. Trued up while the month is
+  open (an order file imported late changes it).
+
+All start with ``ACCRUE_FROM``: months before it were booked when paid, and accruing them now would count them twice.
 Closed months are never touched. Run daily by ``run_books``."""
 from datetime import date, timedelta
 from decimal import Decimal
@@ -20,6 +27,7 @@ from django.db import IntegrityError, transaction
 from .adjustments import add_months, month_end
 from .ledger import (
     ACCRUED,
+    FEE_ACCOUNTS,
     INTEREST,
     PPH_FINAL_EXPENSE,
     PPH_FINAL_PAYABLE,
@@ -138,9 +146,46 @@ def accrue_loan_interest(store, *, through, actor=None):
     return posted
 
 
+MP_FEE = FEE_ACCOUNTS["commission"]   # 6110 Biaya komisi marketplace
+
+
+def accrue_marketplace_fees(store, *, through, actor=None):
+    """Accrue each open month's estimated marketplace cut not yet booked, reversed the next day; trued up when the
+    estimate changes. Returns the entries posted."""
+    from apps.channels.order_profit import unbooked_cut
+    posted = []
+    for end in _months(store, through):
+        key = f"{end:%Y-%m}"
+        amount, _ = unbooked_cut(store, end.replace(day=1), end)
+        entry = live_entry(store, "mp_fee_accrual", key)
+        if entry is not None and _credit(entry, ACCRUED) == amount:
+            continue
+        if entry is None and not amount:
+            continue
+        try:
+            with transaction.atomic():
+                if entry is not None:
+                    reverse_entry(entry, date=end, memo=f"Koreksi akrual potongan marketplace {end:%m/%Y}", actor=actor)
+                    undo = live_entry(store, "mp_fee_accrual_reversal", key)
+                    if undo is not None:
+                        reverse_entry(undo, date=end + timedelta(days=1), actor=actor,
+                            memo=f"Koreksi pembalikan akrual potongan marketplace {end:%m/%Y}")
+                if amount:
+                    chart_of_accounts(store)
+                    posted.append(post_entry(store, date=end, actor=actor, source=("mp_fee_accrual", key),
+                        memo=f"Akrual potongan marketplace (perkiraan) {end:%m/%Y}",
+                        amounts={MP_FEE: amount, ACCRUED: -amount}))
+                    post_entry(store, date=end + timedelta(days=1), actor=actor, source=("mp_fee_accrual_reversal", key),
+                        memo=f"Pembalikan akrual potongan marketplace {end:%m/%Y}", amounts={MP_FEE: -amount,
+                        ACCRUED: amount})
+        except (IntegrityError, LedgerError):
+            continue
+    return posted
+
+
 def run(store, *, through, actor=None):
-    return accrue_pph_final(store, through=through, actor=actor) + accrue_loan_interest(store, through=through,
-        actor=actor)
+    return (accrue_pph_final(store, through=through, actor=actor) + accrue_loan_interest(store, through=through,
+        actor=actor) + accrue_marketplace_fees(store, through=through, actor=actor))
 
 
 def pph_final_overdue(store, today):

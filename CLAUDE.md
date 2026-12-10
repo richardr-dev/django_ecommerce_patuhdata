@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2279 tests, 2026-12-10; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2281 tests, 2026-12-10; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -653,6 +653,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   first; tipis = margin < `THIN_PCT` (5%). `reporting.sales_report` now also counts a sheet sale's
   `MarketplaceSaleCost` as fees (it showed sheet marketplace sales without a cut). Note: `sales_report` is
   order-based and leaves out orders still `pending` (credit invoices); Laba per pesanan is invoice-based.
+  **Fees in the month of the sale** (2026-12-10; `MarketplaceFeeAccrualTests` in the same file): `period_accruals.
+  accrue_marketplace_fees` (in `run`, so `run_books`) books at each open month end from `ACCRUE_FROM`
+  `("mp_fee_accrual", "YYYY-MM")` 6110 / 2310 for `order_profit.unbooked_cut` (marketplace sales of the month with no
+  sheet cost and no income released by the month end, estimated on the sale less returns credited by then) and
+  reverses it the next day (`mp_fee_accrual_reversal`), so the real cut on release is never counted twice; trued up
+  (both reversed, posted again) when the estimate changes while the month is open. **`controls.marketplace_double`**
+  warns when one marketplace order number has two live invoices (sheet and order file; `AUTO-` and `~` numbers
+  ignored) or a sheet sale's `MarketplaceSaleCost` sits beside an income report (cut booked twice).
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission
@@ -958,8 +966,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   **loan interest** run but unpaid `("loan_interest_accrual", "<loan>:YYYY-MM")` 8200 / 2310, reversed the next day
   (`loan_interest_reversal`), the installment payment books the whole interest as before. Known accrual gaps (not
   built): deferred tax (PPh badan itself is booked, see Bukukan PPh badan), marketplace fees from
-  the income report/API are booked on the release date rather than the sale date (the sales-sheet path books them at
-  sale), and goods on a surat jalan are revenue only when invoiced (their cost waits in 1410, so the margin matches).
+  the income report/API are booked on the release date, with an estimated month-end accrual for the sale month since
+  2026-12-10 (`accrue_marketplace_fees`, see Laba per pesanan), and goods on a surat jalan are revenue only when invoiced (their cost waits in 1410, so the margin matches).
 - **Bukukan PPh badan** (2026-12-04, `tax/income_tax.py`, panel "Bukukan PPh badan" on SPT Tahunan, permission `tax.edit`,
   audit `tax.income_tax_booked` / `tax.income_tax_unbooked`; tests `tests/test_income_tax.py` with the worked example): companies
   on the general rates book the worksheet as `("pph_badan", year)` on 31 Dec: Dr 9100 Beban pajak penghasilan (PPh

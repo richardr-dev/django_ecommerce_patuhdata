@@ -528,6 +528,38 @@ def marketplace_unreleased(store, today, ledger):
         reverse("merchant-marketplace-recon"), "Rekonsiliasi marketplace")
 
 
+def marketplace_double(store, today, ledger):
+    """The same marketplace sale in the books twice: an order entered from a sales sheet and again from the
+    marketplace's order file (two live invoices with one order number), or one sale whose cut came from both the
+    sheet (``MarketplaceSaleCost``) and the income report."""
+    from django.db.models import Count
+
+    from apps.channels.order_profit import MARKETPLACES
+    from apps.tax.models import Invoice, MarketplaceSaleCost
+    live = Invoice.objects.filter(store=store, order__channel__in=MARKETPLACES).exclude(
+        status=Invoice.STATUS_VOID).exclude(order__external_order_id="").exclude(
+        order__external_order_id__startswith="AUTO-").exclude(order__external_order_id__contains="~")
+    twice = list(live.values("order__external_order_id").annotate(n=Count("id")).filter(n__gt=1).values_list(
+        "order__external_order_id", flat=True)[:500])
+    cut = MarketplaceSaleCost.objects.filter(invoice__store=store, invoice__order__channel_order__income__isnull=False
+        ).exclude(invoice__status=Invoice.STATUS_VOID)
+    cut_total = sum((cost.total for cost in cut), ZERO)
+    if not twice and not cut_total:
+        return Check("mp_double", "Penjualan marketplace tidak tercatat dua kali", OK,
+            "Setiap nomor pesanan marketplace punya satu invoice, dan potongannya tercatat sekali.")
+    parts = []
+    if twice:
+        parts.append(f"{len(twice)} nomor pesanan punya lebih dari satu invoice (impor penjualan Excel dan file "
+            "pesanan marketplace): batalkan salah satunya")
+    if cut_total:
+        parts.append(f"{cut.count()} penjualan dari impor Excel juga punya laporan penghasilan, jadi potongan "
+            "marketplacenya tercatat dua kali: batalkan dan buat ulang invoice dari Excel tanpa Penjualan Bersih")
+    items = [f"No. pesanan {number}" for number in twice[:10]]
+    return Check("mp_double", "Penjualan marketplace tercatat dua kali", WARN, "; ".join(parts) + ".",
+        cut_total or None, ZERO if cut_total else None, "Seharusnya",
+        reverse("merchant-sales-invoices") + (f"?q={twice[0]}" if twice else ""), "Periksa invoice", items)
+
+
 def pph_final_payable(store, today, ledger):
     """PPh Final UMKM accrued at month end (``period_accruals``) and not deposited by the 15th of the next month."""
     from .period_accruals import pph_final_overdue
@@ -1033,7 +1065,7 @@ def fixed_assets_tie(store, today, ledger):
 CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable, bill_open_balance,
     inventory_value, negative_inventory, stock_movements, inventory_by_item, sale_cost_tie, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
-    marketplace_income, marketplace_unreleased, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
+    marketplace_income, marketplace_unreleased, marketplace_double, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
     pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]

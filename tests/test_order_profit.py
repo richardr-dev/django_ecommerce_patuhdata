@@ -15,7 +15,7 @@ from test_sales_docs import Base
 from apps.accounting.models import Expense
 from apps.channels import margin_guard, order_profit
 from apps.tax import credit_notes
-from apps.tax.models import MarketplaceSaleCost
+from apps.tax.models import Invoice, MarketplaceSaleCost
 from apps.tax.sales import create_sales_invoice
 
 D = Decimal
@@ -79,3 +79,56 @@ class OrderProfitTests(Base):
         shopee = next(c for c in report["channels"] if c["channel"] == "shopee")
         self.assertEqual(shopee["fees"], D(20_000))     # the sheet sale's fee + ongkir; the other has no figure yet
         self.assertEqual(shopee["fee_orders"], 1)
+
+
+class MarketplaceFeeAccrualTests(Base):
+    """Month-end accrual of the marketplace's cut on sales whose income report has not come in.
+
+    Worked example: two Shopee sales of 100.000 on the 20th of last month, no income report yet. At the month end
+    the estimated cut of both (the Kalkulator harga table: fee % × 100.000 + fixed fee, each) is 6110 / 2310, and
+    the next day it is reversed, so 2310 is empty again and the real cut books on release. One sale then gets its
+    cut from a sales sheet (booked with the sale): the accrual is trued up to the other sale only.
+    """
+    def setUp(self):
+        super().setUp()
+        import datetime
+        last_end = self.today.replace(day=1) - datetime.timedelta(days=1)
+        self.end, self.sold_on = last_end, last_end.replace(day=20)
+        self.first = self.shopee()
+        self.second = self.shopee()
+        rates = margin_guard.rates_for(self.store, "shopee")
+        self.each = (D(100_000) * rates.fee_pct / 100 + rates.fixed_fee).quantize(D("0.01"))
+
+    def shopee(self):
+        return create_sales_invoice(self.store, lines=[{"product": self.kabel, "qty": 1, "unit_price": D(100_000)}],
+            buyer_name="Pembeli Shopee", issued_on=self.sold_on, channel="shopee", on_credit=True,
+            external_order_id=f"SP{self.sold_on:%y%m%d}{Invoice.objects.count()}")
+
+    def month_balance(self, code, end):
+        from apps.accounting.ledger import account_balances
+        return next((a.balance for a in account_balances(self.store, start=self.end.replace(day=1), end=end)
+            if a.code == code), D(0))
+
+    def test_worked_example(self):
+        from apps.accounting import period_accruals
+        posted = period_accruals.accrue_marketplace_fees(self.store, through=self.end)
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(self.month_balance("6110", self.end), 2 * self.each)
+        self.assertEqual(self.month_balance("2310", self.end), 2 * self.each)
+        self.assertEqual(self.month_balance("2310", self.today), D(0))      # reversed the next day
+        self.assertEqual(period_accruals.accrue_marketplace_fees(self.store, through=self.end), [])   # once
+
+        MarketplaceSaleCost.objects.create(invoice=self.first, fee=D(12_000), shipping=D(0), date=self.sold_on)
+        period_accruals.accrue_marketplace_fees(self.store, through=self.end)
+        self.assertEqual(self.month_balance("2310", self.end), self.each)
+        self.assertEqual(self.month_balance("2310", self.today), D(0))
+
+    def test_the_same_order_twice_is_reported(self):
+        from apps.accounting.controls import marketplace_double
+        self.assertEqual(marketplace_double(self.store, self.today, {}).status, "ok")
+        create_sales_invoice(self.store, lines=[{"product": self.kabel, "qty": 1, "unit_price": D(100_000)}],
+            buyer_name="Pembeli Shopee", issued_on=self.sold_on, channel="shopee", on_credit=True,
+            external_order_id=self.first.order.external_order_id)
+        check = marketplace_double(self.store, self.today, {})
+        self.assertEqual(check.status, "warn")
+        self.assertIn(self.first.order.external_order_id, check.items[0])
