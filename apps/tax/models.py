@@ -866,9 +866,63 @@ class DeliveryLine(models.Model):
     class Meta:
         ordering = ["id"]
 
+    # Units the buyer sent back before the surat jalan was invoiced (``DeliveryReturn``); never invoiced.
+    returned_quantity = models.PositiveIntegerField(default=0)
+
     @property
     def value(self):
         return self.unit_cost * self.quantity
+
+    @property
+    def kept_quantity(self):
+        """Units the buyer kept: what is invoiced from this line."""
+        return self.quantity - self.returned_quantity
+
+    @property
+    def kept_value(self):
+        return self.unit_cost * self.kept_quantity
+
+
+class DeliveryReturn(models.Model):
+    """Retur surat jalan: goods from a surat jalan that is not invoiced yet come back (refused, wrong item, damaged).
+    Good units go back on the shelf at their delivery cost (Persediaan 1400 / Barang terkirim 1410); damaged ones stay
+    out and their cost goes to 6965 Persediaan rusak. The order owes those units again. Once the surat jalan is
+    invoiced a return is a credit note on the invoice instead. Numbered ``RSJ/<year>/<n>``."""
+    GOOD, DAMAGED = "good", "damaged"
+    CONDITIONS = [(GOOD, "Baik, masuk stok lagi"), (DAMAGED, "Rusak, tidak bisa dijual")]
+
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="delivery_returns")
+    delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name="returns")
+    number = models.CharField(max_length=40)
+    returned_on = models.DateField()
+    condition = models.CharField(max_length=10, choices=CONDITIONS, default=GOOD)
+    reason = models.CharField(max_length=300, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-returned_on", "-id"]
+        constraints = [models.UniqueConstraint(fields=["store", "number"], name="unique_store_delivery_return_number")]
+
+    def __str__(self):
+        return self.number
+
+    @property
+    def value(self):
+        return sum((line.unit_cost * line.quantity for line in self.lines.all()), Decimal(0))
+
+
+class DeliveryReturnLine(models.Model):
+    delivery_return = models.ForeignKey(DeliveryReturn, on_delete=models.CASCADE, related_name="lines")
+    delivery_line = models.ForeignKey(DeliveryLine, on_delete=models.PROTECT, related_name="returns")
+    quantity = models.PositiveIntegerField()
+    unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
 
 
 class InvoiceExchange(models.Model):

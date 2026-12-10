@@ -3,13 +3,42 @@
 <div class="dp-head"><div><h1 class="dp-title">{{ delivery.number }} <span class="pill {% if delivery.status == 'shipped' %}pill-shipped{% else %}pill-cancelled{% endif %}">{{ delivery.get_status_display }}</span></h1>
   <p class="dp-sub">Pesanan <a href="{% url 'merchant-sales-order-detail' order.pk %}">{{ order.number }}</a> · {{ order.buyer_name }} · {{ delivery.delivered_on|date:"d M Y" }}{% if delivery.courier %} · {{ delivery.courier|upper }}{% endif %}{% if delivery.tracking_number %} · resi {{ delivery.tracking_number }}{% endif %}{% if delivery.warehouse %} · dikirim dari <b>{{ delivery.warehouse.name }}</b>{% endif %}</p></div>
   <div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-delivery-print' delivery.pk %}" target="_blank" rel="noopener" data-no-soft>{% icon "printer" %} Cetak surat jalan</a>
-    {% if delivery.invoice %}<a class="btn" href="{% url 'merchant-invoice-detail' delivery.invoice.pk %}">{% icon "file" %} Invoice {{ delivery.invoice.number }}</a>{% elif can_edit and delivery.status == 'shipped' %}<form method="post" data-confirm="Batalkan surat jalan {{ delivery.number }}? Stok kembali ke rak dan jurnalnya dibalik." data-confirm-ok="Batalkan">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn btn-danger">Batalkan</button></form>{% endif %}</div></div>
+    {% if can_edit and may_return %}<button type="button" class="btn" data-open="dl-return">{% icon "undo" %} Retur barang</button>{% endif %}
+    {% if delivery.invoice %}<a class="btn" href="{% url 'merchant-invoice-detail' delivery.invoice.pk %}">{% icon "file" %} Invoice {{ delivery.invoice.number }}</a>{% elif can_edit and delivery.status == 'shipped' and not returns %}<form method="post" data-confirm="Batalkan surat jalan {{ delivery.number }}? Stok kembali ke rak dan jurnalnya dibalik." data-confirm-ok="Batalkan">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn btn-danger">Batalkan</button></form>{% endif %}</div></div>
 <div class="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
 <div class="grid gap-5 content-start">
-<section class="panel !mb-0"><header><h2>Isi kiriman</h2></header><table class="tbl"><thead><tr><th>Produk</th><th class="num">Qty</th><th class="num">Harga pokok</th><th class="num">Nilai</th></tr></thead><tbody>
-{% for l in lines %}<tr><td><b>{{ l.order_line.description }}</b><small style="display:block;color:var(--ds-muted)">{{ l.order_line.sku }}</small></td><td class="num">{{ l.quantity }}</td><td class="num">{{ l.unit_cost|rp }}</td><td class="num">{{ l.value|rp }}</td></tr>{% endfor %}
-<tr><td colspan="3"><b>Total harga pokok</b></td><td class="num"><b>{{ delivery.value|rp }}</b></td></tr></tbody></table>{% if delivery.notes %}<p class="dp-card-body" style="margin:0">{{ delivery.notes }}</p>{% endif %}</section>
+<section class="panel !mb-0"><header><h2>Isi kiriman</h2></header><table class="tbl"><thead><tr><th>Produk</th><th class="num">Dikirim</th><th class="num">Diretur</th><th class="num">Di pembeli</th><th class="num">Harga pokok</th><th class="num">Nilai di pembeli</th></tr></thead><tbody>
+{% for l in lines %}<tr><td><b>{{ l.order_line.description }}</b><small style="display:block;color:var(--ds-muted)">{{ l.order_line.sku }}</small></td><td class="num">{{ l.quantity }}</td><td class="num">{% if l.returned_quantity %}{{ l.returned_quantity }}{% else %}—{% endif %}</td><td class="num">{{ l.kept_quantity }}</td><td class="num">{{ l.unit_cost|rp }}</td><td class="num">{{ l.kept_value|rp }}</td></tr>{% endfor %}
+<tr><td colspan="5"><b>Total harga pokok dikirim</b></td><td class="num"><b>{{ delivery.value|rp }}</b></td></tr></tbody></table>{% if delivery.notes %}<p class="dp-card-body" style="margin:0">{{ delivery.notes }}</p>{% endif %}</section>
+
+{% if returns %}<section class="panel !mb-0" id="retur"><header><div><h2>Retur surat jalan</h2><p>Barang yang dikembalikan pembeli sebelum surat jalan ditagih. Barang diretur tidak ikut ditagih.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Barang</th><th>Kondisi</th><th class="num">Nilai</th><th></th></tr></thead><tbody>
+{% for r in returns %}<tr><td><b>{{ r.number }}</b>{% if r.voided_at %} <span class="pill pill-void">Dibatalkan</span>{% endif %}</td><td>{{ r.returned_on|date:"d M Y" }}</td>
+  <td>{% for rl in r.lines.all %}{{ rl.quantity }}× {{ rl.delivery_line.order_line.description }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% if r.reason %}<small style="display:block;color:var(--ds-muted)">{{ r.reason }}</small>{% endif %}{% if r.voided_at %}<small style="display:block;color:var(--ds-muted)">Dibatalkan {{ r.voided_at|date:"d M Y" }}{% if r.voided_by %} oleh {{ r.voided_by.get_full_name|default:r.voided_by.username }}{% endif %}: {{ r.void_reason }}</small>{% endif %}</td>
+  <td>{{ r.get_condition_display }}</td><td class="num">{{ r.value|rp }}</td>
+  <td data-no-row>{% if can_edit and not r.voided_at and not delivery.invoice %}<button type="button" class="btn btn-danger" data-open="dl-void-{{ r.pk }}">Batalkan</button>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+
 {% include "merchant/_journal_card.html" %}
 </div>
 <div class="grid gap-5 content-start">{% include "merchant/_audit_card.html" %}</div></div>
+
+{% if can_edit and may_return %}<dialog class="pd-dialog" id="dl-return"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="return"><input type="hidden" name="idem" value="{{ idem_key }}">
+  <header><h2>Retur barang dari {{ delivery.number }}</h2><button type="button" data-close aria-label="Tutup">×</button></header><div class="grid gap-3">
+  <p>Untuk barang yang dikembalikan pembeli sebelum ditagih. Barang yang diretur tidak ikut ditagih, dan pesanan menunggu barang itu lagi (kirim ulang, atau Tutup pesanan bila pembeli tidak jadi).</p>
+  <table class="tbl"><thead><tr><th>Produk</th><th class="num">Di pembeli</th><th class="num">Diretur</th></tr></thead><tbody>
+  {% for l in lines %}{% if l.kept_quantity %}<tr><td>{{ l.order_line.description }}</td><td class="num">{{ l.kept_quantity }}</td><td class="num"><label class="sr-only" for="rq-{{ l.pk }}">Jumlah retur {{ l.order_line.description }}</label><input id="rq-{{ l.pk }}" type="number" name="qty_{{ l.pk }}" min="0" max="{{ l.kept_quantity }}" step="1" value="0" style="width:90px"></td></tr>{% endif %}{% endfor %}
+  </tbody></table>
+  <label class="field"><span>Kondisi barang</span><select name="condition">{% for code, text in conditions %}<option value="{{ code }}">{{ text }}</option>{% endfor %}</select></label>
+  <label class="field"><span>Tanggal retur</span><input type="date" name="returned_on" value="{{ today|date:'Y-m-d' }}" min="{{ delivery.delivered_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+  <label class="field"><span>Alasan</span><input name="reason" maxlength="300" placeholder="mis. Pembeli menolak, salah kirim ukuran"></label>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Catat retur</button></footer>
+</form></dialog>{% endif %}
+{% for r in returns %}{% if can_edit and not r.voided_at and not delivery.invoice %}<dialog class="pd-dialog" id="dl-void-{{ r.pk }}"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="void_return"><input type="hidden" name="return_id" value="{{ r.pk }}">
+  <header><h2>Batalkan {{ r.number }}?</h2><button type="button" data-close aria-label="Tutup">×</button></header><div>
+  <p>Barangnya dihitung lagi di pembeli{% if r.condition == "good" %} dan keluar lagi dari rak{% endif %}, dan jurnal returnya dibalik. Retur tetap tersimpan sebagai dibatalkan.</p>
+  <label class="field"><span>Alasan pembatalan</span><input name="void_reason" required maxlength="300" placeholder="mis. Jumlah retur salah ketik"></label>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn btn-danger">Batalkan retur</button></footer>
+</form></dialog>{% endif %}{% endfor %}
+{% if can_edit %}{% include "merchant/_dialog_js.html" %}{% endif %}
 {% endblock %}

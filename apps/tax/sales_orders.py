@@ -11,6 +11,11 @@ deliveries books the sale (Piutang / Penjualan / PPN) and the cost of those unit
 1410, never against Persediaan again. What is ordered but not delivered is the backorder; closing an
 order drops it. Numbers: ``SO/<year>/<n>`` and ``SJ/<year>/<n>``.
 
+Goods from a surat jalan that is not invoiced yet may come back (``return_delivery``, retur surat jalan
+``RSJ/<year>/<n>``): good units go back on the shelf at their delivery cost (Persediaan / 1410), damaged ones
+stay out (6965 / 1410); the order owes them again. Only the units the buyer kept (``DeliveryLine.kept_quantity``) are
+invoiced and counted in 1410. Once invoiced, a return is a credit note on the invoice.
+
 Only goods (products or one of their variants) can be ordered here; a service is invoiced directly on the
 invoice form. A delivery may name the warehouse it leaves from; a variant's units leave its own rows there."""
 from decimal import ROUND_HALF_UP, Decimal
@@ -19,6 +24,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounting.ledger import (
+    DAMAGED_STOCK,
     DELIVERED,
     INVENTORY,
     post_entry,
@@ -31,6 +37,8 @@ from apps.orders.stock import StockError, stock_in, stock_out
 from .models import (
     Delivery,
     DeliveryLine,
+    DeliveryReturn,
+    DeliveryReturnLine,
     Invoice,
     Quote,
     SalesOrder,
@@ -296,6 +304,9 @@ def cancel_delivery(delivery, *, actor=None):
         return delivery
     if delivery.invoice_id:
         raise SalesOrderError("Surat jalan ini sudah ditagih; batalkan invoicenya lebih dulu.")
+    if delivery.returns.filter(voided_at__isnull=True).exists():
+        raise SalesOrderError("Surat jalan ini sudah punya retur. Batalkan returnya dulu, atau catat retur untuk "
+            "sisa barangnya.")
     memo = f"Pembatalan surat jalan {delivery.number}"
     for line in delivery.lines.select_related("order_line", "product", "variant"):
         stock_in(store=delivery.store, product=line.product, variant=line.variant, quantity=line.quantity,
@@ -337,10 +348,16 @@ def invoice_deliveries(order, deliveries, *, issued_on=None, on_credit=True, due
     per_line, cost_total, cost_units = {}, {}, {}
     for delivery in chosen:
         for row in delivery.lines.all():
-            per_line[row.order_line_id] = per_line.get(row.order_line_id, 0) + row.quantity
+            kept = row.kept_quantity   # units the buyer sent back on a retur surat jalan are not invoiced
+            if kept <= 0:
+                continue
+            per_line[row.order_line_id] = per_line.get(row.order_line_id, 0) + kept
             key = (row.product_id, row.variant_id)   # a size's cost is its own
-            cost_total[key] = cost_total.get(key, ZERO) + row.unit_cost * row.quantity
-            cost_units[key] = cost_units.get(key, 0) + row.quantity
+            cost_total[key] = cost_total.get(key, ZERO) + row.unit_cost * kept
+            cost_units[key] = cost_units.get(key, 0) + kept
+    if not per_line:
+        raise SalesOrderError("Semua barang di surat jalan yang dipilih sudah diretur; tidak ada yang ditagih.")
+    chosen = [d for d in chosen if any(row.kept_quantity > 0 for row in d.lines.all())]
     lines, order_lines = [], {line.pk: line for line in order.lines.select_related("product", "variant")}
     for line_id, qty in per_line.items():
         line = order_lines[line_id]
@@ -371,7 +388,7 @@ def release_invoice(invoice):
     """Called when an invoice made from deliveries is voided: its deliveries can be invoiced again."""
     for delivery in invoice.deliveries.prefetch_related("lines__order_line"):
         for row in delivery.lines.all():
-            row.order_line.invoiced_quantity = max(0, row.order_line.invoiced_quantity - row.quantity)
+            row.order_line.invoiced_quantity = max(0, row.order_line.invoiced_quantity - row.kept_quantity)
             row.order_line.save(update_fields=["invoiced_quantity"])
     invoice.deliveries.update(invoice=None)
 
@@ -381,8 +398,150 @@ def delivered_not_invoiced(store):
     total = ZERO
     for row in DeliveryLine.objects.filter(delivery__store=store, delivery__status=Delivery.STATUS_SHIPPED,
             delivery__invoice__isnull=True):
-        total += row.unit_cost * row.quantity
+        total += row.unit_cost * row.kept_quantity
     return total
+
+
+# ── retur surat jalan ────────────────────────────────────────────────────────
+
+def post_delivery_return(ret, *, strict=False, actor=None):
+    """Good units: Persediaan back from 1410; damaged: their cost to 6965 Persediaan rusak."""
+    value = ret.value
+    if not value:
+        return None
+    target = INVENTORY if ret.condition == DeliveryReturn.GOOD else DAMAGED_STOCK
+    return post_entry(ret.store, date=ret.returned_on, strict=strict, actor=actor, source=("delivery_return", ret.pk),
+        memo=f"Retur surat jalan {ret.number} · {ret.delivery.number} · {ret.delivery.sales_order.buyer_name}",
+        amounts={target: value, DELIVERED: -value})
+
+
+def _log_kept(ret, line, qty, actor):
+    """Damaged units stay off the shelf; one ``return_kept`` line (nothing in or out) keeps them in the stock log."""
+    from apps.catalog.models import InventoryLevel
+    from apps.orders.inventory import record_movement
+    reason = f"Retur surat jalan {ret.number}: rusak, tidak masuk stok"
+    common = {"store": ret.store, "kind": "return_kept", "quantity": qty, "reason": reason, "actor": actor,
+        "source_type": "delivery_return", "source_id": ret.pk, "unit_cost": line.unit_cost}
+    if line.variant_id:
+        variant = line.variant
+        record_movement(variant=variant, previous_on_hand=variant.stock, new_on_hand=variant.stock,
+            previous_reserved=variant.reserved, new_reserved=variant.reserved, warehouse=ret.delivery.warehouse,
+            **common)
+        return
+    levels = InventoryLevel.objects.filter(product_id=line.product_id).select_related("warehouse")
+    place = ret.delivery.warehouse
+    level = (levels.filter(warehouse=place).first() if place else None) or levels.order_by(
+        "warehouse__priority", "warehouse_id").first()
+    if level is not None:
+        record_movement(inventory_level=level, previous_on_hand=level.on_hand, new_on_hand=level.on_hand,
+            previous_reserved=level.reserved, new_reserved=level.reserved, **common)
+
+
+@transaction.atomic
+def return_delivery(delivery, *, quantities, returned_on=None, condition=DeliveryReturn.GOOD, reason="", actor=None):
+    """Retur surat jalan: ``quantities`` is ``{delivery line id: units}``, never more than the buyer still holds
+    from that line. Only before the surat jalan is invoiced."""
+    if condition not in dict(DeliveryReturn.CONDITIONS):
+        raise SalesOrderError("Pilih kondisi barang: baik atau rusak.")
+    delivery = Delivery.objects.select_for_update(of=("self",)).select_related("sales_order", "warehouse").get(
+        pk=delivery.pk)
+    if delivery.status != Delivery.STATUS_SHIPPED:
+        raise SalesOrderError("Surat jalan ini sudah dibatalkan.")
+    if delivery.invoice_id:
+        raise SalesOrderError(f"Surat jalan ini sudah ditagih di invoice {delivery.invoice.number}; catat returnya "
+            "sebagai nota kredit di invoice itu.")
+    today = timezone.localdate()
+    returned_on = returned_on or today
+    if returned_on < delivery.delivered_on:
+        raise SalesOrderError("Tanggal retur tidak boleh sebelum tanggal surat jalan.")
+    if returned_on > today:
+        raise SalesOrderError("Tanggal retur tidak boleh di masa depan.")
+    wanted = []
+    for line in delivery.lines.select_for_update(of=("self",)).select_related("order_line", "product", "variant"):
+        raw = quantities.get(line.pk) or quantities.get(str(line.pk)) or 0
+        try:
+            qty = int(raw)
+        except (TypeError, ValueError):
+            raise SalesOrderError(f"{line.order_line.description}: jumlah retur harus angka bulat.") from None
+        if qty < 0:
+            raise SalesOrderError(f"{line.order_line.description}: jumlah retur tidak boleh minus.")
+        if not qty:
+            continue
+        if qty > line.kept_quantity:
+            raise SalesOrderError(f"{line.order_line.description}: retur {qty} melebihi yang masih di pembeli "
+                f"({line.kept_quantity}).")
+        wanted.append((line, qty))
+    if not wanted:
+        raise SalesOrderError("Isi jumlah yang diretur untuk minimal satu barang.")
+    ret = DeliveryReturn.objects.create(store=delivery.store, delivery=delivery,
+        number=next_number(delivery.store, "RSJ", returned_on), returned_on=returned_on, condition=condition,
+        reason=(reason or "").strip()[:300], created_by=actor)
+    for line, qty in wanted:
+        DeliveryReturnLine.objects.create(delivery_return=ret, delivery_line=line, quantity=qty,
+            unit_cost=line.unit_cost)
+        line.returned_quantity += qty
+        line.save(update_fields=["returned_quantity"])
+        order_line = SalesOrderLine.objects.select_for_update().get(pk=line.order_line_id)
+        order_line.delivered_quantity -= qty
+        order_line.save(update_fields=["delivered_quantity"])
+        if condition == DeliveryReturn.GOOD:
+            stock_in(store=delivery.store, product=line.product, variant=line.variant, quantity=qty, kind="return",
+                reason=f"Retur surat jalan {ret.number}", source=("delivery_return", str(ret.pk)),
+                unit_cost=line.unit_cost, actor=actor, warehouse=delivery.warehouse)
+        else:
+            _log_kept(ret, line, qty, actor)
+    post_delivery_return(ret, strict=True, actor=actor)
+    order = delivery.sales_order
+    if order.status in {SalesOrder.STATUS_PARTIAL, SalesOrder.STATUS_FULFILLED}:
+        refresh_status(order)
+        reserve(order, actor=actor)   # the order owes those units again: hold free stock for them
+    return ret
+
+
+@transaction.atomic
+def void_delivery_return(ret, *, reason="", actor=None):
+    """The return was recorded by mistake: the units go back to the buyer's side (good ones leave the shelf again),
+    the entry is reversed. Refused once the surat jalan is invoiced or the units were sent again."""
+    ret = DeliveryReturn.objects.select_for_update().get(pk=ret.pk)
+    if ret.voided_at:
+        return ret
+    if not (reason or "").strip():
+        raise SalesOrderError("Tulis alasan pembatalan retur.")
+    delivery = Delivery.objects.select_for_update(of=("self",)).select_related("sales_order").get(pk=ret.delivery_id)
+    if delivery.invoice_id:
+        raise SalesOrderError("Surat jalan ini sudah ditagih; batalkan invoicenya dulu.")
+    memo = f"Pembatalan retur surat jalan {ret.number}"
+    for row in ret.lines.select_related("delivery_line__product", "delivery_line__variant"):
+        line = DeliveryLine.objects.select_for_update().get(pk=row.delivery_line_id)
+        order_line = SalesOrderLine.objects.select_for_update().get(pk=line.order_line_id)
+        if order_line.delivered_quantity + row.quantity > order_line.quantity:
+            raise SalesOrderError(f"{order_line.description}: barangnya sudah dikirim ulang dengan surat jalan lain; "
+                "retur ini tidak bisa dibatalkan.")
+        if ret.condition == DeliveryReturn.GOOD:
+            release(order_line, row.quantity, actor=actor)   # the order's hold makes way for the units leaving
+            try:
+                stock_out(store=ret.store, product=line.product, variant=line.variant, quantity=row.quantity,
+                    kind="issue", reason=memo, source=("delivery_return_void", str(ret.pk)), unit_cost=row.unit_cost,
+                    actor=actor, warehouse=delivery.warehouse)
+            except StockError as error:
+                raise SalesOrderError(f"{order_line.description}: {error}") from None
+        line.returned_quantity -= row.quantity
+        line.save(update_fields=["returned_quantity"])
+        order_line.delivered_quantity += row.quantity
+        order_line.save(update_fields=["delivered_quantity"])
+    reverse_source(ret.store, "delivery_return", ret.pk, actor=actor, memo=memo, strict=True)
+    ret.voided_at, ret.voided_by, ret.void_reason = timezone.now(), actor, reason.strip()[:300]
+    ret.save(update_fields=["voided_at", "voided_by", "void_reason"])
+    refresh_status(delivery.sales_order)
+    return ret
+
+
+@register_backlog
+def post_unposted_delivery_returns():
+    posted = 0
+    for ret in unposted(DeliveryReturn.objects.filter(voided_at__isnull=True), "delivery_return"):
+        posted += bool(post_delivery_return(ret))
+    return posted
 
 
 @register_backlog

@@ -69,6 +69,8 @@ urlpatterns = [
     path("books/sales/quotes/<uuid:quote_id>/to-order/", sales_order_views.merchant_sales_order_from_quote, name="merchant-sales-order-from-quote"),
     path("books/sales/deliveries/", sales_order_views.merchant_deliveries, name="merchant-deliveries"),
     path("books/sales/deliveries/<uuid:delivery_id>/", sales_order_views.merchant_delivery_detail, name="merchant-delivery-detail"),
+    path("books/sales/deliveries/retur/<int:return_id>/", sales_order_views.merchant_delivery_return,
+        name="merchant-delivery-return"),
     path("books/sales/deliveries/<uuid:delivery_id>/print/", sales_order_views.merchant_delivery_print, name="merchant-delivery-print"),
     path("books/sales/quotes/", sales_views.merchant_quotes, name="merchant-quotes"),
     path("books/sales/quotes/new/", sales_views.merchant_quote_edit, name="merchant-quote-new"),

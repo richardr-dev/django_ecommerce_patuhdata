@@ -188,11 +188,13 @@ SOURCE_LABELS = {"goods_receipt": "Penerimaan barang", "bill": "Tagihan pembelia
     "ic_in": "Transfer antar perusahaan", "ic_out": "Transfer antar perusahaan", "setup": "Stok awal",
     "product_import": "Impor produk", "variant_merge": "Gabung varian", "transfer": "Pindah gudang",
     "sales_order": "Pesanan penjualan", "marketplace_hold": "Pesanan marketplace", "consignment": "Konsinyasi mitra",
-    "deficit": "Stok minus", "return": "Retur pelanggan", "opname": "Stok opname"}
+    "deficit": "Stok minus", "return": "Retur pelanggan", "opname": "Stok opname",
+    "delivery_return": "Retur surat jalan", "delivery_return_void": "Batal retur surat jalan"}
 DOC_MODELS = {"stock_adjustment": "accounting.StockAdjustment", "stock_count": "accounting.StockCount",
     "goods_receipt": "accounting.GoodsReceipt", "bill": "accounting.Bill", "credit_note": "tax.CreditNote",
     "delivery": "tax.Delivery", "debit_note": "accounting.DebitNote", "debit_note_void": "accounting.DebitNote",
-    "stock_request": "orders.StockRequest", "ic_transfer": "accounting.IntercompanyTransfer"}
+    "stock_request": "orders.StockRequest", "ic_transfer": "accounting.IntercompanyTransfer",
+    "delivery_return": "tax.DeliveryReturn", "delivery_return_void": "tax.DeliveryReturn"}
 
 
 def documents(moves):
@@ -274,7 +276,8 @@ DOCUMENT_URLS = {"stock_adjustment": "merchant-stock-adjustment", "stock_count":
     "goods_receipt": "merchant-goods-receipt", "bill": "merchant-bill-detail", "credit_note": "merchant-credit-note-detail",
     "delivery": "merchant-delivery-detail", "debit_note": "merchant-debit-note", "stock_request": "merchant-stock-request",
     "ic_transfer": "merchant-intercompany-detail",
-    "debit_note_void": "merchant-debit-note"}
+    "debit_note_void": "merchant-debit-note", "delivery_return": "merchant-delivery-return",
+    "delivery_return_void": "merchant-delivery-return"}
 
 
 def document_url(move):
@@ -362,6 +365,7 @@ _COLUMN_OF = {kind: key for key, _label, kinds in MUTATION_COLUMNS for kind in k
 LEDGER_SOURCES = {
     "opening": "Saldo awal pembukuan", "bill": "Tagihan supplier", "goods_receipt": "Penerimaan barang (GRNI)",
     "invoice": "Penjualan (HPP)", "delivery": "Surat jalan", "delivery_cancel": "Surat jalan dibatalkan",
+    "delivery_return": "Retur surat jalan",
     "credit_note": "Nota kredit / retur penjualan", "return_exchange": "Tukar barang", "debit_note": "Nota debit / retur ke supplier",
     "stock_count": "Stok opname", "stock_adjustment": "Penyesuaian stok", "stock_revalue": "Koreksi HPP stok minus",
     "landed_cost": "Biaya perolehan (ongkos angkut, bea masuk)",

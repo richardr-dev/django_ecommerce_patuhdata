@@ -17,7 +17,7 @@ from apps.shops.audit import trail as audit_trail
 from apps.shops.permissions import roles
 
 from . import sales_orders
-from .models import Delivery, Quote, SalesOrder
+from .models import Delivery, DeliveryReturn, Quote, SalesOrder
 from .sales_views import _customer, _doc_form_context, _goods_items, _goods_lines
 from .services import InvoiceError
 
@@ -203,7 +203,12 @@ def merchant_delivery_detail(request, delivery_id):
     delivery = get_object_or_404(Delivery.objects.select_related("sales_order", "invoice", "warehouse"), pk=delivery_id, store=store)
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
-        if request.POST.get("action") != "cancel":
+        action = request.POST.get("action")
+        if action == "return":
+            return _return_delivery(request, store, delivery)
+        if action == "void_return":
+            return _void_return(request, store, delivery)
+        if action != "cancel":
             raise Http404
         try:
             sales_orders.cancel_delivery(delivery, actor=request.user)
@@ -213,10 +218,65 @@ def merchant_delivery_detail(request, delivery_id):
             audit_log(store, request.user, "delivery.cancelled", delivery, number=delivery.number)
             messages.success(request, "Surat jalan dibatalkan; stok kembali ke rak.")
         return redirect("merchant-delivery-detail", delivery.pk)
+    from apps.accounting.idempotency import new_key
+    returns = list(delivery.returns.select_related("created_by", "voided_by").prefetch_related(
+        "lines__delivery_line__order_line"))
+    sources = [("delivery", delivery.pk)] + [("delivery_return", r.pk) for r in returns]
     return render(request, "merchant/delivery_detail.html", _merchant_context(request, store, delivery=delivery,
         order=delivery.sales_order, lines=delivery.lines.select_related("product", "order_line"),
-        journal=entries_for(store, [("delivery", delivery.pk)]), audit=audit_trail(store, delivery),
-        can_edit=_can(request, store, EDIT_ROLES)))
+        journal=entries_for(store, sources), audit=audit_trail(store, delivery),
+        can_edit=_can(request, store, EDIT_ROLES), returns=returns, idem_key=new_key(),
+        may_return=delivery.status == Delivery.STATUS_SHIPPED and not delivery.invoice_id
+            and any(line.kept_quantity for line in delivery.lines.all()),
+        conditions=DeliveryReturn.CONDITIONS, today=timezone.localdate()))
+
+
+def _return_delivery(request, store, delivery):
+    from apps.accounting import idempotency
+    with idempotency.once(store, "delivery_return", request.POST.get("idem")) as run:
+        if run.repeat:
+            messages.info(request, "Retur ini sudah dicatat.")
+            return redirect("merchant-delivery-detail", delivery.pk)
+        quantities = {key[4:]: value for key, value in request.POST.items() if key.startswith("qty_") and value}
+        try:
+            ret = sales_orders.return_delivery(delivery, quantities=quantities,
+                returned_on=parse_date(request.POST.get("returned_on") or "") or timezone.localdate(),
+                condition=request.POST.get("condition", ""), reason=request.POST.get("reason", ""),
+                actor=request.user)
+        except (sales_orders.SalesOrderError, LedgerError) as error:
+            messages.error(request, str(error))
+        else:
+            run.finish(ret.pk)
+            audit_log(store, request.user, "delivery.returned", delivery, number=ret.number,
+                condition=ret.condition, units=sum(line.quantity for line in ret.lines.all()))
+            messages.success(request, f"Retur {ret.number} dicatat. "
+                + ("Barang kembali ke rak. " if ret.condition == DeliveryReturn.GOOD else
+                    "Barang rusak tidak masuk stok; nilainya dibebankan ke Persediaan rusak. ")
+                + "Pesanan menunggu barang itu lagi: kirim ulang, atau Tutup pesanan bila pembeli tidak jadi.")
+    return redirect("merchant-delivery-detail", delivery.pk)
+
+
+def _void_return(request, store, delivery):
+    ret = get_object_or_404(DeliveryReturn, pk=request.POST.get("return_id") or 0, delivery=delivery)
+    try:
+        sales_orders.void_delivery_return(ret, reason=request.POST.get("void_reason", ""), actor=request.user)
+    except (sales_orders.SalesOrderError, LedgerError) as error:
+        messages.error(request, str(error))
+    else:
+        audit_log(store, request.user, "delivery.return_voided", delivery, number=ret.number,
+            reason=ret.void_reason)
+        messages.success(request, f"Retur {ret.number} dibatalkan.")
+    return redirect("merchant-delivery-detail", delivery.pk)
+
+
+@login_required(login_url=LOGIN)
+def merchant_delivery_return(request, return_id):
+    """A retur surat jalan opens on its surat jalan (the stock log links here by the return's id)."""
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES | roles("stock.fulfil"))
+    ret = get_object_or_404(DeliveryReturn, pk=return_id, store=store)
+    from django.urls import reverse
+    return redirect(reverse("merchant-delivery-detail", args=[ret.delivery_id]) + "#retur")
 
 
 @login_required(login_url=LOGIN)

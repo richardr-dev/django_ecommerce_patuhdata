@@ -584,7 +584,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`sales_views._goods_lines(customer=)`: the customer's price list, else the size's or product's catalog price; a typed 0
   stays 0), before they saved Rp0. **Recurring invoices may repeat a size** (`RecurringInvoiceItem.variant`, migration
   `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales:
-  delivery returns (retur surat jalan against 1410), sales targets per salesperson, the
+  sales targets per salesperson, the
   a lot or serial chosen on a sale, POS phases 3-4.
 - **Last price and early-payment terms** (2026-12-10, user: "sales module needs to have all this"; tests
   `tests/test_last_prices.py`, `tests/test_early_pay.py` with the worked example). **Last price**
@@ -1623,6 +1623,20 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   there. A quote line keeps its variant too (`QuoteItem.variant`, `pick_id` for the editor), so quote → invoice and
   quote → order → surat jalan → invoice carry the size. Recurring invoices stay product only (no variant field). Not
   built: picking which warehouse an order reserves in (it takes priority order; the delivery may ship from elsewhere).
+  **Retur surat jalan** (2026-12-10, user: "what still missing please implement"; `sales_orders.return_delivery` /
+  `void_delivery_return`, models `DeliveryReturn` / `DeliveryReturnLine`, `DeliveryLine.returned_quantity` /
+  `kept_quantity` (migration `tax/0033`); "Retur barang" dialog and "Retur surat jalan" list on the surat jalan page,
+  actions `return` / `void_return`, `sales.edit`, idem scope `delivery_return`, audit `delivery.returned` /
+  `delivery.return_voided`; `/books/sales/deliveries/retur/<id>/` opens its surat jalan; tests
+  `tests/test_delivery_returns.py` with the worked example). Only before the surat jalan is invoiced (after: credit note
+  on the invoice). Numbered `RSJ/<year>/<n>`; date not before the surat jalan nor in the future (strict posting). Good
+  units go back on the shelf at the delivery's cost and warehouse (movement `return`, source `delivery_return`) and post
+  `("delivery_return", id)` 1400 / 1410; damaged ones stay out (`return_kept` movement) and post 6965 / 1410. The order
+  line's `delivered_quantity` drops, so the order waits for them again (reserved again; "Tutup pesanan" if the buyer no
+  longer wants them). `invoice_deliveries`, `release_invoice` and `delivered_not_invoiced` use `kept_quantity`; a fully
+  returned surat jalan bills nothing and is left out of the invoice. Cancelling a surat jalan is refused while it has a
+  live return. Void needs a reason, takes good units off the shelf again (releasing the order's hold first), reverses
+  the entry; refused once invoiced or when the units were sent again.
   **Detail pages with real data**: the URL smoke test only reaches 404s for detail routes. On 2026-11-23 a diagnostic
   sweep (a pytest plugin that opened 48 detail/print/PDF routes for the documents every test had made, as owner,
   accountant and warehouse) found the surat jalan page broken (`entries_for` called wrongly, journal never shown) and

@@ -1,12 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons books %}
-{% block title %}{{ note.number }}{% if note.status == "issued" and can_edit %}<dialog class="pd-dialog" id="dn-void"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="void">
-  <header><h2>Batalkan {{ note.number }}?</h2><button type="button" data-close aria-label="Tutup">×</button></header><div>
-  <p>Barang yang diretur masuk lagi ke stok, jurnal nota debit dibalik, dan utang ke {{ note.supplier.name }} naik lagi {{ note.total|rp }}. Nota tetap tersimpan sebagai dibatalkan.</p>
-  <label class="field"><span>Alasan pembatalan</span><input name="reason" required maxlength="200" placeholder="mis. Jumlah retur salah ketik"></label>
-  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn btn-danger">Batalkan nota debit</button></footer>
-</form></dialog>
-{% include "merchant/_dialog_js.html" %}{% endif %}
-{% endblock %}
+{% block title %}{{ note.number }}{% endblock %}
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-debit-notes' %}">Nota debit</a> / {{ note.number }}</div>
 <div class="pg-head"><div><h1 class="dp-title">{{ note.number }} {% if note.status == "void" %}<span class="pill pill-void">Dibatalkan</span>{% endif %}</h1><p>{{ note.supplier.name }} · {{ note.note_date|date:"d F Y" }} · atas tagihan <a href="{% url 'merchant-bill-detail' note.bill_id %}">{{ note.bill.number|default:"supplier" }}</a> · {{ note.reason }}</p></div>
