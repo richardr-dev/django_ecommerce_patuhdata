@@ -632,6 +632,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `Stock Keluar - rapi.xlsx` on 937 of 938 lines (the last is a "Shopee x" channel the person held back).
   **Background runs no longer stall**: a Buat banyak invoice or marketplace import job that runs out of its 45 s goes
   back to `queued` (it stayed `running` and waited `STALE_AFTER` between passes).
+- **Posisi uang** (2026-12-10, user: "calculate the cash on hand"; `accounting/money_position.py:build`, page Kas & bank ›
+  Posisi uang `/books/accounting/bank/posisi-uang/` `views_money.merchant_money_position`, `books.view`; tests
+  `tests/test_money_position.py` with the worked example). Reads only: Kas & bank (money accounts that are neither a POS
+  drawer nor a shop's wallet), Laci kasir (`PosRegister.cash_account`), Saldo penjual marketplace (a money account set as
+  `SalesChannel.payout_bank_account`), Tertahan di marketplace & gateway (ledger 1300 + 1200, itemised by
+  `payouts.outstanding_by_provider`, `marketplace_costs.owed_by_marketplace`, open selisih; any rest shows as "Belum
+  terinci"), EDC/QRIS 1210, Piutang (aging, overdue part), Utang (open bills, due ≤ 7 days). `in_hand`, `soon` (without
+  chasing a customer) and `net`.
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission

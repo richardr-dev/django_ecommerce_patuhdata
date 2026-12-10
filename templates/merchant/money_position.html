@@ -1,0 +1,34 @@
+{% extends "merchant/base.html" %}{% load books %}
+{% block title %}Posisi uang{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Posisi uang</h1><p>Di mana uang perusahaan hari ini, {{ m.today|date:"d M Y" }}: di rekening, di laci kasir, di saldo toko marketplace, yang masih ditahan marketplace, dan yang masih di pelanggan.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-cash-forecast' %}">Proyeksi kas</a><a class="btn" href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a></div></div>
+
+<div class="tiles">
+  <div class="tile accent"><small>Uang di tangan</small><strong>{{ m.in_hand|rp }}</strong><span>rekening, kas, dan laci kasir</span></div>
+  <div class="tile"><small>Akan masuk tanpa ditagih</small><strong>{{ m.soon|rp }}</strong><span>di tangan + saldo toko + belum cair + EDC/QRIS</span></div>
+  <div class="tile {% if m.overdue %}warn{% endif %}"><small>Piutang pelanggan</small><strong>{{ m.receivable.total|rp }}</strong><span>{% if m.overdue %}{{ m.overdue|rp }} lewat jatuh tempo{% else %}tidak ada yang terlambat{% endif %}</span></div>
+  <div class="tile {% if m.due_soon %}warn{% endif %}"><small>Utang ke supplier</small><strong>{{ m.payable.total|rp }}</strong><span>{{ m.due_soon|rp }} jatuh tempo ≤ 7 hari</span></div>
+</div>
+
+<section class="panel"><header><div><h2>Ringkasan</h2><p>Semua angka dari pembukuan. Klik baris untuk melihat rinciannya.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Tempat</th><th class="num">Jumlah</th></tr></thead><tbody>
+  {% for s in places %}<tr><td><a href="{{ s.url }}">{{ s.title }}</a><br><small class="text-muted">{{ s.help }}</small></td><td class="num">{{ s.total|rp }}</td></tr>{% endfor %}
+  <tr><td><b>Jumlah uang dan dana yang akan masuk</b></td><td class="num"><b>{{ m.soon|rp }}</b></td></tr>
+  <tr><td><a href="{{ m.receivable.url }}">+ Piutang pelanggan</a></td><td class="num">{{ m.receivable.total|rp }}</td></tr>
+  <tr><td><a href="{{ m.payable.url }}">− Utang ke supplier</a></td><td class="num">({{ m.payable.total|rp }})</td></tr>
+  <tr><td><b>Posisi bersih</b></td><td class="num"><b class="{% if m.net < 0 %}stock-minus{% endif %}">{{ m.net|rp }}</b></td></tr>
+</tbody></table></div></section>
+
+{% for s in places %}{% if s.rows %}
+<section class="panel"><header><div><h2>{{ s.title }}</h2><p>{{ s.help }}</p></div><span class="num"><b>{{ s.total|rp }}</b></span></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Keterangan</th>{% if s.key == "held" %}<th class="num">Terlama</th>{% endif %}<th class="num">Jumlah</th></tr></thead><tbody>
+{% for r in s.rows %}<tr><td>{% if r.url %}<a href="{{ r.url }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td><td>{{ r.note }}</td>{% if s.key == "held" %}<td class="num">{% if r.days is not None %}{{ r.days }} hari{% else %}—{% endif %}</td>{% endif %}<td class="num {% if r.amount < 0 %}stock-minus{% endif %}">{{ r.amount|rp }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}{% endfor %}
+
+{% if m.receivable.rows %}
+<section class="panel"><header><div><h2>Piutang terbesar</h2><p>Lima pelanggan dengan tagihan terbuka terbesar.</p></div><a class="btn" href="{{ m.receivable.url }}">Semua piutang</a></header>
+<div class="scroll-x"><table class="tbl"><tbody>{% for r in m.receivable.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.amount|rp }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endblock %}

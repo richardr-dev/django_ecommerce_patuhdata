@@ -85,6 +85,7 @@ NAV = [
     ("Kas & bank", [
         Group("Kas & bank", "bank", [
             Link("Kas & bank", "merchant-bank-accounts", match=("/books/accounting/cash/",)),
+            Link("Posisi uang", "merchant-money-position"),
             Link("Proyeksi kas", "merchant-cash-forecast"),
             Link("Biaya operasional", "merchant-expenses"),
             Link("Pencairan dana", "merchant-payouts"),
@@ -233,7 +234,7 @@ CORE = {
     "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},
-    "Kas & bank": {"Kas & bank", "Biaya operasional", "Pencairan dana"},
+    "Kas & bank": {"Kas & bank", "Posisi uang", "Biaya operasional", "Pencairan dana"},
     "Stok & Produk": {"Semua produk", "Kategori", "Stok gudang", "Impor produk"},
     "Laporan persediaan": {"Riwayat stok (masuk / keluar)", "Kartu stok", "Posisi stok per tanggal"},
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
