@@ -141,6 +141,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
         {% if not locks %}<button type="button" id="add-line" class="inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700 ring-1 ring-blue-100 transition hover:bg-blue-100">+ Tambah baris</button>{% else %}<span></span>{% endif %}
         <p class="text-xs font-medium text-slate-500" id="stock-note"></p>
+        <p class="text-xs font-medium" id="discount-note" hidden></p>
       </div>
     </section>
   </div>
@@ -264,6 +265,7 @@
   var vatRate = parseFloat("{{ vat_rate|default:0|stringformat:'s' }}") || 0;
   var locked = {% if locks %}true{% else %}false{% endif %};
   var allowMinus = {% if allow_minus %}true{% else %}false{% endif %};
+  var discountLimit = "{{ discount_limit }}", mayOverDiscount = {% if may_override_discount %}true{% else %}false{% endif %};
   var byLabel = {}, byId = {};
   var list = document.getElementById("catalog");
   catalog.forEach(function (p) {
@@ -447,10 +449,11 @@
   }
   function calc() {
     if (locked) return;
-    var sub = 0, short = [];
+    var sub = 0, short = [], gross = 0, lineDisc = 0;
     rows.querySelectorAll("tr").forEach(function (tr) {
       var q = num(tr.querySelector("[data-qty]").value), p = num(tr.querySelector("[data-price]").value),
           d = num(tr.querySelector("[data-disc]").value), net = Math.max(q * p - d, 0);
+      gross += q * p; lineDisc += d;
       tr.querySelector("[data-line]").textContent = q && p ? fmt(net) : "";
       sub += net;
       var prod = byId[tr.querySelector("[name='product[]']").value];
@@ -458,6 +461,17 @@
       if (prod && prod.stock !== null && units > prod.stock) short.push(prod.name + " (butuh " + units + ", ada " + prod.stock + ")");
     });
     var disc = num(document.getElementById("i-disc").value), ship = num(document.getElementById("i-ship").value);
+    var dnote = document.getElementById("discount-note");   // batas diskon invoice (tax/discount_limit.py); the server decides
+    if (dnote) {
+      var limit = discountLimit ? parseFloat(discountLimit.replace(",", ".")) : null;
+      var given = gross > 0 ? Math.round((lineDisc + disc) * 10000 / gross) / 100 : 0;
+      var over = limit !== null && given > limit;
+      dnote.hidden = !over;
+      dnote.style.color = mayOverDiscount ? "#b45309" : "#e11d48";
+      dnote.textContent = over ? "⚠ Diskon " + String(given).replace(".", ",") + "% melebihi batas diskon invoice "
+        + discountLimit + "%" + (mayOverDiscount ? ": Anda boleh melewatinya, dan dicatat di riwayat invoice."
+        : ". Invoice akan ditolak; minta admin atau manajer.") : "";
+    }
     var incl = document.getElementById("f-incl"), inclusive = !!(incl && incl.checked && vatRate);
     var base = Math.max(sub - disc, 0), vat, exportBox = document.getElementById("f-export");
     // PPN in whole rupiah rounded down, as the server books it (services.vat_amount)

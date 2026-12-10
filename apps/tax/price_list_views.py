@@ -6,12 +6,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from apps.accounting.bank import parse_amount
 from apps.catalog.models import PriceList, PriceListItem, Product
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
+
+from . import discount_limit
 
 LOGIN = "/login/"
 VIEW_ROLES = roles("sales.view")
@@ -32,6 +35,16 @@ def _percent(text):
 def merchant_price_lists(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
+    if request.method == "POST" and request.POST.get("action") == "discount_limit":
+        _require_roles(request, store, roles(discount_limit.PERMISSION))
+        try:
+            limit = discount_limit.set_limit(store, request.POST.get("max_invoice_discount_pct"), actor=request.user)
+        except ValueError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"Batas diskon invoice {discount_limit.shown(limit)}%." if limit is not None
+                else "Batas diskon invoice dihapus: tanpa batas.")
+        return redirect(reverse("merchant-price-lists") + "#batas-diskon")
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
         name = request.POST.get("name", "").strip()[:120]
@@ -52,6 +65,9 @@ def merchant_price_lists(request):
         return redirect("merchant-price-lists")
     lists = PriceList.objects.filter(store=store).prefetch_related("items", "customers")
     return render(request, "merchant/price_lists.html", _merchant_context(request, store,
+        discount_limit=discount_limit.shown(store.max_invoice_discount_pct)
+            if store.max_invoice_discount_pct is not None else "",
+        may_set_discount_limit=can(request.user, store, discount_limit.PERMISSION),
         lists=lists, can_edit=store.owner_id == request.user.id
             or store.staff_members.filter(user=request.user, role__in=EDIT_ROLES).exists()))
 

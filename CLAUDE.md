@@ -275,6 +275,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   typed line as typed (`_raw_rows`; before, a new invoice came back empty); amounts with cents reach the form as
   33333.33 (`_plain`) and those boxes drop `data-rupiah` (whole rupiah only), so an untouched edit of an imported
   invoice no longer changes its price; a typed 0 price for a mitra stays 0.
+- **Batas diskon invoice** (2026-12-10, `tax/discount_limit.py`, `Store.max_invoice_discount_pct` (migration
+  `shops/0045`, empty = no limit), panel "Batas diskon invoice" on Daftar harga (`action=discount_limit`), permission
+  `sales.discount_override` (admin, manager) to set it and to go above it; tests `tests/test_discount_limit.py` with the
+  worked example). Line discounts + invoice discount as a percent of qty x price; `create_from_post` /
+  `_update_from_post` call `discount_limit.check` (so the single form, Banyak invoice and drafts), an edit only when it
+  raises the discount past the limit and past what the invoice had; going above with say-so logs
+  `invoice.discount_override`. The form warns live (`#discount-note`). Imports, marketplace, recurring and POS are not
+  checked (POS has `max_discount_pct`).
 - **Diterima di and daily entry** (2026-12-10, user: "continue the sales invoice, single and multiple, the client will
   use it the most"; tests `PaidIntoTests` and `test_a_sku_typed_*` in `tests/test_invoice_form_guards.py`): a Lunas
   invoice is paid into the money account chosen ("Diterima di" on the single form, "Uang invoice Lunas diterima di" in

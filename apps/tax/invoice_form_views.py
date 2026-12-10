@@ -31,7 +31,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 
-from . import credit_limit, invoice_drafts, salespeople
+from . import credit_limit, discount_limit, invoice_drafts, salespeople
 from .models import Invoice
 from .sales import (
     clean_lines,
@@ -473,6 +473,9 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}],
         catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
         may_override_credit=can(request.user, store, "sales.credit"),
+        discount_limit=discount_limit.shown(store.max_invoice_discount_pct)
+            if store.max_invoice_discount_pct is not None else "",
+        may_override_discount=can(request.user, store, discount_limit.PERMISSION),
         today=timezone.localdate().isoformat(), post=request.POST, warehouses=_warehouses(store, request.user),
         money_accounts=_money_accounts(store), settled_payment=_settled(source) if editing else None,
         salespeople=list(salespeople.active(store)),
@@ -492,7 +495,8 @@ def create_from_post(store, post, *, actor, override=False):
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
         lines, discount, rounding = from_inclusive(store, lines, discount)
-    return create_sales_invoice(store, lines=lines, address=post.get("address", "-"),
+    over = discount_limit.check(store, actor, lines, discount)   # above the company's limit: only with say-so
+    invoice = create_sales_invoice(store, lines=lines, address=post.get("address", "-"),
         channel=post.get("channel", "manual"), external_order_id=post.get("reference", ""),
         discount=discount, shipping=_number(post.get("shipping")), rounding=rounding,
         warehouse=_warehouse(store, post.get("warehouse"), actor), on_credit=on_credit, due_date=due, actor=actor,
@@ -505,6 +509,9 @@ def create_from_post(store, post, *, actor, override=False):
         currency=post.get("currency", ""), fx_rate=post.get("fx_rate"), is_export=post.get("is_export") == "1",
         early_pay_percent=_early(post, "early_pay_percent", customer), early_pay_days=_early(post, "early_pay_days", customer),
         paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
+    if over is not None:
+        discount_limit.log_override(store, actor, invoice, over)
+    return invoice
 
 
 def _fx_choices(store):
@@ -532,6 +539,10 @@ def _update_from_post(source, post, *, actor, locks, override=False):
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
         lines, discount, rounding = from_inclusive(store, lines, discount)
+    over = None
+    if lines is not None:   # refused only when the edit raises the discount past the limit and past what it had
+        over = discount_limit.check(store, actor, lines, discount,
+            before=discount_limit.percent(invoice_lines(source), source.discount))
     issued_on = _issue_date(post, store, source.issued_on)   # left empty: the invoice keeps its own date
     if issued_on != source.issued_on:
         _open_period(store, issued_on)
@@ -548,6 +559,8 @@ def _update_from_post(source, post, *, actor, locks, override=False):
         shipping=_number(post.get("shipping")) if lines is not None else None,
         rounding=rounding, prices_include_tax=inclusive if lines is not None else None,
         actor=actor, credit_check=not override)
+    if over is not None:
+        discount_limit.log_override(store, actor, invoice, over)
     if post.get("paid_to"):   # a cash sale's money moved to the account it really went into
         move_settled_payment(invoice, _paid_to(store, post.get("paid_to")), actor=actor)
     if "salesperson" in post:   # attribution only: changes even after the amounts lock

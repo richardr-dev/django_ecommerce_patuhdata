@@ -52,6 +52,9 @@ class Store(models.Model):
             "stok minus dengan harga pokok sementara, lalu dikoreksi saat barang diterima.")
     show_store_name = models.BooleanField(default=True,
         help_text="Matikan jika logo sudah memuat nama toko.")
+    # The most an invoice may be discounted (line discounts + invoice discount, % of the lines before discount) by
+    # someone without ``sales.discount_override``; empty = no limit (``tax/discount_limit.py``).
+    max_invoice_discount_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     slug = models.SlugField(unique=True)
     domain = models.CharField(max_length=253, unique=True, null=True, blank=True)
     database_alias = models.SlugField(default="default", help_text="Deployment database alias; credentials remain in environment configuration.")

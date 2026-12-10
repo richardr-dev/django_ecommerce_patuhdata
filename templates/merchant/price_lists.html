@@ -8,6 +8,13 @@
     <td>{% if row.is_active %}<span class="pill pill-ok">Aktif</span>{% else %}<span class="pill pill-void">Nonaktif</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
   {% else %}<div class="empty-box"><span class="bb-bubble">{% icon "tag" %}</span><b>Belum ada daftar harga.</b><span>Buat satu, lalu isi harga per produk atau cukup pasang diskon umum.</span></div>{% endif %}
 </section>
+<section class="panel" id="batas-diskon">
+  <header><div><h2>Batas diskon invoice</h2><p>Diskon baris ditambah diskon invoice, dihitung dari nilai barang sebelum diskon. Di atas batas ini hanya admin atau manajer yang boleh menyimpan invoice, dan tercatat di riwayat invoice. Kosong = tanpa batas. Berlaku untuk invoice, Banyak invoice, dan draft; tidak untuk impor, marketplace, invoice berulang, dan Kasir (punya batas outlet sendiri).</p></div></header>
+  {% if may_set_discount_limit %}<form method="post" class="toolbar" style="padding:0 20px 18px;gap:10px;align-items:flex-end">{% csrf_token %}<input type="hidden" name="action" value="discount_limit">
+    <label class="field" style="margin:0"><span>Batas diskon (%)</span><input name="max_invoice_discount_pct" inputmode="decimal" placeholder="tanpa batas" value="{{ discount_limit }}" style="width:9rem"></label>
+    <button class="btn">Simpan batas</button></form>
+  {% else %}<p style="padding:0 20px 18px">{% if discount_limit %}Batas saat ini <b>{{ discount_limit }}%</b>.{% else %}Tanpa batas.{% endif %} Hanya admin atau manajer yang mengubahnya.</p>{% endif %}
+</section>
 {% if can_edit %}<dialog id="price-list-dialog" class="pd-dialog" aria-labelledby="pl-title" style="max-width:520px">
   <form method="post" data-unsaved>{% csrf_token %}
     <header><h2 id="pl-title">Daftar harga baru</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
