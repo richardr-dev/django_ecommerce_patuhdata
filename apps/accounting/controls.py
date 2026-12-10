@@ -688,6 +688,19 @@ def payroll_tie(store, today, ledger):
     return check
 
 
+def commission_tie(store, today, ledger):
+    """Utang komisi penjualan (2175) equals the commissions booked and not yet paid (Penjual & komisi)."""
+    from apps.tax.commissions import open_amount
+
+    from .ledger import COMMISSION_PAYABLE
+    return _tie("commission", "Utang komisi sama dengan komisi belum dibayar", ledger.get(COMMISSION_PAYABLE, ZERO),
+        open_amount(store), "Komisi dibukukan belum dibayar", url=reverse("merchant-salespeople") + "#komisi",
+        action="Buka penjual & komisi",
+        ok="Utang komisi penjualan di buku sama dengan komisi yang belum dibayar.",
+        off="Utang komisi penjualan berbeda dari komisi yang belum dibayar (ada jurnal atau Kas & bank langsung ke "
+            "akun 2175: bayar komisi lewat Penjual & komisi).")
+
+
 def marketplace_pph22_tie(store, today, ledger):
     """PPh 22 dipungut marketplace (1525) equals what the imported income reports say the marketplaces collected,
     for a store on the general rates (under PPh Final UMKM it is an expense, 6990, and nothing is carried)."""
@@ -1068,7 +1081,7 @@ CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_ba
     marketplace_income, marketplace_unreleased, marketplace_double, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
-    pos_variance_trend, payroll_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]
+    pos_variance_trend, payroll_tie, commission_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]
 
 
 def run_checks(store, today):

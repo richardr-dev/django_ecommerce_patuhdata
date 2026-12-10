@@ -1061,6 +1061,48 @@ class Salesperson(models.Model):
         return self.name
 
 
+class SalesCommission(models.Model):
+    """Komisi penjual booked for one month: what ``salespeople.commission`` gave on that month's basis, booked on its
+    last day as Komisi penjualan 6220 / Utang komisi 2175 (``("sales_commission", id)``), then paid from a money
+    account (``("sales_commission_pay", id)``, PPh 21 optionally held back). See ``tax/commissions.py``."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="sales_commissions")
+    salesperson = models.ForeignKey(Salesperson, on_delete=models.PROTECT, related_name="commissions")
+    month = models.DateField()   # always the first day of the month
+    basis = models.CharField(max_length=10)   # "faktur" or "lunas" (salespeople.BASES)
+    base_amount = models.DecimalField(max_digits=16, decimal_places=2)
+    rate = models.DecimalField(max_digits=5, decimal_places=2)
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    booked_on = models.DateField()
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True)
+    # Payment: set when it is paid (or waits for approval: ``payment_pending``); cleared again by voiding the payment.
+    paid_on = models.DateField(null=True, blank=True)
+    paid_from = models.ForeignKey("accounting.BankAccount", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+")
+    withheld = models.DecimalField(max_digits=16, decimal_places=2, default=0)   # PPh 21 held back
+    paid_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+")
+    payment_pending = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-month", "salesperson__name"]
+        constraints = [models.UniqueConstraint(fields=["salesperson", "month"], condition=models.Q(
+            voided_at__isnull=True), name="one_live_commission_per_month")]
+
+    def __str__(self):
+        return f"Komisi {self.salesperson.name} {self.month:%m/%Y}"
+
+    @property
+    def paid_out(self):
+        """What reached the salesperson: the commission less the PPh held back."""
+        return self.amount - self.withheld
+
+
 class SalesTarget(models.Model):
     """Target penjualan: a salesperson's net sales (before PPN, after returns) wanted in one month. Compared with
     what they sold on Penjual & komisi (``salespeople.commission``); books nothing."""

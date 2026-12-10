@@ -13,7 +13,7 @@ from apps.accounting import reports as period_tools
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions
 
-from . import sales_detail, salespeople
+from . import commissions, sales_detail, salespeople
 from .sales_detail import MONTHS
 
 LOGIN = "/login/"
@@ -38,6 +38,9 @@ def merchant_salespeople(request):
     store = _staff_store(request)
     _require_roles(request, store, permissions.roles("reports.view") | permissions.roles("sales.edit"))
     may_edit = permissions.can(request.user, store, "sales.edit")
+    if request.method == "POST" and request.POST.get("action", "").startswith("commission_"):
+        _require_roles(request, store, permissions.roles("sales.commission"))
+        return _commission_action(request, store)
     if request.method == "POST":
         _require_roles(request, store, permissions.roles("sales.edit"))
         if request.POST.get("action") == "targets":
@@ -86,12 +89,91 @@ def merchant_salespeople(request):
     target_rows = [{"person": p, "amount": goals.get(p.pk)} for p in Salesperson.objects.filter(store=store).filter(
         Q(is_active=True) | Q(pk__in=list(goals))).order_by("name")]
     return render(request, "merchant/salespeople.html", _merchant_context(request, store,
-        target_month=month, target_rows=target_rows,
+        target_month=month, target_rows=target_rows, **_commission_context(request, store),
         people=Salesperson.objects.filter(store=store).select_related("employee").order_by("-is_active", "name"),
         employees=Employee.objects.filter(store=store, is_active=True), report=report, start=start, end=end,
         label=label, preset=preset, presets=PRESETS, basis=report["basis"], bases=salespeople.BASES,
         basis_label=salespeople.BASES[report["basis"]],
         may_edit=may_edit))
+
+
+def _commission_context(request, store):
+    """The "Komisi dibukukan" panel: the last booked commissions, the month to book next, accounts to pay from."""
+    from apps.accounting import bank as bank_service
+    from apps.accounting.idempotency import new_key
+
+    from .models import SalesCommission
+    today = timezone.localdate()
+    last_month = (today.replace(day=1) - timezone.timedelta(days=1)).replace(day=1)
+    used = commissions.basis_in_use(store)
+    rows = list(SalesCommission.objects.filter(store=store).select_related("salesperson", "paid_from",
+        "salesperson__employee").order_by("-month", "salesperson__name")[:60])
+    return {"commission_rows": rows, "commission_month": last_month, "commission_basis": used,
+        "commission_months": _months_back(last_month, 12),
+        "commission_open": commissions.open_amount(store),
+        "may_commission": permissions.can(request.user, store, "sales.commission"),
+        "pph_choices": commissions.PPH_CHOICES, "money_accounts": bank_service.bank_accounts(store),
+        "commission_idem": new_key(), "today": today}
+
+
+def _months_back(month, count):
+    """``month`` and the ``count - 1`` months before it, newest first (first days)."""
+    found = []
+    for _ in range(count):
+        found.append(month)
+        month = (month - timezone.timedelta(days=1)).replace(day=1)
+    return found
+
+
+def _commission_action(request, store):
+    """Book a month, pay, or void a commission or its payment (``action=commission_*``)."""
+    from django.urls import reverse
+
+    from apps.accounting import idempotency
+    from apps.accounting.models import BankAccount
+
+    from .models import SalesCommission
+    back = redirect(reverse("merchant-salespeople") + "#komisi")
+    action = request.POST.get("action")
+    commission = None
+    if action != "commission_book":
+        commission = SalesCommission.objects.filter(store=store, pk=request.POST.get("commission") or 0).first()
+        if commission is None:
+            messages.error(request, "Komisi tidak ditemukan.")
+            return back
+    try:
+        if action == "commission_book":
+            month = commissions.parse_month(request.POST.get("bulan"))
+            if month is None:
+                raise commissions.CommissionError("Pilih bulan komisinya.")
+            with idempotency.once(store, "commission_book", request.POST.get("idem")) as run:
+                if run.repeat:
+                    return back
+                made = commissions.book_month(store, month, basis=request.POST.get("dasar", ""), actor=request.user)
+                run.finish(made[0].pk)
+            messages.success(request, f"Komisi {commissions.month_label(month)} dibukukan untuk {len(made)} penjual.")
+        elif action == "commission_pay":
+            account = BankAccount.objects.filter(store=store, pk=request.POST.get("bank_account") or 0).first()
+            with idempotency.once(store, "commission_pay", request.POST.get("idem")) as run:
+                if run.repeat:
+                    return back
+                paid, waiting = commissions.pay(commission, paid_on=parse_date(request.POST.get("paid_on") or ""),
+                    bank_account=account, pph_kind=request.POST.get("pph_kind", ""),
+                    pph_rate=request.POST.get("pph_rate") or None, actor=request.user)
+                run.finish(paid.pk)
+            messages.success(request, "Pembayaran komisi menunggu persetujuan." if waiting else
+                f"Komisi {paid.salesperson.name} dibayar.")
+        elif action == "commission_void":
+            commissions.void(commission, reason=request.POST.get("reason", ""), actor=request.user)
+            messages.success(request, "Komisi dibatalkan; bulannya bisa dibukukan lagi.")
+        elif action == "commission_unpay":
+            commissions.void_payment(commission, reason=request.POST.get("reason", ""), actor=request.user)
+            messages.success(request, "Pembayaran komisi dibatalkan; komisinya kembali terutang.")
+        else:
+            messages.error(request, "Aksi tidak dikenal.")
+    except (commissions.CommissionError, ValueError) as error:
+        messages.error(request, str(error))
+    return back
 
 
 def _month(text):

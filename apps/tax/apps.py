@@ -6,4 +6,4 @@ class TaxConfig(AppConfig):
     name = "apps.tax"
 
     def ready(self):
-        from . import marketplace_costs, posting  # noqa: F401  register their ledger backlogs
+        from . import commissions, marketplace_costs, posting  # noqa: F401  register their ledger backlogs

@@ -275,6 +275,20 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   typed line as typed (`_raw_rows`; before, a new invoice came back empty); amounts with cents reach the form as
   33333.33 (`_plain`) and those boxes drop `data-rupiah` (whole rupiah only), so an untouched edit of an imported
   invoice no longer changes its price; a typed 0 price for a mitra stays 0.
+- **Komisi penjual in the books** (2026-12-10, user said "continue" without choosing, so the defaults: per month
+  and salesperson, paid from Kas & bank; `tax/commissions.py`, model `SalesCommission` (migration `tax/0036`), panel
+  "Komisi dibukukan" `#komisi` on Penjual & komisi (actions `commission_book` / `commission_pay` / `commission_void` /
+  `commission_unpay`, idem scopes `commission_book` / `commission_pay`), permission `sales.commission` (admin, manager,
+  finance); accounts **6220 Komisi penjualan (penjual)** and **2175 Utang komisi penjualan**; tests
+  `tests/test_commissions.py` with the worked example). A finished month is booked on its last day as
+  `("sales_commission", id)` 6220 / 2175 from `salespeople.commission` (strict; one live per salesperson and month;
+  every month on the same basis, faktur or lunas, else refused). Paying is `("sales_commission_pay", id)`: Dr 2175,
+  Cr the money account, Cr 2150 the PPh 21 bukan pegawai held back when chosen (a `Withholding`, source
+  `sales_commission`, through Setor PPh and e-Bupot BP21; a salesperson has no NPWP field yet, so the slip asks for
+  it); above the `commission_pay` approval threshold it waits (`payment_pending`, executor `_commission_pay`, reject
+  clears it). Void the payment first (refused when matched in bank reconciliation or its PPh deposited), then the
+  booking. `controls.commission_tie` compares 2175 with `open_amount`. Not built: an employee's commission in
+  Penggajian's PPh 21 (the pay dialog says so; never add it again as a payroll bonus).
 - **Batas diskon invoice** (2026-12-10, `tax/discount_limit.py`, `Store.max_invoice_discount_pct` (migration
   `shops/0045`, empty = no limit), panel "Batas diskon invoice" on Daftar harga (`action=discount_limit`), permission
   `sales.discount_override` (admin, manager) to set it and to go above it; tests `tests/test_discount_limit.py` with the
@@ -1726,7 +1740,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
 
 ### Account codes
 
-1100–1199 cash and bank (one per `BankAccount`), 1200 gateway, 7300/8300 laba/rugi selisih kurs, 1250 piutang usaha,
+1100–1199 cash and bank (one per `BankAccount`), 2175 utang komisi penjualan, 6220 komisi penjualan (penjual), 1200 gateway, 7300/8300 laba/rugi selisih kurs, 1250 piutang usaha,
 1300 marketplace, 1400 persediaan, 1450 persediaan di mitra, 1500 PPN masukan, 1520 PPh dibayar di muka, 1525 PPh 22 dipungut marketplace, 1600/1690 aset
 tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh badan (PPh 29), 1530 PPh 25 dibayar di muka, 1540 klaim lebih bayar PPh badan, 9100 beban pajak penghasilan, 2310 utang biaya (akrual), 2200 belum teridentifikasi, 2300 utang usaha,
 2400 kredit pelanggan, 2500 pinjaman, 3100 modal, 3200 prive, 4100 penjualan, 4200 ongkir,

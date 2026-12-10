@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Penjualan</span><h1>Penjual &amp; komisi</h1>
-    <p>Penjual dipilih di invoice (bawaan dari pelanggan). Komisi dihitung dari penjualan atau dari pembayaran yang diterima, sebelum PPN. Komisi tidak dibukukan otomatis: bayar lewat Penggajian (bonus) atau Kas &amp; bank.</p></div>
+    <p>Penjual dipilih di invoice (bawaan dari pelanggan). Komisi dihitung dari penjualan atau dari pembayaran yang diterima, sebelum PPN. Setelah bulannya selesai, bukukan komisinya di panel “Komisi dibukukan”, lalu bayar dari kas atau bank.</p></div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-sales-detail' %}?per=penjual&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "bar-chart" %} Penjualan per penjual</a>
     {% if may_edit %}<button type="button" class="btn-primary" data-open="sp-new">{% icon "plus" %} Tambah penjual</button>{% endif %}
@@ -32,6 +32,43 @@
 {% else %}<p class="dp-help" style="padding:12px 18px">Belum ada penjualan atau pembayaran pada periode ini.</p>{% endif %}
 </section>
 
+<section class="panel" id="komisi"><header><div><h2>Komisi dibukukan</h2><p>Komisi satu bulan dibukukan pada hari terakhir bulan itu (Komisi penjualan 6220 / Utang komisi penjualan 2175), lalu dibayar dari kas atau bank. Belum dibayar: <b>{{ commission_open|rp }}</b>.{% if commission_basis %} Dasar komisi perusahaan: {% for code, text in bases.items %}{% if code == commission_basis %}{{ text|lower }}{% endif %}{% endfor %}.{% endif %}</p></div>
+  {% if may_commission %}<form method="post" class="toolbar" style="margin:0" data-confirm="Bukukan komisi bulan ini untuk semua penjual yang mendapat komisi?" data-confirm-ok="Bukukan" data-confirm-tone="neutral">{% csrf_token %}<input type="hidden" name="action" value="commission_book"><input type="hidden" name="idem" value="{{ commission_idem }}-b">
+    <label class="bb-range"><span>Bulan</span><select name="bulan">{% for m in commission_months %}<option value="{{ m|date:'Y-m' }}">{{ m|date:"F Y" }}</option>{% endfor %}</select></label>
+    <label class="bb-range"><span>Dasar</span><select name="dasar">{% for code, text in bases.items %}<option value="{{ code }}"{% if commission_basis == code or not commission_basis and basis == code %} selected{% endif %}{% if commission_basis and commission_basis != code %} disabled{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+    <button class="btn">Bukukan komisi</button></form>{% endif %}</header>
+{% if commission_rows %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Bulan</th><th>Penjual</th><th class="num">Dasar</th><th class="num">%</th><th class="num">Komisi</th><th class="num">PPh dipotong</th><th>Status</th>{% if may_commission %}<th></th>{% endif %}</tr></thead><tbody>
+{% for c in commission_rows %}<tr><td>{{ c.month|date:"F Y" }}</td><td>{{ c.salesperson.name }}</td><td class="num">{{ c.base_amount|rp }}</td><td class="num">{{ c.rate|floatformat:"-2" }}%</td><td class="num"><b>{{ c.amount|rp }}</b></td><td class="num">{% if c.withheld %}{{ c.withheld|rp }}{% else %}—{% endif %}</td>
+  <td>{% if c.voided_at %}<span class="pill pill-void">Dibatalkan</span> <small>{{ c.void_reason }}</small>{% elif c.paid_on %}<span class="pill pill-paid">Dibayar {{ c.paid_on|date:"d M Y" }}</span> <small>{{ c.paid_from.name }}</small>{% elif c.payment_pending %}<span class="pill pill-warn">Menunggu persetujuan</span>{% else %}<span class="pill pill-open">Belum dibayar</span>{% endif %}</td>
+  {% if may_commission %}<td data-no-row>{% if not c.voided_at %}{% if c.paid_on %}<button type="button" class="btn" data-open="cm-unpay-{{ c.pk }}">Batalkan bayar</button>{% elif not c.payment_pending %}<button type="button" class="btn" data-open="cm-pay-{{ c.pk }}">Bayar</button> <button type="button" class="btn" data-open="cm-void-{{ c.pk }}">Batalkan</button>{% endif %}{% endif %}</td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="dp-help" style="padding:12px 18px">Belum ada komisi yang dibukukan.</p>{% endif %}
+</section>
+
+{% if may_commission %}{% for c in commission_rows %}{% if not c.voided_at %}
+{% if not c.paid_on and not c.payment_pending %}<dialog id="cm-pay-{{ c.pk }}" class="pd-dialog" aria-labelledby="cm-pay-t-{{ c.pk }}" style="max-width:520px"><form method="post" data-unsaved>{% csrf_token %}
+  <input type="hidden" name="action" value="commission_pay"><input type="hidden" name="commission" value="{{ c.pk }}"><input type="hidden" name="idem" value="{{ commission_idem }}-p{{ c.pk }}">
+  <header><h2 id="cm-pay-t-{{ c.pk }}">Bayar komisi {{ c.salesperson.name }} · {{ c.month|date:"F Y" }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div><p>Komisi <b>{{ c.amount|rp }}</b>.</p>
+    <label class="field"><span>Tanggal bayar</span><input type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}" min="{{ c.booked_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></label>
+    <label class="field"><span>Dibayar dari</span><select name="bank_account" required>{% for a in money_accounts %}<option value="{{ a.pk }}">{{ a.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Potong PPh 21</span><select name="pph_kind">{% for code, text in pph_choices.items %}<option value="{{ code }}">{{ text }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Tarif PPh lain (%) <em>(opsional, mengganti hitungan otomatis)</em></span><input name="pph_rate" inputmode="decimal" placeholder="otomatis"></label>
+    {% if c.salesperson.employee %}<p class="notice">{{ c.salesperson.name }} adalah karyawan ({{ c.salesperson.employee.name }}): komisi ini penghasilan pegawai, dan PPh 21 pegawai dihitung dengan TER atas seluruh penghasilan bulannya. Penggajian belum memasukkan komisi yang dibayar di sini: hitung PPh 21-nya bersama gaji bulan itu (jangan masukkan komisi ini lagi sebagai bonus di Penggajian, agar bebannya tidak tercatat dua kali).</p>{% else %}<p class="dp-help">Untuk penjual bukan pegawai, PPh 21 bukan pegawai dipotong dari komisi dan masuk Setor PPh dan e-Bupot.</p>{% endif %}
+  </div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Bayar komisi</button></footer></form></dialog>
+<dialog id="cm-void-{{ c.pk }}" class="pd-dialog" aria-labelledby="cm-void-t-{{ c.pk }}" style="max-width:480px"><form method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="commission_void"><input type="hidden" name="commission" value="{{ c.pk }}">
+  <header><h2 id="cm-void-t-{{ c.pk }}">Batalkan komisi {{ c.salesperson.name }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div><label class="field"><span>Alasan</span><input name="reason" maxlength="200" required></label><p class="dp-help">Jurnalnya dibalik; bulan ini bisa dibukukan lagi.</p></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Batalkan komisi</button></footer></form></dialog>{% endif %}
+{% if c.paid_on %}<dialog id="cm-unpay-{{ c.pk }}" class="pd-dialog" aria-labelledby="cm-unpay-t-{{ c.pk }}" style="max-width:480px"><form method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="commission_unpay"><input type="hidden" name="commission" value="{{ c.pk }}">
+  <header><h2 id="cm-unpay-t-{{ c.pk }}">Batalkan pembayaran komisi {{ c.salesperson.name }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div><label class="field"><span>Alasan</span><input name="reason" maxlength="200" required></label><p class="dp-help">Jurnal pembayaran dibalik dan bukti potong PPh yang belum disetor dihapus; komisinya kembali terutang.</p></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Batalkan pembayaran</button></footer></form></dialog>{% endif %}
+{% endif %}{% endfor %}{% endif %}
+
 <section class="panel" id="target"><header><div><h2>Target bulanan</h2><p>Penjualan bersih (sebelum PPN, setelah retur) yang ditargetkan untuk tiap penjual. Kosongkan untuk menghapus target.</p></div>
   <form method="get" class="toolbar" style="margin:0"><label class="bb-range"><span>Bulan</span><input type="month" name="bulan" value="{{ target_month|date:'Y-m' }}"></label><button class="btn">Buka</button></form></header>
 {% if target_rows %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="targets"><input type="hidden" name="bulan" value="{{ target_month|date:'Y-m' }}">
@@ -45,6 +82,6 @@
 {% if may_edit %}
 {% include "merchant/_salesperson_dialog.html" with p=None %}
 {% for p in people %}{% include "merchant/_salesperson_dialog.html" with p=p %}{% endfor %}
-{% include "merchant/_dialog_js.html" %}
 {% endif %}
+{% if may_edit or may_commission %}{% include "merchant/_dialog_js.html" %}{% endif %}
 {% endblock %}

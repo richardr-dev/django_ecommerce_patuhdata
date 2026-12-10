@@ -52,6 +52,7 @@ EDC_CLEARING = "1210"  # Piutang EDC / QRIS
 # Penggajian (accounting/payroll.py): salaries against what is owed to staff, BPJS and the tax office.
 SALARIES, BPJS_EXPENSE = "6200", "6210"
 BPJS_PAYABLE, WAGES_PAYABLE = "2160", "2170"
+COMMISSION_EXPENSE, COMMISSION_PAYABLE = "6220", "2175"   # Komisi penjualan (penjual) / Utang komisi penjualan
 OTHER_RECEIVABLE, OTHER_PAYABLE = "1290", "2390"  # Piutang lainnya / Utang lainnya: claims and debts outside sales and purchases
 # PPh 22 a marketplace collects from each payout (PMK 37/2025, 0,5% of gross turnover). Under the general rates
 # it is prepaid tax, credited in the SPT Tahunan (1525); under PPh Final UMKM it is part of the month's final tax
@@ -97,6 +98,7 @@ CHART = [
     ("2157", "Utang PPh badan (PPh 29)", "liability"),
     (BPJS_PAYABLE, "Utang BPJS", "liability"),
     (WAGES_PAYABLE, "Utang gaji", "liability"),
+    (COMMISSION_PAYABLE, "Utang komisi penjualan", "liability"),
     (UNIDENTIFIED, "Pembayaran belum teridentifikasi", "liability"),
     (PAYABLE, "Utang usaha", "liability"),
     (OTHER_PAYABLE, "Utang lainnya", "liability"),
@@ -117,6 +119,7 @@ CHART = [
     (COGS, "Harga pokok penjualan", "expense"),
     (PURCHASE_VARIANCE, "Selisih harga pembelian", "expense"),
     (FEES, "Biaya payment gateway & marketplace lainnya", "expense"),
+    (COMMISSION_EXPENSE, "Komisi penjualan (penjual)", "expense"),
     ("6110", "Komisi marketplace", "expense"),
     ("6120", "Biaya layanan & transaksi marketplace", "expense"),
     ("6130", "Selisih ongkos kirim marketplace", "expense"),

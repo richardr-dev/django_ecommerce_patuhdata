@@ -253,6 +253,7 @@ SOURCE_LABELS = {
     "bill": "Tagihan supplier", "bill_payment": "Pembayaran tagihan",
     "payment": "Pembayaran pesanan", "refund": "Refund", "payout": "Pencairan dana",
     "expense": "Biaya operasional", "journal": "Jurnal umum", "reversal": "Pembalikan",
+    "sales_commission": "Komisi penjual", "sales_commission_pay": "Pembayaran komisi penjual",
     "cash": "Kas & bank", "asset": "Aset tetap", "asset_disposal": "Pelepasan aset",
     "depreciation": "Penyusutan", "settlement": "Settlement mitra",
     "settlement_payment": "Pembayaran settlement", "consignment": "Konsinyasi",

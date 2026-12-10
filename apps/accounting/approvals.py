@@ -143,7 +143,21 @@ def _stock_adjustment(store, p, actor):
         notes=p.get("notes", ""), actor=actor, approved=True)
 
 
-EXECUTORS = {"payroll": _payroll, "stock_adjustment": _stock_adjustment, "bill_payment": _bill_payment, "bill_void": _bill_void, "invoice_void": _invoice_void,
+def _commission_pay(store, p, actor):
+    from apps.tax import commissions
+    from apps.tax.models import SalesCommission
+
+    from .models import BankAccount
+    commission = SalesCommission.objects.get(pk=p["commission_id"], store=store)
+    try:
+        commissions.pay(commission, paid_on=datetime.date.fromisoformat(p["paid_on"]),
+            bank_account=BankAccount.objects.get(pk=p["bank_account_id"], store=store), pph_kind=p.get("pph_kind", ""),
+            pph_rate=p.get("pph_rate") or None, actor=actor, approved=True)
+    except commissions.CommissionError as error:
+        raise ValueError(str(error)) from error
+
+
+EXECUTORS = {"commission_pay": _commission_pay, "payroll": _payroll, "stock_adjustment": _stock_adjustment, "bill_payment": _bill_payment, "bill_void": _bill_void, "invoice_void": _invoice_void,
     "invoice_writeoff": _invoice_writeoff,
     "journal": _journal, "expense": _expense, "pos_shift_variance": _pos_shift_variance}
 
@@ -186,6 +200,10 @@ def reject(request, user, note=""):
         from .models import Expense
         Expense.objects.filter(pk=request.payload.get("expense_id"), store=request.store,
             approval_pending=True).delete()
+    if request.kind == "commission_pay":  # still owed: it can be paid again (another account, another date)
+        from apps.tax.models import SalesCommission
+        SalesCommission.objects.filter(pk=request.payload.get("commission_id"), store=request.store,
+            paid_on__isnull=True).update(payment_pending=False)
     # A rejected shift variance stays unposted and out of the backlog (``variance_pending_approval``
     # stays true): nothing here auto-books a shortage a manager just said not to book. It is
     # resolved by hand (a recount, or a manual journal), never by the backlog poster.
