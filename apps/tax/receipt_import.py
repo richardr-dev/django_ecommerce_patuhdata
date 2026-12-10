@@ -148,8 +148,9 @@ def _spread_discount(planned, spent):
         planned.errors.append(f"diskon Rp{planned.pool:,.0f} melebihi sisa tagihan setelah pembayaran".replace(",", "."))
 
 
-def _discount_note(invoice, amount, on, actor, receipt_number):
-    """A credit note "Diskon pelunasan" worth ``amount`` with PPN, so the invoice is settled and PPN comes down."""
+def _discount_note(invoice, amount, on, actor, receipt_number, label="Diskon pelunasan"):
+    """A credit note ``label`` ("Diskon pelunasan") worth ``amount`` with PPN, so the invoice is settled and PPN
+    comes down. Early-payment discounts (tax/early_pay.py) use it with their own label."""
     from decimal import ROUND_FLOOR
 
     from .credit_notes import create_credit_note
@@ -162,8 +163,8 @@ def _discount_note(invoice, amount, on, actor, receipt_number):
     while base > 0 and base + vat_amount(base, rate) > amount:
         base -= 1
     return create_credit_note(invoice, issued_on=on, reason="discount", actor=actor,
-        notes=f"Diskon pelunasan{' ' + receipt_number if receipt_number else ''}", tax=amount - base,
-        lines=[{"item": None, "description": "Diskon pelunasan", "quantity": 1, "unit_price": base}])
+        notes=f"{label}{' ' + receipt_number if receipt_number else ''}", tax=amount - base,
+        lines=[{"item": None, "description": label, "quantity": 1, "unit_price": base}])
 
 
 def summary(plans):

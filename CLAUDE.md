@@ -583,8 +583,19 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   (`sales_views._goods_lines(customer=)`: the customer's price list, else the size's or product's catalog price; a typed 0
   stays 0), before they saved Rp0. **Recurring invoices may repeat a size** (`RecurringInvoiceItem.variant`, migration
   `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales:
-  early-payment terms (2/10 n/30), delivery returns (retur surat jalan against 1410), sales targets per salesperson, the
+  delivery returns (retur surat jalan against 1410), sales targets per salesperson, the
   customer's last price on the invoice form, foreign-currency invoices, a lot or serial chosen on a sale, POS phases 3-4.
+- **Last price and early-payment terms** (2026-12-10, user: "sales module needs to have all this"; tests
+  `tests/test_last_prices.py`, `tests/test_early_pay.py` with the worked example). **Last price**
+  (`tax/last_prices.py:for_customer`, JSON `merchant-customer-last-prices`): the invoice form's line hint adds
+  "terakhir Rp… (dd/mm)" from the customer's newest non-void, non-opening invoice line per product / size (price per base
+  unit); a hint only, never fills the price. **Diskon bayar cepat** (`tax/early_pay.py`, `Customer.early_pay_percent/days`,
+  `Invoice.early_pay_percent/days`, migrations `shops/0044`, `tax/0031`): the terms are a promise, nothing is booked at
+  issue (`create_sales_invoice(early_pay_percent=, early_pay_days=)`, blank = the customer's, typed 0 = none; printed as
+  "2/10 n/30" on the buyer page). "Terapkan diskon bayar cepat" on the invoice page (`action=early_pay`, `sales.edit`,
+  audit `invoice.early_pay_taken`) makes one credit note "Diskon bayar cepat" (`receipt_import._discount_note`, PPN backed
+  out) for the percent of what is still owed, once, up to the deadline. Pages for the terms: invoice form (new and
+  duplicate) and the customer's Ketentuan penjualan.
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission

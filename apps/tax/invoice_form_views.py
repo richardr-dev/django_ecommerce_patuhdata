@@ -449,7 +449,15 @@ def create_from_post(store, post, *, actor, override=False):
         courier=post.get("courier", ""), tracking_number=post.get("tracking_number", ""),
         partner=_partner(store, post.get("partner_id")), credit_check=not override, prices_include_tax=inclusive,
         salesperson=salespeople.find(store, post.get("salesperson")),
+        early_pay_percent=_early(post, "early_pay_percent", customer), early_pay_days=_early(post, "early_pay_days", customer),
         paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
+
+
+def _early(post, key, customer):
+    """The typed "2/10" term; an empty box (or none on the form) leaves None, so the customer's own terms apply, and a
+    typed 0 percent means no discount."""
+    raw = (post.get(key) or "").strip()
+    return _number(raw) if raw else None
 
 
 @transaction.atomic
@@ -776,3 +784,12 @@ def merchant_customer_quick_add(request):
     return JsonResponse({"created": created, "customer": {"id": str(customer.pk),
         "name": customer.name, "company_name": customer.company_name, "phone": customer.phone,
         "email": customer.email, "npwp": customer.npwp, "address": customer.address}})
+
+
+@login_required(login_url=LOGIN)
+def merchant_customer_last_prices(request):
+    """JSON for the invoice form: what the chosen customer paid last for each item (``tax/last_prices.py``)."""
+    from . import last_prices
+    store = _staff_store(request)
+    _require_roles(request, store, EDIT_ROLES)
+    return JsonResponse({"prices": last_prices.for_customer(store, _customer(store, request.GET.get("customer")))})

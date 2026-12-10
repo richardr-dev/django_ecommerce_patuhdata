@@ -188,7 +188,14 @@
           {% if credited %}<div><span>Nota kredit</span><span>−{{ credited|rp }}</span></div>{% endif %}
           <div><span>{% if paid_elsewhere %}Dibayar lewat {{ invoice.order.get_channel_display }}{% else %}Sudah dibayar{% endif %}</span><span>{{ amount_paid|rp }}</span></div>
           {% if invoice.due_date %}<div><span>Jatuh tempo</span><span>{{ invoice.due_date|date:"d M Y" }}</span></div>{% endif %}
+          {% if early %}<div><span>Syarat bayar cepat</span><span>{{ early.label }} · sampai {{ early.deadline|date:"d M Y" }}</span></div>{% endif %}
         </div>
+        {% if early and early.open and invoice.status != 'void' %}
+        <form method="post" style="margin-top:14px" data-confirm="Terapkan diskon bayar cepat {{ early.label }} sebesar {{ early.discount|rp }}? Dibuat sebagai nota kredit dan PPN ikut berkurang." data-confirm-ok="Terapkan" data-confirm-tone="neutral">
+          {% csrf_token %}<input type="hidden" name="action" value="early_pay">
+          <button type="submit" class="btn btn-block">Terapkan diskon bayar cepat ({{ early.discount|rp }})</button>
+        </form>
+        {% endif %}
         {% if invoice.status != 'void' and amount_due > 0 %}
         <button type="button" class="btn-primary btn-block" style="margin-top:14px" data-open="pay-dialog">{% icon "cash" %} Catat pembayaran</button>
         <button type="button" class="btn btn-block" style="margin-top:8px" data-open="writeoff-dialog">Hapus piutang</button>

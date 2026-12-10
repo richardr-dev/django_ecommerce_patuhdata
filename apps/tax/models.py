@@ -118,6 +118,11 @@ class Invoice(models.Model):
     # The prices were typed with PPN in them ("Harga sudah termasuk PPN"): the edit form shows them that
     # way again and backs PPN out once more, so an edit keeps the total the seller typed.
     prices_include_tax = models.BooleanField(default=False)
+    # Syarat bayar cepat "2/10 n/30": pay in full within ``early_pay_days`` of the invoice date and the buyer may take
+    # ``early_pay_percent`` off what is still due. Applied on request as a "Diskon bayar cepat" credit note
+    # (tax/early_pay.py), so PPN comes down with it; nothing is booked by the terms themselves.
+    early_pay_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    early_pay_days = models.PositiveSmallIntegerField(null=True, blank=True)
     # Penjual: who the sale counts for (commission, sales per salesperson). Attribution only: it moves no money,
     # so it may change after the amounts lock (tax/salespeople.py).
     salesperson = models.ForeignKey("Salesperson", on_delete=models.SET_NULL, null=True, blank=True,
@@ -136,6 +141,12 @@ class Invoice(models.Model):
         ordering = ["-issued_on", "-number"]
         constraints = [models.UniqueConstraint(fields=["store", "number"],
             name="unique_store_invoice_number")]
+
+    @property
+    def early_pay_label(self):
+        """"2/10 n/30" for buyer documents, "" without early-payment terms."""
+        from . import early_pay
+        return early_pay.label(self)
 
     def __str__(self):
         return self.number

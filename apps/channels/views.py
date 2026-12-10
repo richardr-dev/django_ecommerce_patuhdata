@@ -874,6 +874,20 @@ def merchant_invoice_detail(request, invoice_id):
                 messages.error(request, f"Gagal: {exc}" if str(exc) else "Jumlah atau tanggal tidak valid.")
             return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
+        if action == "early_pay":
+            import datetime
+
+            from apps.shops.audit import log as audit_log
+            from apps.tax import early_pay
+            try:
+                note = early_pay.apply(invoice, datetime.date.today(), actor=request.user)
+            except early_pay.EarlyPayError as error:
+                messages.error(request, str(error))
+            else:
+                audit_log(store, request.user, "invoice.early_pay_taken", invoice, amount=note.total)
+                messages.success(request, f"Diskon bayar cepat {early_pay.label(invoice)} diterapkan: {note.number}.")
+            return redirect("merchant-invoice-detail", invoice_id=invoice.id)
+
         if action == "writeoff":
             import datetime
 
@@ -969,6 +983,14 @@ def merchant_invoice_detail(request, invoice_id):
 
     from apps.accounting import idempotency
     from apps.accounting.attachments import for_record as attachment_list
+    from apps.tax import early_pay as _early_pay
+    _today = _date.today()
+    early = None
+    if invoice.early_pay_percent and invoice.early_pay_days:
+        _gone = _early_pay.taken(invoice)
+        _cut = _early_pay.available(invoice, _today) if not _gone else 0
+        early = {"label": _early_pay.label(invoice), "deadline": _early_pay.deadline(invoice), "taken": _gone,
+            "discount": _cut, "open": bool(_cut) and _today <= _early_pay.deadline(invoice)}
     from apps.shops.audit import trail as audit_trail
     from apps.tax import sharing
     from apps.tax.exchanges import exchange_context
@@ -994,7 +1016,7 @@ def merchant_invoice_detail(request, invoice_id):
         share_url = sharing.public_url(request, invoice)
         text = sharing.message_text(invoice, share_url, amount_due)
     return render(request, "merchant/invoice_detail.html", _merchant_context(request, store,
-        share_url=share_url, wa_link=sharing.whatsapp_link(order.phone, text) if text else "",
+        early=early, share_url=share_url, wa_link=sharing.whatsapp_link(order.phone, text) if text else "",
         wa_account=__import__("apps.tax.share_views", fromlist=["_whatsapp_account"])._whatsapp_account(store) is not None,
         reminder_rows=__import__("apps.tax.share_views", fromlist=["reminder_rows"]).reminder_rows(invoice),
         reminder=bool(invoice.due_date and invoice.due_date < _date.today() and amount_due > 0),

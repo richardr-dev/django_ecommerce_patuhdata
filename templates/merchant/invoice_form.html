@@ -201,6 +201,7 @@
         {% if mode != 'edit' %}
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Channel penjualan<select name="channel" id="f-channel" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for code, label in channels %}<option value="{{ code }}" {% if initial.channel == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         {% endif %}
+        {% if mode != 'edit' %}<div class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Diskon bayar cepat <span class="font-normal text-slate-400">(contoh 2% jika lunas dalam 10 hari; kosong = syarat pelanggan)</span></span><div style="display:flex;gap:8px;align-items:center"><input type="text" inputmode="decimal" name="early_pay_percent" id="f-early-percent" value="{{ initial.early_pay_percent }}" placeholder="0" aria-label="Diskon bayar cepat (%)" class="h-11 w-24 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><span class="font-normal">% jika lunas dalam</span><input type="text" inputmode="numeric" name="early_pay_days" id="f-early-days" value="{{ initial.early_pay_days }}" placeholder="0" aria-label="Lunas dalam (hari)" class="h-11 w-24 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><span class="font-normal">hari</span></div></div>{% endif %}
         {% if salespeople %}<label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Penjual <span class="font-normal text-slate-400">(untuk komisi)</span></span><select name="salesperson" id="f-salesperson" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">{% if mode == 'edit' %}Tanpa penjual{% else %}Penjual pelanggan / tanpa penjual{% endif %}</option>{% for sp in salespeople %}<option value="{{ sp.pk }}"{% if initial.salesperson == sp.pk|stringformat:"s" %} selected{% endif %}>{{ sp.name }}{% if sp.code %} · {{ sp.code }}{% endif %}</option>{% endfor %}</select></label>{% endif %}
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>No. pesanan / referensi <span class="font-normal text-slate-400">(dicetak di invoice)</span></span><input name="reference" maxlength="100" value="{{ initial.reference }}" placeholder="mis. PO-2026-118" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
         <div class="grid grid-cols-2 gap-2">
@@ -332,6 +333,7 @@
     hint(tr);
     return tr;
   }
+  var lastPrices = {};   // {item: {price, date}} the chosen customer paid last (loadLastPrices)
   function hint(tr) {
     var id = tr.querySelector("[name='product[]']").value, h = tr.querySelector(".hint");
     var p = id && byId[id];
@@ -347,7 +349,9 @@
     }
     // What was picked, readable even when the box cuts the label: "Zenko Max · BLACK · 41 · stok 0".
     var what = p ? [p.base_name || p.name, p["var"] || ""].filter(Boolean).join(" · ").replace(/ \/ /g, " · ") : "";
-    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes :
+    var last = p && lastPrices[p.id];   // what this customer paid last: "terakhir Rp 80.000 · 02 Nov"
+    var lastText = last ? " · terakhir " + fmt(Number(last.price)) + " (" + last.date.slice(8, 10) + "/" + last.date.slice(5, 7) + ")" : "";
+    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes + lastText :
       (tr.querySelector(".item").value.trim() ? "Jasa / biaya lain (tanpa stok)" : "");
   }
   function unitFactor(p, tr) {   // base units in the unit typed on the row (a dus of 12: 12); catalog/units.py
@@ -628,8 +632,17 @@
     }
     terms.value = String(days); setDue();
   }
+  function loadLastPrices(id) {   // the chosen customer's last price per item, shown under each line
+    lastPrices = {};
+    if (!id) { rows.querySelectorAll("tr").forEach(hint); return; }
+    fetch("{% url 'merchant-customer-last-prices' %}?customer=" + encodeURIComponent(id){% if merchant_stores|length > 1 %} + "&store={{ merchant_store.id }}"{% endif %}, {credentials: "same-origin"})
+      .then(function (r) { return r.json(); }).then(function (data) {
+        lastPrices = data.prices || {}; rows.querySelectorAll("tr").forEach(hint);
+      }).catch(function () {});
+  }
   function applyCustomer(c) {
     document.getElementById("customer-id").value = c.id;
+    loadLastPrices(c.id);
     activeList = c.price_list_id || ""; repriceAuto();
     if (activeList && priceLists[activeList] && window.pdToast) window.pdToast("Daftar harga " + priceLists[activeList].name + " dipakai.", "success");
     applyTerms(c.payment_terms_days);
@@ -673,8 +686,10 @@
   });
   q.addEventListener("blur", function () { setTimeout(function () { box.hidden = true; }, 180); });
   if (customerEl.dataset.terms !== undefined && customerEl.dataset.terms !== "" && !document.getElementById("f-due").value) applyTerms(customerEl.dataset.terms);
+  if (customerEl.value) loadLastPrices(customerEl.value);   // a customer already chosen (duplicate, edit, ?customer=)
   document.getElementById("cust-clear").addEventListener("click", function () {
     document.getElementById("customer-id").value = "";
+    loadLastPrices("");
     activeList = ""; repriceAuto();
     document.getElementById("cust-chip").style.display = "none";
   });

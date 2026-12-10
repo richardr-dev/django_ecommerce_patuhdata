@@ -2,6 +2,7 @@ from django.urls import path
 
 from . import (
     ebupot_views,
+    invoice_form_views,
     price_list_views,
     public_views,
     receipt_import_views,
@@ -54,6 +55,8 @@ urlpatterns = [
         name="merchant-receipt-detail"),
     path("books/sales/credit/", sales_views.merchant_customer_credit,
         name="merchant-customer-credit"),
+    path("books/sales/invoices/harga-terakhir/", invoice_form_views.merchant_customer_last_prices,
+        name="merchant-customer-last-prices"),
     path("books/sales/invoices/<uuid:invoice_id>/surat-jalan/", sales_views.merchant_delivery_note,
         name="merchant-delivery-note"),
     path("books/sales/price-lists/", price_list_views.merchant_price_lists, name="merchant-price-lists"),

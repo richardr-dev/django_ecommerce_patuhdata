@@ -266,6 +266,9 @@ class Customer(models.Model):
     # Selling terms: the invoice form fills the due date and prices the lines from these.
     payment_terms_days = models.PositiveSmallIntegerField(null=True, blank=True,
         help_text="Termin pembayaran (hari) untuk invoice kredit. Kosong: ditanyakan setiap kali.")
+    # Syarat bayar cepat "2/10": the invoice form starts on these; the invoice keeps its own copy (tax/early_pay.py).
+    early_pay_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    early_pay_days = models.PositiveSmallIntegerField(null=True, blank=True)
     salesperson = models.ForeignKey("tax.Salesperson", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="customers")   # Penjual the invoice form starts on
     price_list = models.ForeignKey("catalog.PriceList", on_delete=models.SET_NULL, null=True, blank=True,

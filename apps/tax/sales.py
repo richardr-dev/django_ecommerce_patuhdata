@@ -235,7 +235,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         external_order_id="", discount=0, shipping=0, on_credit=False, due_date=None, actor=None,
         courier="", tracking_number="", partner=None, delivered_costs=None, sales_order=None,
         warehouse=None, number_series=None, rounding=0, cost_center=None, credit_check=False,
-        prices_include_tax=False, salesperson=None, paid_to=None):
+        prices_include_tax=False, salesperson=None, paid_to=None, early_pay_percent=None, early_pay_days=None):
     """Create the order, take its stock, and issue the invoice. Returns the invoice. Stock leaves
     the shelf with the invoice and the cost of those goods is booked with it, so the two cannot
     disagree; a shortage refuses the invoice (``StockShortage``).
@@ -251,6 +251,9 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
     e-wallet; without it the payment goes to Kas (1100). A marketplace sale ignores it (the money is with 1300).
 
     ``salesperson`` (Penjual) is who the sale counts for; empty takes the customer's own (``Customer.salesperson``).
+
+    ``early_pay_percent`` / ``early_pay_days`` are the "2/10" terms (``tax/early_pay.py``); left out (None) they come
+    from the customer, typed 0 means none. They only describe a discount the buyer may take; nothing is booked.
 
     ``credit_check`` refuses a credit sale that takes the customer past ``Customer.credit_limit``
     (``tax/credit_limit.py``); only the invoice form asks for it, automatic flows never do.
@@ -295,7 +298,12 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         invoice, _ = issue_invoice_for_order(order, issued_on=issued_on, notes=notes, number_series=number_series,
             rounding=rounding, cost_center=cost_center)
     _write_items(invoice, lines)  # keeps services and per-line discounts; the order has only goods
+    from . import early_pay
+    if early_pay_percent is None and early_pay_days is None and customer is not None:
+        early_pay_percent, early_pay_days = customer.early_pay_percent, customer.early_pay_days
+    percent, days = early_pay.clean_terms(early_pay_percent, early_pay_days)
     patch = {"buyer_name": _buyer_label(buyer_name, company_name), "warehouse": warehouse,
+        "early_pay_percent": percent, "early_pay_days": days,
         "prices_include_tax": bool(prices_include_tax),
         "salesperson": salesperson or (customer.salesperson if customer is not None and customer.salesperson_id
             else None)}

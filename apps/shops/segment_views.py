@@ -162,6 +162,17 @@ def merchant_customer_terms(request, customer_id):
     list_id = request.POST.get("price_list", "").strip()
     customer.price_list = PriceList.objects.filter(store=store, pk=list_id).first() if list_id.isdigit() else None
     fields = ["payment_terms_days", "price_list"]
+    if "early_pay_percent" in request.POST:
+        from apps.tax import early_pay
+        from apps.tax.invoice_form_views import _number
+        try:
+            percent, days = early_pay.clean_terms(_number(request.POST.get("early_pay_percent")),
+                int(request.POST["early_pay_days"]) if request.POST.get("early_pay_days", "").strip().isdigit() else None)
+        except (early_pay.EarlyPayError, ValueError) as error:
+            messages.error(request, str(error) or "Diskon bayar cepat harus berupa angka.")
+            return redirect("merchant-customer-detail", customer_id=customer.id)
+        customer.early_pay_percent, customer.early_pay_days = percent, days
+        fields += ["early_pay_percent", "early_pay_days"]
     if "salesperson" in request.POST:
         from apps.tax.salespeople import find
         customer.salesperson = find(store, request.POST.get("salesperson"))
@@ -177,6 +188,7 @@ def merchant_customer_terms(request, customer_id):
     AuditLog.objects.create(store=store, actor=request.user, action="customer.terms_updated",
         object_type="Customer", object_id=str(customer.pk), details={
             "payment_terms_days": customer.payment_terms_days,
+            "early_pay": f"{customer.early_pay_percent}/{customer.early_pay_days}" if customer.early_pay_days else "",
             "price_list": customer.price_list.name if customer.price_list else "",
             "salesperson": customer.salesperson.name if customer.salesperson_id else "",
             "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else ""})
