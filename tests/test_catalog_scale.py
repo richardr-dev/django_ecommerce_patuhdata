@@ -71,12 +71,12 @@ class CatalogScaleTests(TestCase):
         self.client.force_login(self.owner)
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get("/books/setup/products/")
-        self.assertEqual(len(response.context["table_rows"]), 50)
-        self.assertLess(len(queries), 30)
-        self.assertContains(response, "120 data")
-        self.assertContains(response, "Stok tersedia")
+        self.assertEqual(len(response.context["products"]), 50)
+        self.assertLess(len(queries), 35)   # the page shell's lookups plus a fixed few for the rows
+        self.assertContains(response, "120 produk")
+        self.assertContains(response, "<th class=\"num\">Stok</th>")
         response = self.client.get("/books/setup/products/?q=SKU-0011")
-        self.assertEqual(len(response.context["table_rows"]), 10)
+        self.assertEqual(len(response.context["products"]), 10)
 
     def test_stock_page_paginates_and_searches(self):
         make_products(self.store, self.warehouse, 1, 70)

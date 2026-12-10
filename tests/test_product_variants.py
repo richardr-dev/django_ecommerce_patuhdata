@@ -108,7 +108,7 @@ class ProductVariantTests(TestCase):
         self.assertContains(page, "KAOS-M")
         self.assertContains(page, "2 varian")
         self.assertContains(page, 'class="is-hit"')   # the size searched for is marked, its product opened
-        self.assertNotContains(page, 'id="pl-v%d" data-pl-for="%d" hidden' % (product.id, product.id))
+        self.assertNotContains(page, f'id="pl-v{product.id}" data-pl-for="{product.id}" hidden')
 
     def test_the_product_list_groups_sizes_by_warna_with_price_range_and_minus(self):
         """Easy to read (2026-12-10, user: "the product list ... toggle to see the variants, easy to read"): a product
@@ -133,10 +133,17 @@ class ProductVariantTests(TestCase):
         create_sales_invoice(self.store, buyer_name="Budi", actor=self.owner,   # 5 on the shelf, 7 sold
             lines=[{"product": product, "variant": b41, "qty": 7, "unit_price": 300000}])
         self.assertTrue(StockDeficit.objects.filter(variant=b41).exists())
-        for n in range(5):
-            Product.objects.create(store=self.store, sku=f"P{n}", slug=f"p{n}", name=f"Produk {n}", price=1000)
-        with self.assertNumQueries(16):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        self.seller.get("/books/setup/products/")   # warm the per-session lookups
+        with CaptureQueriesContext(connection) as few:
+            self.seller.get("/books/setup/products/")
+        for n in range(6):   # more rows, with variants, cost no more queries
+            other = Product.objects.create(store=self.store, sku=f"P{n}", slug=f"p{n}", name=f"Produk {n}", price=1000)
+            ProductVariant.objects.create(product=other, name="S", sku=f"P{n}-S", stock=1)
+        with CaptureQueriesContext(connection) as many:
             page = self.seller.get("/books/setup/products/")
+        self.assertEqual(len(many), len(few))
         html = page.content.decode()
         self.assertIn("2 warna · 3 varian", html)
         self.assertIn("Rp300.000 – Rp320.000", html)
