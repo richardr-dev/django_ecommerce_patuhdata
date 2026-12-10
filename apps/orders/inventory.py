@@ -110,6 +110,19 @@ def release_order_inventory(order, *, actor=None, reason="order_cancelled"):
             new_reserved=variant.reserved)
 
 
+def frozen_cost(item):
+    """The cost a sold line leaves the shelf at, fixed on the line once (the same rule ``ledger.cost_of_goods`` used
+    to apply at posting): the size's own cost, else the product's. The movement carries it and the sale's HPP reads
+    the same figure, so Kartu stok and the ledger cannot disagree. None when no cost price is known."""
+    if item.unit_cost is None:
+        cost = item.variant.cost_price if item.variant_id and item.variant.cost_price is not None else None
+        cost = cost if cost is not None else item.product.cost_price
+        if cost is not None:
+            item.unit_cost = cost
+            item.save(update_fields=["unit_cost"])
+    return item.unit_cost
+
+
 @transaction.atomic
 def commit_order_inventory(order, *, actor=None):
     allocations = InventoryAllocation.objects.select_for_update().filter(
@@ -127,7 +140,8 @@ def commit_order_inventory(order, *, actor=None):
         record_movement(store=order.store, order_item=allocation.order_item, inventory_level=level,
             kind="commit", quantity=allocation.quantity, reason="order_packed", actor=actor,
             previous_on_hand=previous_on_hand, new_on_hand=level.on_hand,
-            previous_reserved=previous_reserved, new_reserved=level.reserved)
+            previous_reserved=previous_reserved, new_reserved=level.reserved,
+            unit_cost=frozen_cost(allocation.order_item))
     # Pre-order items were never reserved: they use a daily quota, not stock.
     short = _short_lines(order)
     for item in order.items.select_for_update().exclude(variant_id=None).exclude(is_preorder=True):
@@ -145,7 +159,7 @@ def commit_order_inventory(order, *, actor=None):
         record_movement(store=order.store, order_item=item, variant=variant, kind="commit",
             quantity=item.quantity, reason="order_packed", actor=actor,
             previous_on_hand=previous_on_hand, new_on_hand=variant.stock,
-            previous_reserved=previous_reserved, new_reserved=variant.reserved)
+            previous_reserved=previous_reserved, new_reserved=variant.reserved, unit_cost=frozen_cost(item))
 
 
 def _short_lines(order):
@@ -165,7 +179,8 @@ def _commit_variant(store, item, variant, quantity, *, warehouse, actor=None):
     variant.save(update_fields=["stock", "reserved"])
     record_movement(store=store, order_item=item, variant=variant, kind="commit", quantity=quantity,
         reason="order_packed", actor=actor, previous_on_hand=previous_on_hand, new_on_hand=variant.stock,
-        previous_reserved=previous_reserved, new_reserved=variant.reserved, warehouse=warehouse)
+        previous_reserved=previous_reserved, new_reserved=variant.reserved, warehouse=warehouse,
+        unit_cost=frozen_cost(item))
 
 
 def _tracked_levels(store, product, warehouse=None, *, lock=False):

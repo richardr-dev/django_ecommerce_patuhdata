@@ -54,10 +54,10 @@ class MinusLedgerTests(Base):
         self.sell(10)
         self.client.force_login(self.owner)
         listing = self.client.get(reverse("merchant-entity-list", args=["products"]))
-        self.assertContains(listing, '<span class="stock-minus">-10</span>', html=True)
+        self.assertContains(listing, '<b class="stock-minus">-10</b>', html=True)
         level = InventoryLevel.objects.get(product=self.kaos)
         self.assertEqual(level.available_shown, -10)
-        self.assertContains(self.client.get(reverse("merchant-stock")), 'class="stock-minus">-10<')
+        self.assertContains(self.client.get(reverse("merchant-stock")), 'class="sg-avail stock-minus">-10<')
         page = self.client.get(reverse("merchant-entity-edit", args=["products", self.kaos.pk]))
         self.assertContains(page, "Stok minus: -10")
         from apps.tax.invoice_form_views import _catalog
@@ -76,10 +76,10 @@ class StockPageViewTests(Base):
             buyer_name="Budi", on_credit=True, actor=self.owner)
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-stock") + "?q=zenko")
-        self.assertContains(page, 'class="sv-count stock-minus"')
-        self.assertContains(page, ">-10<")
-        self.assertContains(page, "data-edit>Ubah stok</button>")
-        self.assertContains(page, f'name="qty_{size.pk}" value="0" min="0" inputmode="numeric" aria-label="Stok fisik BLACK ukuran 36" disabled')
+        # Stok gudang (2026-12-08 redesign): one row per size, the minus in red, a change only through "Ubah".
+        self.assertContains(page, 'class="sg-avail stock-minus">-10<')
+        self.assertContains(page, f'data-type="variant" data-id="{size.pk}"')
+        self.assertContains(page, ">Ubah</button>")
 
 
 class ReceiptFormTests(Base):

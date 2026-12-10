@@ -269,8 +269,9 @@ class MinusTests(Base):
         size.refresh_from_db()
         self.assertEqual((size.stock, size.stock_shown), (0, -2))
         self.client.force_login(self.owner)
-        page = self.client.get(f"/books/setup/products/{shoe.pk}/")
-        self.assertContains(page, "<small>-2</small>")
+        # The product page edits the size; the minus is read on the product list (its size rows) and Stok gudang.
+        page = self.client.get("/books/setup/products/?q=" + shoe.sku)
+        self.assertContains(page, '<b class="stock-minus">-2</b>')
         self.assertTrue(modules.path_open(reverse("merchant-stock-minus")))
 
     def test_a_newly_installed_company_allows_minus(self):

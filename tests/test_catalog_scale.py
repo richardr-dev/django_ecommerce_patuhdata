@@ -82,11 +82,12 @@ class CatalogScaleTests(TestCase):
         make_products(self.store, self.warehouse, 1, 70)
         self.client.force_login(self.owner)
         response = self.client.get("/books/stock/")
-        self.assertEqual(len(response.context["levels"]), 50)
-        self.assertContains(response, "<strong>70</strong>")
+        overview = response.context["overview"]
+        self.assertEqual(len(overview["blocks"]), 25)                      # 25 products a page
+        self.assertEqual(overview["page_obj"].paginator.count, 70)
         response = self.client.get("/books/stock/?q=SKU-00007")
-        self.assertEqual(len(response.context["levels"]), 1)
-        level = response.context["levels"][0]
+        self.assertEqual(len(response.context["overview"]["blocks"]), 1)
+        level = InventoryLevel.objects.get(product__sku="SKU-00007")
         response = self.client.post("/books/stock/?q=SKU-00007&page=1", {"target_type": "level",
             "target_id": level.id, "stock": "4", "safety_stock": "0", "reason": "Opname"})
         self.assertRedirects(response, "/books/stock/?q=SKU-00007&page=1",
@@ -172,9 +173,11 @@ class BulkImportTests(TestCase):
         self.assertContains(response, "SKU DUP sudah muncul di baris 2")
         product = Product.objects.create(store=self.store, name="Base", slug="base", sku="BASE", price=1)
         ProductVariant.objects.create(product=product, name="M", sku="VAR-M")
-        response = self._upload(["Ok,OK-1,1000,1,", "Clash,VAR-M,1000,1,"])
-        self.assertContains(response, "SKU VAR-M sudah dipakai varian")
-        self.assertFalse(Product.objects.filter(sku="OK-1").exists())
+        # A row whose SKU is already a size updates that size (the SKU rule, 2026-12-07); it never makes a second product.
+        self._upload(["Ok,OK-1,1000,1,", "Clash,VAR-M,1000,1,"])
+        self.assertTrue(Product.objects.filter(sku="OK-1").exists())
+        self.assertFalse(Product.objects.filter(sku="VAR-M").exists())
+        self.assertEqual(ProductVariant.objects.filter(product__store=self.store, sku="VAR-M").count(), 1)
 
     def test_slugs_stay_unique_for_duplicate_names(self):
         self._upload(["Sama,S-1,1000,1,", "Sama,S-2,1000,1,"])

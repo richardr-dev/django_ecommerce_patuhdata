@@ -132,3 +132,33 @@ class PostgresCheckoutRaceTests(TransactionTestCase):
         self.assertEqual(sum(isinstance(r, Refund) for r in results), 1, results)
         self.assertEqual(sum(isinstance(r, RefundError) for r in results), 1, results)
         self.assertEqual(Refund.objects.filter(order=order).count(), 1)
+
+
+@skipUnless(connection.vendor == "postgresql", "requires PostgreSQL row locks")
+class PostgresInvoiceStockRaceTests(TransactionTestCase):
+    """Roadmap "Kartu stok & persediaan" (2026-12-10): two back-office invoices for the last unit at the same moment."""
+
+    def setUp(self):
+        owner = User.objects.create_user("inv-race-owner")
+        self.store = Store.objects.create(owner=owner, name="Inv Race", slug="inv-race")
+        self.product = Product.objects.create(store=self.store, name="Last", slug="last-inv", sku="LAST-INV",
+            price=10000, cost_price=6000)
+        warehouse = Warehouse.objects.create(store=self.store, name="Jakarta", code="JKT")
+        self.level = InventoryLevel.objects.create(warehouse=warehouse, product=self.product, on_hand=1)
+
+    def _sell(self):
+        from apps.tax.sales import create_sales_invoice
+        return lambda: create_sales_invoice(self.store, lines=[{"product": self.product, "qty": 1,
+            "unit_price": Decimal(10000)}], buyer_name="Budi", on_credit=True)
+
+    def test_the_last_unit_goes_to_one_invoice_only(self):
+        from apps.orders.models import InventoryMovement
+        from apps.tax.models import Invoice
+        results = run_concurrently(self._sell(), self._sell())
+        made = [r for r in results if isinstance(r, Invoice)]
+        refused = [r for r in results if not isinstance(r, Invoice)]
+        self.assertEqual((len(made), len(refused)), (1, 1), results)
+        self.level.refresh_from_db()
+        self.assertEqual(self.level.on_hand, 0)                                      # never below zero, never sold twice
+        self.assertEqual(InventoryMovement.objects.filter(store=self.store, kind="commit").count(), 1)
+        self.assertEqual(Invoice.objects.filter(order__store=self.store).exclude(status="void").count(), 1)

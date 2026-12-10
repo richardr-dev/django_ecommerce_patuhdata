@@ -699,7 +699,7 @@ def import_products(store, parsed, *, actor=None, key="sku", report=None):
             actor=actor, previous_on_hand=before[level.product_id], new_on_hand=level.on_hand,
             previous_reserved=level.reserved, new_reserved=level.reserved,
             source_type="stock_adjustment" if level.pk in sources else "product_import",
-            source_id=sources.get(level.pk, ""))
+            source_id=sources.get(level.pk, ""), unit_cost=level.product.cost_price)
         for level in changed]
     InventoryMovement.objects.bulk_create(movements, batch_size=BULK_BATCH_SIZE)
     report = report if report is not None else {}

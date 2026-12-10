@@ -42,6 +42,36 @@ def ledger_moves(queryset):
         .exclude(kind="deficit_cover").annotate(ledger_delta=LEDGER_DELTA))
 
 
+def value_by_item(store):
+    """What every item's movements add up to, in units and rupiah, next to what its count is worth at today's cost:
+    ``[{"product", "variant", "units", "moved_value", "count_value", "difference", "estimated"}]``. The moved value is
+    the Kartu stok closing value (each movement at ``MOVE_COST``); a difference means the card and the shelf disagree
+    about that one item, which the company total (Persediaan against stock value) can hide. ``estimated`` counts the
+    movements valued at today's cost because they carry none. Sorted by the size of the difference."""
+    from apps.catalog.models import Product, ProductVariant
+    moves = (ledger_moves(InventoryMovement.objects.filter(store=store))
+        .annotate(move_cost=MOVE_COST, cost_known=COST_KNOWN, product_key=Coalesce("variant__product_id",
+            "inventory_level__product_id")))
+    rows = moves.order_by().values("product_key", "variant_id").annotate(units=Sum("ledger_delta"),
+        moved_value=Sum(F("ledger_delta") * F("move_cost"), output_field=MONEY),
+        estimated=Sum(Case(When(cost_known__isnull=True, then=Value(1)), default=Value(0), output_field=IntegerField())))
+    products = {p.pk: p for p in Product.objects.filter(store=store)}
+    variants = {v.pk: v for v in ProductVariant.objects.filter(product__store=store)}
+    out = []
+    for row in rows:
+        product, variant = products.get(row["product_key"]), variants.get(row["variant_id"])
+        if product is None:
+            continue
+        cost = (variant.cost_price if variant is not None and variant.cost_price is not None else product.cost_price) or ZERO
+        units = row["units"] or 0
+        moved = (row["moved_value"] or ZERO).quantize(CENT, ROUND_HALF_UP)
+        count_value = (units * cost).quantize(CENT, ROUND_HALF_UP)
+        out.append({"product": product, "variant": variant, "units": units, "moved_value": moved,
+            "count_value": count_value, "difference": moved - count_value, "estimated": row["estimated"] or 0})
+    out.sort(key=lambda r: -abs(r["difference"]))
+    return out
+
+
 def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=None):
     """The kartu persediaan of ``product``: every movement that changed its count (reservations do not), oldest
     first, as Masuk / Keluar / Saldo in units and in rupiah. Units follow ``LEDGER_DELTA`` (a sale beyond the shelf

@@ -85,11 +85,16 @@ class SiteAccessTests(Base):
     def test_stock_shows_and_changes_her_site_only(self):
         self.login(self.rina)
         page = self.client.get(reverse("merchant-stock"))
-        self.assertEqual({level.warehouse_id for level in page.context["levels"]}, {self.bdg.pk})
+        self.assertEqual({w.pk for w in page.context["all_warehouses"]}, {self.bdg.pk})
         g1_level = InventoryLevel.objects.get(warehouse=self.g1, product=self.kabel)
         response = self.client.post(reverse("merchant-stock"), {"target_type": "level", "target_id": g1_level.pk,
             "stock": "5", "safety_stock": "0", "reason_code": "correction"})
         self.assertEqual(response.status_code, 404)
+        g1_level.refresh_from_db()
+        self.assertNotEqual(g1_level.on_hand, 5)
+        # The page's own dialog posts the product and a warehouse: a site she may not use is never written to.
+        self.client.post(reverse("merchant-stock"), {"target_type": "product", "target_id": self.kabel.pk,
+            "warehouse": self.g1.pk, "stock": "5", "safety_stock": "0", "reason_code": "correction"})
         g1_level.refresh_from_db()
         self.assertNotEqual(g1_level.on_hand, 5)
         counts = self.client.get(reverse("merchant-stock-counts"))

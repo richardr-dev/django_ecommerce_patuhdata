@@ -292,7 +292,9 @@ def set_quantity(store, *, new_quantity, level=None, variant=None, warehouse=Non
                 reason=(notes or "Stok sebelum pembukuan dimulai")[:200], actor=actor,
                 inventory_level=locked if level else None, variant=None if level else locked,
                 previous_on_hand=before, new_on_hand=before + delta, previous_reserved=locked.reserved,
-                new_reserved=locked.reserved, source_type="setup", warehouse=None if level else warehouse)
+                new_reserved=locked.reserved, source_type="setup", warehouse=None if level else warehouse,
+                unit_cost=(locked.product.cost_price if level else
+                    (locked.cost_price if locked.cost_price is not None else locked.product.cost_price)))
         return None
     product = level.product if level else variant.product
     return post_adjustment(store, warehouse=warehouse or default_warehouse(store),

@@ -237,7 +237,16 @@ def count_stock(*, store, product, variant=None, warehouse=None, counted, reason
     return record_movement(store=store, kind="opname", quantity=abs(counted - current),
         reason=reason, variant=variant, inventory_level=None if variant else target,
         previous_on_hand=current, new_on_hand=counted, previous_reserved=reserved,
-        new_reserved=reserved, actor=actor, source_type="opname")
+        new_reserved=reserved, actor=actor, source_type="opname",
+        unit_cost=_cost_of(variant or target))
+
+
+def _cost_of(item):
+    """The unit cost known now for a level or a size (the size's own, else the product's); None when there is none.
+    A movement written without a document of its own carries it so the stock card does not have to guess later."""
+    if isinstance(item, ProductVariant):
+        return item.cost_price if item.cost_price is not None else item.product.cost_price
+    return item.product.cost_price
 
 
 def stock_audit(store):
@@ -275,6 +284,6 @@ def record_opening_balances(store, *, actor=None):
             # cannot start there (on-hand fields are never negative), so the opening then runs from 0 to the gap.
             previous_on_hand=max(explained, 0), new_on_hand=max(explained, 0) + gap,
             previous_reserved=item.reserved, new_reserved=item.reserved, actor=actor,
-            source_type="opening")
+            source_type="opening", unit_cost=_cost_of(item))
         added += 1
     return added

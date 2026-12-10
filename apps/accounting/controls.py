@@ -319,6 +319,45 @@ def stock_movements(store, today, ledger):
             for item, recorded, explained in drift[:10]])
 
 
+def inventory_by_item(store, today, ledger):
+    """Persediaan item by item: each item's Kartu stok value (its movements at their cost) must equal its count at
+    its average cost, so a difference in the company total can be traced to the item behind it."""
+    from . import inventory_reports
+    rows = inventory_reports.value_by_item(store)
+    off = [r for r in rows if abs(r["difference"]) > abs(r["units"]) * Decimal("0.005") + 1]
+    estimated = sum(r["estimated"] for r in rows)
+    if not off:
+        check = Check("inventory_by_item", "Nilai setiap barang sama dengan Kartu stok", OK,
+            f"{len(rows)} barang: nilai pergerakan stok sama dengan jumlah stok x harga pokok untuk setiap barang.")
+        if estimated:
+            check.status, check.summary = INFO, (check.summary + f" {estimated} pergerakan lama belum membawa harga "
+                "pokok dan dinilai pada harga pokok sekarang (tanda * di Kartu stok).")
+        return check
+    items = [f"{r['variant'].sku if r['variant'] else r['product'].sku} · {r['product'].name}: kartu "
+        f"Rp{r['moved_value']:,.0f}, stok x harga pokok Rp{r['count_value']:,.0f} (selisih Rp{r['difference']:,.0f})"
+        .replace(",", ".") for r in off[:15]]
+    return Check("inventory_by_item", "Nilai barang berbeda dari Kartu stok", WARN,
+        f"{len(off)} dari {len(rows)} barang punya nilai di Kartu stok yang tidak sama dengan jumlah stok x harga pokok.",
+        sum((r["moved_value"] for r in off), ZERO), sum((r["count_value"] for r in off), ZERO), "Stok x harga pokok",
+        url=reverse("merchant-stock-card"), action="Buka Kartu stok", items=items)
+
+
+def sale_cost_tie(store, today, ledger):
+    """Every sale's stock movement leaves the shelf at the cost its invoice booked as HPP (OrderItem.unit_cost)."""
+    from apps.orders.models import InventoryMovement
+    bad = InventoryMovement.objects.filter(store=store, kind="commit", order_item__isnull=False,
+        order_item__unit_cost__isnull=False, unit_cost__isnull=False).exclude(unit_cost=F("order_item__unit_cost"))
+    count = bad.count()
+    if not count:
+        return Check("sale_cost_tie", "Stok keluar sama dengan HPP penjualan", OK,
+            "Setiap penjualan mengeluarkan stok pada harga pokok yang dibukukan sebagai HPP.")
+    items = [f"{tgl(m.created_at)} · {m.order_item.product.name}: stok keluar Rp{m.unit_cost:,.0f}, HPP Rp{m.order_item.unit_cost:,.0f}"
+        .replace(",", ".") for m in bad.select_related("order_item__product")[:10]]
+    return Check("sale_cost_tie", "Stok keluar berbeda dari HPP penjualan", WARN,
+        f"{count} pergerakan penjualan memakai harga pokok yang berbeda dari HPP di jurnalnya.",
+        url=reverse("merchant-stock-log"), action="Buka Riwayat stok", items=items)
+
+
 def stock_changes_booked(store, today, ledger):
     """Standard inventory flow: once the books run, every stock change comes from a document that books its value
     (receipt, sale, transfer, stok opname, Penyesuaian stok). Flags quantities typed in without one, and
@@ -988,7 +1027,7 @@ def fixed_assets_tie(store, today, ledger):
 
 
 CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_balance, invoice_paid_status, receivable, payable, bill_open_balance,
-    inventory_value, negative_inventory, stock_movements, stock_changes_booked, cash_accounts, held_by_providers,
+    inventory_value, negative_inventory, stock_movements, inventory_by_item, sale_cost_tie, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
     marketplace_income, marketplace_unreleased, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,

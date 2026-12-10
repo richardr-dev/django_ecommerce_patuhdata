@@ -562,6 +562,19 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   return, never a fee**: `IncomeRow.refund`; `income.import_income` refuses the order until its `EXCESS_PLATFORM` credit
   notes cover it (`_platform_credits`), then settles only payment − returned (payout line `returned`, accepted by
   `payouts._match`), so 1300 is credited once by the note and once by the payout for the rest.
+- **Kartu stok & persediaan, roadmap phase "Now"** (2026-12-10, user: "make sure the transaction is correct"; tests
+  `tests/test_stock_value_by_item.py` with the worked example, `PostgresInvoiceStockRaceTests` in
+  `tests/test_postgres_concurrency.py`): **every movement carries its cost**. A sale's commit freezes the line's cost
+  (`inventory.frozen_cost`: the size's own, else the product's, saved on `OrderItem.unit_cost`) and stamps it on the movement,
+  so the HPP `cost_of_goods` books and the card's keluar value are one figure; opening stock typed before the books
+  (`set_quantity` "setup", Impor produk CSV, `record_opening_balances`, `stock.count_item` opname) carries the cost price
+  known then (before, the card valued it at today's average and drifted by the difference). New checks:
+  `controls.inventory_by_item` (`inventory_reports.value_by_item`: each item's movements at their cost against its count at
+  average cost, listing the items that differ; movements older than this change are valued at today's cost, shown as INFO)
+  and `controls.sale_cost_tie` (a sale's movement cost equals its line's HPP). Two invoices for the last unit: exactly one
+  is made (PostgreSQL test). Background jobs that move stock are already idempotent by their own key (recurring by template
+  and date, holds by order, imports by order number). Not built yet: phases Next (Posisi stok at book value, drill from
+  Neraca, card per warehouse, nota debit for sizes, Penyesuaian covering minus) and Later (cost pool per warehouse).
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission
