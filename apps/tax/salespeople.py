@@ -8,6 +8,10 @@ Commission (``commission``) is ``commission_rate`` % of either
 * **lunas**: the DPP part of the money received in the period on their invoices (``sales_detail.collected``),
 which is what Accurate calls commission on payment. Nothing is booked: the commission is paid through Penggajian
 (lembur/bonus) or Kas & bank like any other cost.
+
+Targets (``SalesTarget``, ``set_targets``): net sales wanted per salesperson per month. A period's target is the sum
+of the months that start inside it (this month counts in full, so the row shows progress); ``achieved`` = net sales
+÷ target.
 """
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -16,7 +20,7 @@ from django.db import IntegrityError, transaction
 from apps.shops.audit import log as audit_log
 
 from . import sales_detail
-from .models import Invoice, Salesperson
+from .models import Invoice, Salesperson, SalesTarget
 
 ZERO = Decimal(0)
 BASES = {"faktur": "Dari penjualan (faktur)", "lunas": "Dari pembayaran diterima (lunas)"}
@@ -85,15 +89,81 @@ def assign(invoice, person, *, actor=None):
     return invoice
 
 
+def _target_amount(raw):
+    from apps.orders.forms import typed_amount
+    text = typed_amount(str(raw or "").strip())
+    if not text:
+        return None
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        raise SalespersonError(f"Target \"{raw}\" bukan angka.") from None
+    if not amount.is_finite() or amount < 0:
+        raise SalespersonError("Target tidak boleh minus.")
+    return amount.quantize(Decimal(1), rounding=ROUND_HALF_UP)   # targets are whole rupiah
+
+
+@transaction.atomic
+def set_targets(store, month, values, *, actor=None):
+    """``values`` is ``{salesperson id: typed amount}`` for ``month``; empty or 0 removes that month's target. All
+    or nothing: one bad amount saves none."""
+    month = month.replace(day=1)
+    people = {p.pk: p for p in Salesperson.objects.filter(store=store)}
+    wanted = {}
+    for key, raw in values.items():
+        try:
+            person = people[int(key)]
+        except (KeyError, TypeError, ValueError):
+            raise SalespersonError("Penjual tidak dikenal.") from None
+        try:
+            wanted[person] = _target_amount(raw)
+        except SalespersonError as error:
+            raise SalespersonError(f"{person.name}: {error}") from None
+    changed = 0
+    for person, amount in wanted.items():
+        found = SalesTarget.objects.filter(salesperson=person, month=month).first()
+        if not amount:
+            if found:
+                found.delete()
+                changed += 1
+            continue
+        if found and found.amount == amount:
+            continue
+        SalesTarget.objects.update_or_create(salesperson=person, month=month,
+            defaults={"store": store, "amount": amount})
+        changed += 1
+    if changed:
+        audit_log(store, actor, "salesperson.targets_set", store, month=f"{month:%Y-%m}", changed=changed)
+    return changed
+
+
+def month_targets(store, month):
+    """``{salesperson id: amount}`` for one month."""
+    return dict(SalesTarget.objects.filter(store=store, month=month.replace(day=1)).values_list(
+        "salesperson_id", "amount"))
+
+
+def targets(store, start, end):
+    """``{salesperson id: amount}``: the full targets of every month the period ``start``..``end`` touches (a period
+    starting mid-month still carries that month's target)."""
+    found = {}
+    for person, amount in SalesTarget.objects.filter(store=store, month__gte=start.replace(day=1),
+            month__lte=end).values_list("salesperson_id", "amount"):
+        found[person] = found.get(person, ZERO) + amount
+    return found
+
+
 def commission(store, start, end, *, basis="lunas"):
-    """One row per salesperson with sales in the period or money collected in it, plus a total."""
+    """One row per salesperson with sales in the period, money collected in it, or a target for it, plus a total."""
     basis = basis if basis in BASES else "lunas"
     report = sales_detail.build(store, start, end, group="penjual")
     by_person = {row.key: row for row in report["rows"]}
     money = sales_detail.collected(store, start, end)
+    goals = targets(store, start, end)
     people = {p.pk: p for p in Salesperson.objects.filter(store=store)}
     rows = []
-    for key in sorted(set(by_person) | set(money), key=lambda k: (k is None, people[k].name if k in people else "")):
+    keys = set(by_person) | set(money) | set(goals)
+    for key in sorted(keys, key=lambda k: (k is None, people[k].name if k in people else "")):
         sold = by_person.get(key)
         received, dpp = money.get(key, (ZERO, ZERO))
         person = people.get(key)
@@ -104,5 +174,17 @@ def commission(store, start, end, *, basis="lunas"):
             "profit": sold.profit if sold else ZERO, "received": received, "dpp": dpp, "rate": rate,
             "basis": basis_amount,
             "commission": (basis_amount * rate / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)})
+        _progress(rows[-1], goals.get(key))
     totals = {k: sum((r[k] for r in rows), ZERO) for k in ("net", "profit", "received", "dpp", "basis", "commission")}
-    return {"rows": rows, "totals": totals, "basis": basis, "bases": BASES, "start": start, "end": end}
+    _progress(totals, sum(goals.values(), ZERO) if goals else None, net=sum(
+        (r["net"] for r in rows if r["target"] is not None), ZERO))
+    return {"rows": rows, "totals": totals, "basis": basis, "bases": BASES, "start": start, "end": end,
+        "has_targets": bool(goals)}
+
+
+def _progress(row, target, *, net=None):
+    """Target, the share reached (net sales ÷ target, %) and what is still short (never below 0)."""
+    net = row["net"] if net is None else net
+    row["target"] = target
+    row["achieved"] = ((net * 100 / target).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP) if target else None)
+    row["short"] = max(ZERO, target - net) if target else None

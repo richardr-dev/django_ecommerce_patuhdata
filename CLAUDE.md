@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2281 tests, 2026-12-10; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2289 tests, 2026-12-10; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -251,6 +251,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   before PPN with the invoice discount spread by value, shipping and rounding out, void and opening invoices out;
   credit notes on their own date (before PPN) as Retur; HPP = `OrderItem.unit_cost` less restocked cost; every grouping
   adds up to the same totals (pinned). Lines without a cost price are counted and warned.
+  **Target penjualan** (2026-12-10, `SalesTarget` per salesperson per month (first day), migration `tax/0034`;
+  `salespeople.set_targets` (all or nothing, typed amounts read by `forms.typed_amount`, whole rupiah, empty/0 removes,
+  audit `salesperson.targets_set`), `targets` / `month_targets`; panel "Target bulanan" on Penjual & komisi
+  (`?bulan=YYYY-MM`, POST `action=targets` with `target_<id>`), tests `tests/test_sales_targets.py` with the worked
+  example). Measured on net sales (the commission report's `net`, before PPN, after returns); a period carries the full
+  target of every month it touches; each row gets `target`, `achieved` %, `short`; a person with a target and no sales
+  is listed; CSV has the columns. Books nothing.
 - **Invoice form guards** (2026-12-10, user: "sales invoice, search for the flaws and fix"; tests
   `tests/test_invoice_form_guards.py`): numbers are read strictly (`invoice_form_views._number`: 1.250.000 / Rp 89.000 /
   89.000,50; "1e3" or "12abc" refused, the bank reader would make them 13 and 12); dates `_date` read 2026-12-31 or
@@ -583,8 +590,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   barang, Mutasi persediaan and Kartu stok. **Quotes and sales orders fill a blank price** like the invoice form
   (`sales_views._goods_lines(customer=)`: the customer's price list, else the size's or product's catalog price; a typed 0
   stays 0), before they saved Rp0. **Recurring invoices may repeat a size** (`RecurringInvoiceItem.variant`, migration
-  `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales:
-  sales targets per salesperson, the
+  `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales: the
   a lot or serial chosen on a sale, POS phases 3-4.
 - **Last price and early-payment terms** (2026-12-10, user: "sales module needs to have all this"; tests
   `tests/test_last_prices.py`, `tests/test_early_pay.py` with the worked example). **Last price**

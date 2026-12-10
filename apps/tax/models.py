@@ -1037,3 +1037,17 @@ class Salesperson(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SalesTarget(models.Model):
+    """Target penjualan: a salesperson's net sales (before PPN, after returns) wanted in one month. Compared with
+    what they sold on Penjual & komisi (``salespeople.commission``); books nothing."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="sales_targets")
+    salesperson = models.ForeignKey(Salesperson, on_delete=models.CASCADE, related_name="targets")
+    month = models.DateField()   # always the first day of the month
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["month", "salesperson__name"]
+        constraints = [models.UniqueConstraint(fields=["salesperson", "month"], name="unique_sales_target_month")]
