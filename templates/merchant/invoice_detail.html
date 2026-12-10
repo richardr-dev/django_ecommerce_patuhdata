@@ -128,7 +128,7 @@
       {% for item in items %}
         <tr>
           <td data-col="foto" class="dp-foto">{% with url=item.photo_url %}<span class="line-pic">{% if url %}<img src="{{ url }}" alt="" onerror="this.remove()">{% endif %}</span>{% endwith %}</td>
-          <td><strong>{{ item.description }}</strong>{% if item.sku or item.dimension %}<small>{% if item.sku %}SKU {{ item.sku }}{% endif %}{% if item.sku and item.dimension %} · {% endif %}{{ item.dimension }}</small>{% endif %}{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td>
+          <td><strong>{{ item.description }}</strong>{% if item.sku or item.dimension %}<small>{% if item.sku %}SKU {{ item.sku }}{% endif %}{% if item.sku and item.dimension %} · {% endif %}{{ item.dimension }}</small>{% endif %}{% if item.lot_label %}<small>{{ item.lot_label }}</small>{% endif %}{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td>
           <td class="num">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>
           <td class="num">{{ item.unit_price|rp }}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>
           {% if invoice.has_line_discount %}<td class="num">{% if item.discount %}−{{ item.discount|rp }}{% else %}—{% endif %}</td>{% endif %}

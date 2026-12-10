@@ -154,7 +154,7 @@
         <td>
           <div class="item-name">{{ item.description }}</div>
           {% if item.sku %}<div class="item-sku">{{ item.sku }}</div>{% endif %}
-          {% if item.dimension %}<div class="item-dim">{{ item.dimension }}</div>{% endif %}{% if item.note %}<div class="item-dim">{{ item.note }}</div>{% endif %}
+          {% if item.dimension %}<div class="item-dim">{{ item.dimension }}</div>{% endif %}{% if item.lot_label %}<div class="item-dim">{{ item.lot_label }}</div>{% endif %}{% if item.note %}<div class="item-dim">{{ item.note }}</div>{% endif %}
         </td>
         <td class="r">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>
         <td class="r">{{ item.unit_price|rp }}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>

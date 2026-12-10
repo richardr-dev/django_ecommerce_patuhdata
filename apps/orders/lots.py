@@ -6,9 +6,12 @@ change follows the lots, hooked into ``inventory.record_movement`` (the one plac
 
 - units coming in with a lot named (a goods receipt line: ``with receiving(code, expiry):``) join that lot,
   opening it when new;
+- units coming back to a sale's order line (a voided or edited invoice) return to the lots that line drew;
 - units coming in without one (a customer return, a count that found more, a cancelled surat jalan) go back to
   the lot most recently drawn, else to the lot ``TANPA-LOT``;
-- units leaving draw the lot that expires first (FEFO among lots still good, then undated lots, expired lots last), then the next.
+- units leaving draw the lot that expires first (FEFO among lots still good, then undated lots, expired lots last), then the next;
+- units leaving for an order line whose lot was chosen on the invoice (``with drawing({order item id: lot}):``)
+  come from that lot only, refused when it holds too few.
 
 ``StockLotMove`` rows tie each draw to its movement, so a lot traces to the invoices and surat jalan it left on
 (a recall). Switching tracking on puts the units already held in a lot ``AWAL`` without an expiry date.
@@ -18,7 +21,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from django.utils import timezone
 
 from .models import StockLot, StockLotMove
@@ -26,6 +29,7 @@ from .models import StockLot, StockLotMove
 UNTRACKED_KINDS = {"reserve", "release", "transfer_in", "transfer_out", "consign_out", "consign_in", "deficit"}
 NO_LOT, OPENING = "TANPA-LOT", "AWAL"
 _incoming = contextvars.ContextVar("incoming_lot", default=None)
+_outgoing = contextvars.ContextVar("outgoing_lots", default=None)
 
 
 class LotError(ValueError):
@@ -33,13 +37,40 @@ class LotError(ValueError):
 
 
 @contextmanager
-def receiving(code, expiry_date=None):
-    """Units put on the shelf inside this block join lot ``code`` (expiring ``expiry_date``)."""
-    token = _incoming.set(((code or "").strip()[:60], expiry_date))
+def receiving(code, expiry_date=None, *, returning=False):
+    """Units put on the shelf inside this block join lot ``code`` (expiring ``expiry_date``). ``returning``: units
+    coming back from a buyer, which do not count as received into the lot."""
+    token = _incoming.set(((code or "").strip()[:60], expiry_date, returning))
     try:
         yield
     finally:
         _incoming.reset(token)
+
+
+@contextmanager
+def drawing(choices):
+    """Units leaving for an order item inside this block come from the lot chosen for it (``{order item id: lot}``)."""
+    token = _outgoing.set({key: lot.pk for key, lot in (choices or {}).items()} or None)
+    try:
+        yield
+    finally:
+        _outgoing.reset(token)
+
+
+def check_choice(product, variant, lot):
+    """A lot chosen by hand must be the item's own. Raises ``LotError``. (Whether it holds enough is checked when the
+    units are drawn; whether it expired, by ``check_fresh`` for a new choice.)"""
+    if not product.tracks_lots:
+        raise LotError(f"{product.name} tidak memakai lot.")
+    if lot.product_id != product.pk or lot.variant_id != (variant.pk if variant else None):
+        raise LotError(f"Lot {lot.code} bukan milik {variant.name if variant else product.name}.")
+
+
+def check_fresh(lot, *, today=None):
+    """A lot newly chosen for a sale may not be past its expiry date (expired goods leave by Penyesuaian stok)."""
+    today = today or timezone.localdate()
+    if lot.expiry_date and lot.expiry_date < today:
+        raise LotError(f"Lot {lot.code} sudah kedaluwarsa ({lot.expiry_date:%d/%m/%Y}); tidak boleh dijual.")
 
 
 def _lots(product, variant):
@@ -64,9 +95,14 @@ def follow(movement, product, variant, delta):
     store = movement.store
     if delta > 0:
         named = _incoming.get()
+        if not (named and named[0]) and movement.order_item_id:
+            delta = _back_to_drawn(movement, product, variant, delta)
+            if not delta:
+                return
         if named and named[0]:
             lot = _lot(store, product, variant, named[0], named[1])
-            lot.received_quantity += delta
+            if not named[2]:
+                lot.received_quantity += delta
         else:
             last = StockLotMove.objects.filter(lot__product=product, lot__variant=variant, quantity__lt=0
                 ).select_related("lot").order_by("-id").first()
@@ -78,8 +114,39 @@ def follow(movement, product, variant, delta):
     _draw(product, variant, -delta, movement=movement)
 
 
+def _back_to_drawn(movement, product, variant, delta):
+    """Units returning to an order line go back to the lots that line drew and has not had back yet, newest draw
+    first. Returns the units left over (none, unless the line drew fewer than come back)."""
+    rows = (StockLotMove.objects.filter(movement__order_item_id=movement.order_item_id, lot__product=product,
+        lot__variant=variant).values("lot_id").annotate(net=Sum("quantity"), last=Max("id")).order_by("-last"))
+    for row in rows:
+        out = -row["net"]
+        if out <= 0:
+            continue
+        take = min(out, delta)
+        lot = StockLot.objects.select_for_update().get(pk=row["lot_id"])
+        lot.quantity += take
+        lot.save(update_fields=["quantity"])
+        StockLotMove.objects.create(lot=lot, movement=movement, quantity=take)
+        delta -= take
+        if not delta:
+            break
+    return delta
+
+
 def _draw(product, variant, units, *, movement=None, note=""):
-    """Take ``units`` off the lots, soonest good expiry first (see the module notes)."""
+    """Take ``units`` off the lots: the lot chosen for the order line, else soonest good expiry first (see the
+    module notes)."""
+    chosen = _outgoing.get()
+    lot_id = chosen.get(movement.order_item_id) if chosen and movement is not None and movement.order_item_id else None
+    if lot_id:
+        lot = StockLot.objects.select_for_update().get(pk=lot_id)
+        if lot.quantity < units:
+            raise LotError(f"Lot {lot.code} tinggal {lot.quantity}, kurang untuk {units}.")
+        lot.quantity -= units
+        lot.save(update_fields=["quantity"])
+        StockLotMove.objects.create(lot=lot, movement=movement, note=note[:200], quantity=-units)
+        return
     left = units
     today = timezone.localdate()
     held = _lots(product, variant).filter(quantity__gt=0)

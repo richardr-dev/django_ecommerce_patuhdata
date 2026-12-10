@@ -196,11 +196,14 @@ def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
             unit_factor=item.unit_factor if item is not None else 1)
     try:
         _post(note, strict=True, actor=actor)
-        for line in note.items.filter(restock=True).select_related("product", "variant"):
-            stock_in(store=invoice.store, product=line.product, variant=line.variant,
-                quantity=int(line.quantity * line.unit_factor), kind="return", actor=actor,
-                reason=f"Retur dari nota kredit {note.number}", warehouse=warehouse,
-                source=("credit_note", note.pk), unit_cost=line.restocked_cost)
+        from apps.orders.lots import receiving
+        for line in note.items.filter(restock=True).select_related("product", "variant", "invoice_item__lot"):
+            lot = line.invoice_item.lot if line.invoice_item_id else None   # a lot chosen on the sale takes it back
+            with receiving(lot.code if lot else "", returning=True):
+                stock_in(store=invoice.store, product=line.product, variant=line.variant,
+                    quantity=int(line.quantity * line.unit_factor), kind="return", actor=actor,
+                    reason=f"Retur dari nota kredit {note.number}", warehouse=warehouse,
+                    source=("credit_note", note.pk), unit_cost=line.restocked_cost)
     except (LedgerError, StockError) as error:
         raise CreditNoteError(str(error)) from error
     if paid_out and excess_action == CreditNote.EXCESS_CREDIT:

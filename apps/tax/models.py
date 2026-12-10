@@ -263,9 +263,19 @@ class InvoiceItem(models.Model):
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     line_total = models.DecimalField(max_digits=14, decimal_places=2)
     foreign_unit_price = models.DecimalField(max_digits=16, decimal_places=4, null=True, blank=True)
+    # The lot chosen by hand for a lot-tracked item (``orders/lots.py``); empty: drawn soonest-expiry first.
+    lot = models.ForeignKey("orders.StockLot", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
 
     class Meta:
         ordering = ["id"]
+
+    @property
+    def lot_label(self):
+        """"Lot L2401 · exp 31/12/2026" for a line sold from a chosen lot, else ""."""
+        if not self.lot_id:
+            return ""
+        lot = self.lot
+        return f"Lot {lot.code} · exp {lot.expiry_date:%d/%m/%Y}" if lot.expiry_date else f"Lot {lot.code}"
 
     @property
     def photo_url(self):

@@ -98,7 +98,15 @@ def clean_lines(lines):
             raise InvoiceError(f"Diskon “{text or product.name}” melebihi harga barisnya.")
         from apps.catalog.units import factor as unit_factor
         unit = (line.get("unit") or "").strip()[:20]
-        kept.append({"product": product, "variant": variant, "unit_factor": unit_factor(product, unit) if product else 1,
+        lot = line.get("lot") if product else None
+        if lot is not None:
+            from apps.orders import lots
+            try:
+                lots.check_choice(product, variant, lot)
+            except lots.LotError as error:
+                raise InvoiceError(str(error)) from None
+        kept.append({"lot": lot, "product": product, "variant": variant,
+            "unit_factor": unit_factor(product, unit) if product else 1,
             "description": text or (f"{product.name} / {variant.name}" if variant else product.name), "qty": qty,
             "unit_price": price, "discount": discount, "unit": (line.get("unit") or "").strip()[:20],
             "note": (line.get("note") or "").strip()[:300],
@@ -226,7 +234,24 @@ def _write_items(invoice, lines):
             description=line["description"], sku=sku[:60],
             quantity=line["qty"], unit_price=line["unit_price"], discount=line["discount"],
             unit=line.get("unit", ""), unit_factor=int(line.get("unit_factor") or 1), note=line.get("note", ""),
-            line_total=line_net(line))
+            line_total=line_net(line), lot=line.get("lot") if product else None)
+
+
+def _deduct_with_lots(order, lines, *, allow_negative=False, actor=None, warehouse=None, kept_lots=()):
+    """``_deduct`` with the lots chosen per line: the order has one item per goods line, in the lines' order. A lot
+    newly chosen may not be expired (``kept_lots``: ids an edited invoice already had, so an old choice stays)."""
+    from apps.orders import lots
+    goods = [line for line in lines if line.get("product")]
+    choices = {item.pk: line["lot"] for item, line in zip(order.items.order_by("id"), goods, strict=False)
+        if line.get("lot") is not None}
+    try:
+        for lot in choices.values():
+            if lot.pk not in kept_lots:
+                lots.check_fresh(lot)
+        with lots.drawing(choices):
+            _deduct(order, allow_negative=allow_negative, actor=actor, warehouse=warehouse)
+    except lots.LotError as error:
+        raise InvoiceError(str(error)) from None
 
 
 @transaction.atomic
@@ -305,7 +330,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         status="pending" if on_credit else "paid", subtotal=subtotal, tax=tax, total=total,
         courier=courier, tracking_number=tracking_number, partner=partner)
     if delivered_costs is None:
-        _deduct(order, allow_negative=short, actor=actor, warehouse=warehouse)
+        _deduct_with_lots(order, lines, allow_negative=short, actor=actor, warehouse=warehouse)
     else:
         for item in order.items.all():
             item.unit_cost = delivered_costs.get((item.product_id, item.variant_id),
@@ -404,15 +429,15 @@ def _signature(lines):
     return sorted((line["product"].pk if line.get("product") else 0,
         line["variant"].pk if line.get("variant") else 0, int(line.get("unit_factor") or 1), line["description"],
         Decimal(line["qty"]).normalize(), Decimal(line["unit_price"]).normalize(),
-        Decimal(line.get("discount") or 0).normalize()) for line in lines)
+        Decimal(line.get("discount") or 0).normalize(), line["lot"].pk if line.get("lot") else 0) for line in lines)
 
 
 def invoice_lines(invoice):
     """An invoice's lines in the form the editor and the services use."""
     return [{"product": item.product, "variant": item.variant, "description": item.description, "qty": item.quantity,
         "unit_price": item.unit_price, "discount": item.discount, "unit": item.unit, "unit_factor": item.unit_factor,
-        "note": item.note, "code": "" if item.product_id else item.sku, "foreign_unit_price": item.foreign_unit_price}
-        for item in invoice.items.select_related("product", "variant")]
+        "note": item.note, "code": "" if item.product_id else item.sku, "foreign_unit_price": item.foreign_unit_price,
+        "lot": item.lot} for item in invoice.items.select_related("product", "variant", "lot")]
 
 
 @transaction.atomic
@@ -481,7 +506,8 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
             external_order_id=external_order_id or order.external_order_id, discount=discount,
             shipping=shipping, status=order.status if order.status in {"pending", "paid"} else "paid",
             subtotal=subtotal, tax=tax, total=total, partner=order.consignment_partner)
-        _deduct(new_order, allow_negative=short, actor=actor, warehouse=warehouse)
+        _deduct_with_lots(new_order, lines, allow_negative=short, actor=actor, warehouse=warehouse,
+            kept_lots={item.lot_id for item in invoice.items.all() if item.lot_id})
         Order.objects.filter(pk=order.pk).update(status="cancelled")  # no signals for a swap
         OrderStatusEvent.objects.create(order=order, status="cancelled",
             note=f"Diganti pesanan {new_order.invoice_number} karena invoice {invoice.number} diedit")

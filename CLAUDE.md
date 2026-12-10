@@ -590,8 +590,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   barang, Mutasi persediaan and Kartu stok. **Quotes and sales orders fill a blank price** like the invoice form
   (`sales_views._goods_lines(customer=)`: the customer's price list, else the size's or product's catalog price; a typed 0
   stays 0), before they saved Rp0. **Recurring invoices may repeat a size** (`RecurringInvoiceItem.variant`, migration
-  `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales: the
-  a lot or serial chosen on a sale, POS phases 3-4.
+  `tax/0030`; each run takes that size's stock and cost through `create_sales_invoice`). Still not built in sales: a
+  serial number chosen on a sale (a lot is chosen since 2026-12-10), POS phases 3-4.
 - **Last price and early-payment terms** (2026-12-10, user: "sales module needs to have all this"; tests
   `tests/test_last_prices.py`, `tests/test_early_pay.py` with the worked example). **Last price**
   (`tax/last_prices.py:for_customer`, JSON `merchant-customer-last-prices`): the invoice form's line hint adds
@@ -1496,8 +1496,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     a tracked line without a code gets `<receipt no>-<yymmdd>-<n>`); units leaving draw the soonest expiry first (FEFO
     among good lots, then undated, expired last so expired stock waits for Penyesuaian stok "rusak"); units coming back without a lot return to the lot drawn last, else `TANPA-LOT`. Switching on puts what
     is held into lot `AWAL`. A lot traces to its documents (recall). `controls.lots_tie` warns when lots ≠ held or an
-    expired lot is still in stock; Beranda rows for expired and ≤ 30 days. Not built: choosing a lot by hand on a sale,
-    lots per warehouse, serial numbers, a lot field on Beli tunai and bill "Terima barang" (their units join the lot drawn
+    expired lot is still in stock; Beranda rows for expired and ≤ 30 days. **A lot chosen on a sale** (2026-12-10,
+    `InvoiceItem.lot`, migration `tax/0035`; tests `tests/test_lot_on_sale.py` with the worked example): the invoice
+    form's goods line shows a Lot picker for a tracked item (`_catalog` sends `lots`: holding units, not expired,
+    soonest expiry first; empty = otomatis), posted as `lot[]`; `sales.clean_lines` checks it is the item's own
+    (`lots.check_choice`), a newly chosen lot must not be expired (`check_fresh`), and `lots.drawing({order item:
+    lot})` makes the commit draw that lot only ("Lot B tinggal 20, kurang untuk 25" refuses the invoice). An edit
+    keeps or changes it; a duplicate goes back to otomatis. Units coming back to a sale's order line (void, edit,
+    credit note) return to the lots that line drew (`_back_to_drawn`), and a buyer's return never counts as
+    received (`receiving(returning=True)`). The lot prints as "Lot A · exp dd/mm/yyyy" (`InvoiceItem.lot_label`) on
+    the invoice page, PDF, buyer link and surat jalan. Not built: lots per warehouse, serial numbers, a lot field on Beli tunai and bill "Terima barang" (their units join the lot drawn
     last, else `TANPA-LOT`; receive through Penerimaan barang to name the lot).
 - **The product is the books; the online shop is one optional sales channel** (decided 2026-11-16). What a
   partner installs is a *Perusahaan* (PT, CV, UD, distributor, personal trading business): say "perusahaan" on

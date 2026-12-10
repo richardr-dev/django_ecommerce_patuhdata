@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -174,9 +175,9 @@ def _post_lines(post, store):
         values = post.getlist(name)
         return values + [""] * (count - len(values))
     lines = []
-    for product_id, text, qty, price, discount, unit, note, code in zip(
+    for product_id, text, qty, price, discount, unit, note, code, lot_id in zip(
             column("product[]"), column("description[]"), column("qty[]"), column("unit_price[]"),
-            column("line_discount[]"), column("unit[]"), column("note[]"), column("code[]"),
+            column("line_discount[]"), column("unit[]"), column("note[]"), column("code[]"), column("lot[]"),
             strict=False):
         product, variant = _item(store, product_id)
         if not product and not text.strip():
@@ -199,8 +200,22 @@ def _post_lines(post, store):
                 variant.price if variant is not None and variant.price is not None else product.price) or Decimal(0)
         lines.append({"product": product, "variant": variant, "description": text.strip(),
             "qty": _number(qty, Decimal(1)), "unit_price": unit_price,
-            "discount": _number(discount), "unit": unit, "note": note, "code": code})
+            "discount": _number(discount), "unit": unit, "note": note, "code": code,
+            "lot": _lot(store, product, lot_id)})
     return lines
+
+
+def _lot(store, product, value):
+    """The lot chosen on a goods line (``lot[]``), else ``None`` (drawn soonest expiry first). Whether it is the
+    line's own item and still good is checked by ``sales.clean_lines``."""
+    value = (value or "").strip()
+    if not value or product is None:
+        return None
+    from apps.orders.models import StockLot
+    lot = StockLot.objects.filter(store=store, pk=value if value.isdigit() else None).first()
+    if lot is None:
+        raise InvoiceError("Lot yang dipilih tidak ditemukan.")
+    return lot
 
 
 def _by_code(store, text):
@@ -239,7 +254,15 @@ def _rows(lines):
         "qty": f"{Decimal(line['qty']).normalize():f}", "price": _plain(line["unit_price"]),
         "discount": _plain(line.get("discount")) if line.get("discount") else "",
         "net": _plain(line_net(line)), "unit": line.get("unit", ""), "note": line.get("note", ""),
-        "code": line.get("code", "")} for line in lines]
+        "code": line.get("code", ""), "lot": line["lot"].pk if line.get("lot") else "",
+        "lot_code": _lot_text(line.get("lot"))} for line in lines]
+
+
+def _lot_text(lot):
+    """How a lot reads in the line's picker: "L2401 · exp 31/12/2026"."""
+    if lot is None:
+        return ""
+    return f"{lot.code} · exp {lot.expiry_date:%d/%m/%Y}" if lot.expiry_date else lot.code
 
 
 def _with_tax(store, amount):
@@ -292,6 +315,7 @@ def _catalog(store):
         mitra.setdefault(product_id, {})[str(partner_id)] = f"{price:.0f}"
     from .pricing import price_map
     lists = price_map(store)
+    lots = _open_lots(store)
     found = []
     for p in products:
         sizes = variants.get(p.pk, [])
@@ -301,16 +325,32 @@ def _catalog(store):
             "base": p.base_unit or "pcs", "units": units.get(p.pk, []),
             "ab_price": f"{p.ab_shop_price:.0f}" if p.ab_shop_price is not None else "",
             "mitra": mitra.get(p.pk, {}), "lists": lists.get(p.pk, {}), "pick": not sizes,
-            "stock": getattr(p, "stock_shown", None), "img": photo, "barcode": p.barcode or ""})
+            "stock": getattr(p, "stock_shown", None), "img": photo, "barcode": p.barcode or "",
+            "lots": lots.get((p.pk, None), [])})
         for v in sizes:   # the parent's list and mitra prices apply unless the variant has its own row
             found.append({"id": f"v{v.pk}", "label": _label(p, v), "sku": v.sku, "name": f"{p.name} / {v.name}",
                 "price": f"{v.effective_price:.0f}", "ab_price": f"{v.effective_ab_shop_price:.0f}"
                 if v.ab_shop_price is not None or p.ab_shop_price is not None else "",
                 "mitra": mitra.get(p.pk, {}), "lists": {**lists.get(p.pk, {}), **variant_lists.get(v.pk, {})},
                 "pick": True, "stock": v.available_shown, "barcode": v.barcode or "",
+                "lots": lots.get((p.pk, v.pk), []),
                 "img": (v.group.image.url if v.group_id and v.group.image else photo),
                 "var": " · ".join(x for x in ((v.group.name if v.group_id else v.name), v.size if v.group_id else "") if x),
                 "base_name": p.name})
+    return found
+
+
+def _open_lots(store):
+    """``{(product id, variant id): [lot, …]}`` a line may be sold from: lots of tracked products still holding units
+    and not expired, soonest expiry first (the order the system would draw them in)."""
+    from apps.orders.models import StockLot
+    today = timezone.localdate()
+    found = {}
+    for lot in StockLot.objects.filter(store=store, product__tracks_lots=True, product__is_active=True,
+            quantity__gt=0).exclude(expiry_date__lt=today).order_by(
+            F("expiry_date").asc(nulls_last=True), "received_on", "id"):
+        found.setdefault((lot.product_id, lot.variant_id), []).append(
+            {"id": lot.pk, "text": _lot_text(lot), "qty": lot.quantity})
     return found
 
 
@@ -321,6 +361,8 @@ def _initial(store, source, mode, prefill):
         buyer = source.buyer_name
         company = ""
         lines, discount = invoice_lines(source), source.discount
+        if mode != "edit":   # a copy draws soonest expiry first again: the old lot may be sold out or expired
+            lines = [{**line, "lot": None} for line in lines]
         shipping = source.shipping
         if source.prices_include_tax and source.seller_is_pkp:
             lines, discount = _typed_with_tax(store, lines, discount)
@@ -553,9 +595,10 @@ def _raw_rows(store, post):
         values = post.getlist(name)
         return values + [""] * (count - len(values))
     rows = []
-    for product_id, text, qty, price, discount, unit, note, code in zip(
+    for product_id, text, qty, price, discount, unit, note, code, lot in zip(
             column("product[]"), column("description[]"), column("qty[]"), column("unit_price[]"),
-            column("line_discount[]"), column("unit[]"), column("note[]"), column("code[]"), strict=False):
+            column("line_discount[]"), column("unit[]"), column("note[]"), column("code[]"), column("lot[]"),
+            strict=False):
         try:
             product, variant = _item(store, product_id)
         except InvoiceError:
@@ -564,7 +607,8 @@ def _raw_rows(store, post):
             continue
         rows.append({"product_id": product_id if product else "",
             "text": _label(product, variant) if product else text.strip(), "qty": qty, "price": price,
-            "discount": discount, "net": "", "unit": unit, "note": note, "code": code})
+            "discount": discount, "net": "", "unit": unit, "note": note, "code": code,
+            "lot": lot if product else "", "lot_code": ""})
     return rows
 
 

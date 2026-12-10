@@ -31,7 +31,7 @@ No. resi: {{ order.tracking_number|default:"—" }}{% if order.external_order_id
 Ref. pesanan: {{ order.external_order_id }}{% endif %}</p></div>
   </section>
   <table><thead><tr><th style="width:36px">No</th><th>Nama barang</th><th>Kode</th><th class="n">Jumlah</th></tr></thead><tbody>
-    {% for item in items %}<tr><td>{{ forloop.counter }}</td><td><b>{{ item.description }}</b>{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td><td>{{ item.sku|default:"—" }}</td><td class="n"><b>{{ item.quantity|floatformat:"-2" }}</b> {{ item.unit|default:"pcs" }}</td></tr>{% endfor %}
+    {% for item in items %}<tr><td>{{ forloop.counter }}</td><td><b>{{ item.description }}</b>{% if item.lot_label %}<small>{{ item.lot_label }}</small>{% endif %}{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td><td>{{ item.sku|default:"—" }}</td><td class="n"><b>{{ item.quantity|floatformat:"-2" }}</b> {{ item.unit|default:"pcs" }}</td></tr>{% endfor %}
   </tbody></table>
   <p class="note">Mohon periksa barang saat diterima. Kerusakan atau kekurangan dilaporkan dalam 1×24 jam.</p>
   <div class="sign"><div>Dibuat oleh</div><div>Pengirim / kurir</div><div>Penerima</div></div>

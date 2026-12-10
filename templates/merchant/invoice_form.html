@@ -11,7 +11,8 @@
   #lines:not([data-cols~="foto"]) [data-col="foto"] { display: none; }
   #inv-form label { min-width: 0; }
   #inv-form label > input:not([type=checkbox]):not([type=radio]), #inv-form label > select, #inv-form label > textarea { width: 100%; min-width: 0; box-sizing: border-box; }
-  #lines input { border: 0; background: transparent; width: 100%; }
+  #lines input, #lines select[data-lot] { border: 0; background: transparent; width: 100%; }
+  #lines select[data-lot] { font-size: 13px; color: #334155; }
   #lines tbody tr { transition: background .12s; }
   #lines .cell { border-radius: 12px; background: #f8fafc; box-shadow: inset 0 0 0 1px #e2e8f0; height: 40px; padding: 0 12px; }
   #lines .cell:focus-within { background: #fff; box-shadow: inset 0 0 0 2px #0b6fb8; }
@@ -131,7 +132,7 @@
             <th data-w="x"></th>
           </tr></thead>
           {% if locks %}
-          <tbody>{% for r in initial.lines %}<tr class="border-t border-slate-100"><td data-col="foto" class="py-3 pl-3"></td><td class="px-3 py-3"><b class="font-semibold text-slate-800">{{ r.text }}</b>{% if r.note %}<span class="block text-xs text-slate-400">{{ r.note }}</span>{% endif %}</td><td data-col="code" class="px-1 py-3 text-slate-500">{{ r.code }}</td><td class="px-1 py-3 text-right">{{ r.qty }}</td><td data-col="unit" class="px-1 py-3 text-slate-500">{{ r.unit }}</td><td class="px-1 py-3 text-right">{{ r.price|floatformat:"0g" }}</td><td data-col="pct"></td><td data-col="disc" class="px-1 py-3 text-right">{% if r.discount %}{{ r.discount|floatformat:"0g" }}{% else %}–{% endif %}</td><td class="px-3 py-3 text-right font-bold text-slate-900">{{ r.net|floatformat:"0g" }}</td><td></td></tr>{% endfor %}</tbody>
+          <tbody>{% for r in initial.lines %}<tr class="border-t border-slate-100"><td data-col="foto" class="py-3 pl-3"></td><td class="px-3 py-3"><b class="font-semibold text-slate-800">{{ r.text }}</b>{% if r.lot_code %}<span class="block text-xs text-slate-500">Lot {{ r.lot_code }}</span>{% endif %}{% if r.note %}<span class="block text-xs text-slate-400">{{ r.note }}</span>{% endif %}</td><td data-col="code" class="px-1 py-3 text-slate-500">{{ r.code }}</td><td class="px-1 py-3 text-right">{{ r.qty }}</td><td data-col="unit" class="px-1 py-3 text-slate-500">{{ r.unit }}</td><td class="px-1 py-3 text-right">{{ r.price|floatformat:"0g" }}</td><td data-col="pct"></td><td data-col="disc" class="px-1 py-3 text-right">{% if r.discount %}{{ r.discount|floatformat:"0g" }}{% else %}–{% endif %}</td><td class="px-3 py-3 text-right font-bold text-slate-900">{{ r.net|floatformat:"0g" }}</td><td></td></tr>{% endfor %}</tbody>
           {% else %}<tbody id="rows"></tbody>{% endif %}
         </table>
       </div>
@@ -324,6 +325,7 @@
       '<td data-col="foto" class="py-2.5 pl-3"><span class="pp-pic line-pic" data-line-pic aria-hidden="true"></span></td>' +
       '<td class="px-3 py-2.5" data-item><div class="cell flex items-center"><input class="item" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pp-menu" placeholder="Ketik produk (nama / SKU) atau jasa…" aria-label="Barang atau jasa"></div>' +
       '<input type="hidden" name="product[]"><input type="hidden" name="description[]">' +
+      '<div class="cell mt-1.5 flex items-center" data-lot-box hidden><select name="lot[]" aria-label="Lot" data-lot></select></div>' +
       '<div data-col="note" class="cell mt-1.5 flex items-center"><input name="note[]" maxlength="300" placeholder="Keterangan baris (opsional)" aria-label="Keterangan baris"></div>' +
       '<small class="hint mt-1 block pl-3 text-[11px] text-slate-400"></small></td>' +
       '<td data-col="code" class="px-1 py-2.5" data-cap="Kode"><div class="cell flex items-center"><input name="code[]" maxlength="60" placeholder="Kode" aria-label="Kode"></div></td>' +
@@ -349,8 +351,27 @@
     tr.querySelector("[name='code[]']").value = d.code || "";
     tr.querySelector("[name='unit[]']").value = d.unit || "";
     tr.querySelector("[name='note[]']").value = d.note || "";
+    lotChoices(tr, d.lot, d.lot_code);
     hint(tr);
     return tr;
+  }
+  function lotChoices(tr, chosen, chosenText) {   // a lot-tracked item: pick the lot, or leave it to soonest expiry
+    var box = tr.querySelector("[data-lot-box]"), sel = tr.querySelector("[data-lot]");
+    var p = byId[tr.querySelector("[name='product[]']").value], lots = p && p.lots ? p.lots : [];
+    chosen = chosen === undefined ? sel.value : String(chosen || "");
+    sel.innerHTML = "";
+    var auto = document.createElement("option"); auto.value = ""; auto.textContent = "Lot otomatis (kedaluwarsa terdekat)";
+    sel.appendChild(auto);
+    lots.forEach(function (l) {
+      var o = document.createElement("option"); o.value = String(l.id); o.textContent = "Lot " + l.text + " · sisa " + l.qty;
+      sel.appendChild(o);
+    });
+    if (chosen && !lots.some(function (l) { return String(l.id) === chosen; })) {   // the lot this invoice already took
+      var kept = document.createElement("option"); kept.value = chosen; kept.textContent = "Lot " + (chosenText || chosen);
+      sel.appendChild(kept);
+    }
+    sel.value = chosen || "";
+    box.hidden = !(lots.length || chosen);
   }
   var lastPrices = {};   // {item: {price, date}} the chosen customer paid last (loadLastPrices)
   function hint(tr) {
@@ -411,6 +432,7 @@
   }
   function pick(tr) {
     var item = tr.querySelector(".item"), p = byLabel[item.value.trim().toLowerCase()];
+    var before = tr.querySelector("[name='product[]']").value;
     tr.querySelector("[name='product[]']").value = p ? p.id : "";
     tr.querySelector("[name='description[]']").value = p ? "" : item.value.trim();
     if (p) {
@@ -420,6 +442,7 @@
       var code = tr.querySelector("[name='code[]']"); if (!code.value) code.value = p.sku;
       if (p.units && p.units.length) applyCols(loadCols().concat(["unit"]));   // it can be sold per dus: show Satuan
     }
+    if ((p ? String(p.id) : "") !== before) lotChoices(tr, "");   // another item: its own lots, none chosen yet
     hint(tr); calc();
   }
   function calc() {
