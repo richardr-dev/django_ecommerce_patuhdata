@@ -50,12 +50,21 @@ def _fee_breakdown(incomes, tax_code, platform=""):
     return split
 
 
+def _platform_credits(order):
+    """What credit notes "dipotong dari pencairan" already took off this order's Piutang marketplace (returns)."""
+    from django.db.models import Sum
+
+    from apps.tax.models import CreditNote
+    return CreditNote.objects.filter(invoice__order=order, excess_action=CreditNote.EXCESS_PLATFORM).exclude(
+        status=CreditNote.STATUS_VOID).aggregate(total=Sum("total", default=0))["total"] or Decimal(0)
+
+
 def import_income(channel, rows, *, default_release=None, actor=None, bank_account=None):
     """Store each row's fees on its order and book the payouts. Returns a summary with counts
     and the messages for rows that could not be used."""
     summary = {"orders": 0, "payouts": 0, "net": Decimal(0), "fees": Decimal(0), "pph22": Decimal(0),
         "already": 0, "errors": [], "warnings": []}
-    ready = {}  # release date -> [(channel_order, payment, row, fee)]
+    ready = {}  # release date -> [(income, owed after returns, returned, row, fee)]
     for row in rows:
         channel_order = ChannelOrder.objects.select_related("order").filter(channel=channel,
             external_order_id=row.order_id).first()
@@ -75,12 +84,22 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         if not payment:
             summary["errors"].append(f"{row.order_id}: pembayaran pesanan tidak ditemukan.")
             continue
+        # A refund in the release is a return: its credit note "dipotong dari pencairan" already took that part off
+        # Piutang marketplace, so only the rest is settled here and the refund is never booked as a fee too.
+        returned = _platform_credits(order)
+        refund = getattr(row, "refund", Decimal(0)) or Decimal(0)
+        if refund > returned + 1:
+            summary["errors"].append(f"{row.order_id}: Shopee mengembalikan Rp{refund:,.0f} ke pembeli, tetapi returnya "
+                "belum dicatat. Catat retur (dipotong dari pencairan) atau impor ulang file pesanan, lalu unggah lagi."
+                .replace(",", "."))
+            continue
         released_on = row.released_on or default_release
         if not released_on:
             summary["errors"].append(f"{row.order_id}: tanggal pencairan tidak ada di file. "
                 "Isi tanggal pencairan saat mengunggah.")
             continue
-        fee = payment.amount - row.net
+        owed = payment.amount - returned
+        fee = owed - row.net
         if fee < 0:
             summary["warnings"].append(f"{row.order_id}: dana cair Rp{row.net:,.0f} lebih besar "
                 f"dari pembayaran Rp{payment.amount:,.0f}; selisih tidak dicatat sebagai biaya.")
@@ -94,12 +113,12 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         income, _ = ChannelOrderIncome.objects.update_or_create(channel_order=channel_order,
             defaults={**{name: Decimal(0) for name in ChannelOrderIncome.FEE_FIELDS}, **itemised,
                 "pph22": pph22, "net_released": row.net, "released_on": released_on})
-        ready.setdefault(released_on, []).append((income, payment, row, fee))
+        ready.setdefault(released_on, []).append((income, owed, returned, row, fee))
     tax_code = pph22_account(channel.store)
     for released_on, items in sorted(ready.items()):
-        reference = _payout_reference(channel, released_on, [row.order_id for _, _, row, _ in items])
+        reference = _payout_reference(channel, released_on, [row.order_id for _, _, _, row, _ in items])
         data = {"paid_on": released_on, "lines": [{"number": row.line, "order": row.order_id,
-            "amount": payment.amount, "fee": fee} for _, payment, row, fee in items]}
+            "amount": owed, "fee": fee, "returned": returned} for _, owed, returned, row, fee in items]}
         try:
             with transaction.atomic():
                 payout, created = import_payout(channel.store, channel.platform, reference, data,

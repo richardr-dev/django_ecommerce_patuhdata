@@ -552,6 +552,16 @@ The full suite passes (1615 tests, 2026-11-23); the four files that used to fail
   **Beranda** (`recon.todo_items`, added to "Perlu tindakan" for anyone with `channels.income`, Starter too): marketplace
   orders not released after `LATE_DAYS`, and (full books only, since matching needs Kas & bank) withdrawals not on
   the bank statement after `LATE_TRANSFER` days, both linking Rekonsiliasi marketplace.
+- **Shopee "Income sudah dilepas" file** (2026-12-10, read against the real Sept/Oct 2026 downloads, which stay out of
+  the repo because they hold buyer names; tests `ShopeeIncomeFileTests` in `tests/test_marketplace_income.py`):
+  `parsers/income.parse_income` reads every sheet and takes the first with income headers (the file opens on Summary;
+  Penghasilan has two group-label rows above the titles, `_header`), keeps only "Order" rows of "Lihat berdasarkan"
+  (`LEVEL_WORDS`; the "Sku" rows repeat the order's figures), nets Shopee's shipping credits off the courier cost
+  (`SHIPPING_CREDIT_WORDS`), reads "Isi Saldo Otomatis" as ads, ignores Kode Voucher / Pro-rata columns, and refuses a
+  file whose Total Penghasilan does not equal Summary "Total yang Dilepas" (`_control`). **A refund to the buyer is a
+  return, never a fee**: `IncomeRow.refund`; `income.import_income` refuses the order until its `EXCESS_PLATFORM` credit
+  notes cover it (`_platform_credits`), then settles only payment − returned (payout line `returned`, accepted by
+  `payouts._match`), so 1300 is credited once by the note and once by the payout for the rest.
 - **Kalkulator harga marketplace** (2026-12-06, user: "to retain their margin and avoid going bankrupt";
   `channels/margin_guard.py`, `margin_views.py`, page Marketplace › Kalkulator harga `/books/marketplace/harga/` (`?mp=`,
   `?status=loss|thin|nocost|ok`, `?format=csv`), model `MarketplaceFeeProfile` (migration `channels/0018`), permission

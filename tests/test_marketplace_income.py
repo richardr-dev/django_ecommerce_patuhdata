@@ -317,3 +317,82 @@ class WholeShopeeChainTests(TestCase):
         for key in ("trial_balance", "unposted", "invoice_journal", "invoice_status", "receivable",
                 f"bank_{bca.pk}", "providers", "income", "negative_inventory", "inventory"):
             self.assertEqual(results[key].status, "ok", f"{key}: {results[key].summary}")
+
+
+SHOPEE_HEAD = ["No.", "Lihat berdasarkan", "No. Pesanan", "No. Pengajuan", "ID Produk", "Nama Produk",
+    "Waktu Pesanan Dibuat", "Tanggal Dana Dilepaskan", "Metode Pelepasan Dana", "Tipe Pesanan", "Total Penghasilan",
+    "Harga Produk", "Jumlah Pengembalian Dana ke Pembeli", "Ongkir Dibayar Pembeli",
+    "Ongkos Kirim yang Dibayarkan ke Jasa Kirim", "Gratis Ongkir dari Shopee", "Ongkos Kirim Pengembalian Barang",
+    "Voucher disponsor oleh Penjual", "Biaya Administrasi", "Biaya Proses Pesanan", "Biaya Isi Saldo Otomatis (dari Penghasilan)",
+    "PPh 22", "Kode Voucher", "Pro-rata Voucher Shopee untuk Pengembalian Barang"]
+
+
+def _shopee(orders, summary_total=None):
+    """A workbook laid out as Shopee's "Income sudah dilepas" download (checked against the real September and October
+    2026 files): Summary first, then Seller Fee, then Penghasilan with two group-label rows above its headers and each
+    order followed by its "Sku" rows repeating the order's figures. Buyer data is made up."""
+    book = openpyxl.Workbook()
+    summary = book.active
+    summary.title = "Summary"
+    for row in (["Laporan Penghasilan"], [], ["Ringkasan Penghasilan", None, None, "Rp"],
+                ["1. Total Pendapatan", None, None, 1], ["3. Total yang Dilepas", None, None,
+                 summary_total if summary_total is not None else sum(o["net"] for o in orders)]):
+        summary.append(row)
+    book.create_sheet("Seller Fee").append(["No.", "No. Pesanan", "Biaya Platform"])
+    sheet = book.create_sheet("Penghasilan")
+    sheet.append(["Informasi Pesanan"] + [None] * 9 + ["Rincian Jumlah Pelepasan Dana"])
+    sheet.append([""] + [None] * 9 + ["Total Penghasilan", "Subtotal Pesanan"])
+    sheet.append(SHOPEE_HEAD)
+    for n, o in enumerate(orders, 1):
+        figures = [o["net"], o["price"], -o.get("refund", 0), o.get("ship", 0), -o.get("ship", 0) - o.get("extra_ship", 0),
+                   o.get("free_ship", 0), -o.get("return_ship", 0), 0, -o["admin"], -1250, -o.get("ads", 0),
+                   -o.get("pph22", 0), "", "0"]
+        sheet.append([n, "Order", o["id"], "", "-", "-", "2026-10-01", "2026-10-05", "Saldo Penjual", "Normal Order"] + figures)
+        sheet.append([n, "Sku", o["id"], "", "4921", "Sepatu - Black", "2026-10-01", "2026-10-05", "Saldo Penjual",
+                      "Normal Order"] + figures)
+    stream = io.BytesIO()
+    book.save(stream)
+    stream.seek(0)
+    return stream
+
+
+class ShopeeIncomeFileTests(ImportTests):
+    """The real Shopee income file (2026-12-10, user: "the income ... for the shopee reconciliation"): it opens on its
+    Summary sheet, so the importer refused it; it repeats each order on Sku rows, which would have counted it twice."""
+
+    def test_reads_the_penghasilan_sheet_once_per_order_with_its_charges(self):
+        rows = parse_income(_shopee([
+            {"id": "S1", "net": 82750, "price": 100000, "ship": 9000, "extra_ship": 2000, "free_ship": 500,
+             "return_ship": 0, "admin": 8000, "ads": 5000, "pph22": 500},
+            {"id": "S2", "net": 90250, "price": 100000, "admin": 8500}]), "Income.sudah dilepas.xlsx")
+        self.assertEqual([r.order_id for r in rows], ["S1", "S2"])            # Sku rows left out
+        s1 = rows[0]
+        self.assertEqual(s1.net, Decimal(82750))
+        self.assertEqual(s1.fees, {"shipping_fee": Decimal(10500), "admin_fee": Decimal(9250), "ads": Decimal(5000),
+                                   "pph22": Decimal(500)})                    # 9.000 + 2.000 to the courier − 500 back
+        self.assertEqual(rows[1].fees, {"admin_fee": Decimal(9750)})
+
+    def test_a_file_that_does_not_add_up_to_its_summary_is_refused(self):
+        with self.assertRaisesRegex(ChannelImportError, "tidak sama dengan ringkasan"):
+            parse_income(_shopee([{"id": "S1", "net": 90000, "price": 100000, "admin": 8750}], summary_total=91000))
+
+    def test_a_refund_is_settled_by_its_return_never_booked_as_a_fee(self):
+        from apps.tax.credit_notes import create_credit_note
+        from apps.tax.models import CreditNote, Invoice
+        file = [{"id": "S1", "net": 40000, "price": 100000, "refund": 50000, "admin": 8750}]
+        summary = import_income(self.channel, parse_income(_shopee(file)))
+        self.assertIn("returnya belum dicatat", summary["errors"][0])       # nothing booked yet
+        self.assertFalse(ChannelOrderIncome.objects.exists())
+        from apps.channels.models import ChannelOrder
+        invoice = Invoice.objects.get(order=ChannelOrder.objects.get(external_order_id="S1").order)
+        item = invoice.items.first()
+        create_credit_note(invoice, issued_on=date(2026, 10, 3), excess_action=CreditNote.EXCESS_PLATFORM,
+            lines=[{"item": item, "quantity": 1, "unit_price": item.unit_price, "restock": True}])
+        summary = import_income(self.channel, parse_income(_shopee(file)), default_release=date(2026, 10, 5))
+        self.assertEqual(summary["errors"], [])
+        income = ChannelOrderIncome.objects.get()
+        # 100.000 sold − 50.000 returned = 50.000 owed; 40.000 released, so 10.000 kept: 8.750 + 1.250 admin.
+        self.assertEqual((income.admin_fee, income.other_fee, income.total_fees), (Decimal(10000), Decimal(0),
+                                                                                   Decimal(10000)))
+        post_pending_entries()
+        self.assertEqual(_balance(self.store, MARKETPLACE), Decimal(100000))   # only S2 is still owed

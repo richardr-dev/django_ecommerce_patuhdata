@@ -25,18 +25,29 @@ DATE_WORDS = ("tanggal dana dilepaskan", "dana dilepaskan", "release date", "set
 TAX_WORDS = ("pph 22", "pph pasal 22", "pph22", "pajak penghasilan", "withholding tax", "income tax")
 FEE_WORDS = [
     ("pph22", TAX_WORDS),
-    ("ads", ("biaya iklan", "iklan", "ads fee", "ads payment", "advertis", "gmv max", "promosi berbayar")),
+    ("ads", ("biaya iklan", "iklan", "ads fee", "ads payment", "advertis", "gmv max", "promosi berbayar",
+        "isi saldo otomatis")),   # Shopee tops the ads balance up from the release
     ("affiliate", ("afiliasi", "affiliate", "ams")),
     ("voucher", ("voucher", "diskon ditanggung penjual", "seller discount", "seller coupon")),
     ("commission", ("komisi", "commission")),
-    ("service_fee", ("biaya layanan", "service fee")),
+    ("service_fee", ("biaya layanan", "service fee", "biaya kampanye", "fbs fee")),
     ("admin_fee", ("administrasi", "transaction fee", "payment fee", "biaya transaksi",
         "biaya proses")),
     ("shipping_fee", ("potongan biaya pengiriman", "shipping fee charged", "seller shipping",
         "ongkir ditanggung", "selisih ongkir", "shipping fee difference", "return shipping",
-        "ongkos kirim pengembalian")),
+        "ongkos kirim pengembalian", "dibayarkan ke jasa kirim", "return to seller fee")),
 ]
-NOT_A_FEE = ("harga", "price", "subtotal", "total pembayaran", "refund", "pengembalian dana")
+# Shipping the marketplace or the courier gave back: it lowers the shipping cost instead of adding to it.
+SHIPPING_CREDIT_WORDS = ("gratis ongkir dari shopee", "potongan ongkos kirim dari jasa kirim",
+    "pengembalian biaya kirim", "diskon ongkir ditanggung jasa kirim")
+# Money given back to the buyer: a return, settled by its own credit note, never a fee.
+REFUND_WORDS = ("jumlah pengembalian dana ke pembeli", "refund amount", "pengembalian dana ke pembeli")
+# Shopee repeats each order on its "Sku" rows (one per product) under the same order number.
+LEVEL_WORDS = ("lihat berdasarkan", "view by")
+# The control total on Shopee's Summary sheet: what the whole file released.
+CONTROL_WORDS = ("total yang dilepas", "total released")
+NOT_A_FEE = ("harga", "price", "subtotal", "total pembayaran", "refund", "pengembalian dana",
+    "kode", "code", "pro-rata", "pro-rated")   # a voucher's code, Shopee's own share on a return: not a fee
 SKIPPABLE = {"", "none"}
 
 
@@ -47,6 +58,7 @@ class IncomeRow:
     released_on: date | None
     fees: dict
     line: int
+    refund: Decimal = Decimal(0)
 
 
 def _norm(value):
@@ -100,38 +112,68 @@ def _amount(value):
     return -amount if negative else amount
 
 
-def _rows(upload, name):
-    if name.lower().endswith(".csv"):
-        text = upload.read().decode("utf-8-sig") if hasattr(upload, "read") else upload
-        return [row for row in csv.reader(io.StringIO(text))]
-    try:
-        workbook = openpyxl.load_workbook(upload, data_only=True)
-    except Exception as error:
-        raise ChannelImportError(f"File tidak dapat dibaca sebagai Excel: {error}") from error
-    return [list(row) for row in workbook.active.iter_rows(values_only=True)]
-
-
-def parse_income(upload, name="income.xlsx"):
-    """Rows of an income report. Raises ChannelImportError when the columns are not found."""
-    rows = _rows(upload, name)
+def _header(rows):
+    """``(index, headers, untaxed, order column)`` of the header row among the first rows, else None."""
     for start, row in enumerate(rows[:10]):
         headers = [_norm(cell) for cell in row]
         # "Pajak penghasilan" holds the word "penghasilan" but is the PPh 22 column, never the amount released.
         untaxed = ["" if any(word in header for word in TAX_WORDS) else header for header in headers]
         order_col = _find(headers, ORDER_WORDS)
         if order_col is not None and _find(untaxed, NET_WORDS) is not None:
-            break
-    else:
+            return start, headers, untaxed, order_col
+    return None
+
+
+def _control(rows):
+    """The released total a summary sheet states (Shopee: "3. Total yang Dilepas"), else None."""
+    for row in rows:
+        cells = [cell for cell in row if cell not in (None, "")]
+        if cells and any(word in _norm(cells[0]) for word in CONTROL_WORDS) and len(cells) > 1:
+            try:
+                return _amount(cells[-1])
+            except ChannelImportError:
+                return None
+    return None
+
+
+def _sheets(upload, name):
+    """``[rows]`` per sheet. Shopee's Penghasilan file opens on a Summary sheet; the orders are on another one."""
+    if name.lower().endswith(".csv"):
+        text = upload.read().decode("utf-8-sig") if hasattr(upload, "read") else upload
+        return [[row for row in csv.reader(io.StringIO(text))]]
+    try:
+        workbook = openpyxl.load_workbook(upload, data_only=True)
+    except Exception as error:
+        raise ChannelImportError(f"File tidak dapat dibaca sebagai Excel: {error}") from error
+    return [[list(row) for row in sheet.iter_rows(values_only=True)] for sheet in workbook.worksheets]
+
+
+def parse_income(upload, name="income.xlsx"):
+    """Rows of an income report, one per order. Every sheet is looked at: the orders are read from the first one with
+    an order number and an amount released; a summary sheet's released total, when there is one, must equal the rows'
+    (Shopee's Penghasilan file: Summary, Seller Fee, Penghasilan). Raises ChannelImportError when the columns are not
+    found or the file does not add up."""
+    sheets = _sheets(upload, name)
+    found = next(((rows, header) for rows in sheets for header in [_header(rows)] if header), None)
+    if found is None:
         raise ChannelImportError("Kolom nomor pesanan dan jumlah dana yang dicairkan tidak "
             "ditemukan. Pastikan ini laporan penghasilan / settlement dari marketplace.")
+    rows, (start, headers, untaxed, order_col) = found
+    control = next((total for other in sheets if other is not rows for total in [_control(other)]
+        if total is not None), None)
     net_col = _find(untaxed, NET_WORDS)
     date_col = _find(headers, DATE_WORDS)
-    fee_cols = _classify(headers, {order_col, net_col, date_col})
+    level_col = _find(headers, LEVEL_WORDS)
+    refund_col = _find(headers, REFUND_WORDS)
+    credit_cols = {index for index, header in enumerate(headers) if any(word in header for word in SHIPPING_CREDIT_WORDS)}
+    fee_cols = _classify(headers, {order_col, net_col, date_col, refund_col, level_col} | credit_cols)
     result = []
     for number, row in enumerate(rows[start + 1:], start=start + 2):
         order_id = str(row[order_col] if order_col < len(row) else "").strip()
         if _norm(order_id) in SKIPPABLE or order_id.lower().startswith("total"):
             continue
+        if level_col is not None and level_col < len(row) and _norm(row[level_col]) not in ("order", "pesanan"):
+            continue   # a product row repeating its order's figures
         try:
             net = _amount(row[net_col] if net_col < len(row) else 0)
             fees = {}
@@ -140,11 +182,22 @@ def parse_income(upload, name="income.xlsx"):
                 if _norm(value) in SKIPPABLE:
                     continue
                 fees[category] = fees.get(category, Decimal(0)) + abs(_amount(value))
+            credit = sum((abs(_amount(row[index])) for index in credit_cols if index < len(row)
+                and _norm(row[index]) not in SKIPPABLE), Decimal(0))
+            if credit and fees.get("shipping_fee"):
+                fees["shipping_fee"] = max(fees["shipping_fee"] - credit, Decimal(0))
+            refund = abs(_amount(row[refund_col])) if refund_col is not None and refund_col < len(row) and \
+                _norm(row[refund_col]) not in SKIPPABLE else Decimal(0)
         except ChannelImportError as error:
             raise ChannelImportError(f"Baris {number}: {error}") from error
         released = _date(row[date_col]) if date_col is not None and date_col < len(row) else None
         result.append(IncomeRow(order_id=order_id[:80], net=net, released_on=released,
-            fees=fees, line=number))
+            fees={k: v for k, v in fees.items() if v}, line=number, refund=refund))
     if not result:
         raise ChannelImportError("Tidak ada baris pesanan di file ini.")
+    if control is not None:
+        rows_total = sum((row.net for row in result), Decimal(0))
+        if rows_total != control:
+            raise ChannelImportError(f"Total dana dilepas per pesanan Rp{rows_total:,.0f} tidak sama dengan ringkasan "
+                f"file Rp{control:,.0f}. File mungkin terpotong; unduh ulang dari Seller Center.".replace(",", "."))
     return result

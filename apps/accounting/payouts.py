@@ -75,9 +75,12 @@ def _match(store, provider, line, claimed):
             "atau belum dibayar.")
     if payment.id in claimed or PayoutLine.objects.filter(payment=payment).exists():
         raise PayoutImportError(f"Baris {line['number']}: pesanan {reference} sudah dicairkan.")
-    if line["amount"] != payment.amount:
+    # A marketplace return already credited to its receivable (credit note "dipotong dari
+    # pencairan") leaves only the rest of the payment owed; the income import passes it.
+    owed = payment.amount - line.get("returned", Decimal(0))
+    if line["amount"] != owed:
         raise PayoutImportError(f"Baris {line['number']}: nominal {reference} "
-            f"Rp{line['amount']:,.0f} berbeda dari pembayaran Rp{payment.amount:,.0f}. Selisih "
+            f"Rp{line['amount']:,.0f} berbeda dari pembayaran Rp{owed:,.0f}. Selisih "
             "potongan dicatat di kolom fee.")
     if not 0 <= line["fee"] <= line["amount"]:
         raise PayoutImportError(f"Baris {line['number']}: fee harus antara 0 dan nominal.")
