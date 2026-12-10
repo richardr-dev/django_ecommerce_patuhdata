@@ -2157,7 +2157,7 @@ input.is-bad { outline: 2px solid #c92a2a; outline-offset: -1px; background: #ff
 .pv-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .pv-newkey { display: inline-flex; gap: 6px; }
 .pv-newkey input { width: 160px; height: 38px; }
-@media (max-width: 760px) {
+@container pvsec (max-width: 820px) {
   .pv-quick-body { grid-template-columns: 1fr; }
   .pv-table { border: 0; background: none; overflow: visible; }
   .pv-table table, .pv-table tbody { display: block; min-width: 0; }
@@ -2269,8 +2269,22 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 
 /* Product page, variants (2026-12-10): quick box takes price, cost and stock for every new row; phone cards compact */
 .pv-quick-body { grid-template-columns: 1.4fr 1.4fr 1fr 1fr .6fr auto; }
-@media (max-width: 1100px) { .pv-quick-body { grid-template-columns: 1fr 1fr 1fr; } }
-@media (max-width: 760px) {
+/* The variant section decides by its own width (container), not the screen's: at 1024px with the sidebar the
+   section is ~690px and the nine columns would scroll sideways, so it shows cards there instead. */
+.pf-variants { container: pvsec / inline-size; }
+.pv-table table { table-layout: fixed; min-width: 0; }
+.pv-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+.pv-table th.pv-c-sku { width: 17%; }
+.pv-table th.pv-c-color { width: 12%; }
+.pv-table th.pv-c-size { width: 10%; }
+.pv-table th.pv-c-barcode { width: 17%; }
+.pv-table th.pv-c-stock { width: 76px; }
+.pv-table th.pv-check { width: 52px; }
+.pv-table th.pv-c-x { width: 36px; }
+.pv-table td input:not([type=checkbox]), .pv-table .pv-c-sku input, .pv-table .pv-c-barcode input, .pv-table .pv-c-color input { min-width: 0; }
+.pv-table .pv-c-stock input { max-width: none; }
+@container pvsec (max-width: 1100px) { .pv-quick-body { grid-template-columns: 1fr 1fr 1fr; } }
+@container pvsec (max-width: 820px) {
   .pv-quick-body { grid-template-columns: 1fr 1fr; }
   .pv-quick-body > label:nth-child(-n+2), .pv-quick-body [data-pv-generate] { grid-column: 1 / -1; }
   .pv-table tr.pv-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 8px; padding: 10px 10px 8px; }

@@ -34,7 +34,7 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
   <input type="hidden" data-pv-keys value="">
   <div class="pv-table" data-pv-table {% if not variants.forms %}hidden{% endif %}>
     <table>
-      <thead><tr data-pv-head><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th>Warna / Tipe</th><th>Ukuran / Kapasitas</th><th class="pv-c-barcode">Barcode</th><th>Harga jual <b class="pf-req" aria-hidden="true">*</b></th><th>Harga pokok</th><th>Stok</th><th>Aktif</th><th></th></tr></thead>
+      <thead><tr data-pv-head><th class="pv-c-sku">SKU <b class="pf-req" aria-hidden="true">*</b></th><th class="pv-c-color">Warna / Tipe</th><th class="pv-c-size">Ukuran / Kapasitas</th><th class="pv-c-barcode">Barcode</th><th>Harga jual <b class="pf-req" aria-hidden="true">*</b></th><th>Harga pokok</th><th class="pv-c-stock">Stok</th><th class="pv-check">Aktif</th><th class="pv-c-x"></th></tr></thead>
       <tbody data-pv-rows>
       {% for row in variants.forms %}{% include "merchant/product_variant_row.html" %}{% endfor %}
       </tbody>
