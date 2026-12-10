@@ -1,0 +1,34 @@
+{{ price_lists|json_script:"doc-price-lists" }}
+<script>
+/* Quote, recurring invoice and sales order lines: a price the form fills follows the chosen customer's price list
+   (the list's own price, else retail less its discount, rounded half up: tax/pricing.py list_price); a price typed by
+   hand is kept. */
+window.pdDocPricing = function (rows, cust) {
+  var lists = JSON.parse(document.getElementById("doc-price-lists").textContent || "{}");
+  function listId() { var o = cust && cust.selectedOptions[0]; return o && o.value ? (o.dataset.list || "") : ""; }
+  function priceOf(opt) {
+    var base = parseInt(opt.dataset.price || "0", 10) || 0, id = listId();
+    if (!id) return base;
+    var own = JSON.parse(opt.dataset.lists || "{}");
+    if (own[id] !== undefined) return parseInt(own[id], 10) || 0;
+    var off = lists[id] ? Math.round(parseFloat(lists[id].discount) * 100) : 0;   // hundredths of a percent
+    if (!off) return base;
+    return Math.floor((2 * base * (10000 - off) + 10000) / 20000);   // half up, in whole rupiah
+  }
+  function fill(tr) {
+    var sel = tr.querySelector("select[name='product[]']"), box = tr.querySelector("[data-price]");
+    var opt = sel && sel.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    if (!box.value || box.dataset.auto === "1") { box.value = String(priceOf(opt)); box.dataset.auto = "1"; }
+  }
+  rows.addEventListener("input", function (e) { if (e.target.matches("[data-price]")) delete e.target.dataset.auto; });
+  if (cust) cust.addEventListener("change", function () {
+    rows.querySelectorAll("tr").forEach(function (tr) {
+      var box = tr.querySelector("[data-price]");
+      if (box && box.dataset.auto === "1") fill(tr);
+    });
+    rows.dispatchEvent(new Event("input", {bubbles: true}));   // totals
+  });
+  return {fill: fill};
+};
+</script>

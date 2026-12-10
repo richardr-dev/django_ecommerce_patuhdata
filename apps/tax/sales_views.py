@@ -31,6 +31,7 @@ from .models import (
     Quote,
     RecurringInvoice,
 )
+from .pricing import lists_for_form
 from .services import InvoiceError
 
 LOGIN = "/login/"
@@ -80,17 +81,28 @@ def _customer(store, value):
 def _goods_items(store):
     """What the quote and sales order forms offer: products without variants, and each active variant as its own row
     (value ``v<id>``), so a size is ordered, delivered and invoiced as itself."""
-    from apps.catalog.models import Product, ProductVariant
+    import json
+
+    from apps.catalog.models import PriceListItem, Product, ProductVariant
+
+    from .pricing import price_map
     found, sizes = [], {}
     for variant in ProductVariant.objects.filter(product__store=store, product__is_active=True,
             is_active=True).order_by("name"):
         sizes.setdefault(variant.product_id, []).append(variant)
+    # ``lists``: the price each active price list sets ({list id: "price"}; a size's own row before its product's),
+    # so the form prices a line for the chosen customer as ``pricing.list_price`` does on the server.
+    lists, own = price_map(store), {}
+    for variant_id, list_id, price in PriceListItem.objects.filter(price_list__store=store,
+            price_list__is_active=True, variant__isnull=False).values_list("variant_id", "price_list_id", "price"):
+        own.setdefault(variant_id, {})[str(list_id)] = f"{price:.0f}"
     for product in Product.objects.filter(store=store, is_active=True).order_by("name"):
         if product.pk not in sizes:
-            found.append({"id": str(product.pk), "sku": product.sku, "name": product.name, "price": product.price})
+            found.append({"id": str(product.pk), "sku": product.sku, "name": product.name, "price": product.price,
+                "lists": json.dumps(lists.get(product.pk, {}))})
         for v in sizes.get(product.pk, []):
             found.append({"id": f"v{v.pk}", "sku": v.sku, "name": f"{product.name} / {v.name}",
-                "price": v.effective_price})
+                "price": v.effective_price, "lists": json.dumps({**lists.get(product.pk, {}), **own.get(v.pk, {})})})
     return found
 
 
@@ -417,6 +429,7 @@ def _doc_form_context(request, store, products=None, **extra):
     return _merchant_context(request, store,
         products=products if products is not None else Product.objects.filter(store=store, is_active=True).order_by("name"),
         customers=Customer.objects.filter(store=store).order_by("name")[:500],
+        price_lists=lists_for_form(store),
         today=timezone.localdate().isoformat(), post=_posted(request), **extra)
 
 

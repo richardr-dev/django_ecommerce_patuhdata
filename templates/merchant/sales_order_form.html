@@ -7,7 +7,7 @@
  <section class="panel !mb-0">
   <header><div class="flex items-center gap-3"><span class="bb-bubble step">1</span><div><h2>Pelanggan &amp; tanggal</h2><p>Pilih pelanggan, atau ketik data pembeli.</p></div></div></header>
   <div class="form-grid">
-    <label class="field wide"><span>Pelanggan</span><select name="customer_id" id="cust"><option value="">— ketik manual —</option>{% for c in customers %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-company="{{ c.company_name }}" data-npwp="{{ c.npwp }}" data-phone="{{ c.phone }}" data-address="{{ c.address }}"{% if prefill and prefill.id == c.id %} selected{% endif %}>{{ c.name }}{% if c.company_name %} · {{ c.company_name }}{% endif %}</option>{% endfor %}</select></label>
+    <label class="field wide"><span>Pelanggan</span><select name="customer_id" id="cust"><option value="">— ketik manual —</option>{% for c in customers %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-company="{{ c.company_name }}" data-npwp="{{ c.npwp }}" data-phone="{{ c.phone }}" data-address="{{ c.address }}" data-list="{{ c.price_list_id|default:'' }}"{% if prefill and prefill.id == c.id %} selected{% endif %}>{{ c.name }}{% if c.company_name %} · {{ c.company_name }}{% endif %}</option>{% endfor %}</select></label>
     <label class="field"><span>Nama pelanggan</span><input name="buyer_name" id="f-name" required maxlength="160" value="{{ post.buyer_name|default:prefill.name }}"></label>
     <label class="field"><span>Perusahaan <em>(opsional)</em></span><input name="company_name" id="f-company" maxlength="160" value="{{ post.company_name|default:prefill.company_name }}"></label>
     <label class="field"><span>NPWP <em>(opsional)</em></span><input name="buyer_npwp" id="f-npwp" maxlength="20" value="{{ post.buyer_npwp|default:prefill.npwp }}"></label>
@@ -42,16 +42,17 @@
   </section>
  </aside>
 </form>
+{% include "merchant/_doc_pricing_js.html" %}
 <script>
 (function(){
   function num(t){t=(t||"").replace(/\s/g,"");if(!t)return 0;if(t.indexOf(",")>-1&&t.lastIndexOf(",")>t.lastIndexOf("."))t=t.replace(/\./g,"").replace(",",".");else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t))t=t.replace(/\./g,"");else t=t.replace(/,/g,"");return parseFloat(t)||0;}
   function fmt(n){return window.pdMoney ? pdMoney(n) : "Rp" + Math.round(n).toLocaleString("id-ID");}
-  var rows=document.getElementById("rows");
+  var rows=document.getElementById("rows"),pricing=pdDocPricing(rows,document.getElementById("cust"));
   function calc(){var s=0;rows.querySelectorAll("tr").forEach(function(tr){var q=num(tr.querySelector("[data-qty]").value),p=num(tr.querySelector("[data-price]").value);tr.querySelector("[data-line]").textContent=q&&p?fmt(q*p):"";s+=q*p;});
     document.getElementById("sub").textContent=fmt(s);document.getElementById("grand").textContent=fmt(Math.max(s-num(document.querySelector("[data-disc]").value),0)+num(document.querySelector("[data-ship]").value));}
-  rows.addEventListener("change",function(e){if(e.target.matches("select")){var o=e.target.selectedOptions[0],tr=e.target.closest("tr"),p=tr.querySelector("[data-price]");if(o&&o.dataset.price&&!p.value)p.value=o.dataset.price;var q=tr.querySelector("[data-qty]");if(!q.value)q.value=1;}calc();});
+  rows.addEventListener("change",function(e){if(e.target.matches("select")){var o=e.target.selectedOptions[0],tr=e.target.closest("tr"),p=tr.querySelector("[data-price]");if(o&&o.value)pricing.fill(tr);var q=tr.querySelector("[data-qty]");if(!q.value)q.value=1;}calc();});
   document.getElementById("doc-form").addEventListener("input",calc);
-  document.getElementById("add-line").addEventListener("click",function(){var t=rows.querySelector("tr").cloneNode(true);t.querySelectorAll("input").forEach(function(i){i.value="";});t.querySelector("select").selectedIndex=0;rows.appendChild(t);});
+  document.getElementById("add-line").addEventListener("click",function(){var t=rows.querySelector("tr").cloneNode(true);t.querySelectorAll("input").forEach(function(i){i.value="";delete i.dataset.auto;});t.querySelector("select").selectedIndex=0;rows.appendChild(t);});
   rows.addEventListener("click",function(e){if(e.target.matches("[data-remove]")&&rows.children.length>1){e.target.closest("tr").remove();calc();}});
   document.getElementById("cust").addEventListener("change",function(){var o=this.selectedOptions[0];if(!o||!o.value)return;[["f-name","name"],["f-company","company"],["f-npwp","npwp"],["f-phone","phone"],["f-address","address"]].forEach(function(p){var el=document.getElementById(p[0]);if(el&&!el.value)el.value=o.dataset[p[1]]||"";});});
   calc();

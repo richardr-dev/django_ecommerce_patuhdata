@@ -1603,7 +1603,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   the invoice form's lines in the browser (`_catalog` sends `lists` per product, `price_lists` the discounts; the
   mitra price list still wins when "Jual ke mitra" is chosen) and a credit invoice posted without a due date takes
   the customer's terms on the server (`due_date_for`). A product without a row sells at retail less the list's
-  discount. Quotes do not apply price lists yet.
+  discount. **Quotes, recurring invoices and sales orders follow it too** (2026-12-10, `tests/test_doc_price_lists.py`):
+  `sales_views._goods_items` gives each item `lists` (a size's own row before its product's), customer options carry
+  `data-list`, and `merchant/_doc_pricing_js.html` (`pdDocPricing`) fills a picked line at the list price (else retail
+  less the discount, half up in whole rupiah like `list_price`) and re-prices filled lines when the customer changes;
+  a price typed by hand is kept. A blank price is still priced on the server by `_goods_lines(customer=)`.
 - **Sending documents** (`tax/sharing.py`, `tax/share_views.py`): invoices and quotes have a buyer link
   (`/i/<token>/`, `/q/<token>/`, both in `ALWAYS_OPEN`), a WhatsApp link, email, and, when the store connected its
   own WhatsApp account (`StoreWhatsAppSettings.ready`), a direct send (kinds `invoice`, `invoice_reminder`,
