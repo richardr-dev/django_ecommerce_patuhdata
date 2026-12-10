@@ -59,9 +59,35 @@ def merchant_stock_card(request):
         sheet.finish("B5")
         return exports.response(wb, f"kartu-stok-{product.sku or product.pk}.xlsx")
     candidates = Product.objects.filter(store=store, name__icontains=query).order_by("name")[:8] if query and not product else []
+    recent = [] if query else _recently_moved(store)
     sizes = list(product.variants.order_by("name")) if product and not variant else []
     return render(request, "merchant/stock_card.html", _merchant_context(request, store, product=product, card=card, query=query,
-        start=start, end=end, candidates=candidates, variant=variant, sizes=sizes, warehouses=warehouses, place=place))
+        start=start, end=end, candidates=candidates, recent=recent, variant=variant, sizes=sizes, warehouses=warehouses, place=place))
+
+
+PLAIN_KINDS = {"commit": "Terjual", "return": "Retur masuk"}  # the model's own labels are in English
+
+
+def _recently_moved(store, limit=12):
+    """Items whose stock moved last, newest first, so the empty card page opens on what was just received or sold
+    instead of a bare search box. Reservations are left out: they never change the shelf."""
+    from apps.orders.models import InventoryMovement
+    seen, items = set(), []
+    moves = InventoryMovement.objects.filter(store=store).exclude(kind__in=("reserve", "release")).select_related(
+        "inventory_level__product", "variant__product").order_by("-created_at", "-id")[:400]
+    for move in moves:
+        variant = move.variant
+        product = variant.product if variant else (move.inventory_level.product if move.inventory_level_id else None)
+        key = ("v", variant.pk) if variant else ("p", product.pk if product else None)
+        if not product or key in seen:
+            continue
+        seen.add(key)
+        items.append({"sku": variant.sku if variant else product.sku, "name": product.name,
+            "size": variant.name if variant else "", "kind": PLAIN_KINDS.get(move.kind, move.get_kind_display()), "quantity": move.quantity,
+            "at": move.created_at})
+        if len(items) == limit:
+            break
+    return items
 
 
 LOG_PAGE = 50

@@ -38,5 +38,9 @@
 .sc-nowrap { white-space: nowrap; } .sc-in { color: #0d7a3e; font-weight: 600; } .sc-out { color: #c92a2a; font-weight: 600; }
 .sc-open td, .sc-total td { background: #f4f8fb; }
 </style>
+{% elif recent %}<section class="panel"><header><div><h2>Baru bergerak</h2><p>Barang yang stoknya terakhir berubah. Klik untuk membuka kartunya, atau cari SKU di atas.</p></div></header>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SKU</th><th>Barang</th><th>Terakhir</th><th class="num">Jumlah</th><th>Waktu</th></tr></thead><tbody>
+{% for r in recent %}<tr><td><a href="?sku={{ r.sku|urlencode }}">{{ r.sku }}</a></td><td>{{ r.name }}{% if r.size %} · {{ r.size }}{% endif %}</td><td>{{ r.kind }}</td><td class="num">{{ r.quantity }}</td><td>{{ r.at|date:"d M Y H:i" }}</td></tr>{% endfor %}
+</tbody></table></div></section>
 {% elif candidates %}<section class="panel"><header><h2>Maksud Anda?</h2></header><div class="dp-card-body">{% for c in candidates %}<a class="btn" href="?sku={{ c.sku }}">{{ c.name }} · {{ c.sku }}</a> {% endfor %}</div></section>{% endif %}
 {% endblock %}

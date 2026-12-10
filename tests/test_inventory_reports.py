@@ -40,6 +40,20 @@ class InventoryReportTests(Base):
         self.assertEqual(wb.sheetnames, ["Kartu stok"])
         self.assertContains(self.client.get(reverse("merchant-stock-card"), {"sku": "zzz"}), "tidak ditemukan")
 
+    def test_the_card_page_opens_on_what_moved_last(self):
+        """2026-12-10, user: "saya tidak melihat update kartu stock" after a goods receipt: the page was a bare search box."""
+        self.invoice(kabel=7, lampu=0)
+        supplier = Supplier.objects.create(store=self.store, name="S")
+        receipt = create_receipt(self.store, supplier=supplier, received_on=self.today,
+            lines=[{"sku": "KBL", "qty": Decimal(20), "unit_cost": Decimal(60_000)}])
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-stock-card"))
+        self.assertContains(page, "Baru bergerak")
+        self.assertContains(page, 'href="?sku=KBL"', count=1)                       # one row per item, not per movement
+        self.assertContains(page, "Barang masuk")
+        detail = self.client.get(reverse("merchant-goods-receipt", args=[receipt.pk]))
+        self.assertContains(detail, reverse("merchant-stock-card") + "?sku=KBL")
+
     def test_slow_moving_finds_stock_that_has_not_left(self):
         self.invoice(kabel=1, lampu=0)                                              # Kabel sold today, Lampu never
         report = inventory_reports.slow_moving(self.store, days=90, today=self.today)
