@@ -139,3 +139,45 @@ def log_override(store, actor, invoice, customer):
     if customer.credit_limit is not None and current > customer.credit_limit:
         audit_log(store, actor, "invoice.credit_limit_override", invoice, limit=customer.credit_limit,
             owed=current, customer=customer.name)
+
+
+# ── A higher credit limit is a second person's decision ───────────────────────────────────────────────────────────
+APPROVAL_KIND = "credit_limit"
+UNLIMITED = Decimal(999999999999)   # "no limit" weighed against the approval threshold
+
+
+def is_raise(old, new):
+    """More credit than before: a higher figure, or no limit where there was one."""
+    if new is None:
+        return old is not None
+    return old is not None and new > old
+
+
+def needs_approval(store, old, new, actor):
+    from apps.accounting import approvals
+    return is_raise(old, new) and approvals.required(store, APPROVAL_KIND, UNLIMITED if new is None else new, actor)
+
+
+def submit_raise(store, customer, new, actor):
+    from apps.accounting import approvals
+    from apps.shops import currency
+    shown = "tanpa batas" if new is None else currency.for_store(store).format(new)
+    return approvals.submit(store, APPROVAL_KIND, UNLIMITED if new is None else new,
+        f"Batas kredit {customer.name} menjadi {shown}", {"customer_id": str(customer.pk),
+        "limit": "" if new is None else str(new)}, actor, subject=customer)
+
+
+def apply_limit(store, payload, actor):
+    """The approval executor: the approved limit is set and logged with the old figure."""
+    from apps.shops.audit import log as audit_log
+    from apps.shops.models import Customer
+    customer = Customer.objects.get(store=store, pk=payload["customer_id"])
+    old = customer.credit_limit
+    customer.credit_limit = Decimal(payload["limit"]) if payload.get("limit") else None
+    customer.save(update_fields=["credit_limit"])
+    audit_log(store, actor, "customer.terms_updated", customer, approved=True,
+        changes=f"Batas kredit: {_shown(old)} → {_shown(customer.credit_limit)}")
+
+
+def _shown(limit):
+    return "tanpa batas" if limit is None else f"{limit:,.0f}".replace(",", ".")

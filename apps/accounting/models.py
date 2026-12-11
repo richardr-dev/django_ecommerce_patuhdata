@@ -565,7 +565,8 @@ class ApprovalPolicy(models.Model):
         ("journal", "Jurnal manual"), ("invoice_void", "Pembatalan invoice"),
         ("bill_void", "Pembatalan tagihan supplier"), ("invoice_writeoff", "Hapus piutang invoice"), ("pos_shift_variance", "Selisih kas tutup shift kasir"),
         ("payroll", "Posting penggajian"), ("stock_adjustment", "Penyesuaian stok"),
-        ("commission_pay", "Pembayaran komisi penjual")]
+        ("commission_pay", "Pembayaran komisi penjual"), ("invoice_issue", "Penerbitan invoice penjualan"),
+        ("credit_limit", "Kenaikan batas kredit pelanggan")]
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="approval_policies")
     kind = models.CharField(max_length=20, choices=KINDS)
     threshold = models.DecimalField(max_digits=16, decimal_places=2, default=0,

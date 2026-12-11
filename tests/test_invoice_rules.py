@@ -297,3 +297,108 @@ class BackdateAndCustomerTests(Base):
         self.store.refresh_from_db()
         self.assertIsNone(self.store.invoice_backdate_days)
         self.assertContains(self.client.get(reverse("merchant-invoice-audit")), "Total: Rp222.000")
+
+
+class SecondPersonTests(Base):
+    """Approval before an invoice is issued, Setor PPN closing a masa for invoices, and a higher credit limit
+    decided by a second person."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+
+        from apps.accounting.models import ApprovalPolicy
+        from apps.shops.models import StoreStaff
+        self.clerk = User.objects.create_user("sp-clerk", password="x")
+        StoreStaff.objects.create(store=self.store, user=self.clerk, role="ops")
+        self.finance = User.objects.create_user("sp-finance", password="x")
+        StoreStaff.objects.create(store=self.store, user=self.finance, role="finance")
+        ApprovalPolicy.objects.create(store=self.store, kind="invoice_issue", threshold=D(1_000_000), enabled=True)
+        ApprovalPolicy.objects.create(store=self.store, kind="credit_limit", threshold=D(5_000_000), enabled=True)
+
+    def post(self, qty, idem):
+        self.client.force_login(self.clerk)
+        return self.client.post(reverse("merchant-invoice-new"), {"idem": idem, "buyer_name": "Budi",
+            "customer_id": str(self.customer.pk), "issued_on": self.today.isoformat(), "payment_status": "credit",
+            "channel": "manual", "product[]": [str(self.kabel.pk)], "description[]": [""], "qty[]": [str(qty)],
+            "unit_price[]": ["100000"], "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""]},
+            follow=True)
+
+    def test_a_large_invoice_waits_for_a_second_person(self):
+        """20 x 100.000 + PPN = 2.220.000, above 1.000.000: no invoice, no number, no stock taken; a draft and an
+        approval request. Finance approves: the invoice is issued as the clerk, number INV/…/000001."""
+        from apps.accounting import approvals
+        from apps.accounting.models import ApprovalRequest
+        from apps.tax.models import InvoiceDraft
+        self.post(2, "small")   # 222.000: below the threshold, issued at once
+        self.assertEqual(Invoice.objects.count(), 1)
+        response = self.post(20, "large")
+        self.assertContains(response, "di atas batas persetujuan")
+        self.assertEqual(Invoice.objects.count(), 1)
+        self.assertEqual(self.on_hand(self.kabel), 98)
+        draft = InvoiceDraft.objects.get()
+        self.assertIn("Menunggu persetujuan", draft.error)
+        request = ApprovalRequest.objects.get(kind="invoice_issue")
+        self.assertEqual(request.amount, D(2_220_000))
+        with self.assertRaises(approvals.ApprovalError):
+            approvals.approve(request, self.clerk)   # never one's own
+        approvals.approve(request, self.finance)
+        invoice = Invoice.objects.exclude(total=D(222_000)).get()
+        self.assertEqual((invoice.total, invoice.number[-6:]), (D(2_220_000), "000002"))
+        self.assertEqual(self.on_hand(self.kabel), 78)
+        self.assertFalse(InvoiceDraft.objects.exists())
+        self.assertTrue(AuditLog.objects.filter(action="invoice.created", object_id=str(invoice.pk),
+            actor=self.clerk, details__approved="True").exists())
+
+    def test_a_rejected_invoice_stays_a_draft_saying_why(self):
+        from apps.accounting import approvals
+        from apps.accounting.models import ApprovalRequest
+        from apps.tax.models import InvoiceDraft
+        self.post(20, "large")
+        approvals.reject(ApprovalRequest.objects.get(), self.finance, "Harga salah")
+        self.assertEqual(InvoiceDraft.objects.get().error, "Ditolak: Harga salah")
+        self.assertFalse(Invoice.objects.exists())
+
+    def test_a_masa_with_ppn_deposited_is_closed_for_its_invoices(self):
+        from apps.tax import spt
+        self.store.lock_issued_invoices = False   # even where edits are allowed
+        self.store.save(update_fields=["lock_issued_invoices"])
+        invoice = self.invoice(days_ago=self.today.day + 1)   # last month's masa, deposited today
+        spt.settle(self.store, invoice.issued_on.year, invoice.issued_on.month, date=self.today,
+            bank_account=self.main, actor=self.owner)
+        lines = invoice_lines(invoice)
+        lines[0]["qty"] = 3
+        with self.assertRaisesMessage(InvoiceError, "sudah disetor"):
+            update_sales_invoice(invoice, buyer_name="Budi", issued_on=invoice.issued_on, due_date=invoice.due_date,
+                notes="", lines=lines)
+        with self.assertRaisesMessage(InvoiceError, "sudah disetor"):
+            invoice_rules.void_by_person(invoice, reason="Salah harga", actor=self.owner)
+        edited = update_sales_invoice(Invoice.objects.get(pk=invoice.pk), buyer_name="Budi",
+            issued_on=invoice.issued_on, due_date=invoice.due_date, notes="catatan saja")   # no figures: fine
+        self.assertEqual(edited.notes, "catatan saja")
+
+    def test_a_higher_credit_limit_needs_a_second_person(self):
+        from apps.accounting import approvals
+        from apps.accounting.models import ApprovalRequest
+        self.customer.credit_limit = D(1_000_000)
+        self.customer.save(update_fields=["credit_limit"])
+        url = reverse("merchant-customer-terms", args=[self.customer.pk])
+        self.client.force_login(self.owner)
+        self.client.post(url, {"credit_limit": "3000000", "payment_terms_days": "30"})   # under the threshold
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.credit_limit, self.customer.payment_terms_days), (D(3_000_000), 30))
+        row = AuditLog.objects.filter(action="customer.terms_updated").latest("created_at")
+        self.assertIn("Batas kredit: 1.000.000 → 3.000.000", row.details["changes"])
+        self.client.post(url, {"credit_limit": "10000000", "payment_terms_days": "45"})   # above: asked
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.credit_limit, self.customer.payment_terms_days), (D(3_000_000), 45))
+        approvals.approve(ApprovalRequest.objects.get(kind="credit_limit"), self.finance)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.credit_limit, D(10_000_000))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-invoice-audit"))
+        self.assertContains(page, "Batas kredit: 3.000.000 → 10.000.000")
+        self.client.force_login(self.owner)
+        self.client.post(url, {"credit_limit": "500000"})   # lowering never waits
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.credit_limit, D(500_000))

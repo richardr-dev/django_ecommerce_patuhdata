@@ -21,7 +21,7 @@
     <tbody>{% for r in rows %}<tr>
       <td style="white-space:nowrap">{{ r.when|date:"d M Y H:i" }}</td>
       <td>{{ r.who }}</td>
-      <td style="white-space:nowrap">{% if r.kind == "Invoice" and r.number %}<a href="{% url 'merchant-invoice-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "CreditNote" and r.number %}<a href="{% url 'merchant-credit-note-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "Store" %}Aturan invoice{% else %}-{% endif %}</td>
+      <td style="white-space:nowrap">{% if r.kind == "Invoice" and r.number %}<a href="{% url 'merchant-invoice-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "CreditNote" and r.number %}<a href="{% url 'merchant-credit-note-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "Customer" and r.number %}<a href="{% url 'merchant-customer-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "Store" %}Aturan invoice{% else %}-{% endif %}</td>
       <td>{{ r.what }}</td>
       <td style="max-width:520px">{{ r.detail|default:"-" }}</td>
     </tr>{% endfor %}</tbody>

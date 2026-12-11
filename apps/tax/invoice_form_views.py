@@ -446,6 +446,12 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         try:
             invoice = (_update_from_post(source, post, actor=request.user, locks=locks, override=override)
                 if editing else create_from_post(store, post, actor=request.user, override=override))
+        except invoice_rules.ApprovalNeeded as need:   # parked as a draft until someone else approves it
+            idempotency.release(store, "invoice", idem)
+            invoice_rules.submit_issue(store, post, actor=request.user, total=need.total)
+            messages.info(request, "Invoice ini di atas batas persetujuan, jadi disimpan sebagai draft dan diajukan "
+                "di menu Persetujuan. Invoice terbit (dengan nomor) setelah disetujui orang lain.")
+            return redirect(reverse("merchant-invoice-new") + "#drafts")
         except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:
             idempotency.release(store, "invoice", idem)
             messages.error(request, f"Gagal: {error}" if str(error) else "Isian tidak valid.")
@@ -492,7 +498,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
 
 
 @transaction.atomic   # a customer made for a Tempo sale goes with a refused invoice
-def create_from_post(store, post, *, actor, override=False):
+def create_from_post(store, post, *, actor, override=False, approved=False):
     """A new invoice from the form's fields (the page's POST, or a saved draft's). Raises like
     ``create_sales_invoice``; ``override`` lets a sale past the customer's credit limit through."""
     customer = _customer(store, post.get("customer_id"))
@@ -523,6 +529,8 @@ def create_from_post(store, post, *, actor, override=False):
         currency=post.get("currency", ""), fx_rate=post.get("fx_rate"), is_export=post.get("is_export") == "1",
         early_pay_percent=_early(post, "early_pay_percent", customer), early_pay_days=_early(post, "early_pay_days", customer),
         paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
+    if not approved:   # above the company's threshold: undone (number too) and parked for a second person
+        invoice_rules.check_issue_approval(store, invoice, actor)
     if over is not None:
         discount_limit.log_override(store, actor, invoice, over)
     if backdated is not None:

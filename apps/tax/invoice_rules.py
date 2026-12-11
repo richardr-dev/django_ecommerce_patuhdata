@@ -75,6 +75,7 @@ def check_void(invoice, reason):
             "invoice, baru invoice bisa dibatalkan.")
     if invoice.credit_notes.exclude(status="void").exists():
         raise InvoiceError("Invoice ini punya nota kredit. Batalkan nota kreditnya lebih dulu.")
+    refuse_in_settled_masa(invoice, invoice.issued_on, doing="dibatalkan")
     if len(reason) < MIN_REASON:   # asked last: what blocks the void is said first
         raise InvoiceError("Tulis alasan pembatalan (minimal 5 huruf), misalnya \"salah harga, diterbitkan ulang\".")
     return reason
@@ -273,7 +274,7 @@ AUDIT_ACTIONS = {
     "invoice.credit_hold_override": "Melewati tahan kredit", "invoice.salesperson_set": "Penjual diganti",
     "invoice.early_pay_taken": "Diskon bayar cepat", "invoice.replaced_by_import": "Diganti impor",
     "credit_note.voided": "Nota kredit dibatalkan", "invoice_rules.lock_on": "Kunci invoice dinyalakan",
-    "invoice_rules.lock_off": "Kunci invoice dimatikan",
+    "invoice_rules.lock_off": "Kunci invoice dimatikan", "customer.terms_updated": "Ketentuan pelanggan diubah",
 }
 DETAIL_LABELS = {"changes": "", "reason": "Alasan", "amount": "Jumlah", "days": "Hari mundur",
     "replaces": "Menggantikan", "total": "Total"}
@@ -296,15 +297,90 @@ def audit_rows(store, start, end, *, action=""):
         row.object_id for row in logs if row.object_type == "Invoice"]).values_list("pk", "number")}
     notes = {str(pk): number for pk, number in CreditNote.objects.filter(store=store, pk__in=[
         row.object_id for row in logs if row.object_type == "CreditNote"]).values_list("pk", "number")}
+    from apps.shops.models import Customer
+    customers = {str(pk): name for pk, name in Customer.objects.filter(store=store, pk__in=[
+        row.object_id for row in logs if row.object_type == "Customer"]).values_list("pk", "name")}
     rows = []
     for row in logs:
         details = row.details or {}
+        if row.action == "customer.terms_updated" and not details.get("changes"):
+            continue
         if row.action == "invoice.updated" and not details.get("changes"):
             continue   # an edit saved without a change, or one logged before changes were recorded
-        number = invoices.get(row.object_id) if row.object_type == "Invoice" else notes.get(row.object_id, "")
+        number = {"Invoice": invoices, "CreditNote": notes, "Customer": customers}.get(row.object_type, {}).get(
+            row.object_id, "")
         parts = [(f"{DETAIL_LABELS[key]}: " if DETAIL_LABELS[key] else "") + (money.format(details[key])
             if key in MONEY_DETAILS else str(details[key])) for key in DETAIL_LABELS if details.get(key) not in (None, "")]
         rows.append({"when": row.created_at, "who": row.actor.get_username() if row.actor else "Sistem",
             "what": AUDIT_ACTIONS[row.action], "action": row.action, "kind": row.object_type,
             "object_id": row.object_id, "number": number or "", "detail": " · ".join(parts)})
     return rows
+
+
+# ── Approval before an invoice is issued ──────────────────────────────────────────────────────────────────────────
+ISSUE_KIND = "invoice_issue"
+
+
+class ApprovalNeeded(InvoiceError):
+    """The invoice is above the company's ``invoice_issue`` threshold: it waits for a second person."""
+
+    def __init__(self, total, store):
+        from apps.shops import currency
+        self.total = total
+        super().__init__(f"Invoice {currency.for_store(store).format(total)} di atas batas persetujuan: perlu "
+            "disetujui orang lain sebelum terbit. Buka di Satu invoice lalu simpan untuk mengajukannya.")
+
+
+def check_issue_approval(store, invoice, actor):
+    """Called once the invoice is built (its total known), inside the transaction: above the threshold it is undone,
+    number included, and ``ApprovalNeeded`` says why."""
+    from apps.accounting import approvals
+    if approvals.required(store, ISSUE_KIND, invoice.total, actor):
+        raise ApprovalNeeded(invoice.total, store)
+
+
+def submit_issue(store, post, *, actor, total):
+    """Park the form as a draft and ask for approval; the approver's yes issues it as the person who typed it."""
+    from apps.accounting import approvals
+    from apps.shops import currency
+
+    from . import invoice_drafts
+    draft = invoice_drafts.save(store, post, actor=actor)
+    draft.error = "Menunggu persetujuan sebelum terbit."
+    draft.save(update_fields=["error"])
+    approvals.submit(store, ISSUE_KIND, total, f"Terbitkan invoice untuk {draft.buyer_name or 'pelanggan'} "
+        f"({currency.for_store(store).format(total)})", {"draft_id": draft.pk}, actor)
+    return draft
+
+
+def issue_approved(store, payload, actor):
+    """The approval executor: the parked draft becomes the invoice, as the person who asked."""
+    from apps.shops.audit import log as audit_log
+
+    from . import invoice_drafts
+    from .invoice_form_views import create_from_post
+    from .models import InvoiceDraft
+    draft = InvoiceDraft.objects.filter(store=store, pk=payload.get("draft_id")).first()
+    if draft is None:
+        raise InvoiceError("Draft invoice ini sudah tidak ada (dihapus atau sudah diterbitkan).")
+    invoice = create_from_post(store, invoice_drafts.as_post(draft), actor=actor, approved=True)
+    draft.delete()
+    audit_log(store, actor, "invoice.created", invoice, number=invoice.number, total=invoice.total, approved=True)
+    return invoice
+
+
+# ── A masa whose PPN was deposited is closed for invoices ─────────────────────────────────────────────────────────
+def ppn_settled(store, day):
+    """True when Setor PPN is booked for the masa of ``day``."""
+    from .spt import settlement
+    return bool(day) and settlement(store, day.year, day.month) is not None
+
+
+def refuse_in_settled_masa(invoice, *days, doing="diubah jumlah atau tanggalnya"):
+    """An invoice with PPN in a masa already deposited (Setor PPN) keeps its figures: the SPT is filed on them."""
+    if not invoice.tax:
+        return
+    for day in days:
+        if ppn_settled(invoice.store, day):
+            raise InvoiceError(f"PPN masa {day:%m/%Y} sudah disetor, jadi invoice ini tidak bisa {doing}. Buat nota "
+                "kredit (masuk masa berjalan), atau batalkan Setor PPN masa itu dulu di SPT Masa PPN.")

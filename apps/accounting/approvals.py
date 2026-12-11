@@ -161,7 +161,17 @@ def _commission_pay(store, p, actor):
         raise ValueError(str(error)) from error
 
 
-EXECUTORS = {"commission_pay": _commission_pay, "payroll": _payroll, "stock_adjustment": _stock_adjustment, "bill_payment": _bill_payment, "bill_void": _bill_void, "invoice_void": _invoice_void,
+def _invoice_issue(store, p, actor):
+    from apps.tax.invoice_rules import issue_approved
+    issue_approved(store, p, actor)
+
+
+def _credit_limit(store, p, actor):
+    from apps.tax.credit_limit import apply_limit
+    apply_limit(store, p, actor)
+
+
+EXECUTORS = {"invoice_issue": _invoice_issue, "credit_limit": _credit_limit, "commission_pay": _commission_pay, "payroll": _payroll, "stock_adjustment": _stock_adjustment, "bill_payment": _bill_payment, "bill_void": _bill_void, "invoice_void": _invoice_void,
     "invoice_writeoff": _invoice_writeoff,
     "journal": _journal, "expense": _expense, "pos_shift_variance": _pos_shift_variance}
 
@@ -204,6 +214,10 @@ def reject(request, user, note=""):
         from .models import Expense
         Expense.objects.filter(pk=request.payload.get("expense_id"), store=request.store,
             approval_pending=True).delete()
+    if request.kind == "invoice_issue":   # the draft stays, saying why, to correct or delete
+        from apps.tax.models import InvoiceDraft
+        InvoiceDraft.objects.filter(pk=request.payload.get("draft_id"), store=request.store).update(
+            error=f"Ditolak: {note[:200] or 'tanpa catatan'}")
     if request.kind == "commission_pay":  # still owed: it can be paid again (another account, another date)
         from apps.tax.models import SalesCommission
         SalesCommission.objects.filter(pk=request.payload.get("commission_id"), store=request.store,

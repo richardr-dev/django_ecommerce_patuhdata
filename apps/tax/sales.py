@@ -485,6 +485,8 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
         raise InvoiceError("Jatuh tempo tidak boleh sebelum tanggal invoice.")
     date_changed = issued_on != invoice.issued_on
     if amounts_changed or date_changed:
+        from .invoice_rules import refuse_in_settled_masa
+        refuse_in_settled_masa(invoice, invoice.issued_on, issued_on)   # the SPT was filed on these figures
         from apps.accounting.ledger import locked_through
         locked = locked_through(invoice.store)
         if locked and invoice.issued_on <= locked:   # its entries are in a closed period: never rebooked from here

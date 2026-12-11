@@ -248,7 +248,8 @@ def merchant_invoice_audit(request):
         writer.writerow(["Waktu", "Oleh", "Dokumen", "Nomor", "Kejadian", "Rincian"])
         for row in rows:
             writer.writerow([timezone.localtime(row["when"]).strftime("%d/%m/%Y %H:%M"), row["who"],
-                "Nota kredit" if row["kind"] == "CreditNote" else "Invoice", row["number"], row["what"], row["detail"]])
+                {"CreditNote": "Nota kredit", "Customer": "Pelanggan", "Store": "Aturan"}.get(row["kind"], "Invoice"),
+                row["number"], row["what"], row["detail"]])
         return response
     counts = {}
     for row in rows:

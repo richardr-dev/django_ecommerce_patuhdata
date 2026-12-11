@@ -313,6 +313,20 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `salesperson_views.merchant_invoice_audit`, `invoice_rules.audit_rows` / `AUDIT_ACTIONS`, period + jenis filter,
   CSV, print; chip on the invoice list; `reports.view` or `sales.edit`; closed to site-limited people): edits with
   their changes, voids and payment voids with reasons, reissues, back-dates and every override.
+  **Fourth round** (2026-12-11, "continue implementing this"): **approval before issue** — approval kind
+  `invoice_issue` (migration `accounting/0048`, threshold on Persetujuan): `create_from_post(approved=False)` builds
+  the invoice, then `invoice_rules.check_issue_approval` raises `ApprovalNeeded` above the threshold, which rolls the
+  whole invoice back (number, stock, journal); the single form then parks the post as an `InvoiceDraft` ("Menunggu
+  persetujuan sebelum terbit.") and submits `{"draft_id"}` (`submit_issue`); the approver's yes runs
+  `issue_approved` (as the requester, `approved=True`, draft deleted, audit `invoice.created` approved); a rejection
+  writes "Ditolak: <note>" on the draft; Banyak invoice and draft "Terbitkan" show the refusal (open it in Satu
+  invoice to ask). **Setor PPN closes a masa for invoices** — `refuse_in_settled_masa` (an invoice with PPN whose
+  old or new date is in a masa with a live `ppn_settlement`) blocks amount/date edits in `update_sales_invoice` and
+  `void_by_person`; correct with a credit note in the running masa or unsettle first. **Customer terms** — Ketentuan
+  penjualan logs `customer.terms_updated` with `changes` old → new (`segment_views._terms_snapshot`), shown in Jejak
+  audit; a higher credit limit (or "no limit") above the approval kind `credit_limit` threshold is asked
+  (`credit_limit.needs_approval` / `submit_raise`, executor `apply_limit`), the other terms save at once; lowering
+  never waits. The Persetujuan list links the parked invoice / the customer.
 - **Komisi penjual in the books** (2026-12-10, user said "continue" without choosing, so the defaults: per month
   and salesperson, paid from Kas & bank; `tax/commissions.py`, model `SalesCommission` (migration `tax/0036`), panel
   "Komisi dibukukan" `#komisi` on Penjual & komisi (actions `commission_book` / `commission_pay` / `commission_void` /

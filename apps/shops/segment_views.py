@@ -157,6 +157,7 @@ def merchant_customer_terms(request, customer_id):
     store = _staff_store(request)
     _require_roles(request, store, EDIT_ROLES)
     customer = get_object_or_404(Customer, id=customer_id, store=store)
+    before = _terms_snapshot(customer)
     days = request.POST.get("payment_terms_days", "").strip()
     customer.payment_terms_days = int(days) if days.isdigit() else None
     list_id = request.POST.get("price_list", "").strip()
@@ -182,11 +183,20 @@ def merchant_customer_terms(request, customer_id):
         if raw and not raw.isdigit():
             messages.error(request, "Batas kredit harus berupa angka.")
             return redirect("merchant-customer-detail", customer_id=customer.id)
-        customer.credit_limit = Decimal(raw) if raw else None
-        fields.append("credit_limit")
+        new_limit = Decimal(raw) if raw else None
+        from apps.tax import credit_limit as limits
+        if limits.needs_approval(store, customer.credit_limit, new_limit, request.user):   # a second person decides
+            limits.submit_raise(store, customer, new_limit, request.user)
+            messages.info(request, "Kenaikan batas kredit perlu persetujuan orang lain; sudah diajukan di menu "
+                "Persetujuan. Ketentuan lainnya disimpan.")
+        else:
+            customer.credit_limit = new_limit
+            fields.append("credit_limit")
     customer.save(update_fields=fields)
+    from apps.tax.invoice_rules import describe_changes
     AuditLog.objects.create(store=store, actor=request.user, action="customer.terms_updated",
         object_type="Customer", object_id=str(customer.pk), details={
+            "changes": describe_changes(before, _terms_snapshot(customer)),
             "payment_terms_days": customer.payment_terms_days,
             "early_pay": f"{customer.early_pay_percent}/{customer.early_pay_days}" if customer.early_pay_days else "",
             "price_list": customer.price_list.name if customer.price_list else "",
@@ -194,6 +204,16 @@ def merchant_customer_terms(request, customer_id):
             "credit_limit": str(customer.credit_limit) if customer.credit_limit is not None else ""})
     messages.success(request, "Ketentuan penjualan disimpan.")
     return redirect("merchant-customer-detail", customer_id=customer.id)
+
+
+def _terms_snapshot(customer):
+    """A customer's selling terms as text, compared before and after so the history says what changed."""
+    from apps.tax.credit_limit import _shown
+    return {"Termin (hari)": str(customer.payment_terms_days) if customer.payment_terms_days is not None else "-",
+        "Daftar harga": customer.price_list.name if customer.price_list_id else "-",
+        "Bayar cepat": f"{customer.early_pay_percent}%/{customer.early_pay_days} hari" if customer.early_pay_days else "-",
+        "Penjual": customer.salesperson.name if customer.salesperson_id else "-",
+        "Batas kredit": _shown(customer.credit_limit)}
 
 
 @login_required(login_url="/login/")
