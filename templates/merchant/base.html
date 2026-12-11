@@ -186,7 +186,7 @@
   // Menu search: jump to any page of the back office by typing its name.
   var input = document.getElementById("pd-search-input");
   var results = document.getElementById("pd-search-results");
-  var links = Array.prototype.map.call(document.querySelectorAll(".nav-link"), function (a) {
+  var links = Array.prototype.map.call(document.querySelectorAll(".nav-link, .nav-find"), function (a) {
     return {href: a.getAttribute("href"), label: a.textContent.trim(), group: a.dataset.group};
   });
   var selected = 0, shown = [], timer, token = 0;

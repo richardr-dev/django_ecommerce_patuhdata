@@ -33,15 +33,17 @@ class Group:
     icon: str
     links: list = field(default_factory=list)
     when: str = ""  # context flag that must be truthy for the whole group
+    single: bool = False  # one sidebar entry opening the first link; the other links are its tabs (still found by
+    # the menu search and still lighting the entry, still judged by nav_access / plan lock / sites as links)
 
 
 ADMIN = frozenset({"admin"})
 
 NAV = [
-    # Right under Beranda: the questions an owner asks of the sales (which size, colour, product sells), each a
-    # page with a daily / weekly / monthly trend.
+    # Right under Beranda: the questions an owner asks of the sales (which size, colour, product sells). One entry
+    # (user decision 2026-12-11, "combine within one page"): every analysis is a tab of the Analisis page.
     ("Analisis", [
-        Group("Analisis", "bar-chart", [
+        Group("Analisis", "bar-chart", single=True, links=[
             Link("Ringkasan analisis", "merchant-analysis-overview", match=("=/books/analisis/",)),
             Link("Ukuran & varian terlaris", "merchant-size-analysis"),
             Link("Produk: ABC & margin", "merchant-analysis-products"),
@@ -393,12 +395,19 @@ def build_nav(context):
                 if score > best:
                     best, active = score, item
                 links.append(item)
-            if links:
+            if links and group.single:
+                entry = {"label": group.label, "href": links[0]["href"], "badge": None, "active": False, "core": True}
+                if active is not None and any(item is active for item in links):
+                    active = entry
+                built_groups.append({"label": group.label, "icon": group.icon, "links": [entry], "single": True,
+                    "tabs": links, "core": True})
+            elif links:
                 built_groups.append({"label": group.label, "icon": group.icon, "links": links,
                     "core": any(item["core"] for item in links)})
         if built_groups:
             sections.append({"title": title, "groups": built_groups,
-                "core": any(group["core"] for group in built_groups)})
+                "core": any(group["core"] for group in built_groups),
+                "single": all(group.get("single") for group in built_groups)})
     if active:
         active["active"] = True
     for section in sections:

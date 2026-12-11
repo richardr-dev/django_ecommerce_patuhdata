@@ -1085,6 +1085,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   recipients, the 7 days before the send day; `run_books` sends due ones once a day (`digest.run_all`); "Bagikan lewat
   WhatsApp" is a wa.me link with the same text). **Tampilan tersimpan** (`_analysis_views.html`, in the shared filter):
   filters saved per page in the browser (`localStorage` `pd-analysis-views:<path>`, max 20). Tests in `tests/test_insights.py`.
+  **Paket analisis** (Ringkasan analisis `?format=xlsx|pdf`, `channels/analysis_export.py`: `collect` reads every page's
+  service once, `workbook` = 8 sheets, `pdf` = weasyprint of `merchant/analysis_pack_pdf.html`; audit
+  `analysis.pack_exported`; download links take the live filters through `[data-an-export]`).
+  **One Analisis page** (2026-12-11, user: "combine within the one page of analisis page"): the sidebar shows one entry
+  "Analisis" under Beranda (`Group(single=True)`: renders the first link only, no section heading; the other links stay
+  in `NAV` so nav_access, the plan lock and sites still judge them, are rendered as hidden `.nav-find` for the menu
+  search, and light the one entry); every analysis is a tab of `ANALYSIS_TABS` (short names, wrap instead of scroll).
+  A new analysis page goes in both the group's links and `ANALYSIS_TABS`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

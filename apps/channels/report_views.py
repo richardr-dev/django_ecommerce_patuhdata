@@ -334,15 +334,15 @@ def merchant_size_analysis(request):
 
 
 # The Analisis section: one tab strip over every analysis page (templates/merchant/_analysis_tabs.html).
-ANALYSIS_TABS = [
+ANALYSIS_TABS = [   # the tabs of the one Analisis page (sidebar: one entry, merchant_nav Group.single)
     ("merchant-analysis-overview", "Ringkasan"),
-    ("merchant-size-analysis", "Ukuran & varian"),
-    ("merchant-analysis-products", "Produk: ABC & margin"),
-    ("merchant-analysis-customers", "Pelanggan: RFM & retensi"),
-    ("merchant-analysis-timing", "Jam & hari ramai"),
-    ("merchant-analysis-baskets", "Sering dibeli bersamaan"),
-    ("merchant-analysis-restock", "Prakiraan & restock"),
     ("merchant-analysis-channels", "Laba per channel"),
+    ("merchant-analysis-products", "Produk ABC"),
+    ("merchant-size-analysis", "Ukuran & varian"),
+    ("merchant-analysis-customers", "Pelanggan"),
+    ("merchant-analysis-restock", "Restock"),
+    ("merchant-analysis-timing", "Jam & hari"),
+    ("merchant-analysis-baskets", "Dibeli bersamaan"),
     ("merchant-sales-analytics", "Analitik penjualan"),
 ]
 

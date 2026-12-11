@@ -2495,3 +2495,11 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .pl-sizes-wrap { overflow-x: auto; }
 .pl-sizes th, .pl-sizes td { white-space: nowrap; }
 .pl-sizes th { background: #fff; border-bottom: 1px solid #d6e6f0; }
+
+/* A sidebar group shown as one entry (merchant_nav Group.single, the Analisis page and its tabs) */
+.pd-nav .nav-single { gap: 11px; padding: 8px 10px; margin: 0; font-weight: 550; font-size: 13.5px; }
+.pd-nav .nav-single::before { display: none; }
+.pd-nav .nav-single.is-active { font-weight: 600; }
+.pd-nav .nav-single.is-active .ico { color: var(--pd-primary); }
+/* The Analisis page's tabs wrap instead of hiding the last ones off-screen */
+.sa-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
