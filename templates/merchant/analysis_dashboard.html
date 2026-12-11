@@ -6,6 +6,7 @@
     <a class="btn" href="{% url 'merchant-analysis-overview' %}#ringkasan-mingguan">{% icon "clock" %} Kirim rutin lewat email</a>
     <details class="dash-menu"><summary class="btn">{% icon "download" %} Unduh</summary><div>
       <a id="an-export" href="?format=csv" data-no-soft>CSV semua varian</a>
+      <a href="#" data-an-href="{{ request.path }}?format=csv&amp;view=ukuran" data-no-soft>Kurva ukuran per artikel (CSV)</a>
       <a href="#" data-an-href="{% url 'merchant-analysis-overview' %}?format=xlsx" data-no-soft>Paket analisis (Excel)</a>
       <a href="#" data-an-href="{% url 'merchant-analysis-overview' %}?format=pdf" data-no-soft>Paket analisis (PDF)</a>
     </div></details>

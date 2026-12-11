@@ -458,6 +458,25 @@ def insights_states():
     return RESTOCK_STATES
 
 
+def _size_runs_csv(runs):
+    """Kurva ukuran per artikel as CSV: one row per artikel and size, the same figures as the Dasbor panel."""
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (f'attachment; filename="kurva-ukuran-{runs["start"]:%Y%m%d}-'
+        f'{runs["end"]:%Y%m%d}.csv"')
+    response.write("\ufeff")
+    w = csv.writer(response, delimiter=";")
+    w.writerow(["Artikel", "Produk", "Warna", "Ukuran", "Terjual", "Porsi (%)", "Stok", "Sell-through (%)",
+        f'Seri {runs["seri"]}', "Habis", "Ukuran putus artikel"])
+    for a in runs["articles"]:
+        for z in a["sizes"]:
+            units = int(z["units"]) if z["units"] == int(z["units"]) else z["units"]
+            w.writerow([a["label"], a["product"], a["colour"], z["size"], units, f'{z["share"]:.1f}',
+                "" if z["stock"] is None else z["stock"],
+                "" if z["sell_through"] is None else f'{z["sell_through"]:.1f}', z["seri"],
+                "ya" if z["out"] else "", a["broken_text"]])
+    return response
+
+
 def _analysis_csv(page, data):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="analisis-{page}-{data["start"]:%Y%m%d}-{data["end"]:%Y%m%d}.csv"'
@@ -603,6 +622,8 @@ def merchant_analysis(request, page):
     service, template, partial = ANALYSIS_PAGES[page]
     if page == "dashboard" and request.GET.get("detail"):
         return _dashboard_detail(request, store)
+    if page == "dashboard" and request.GET.get("format") == "csv" and request.GET.get("view") == "ukuran":
+        return _size_runs_csv(size_runs.build(store, request.GET, timezone.localdate()))
     data = getattr(insights, service)(store, request.GET, timezone.localdate())
     if request.GET.get("format") == "csv":
         return _analysis_csv(page, data)

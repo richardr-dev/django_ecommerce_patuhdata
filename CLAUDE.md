@@ -1195,7 +1195,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   sedikit". **Ukuran putus**: a size with no free stock that sold in the period while the artikel still holds other
   sizes; listed biggest risk first (share of the artikel's sales × units). Clicking an artikel opens its side panel
   (`produk,warna`) with one row per size; "Lihat semua n artikel" is `detail=list&dv=artikel`. Shown only when
-  something sold has a size (`has_size`). Books nothing.
+  something sold has a size (`has_size`). Downloads: Unduh › "Kurva ukuran per artikel (CSV)" (`?format=csv&view=ukuran`,
+  `report_views._size_runs_csv`, one row per artikel and size) and the Paket analisis Excel's sheet "Kurva ukuran"
+  (`analysis_export.size_run_sheet`, only when something sold in sizes). Books nothing.
   **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.

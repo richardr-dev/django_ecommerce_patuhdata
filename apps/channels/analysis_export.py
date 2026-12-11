@@ -8,7 +8,7 @@ from openpyxl import Workbook
 
 from apps.accounting.exports import Sheet
 
-from . import insights, size_analysis
+from . import insights, size_analysis, size_runs
 
 PCT = "0.0"
 COUNT = "#,##0"
@@ -25,6 +25,7 @@ def collect(store, params, today):
         "products": insights.products(store, params, today),
         "customers": insights.customers(store, params, today),
         "sizes": size_analysis.analyze(store, {**params, "dim": "ukuran"}, today),
+        "runs": size_runs.build(store, params, today),
         "restock": insights.restock(store, {"channel": params.get("channel")}, today),
         "timing": insights.timing(store, params, today),
         "baskets": insights.baskets(store, params, today),
@@ -130,6 +131,9 @@ def workbook(store, data):
         _formats(s, {2: COUNT, 4: COUNT, 5: COUNT, 6: PCT, 8: PCT, 9: COUNT, 10: COUNT})
     s.finish("A5")
 
+    if data.get("runs") and data["runs"]["articles"]:
+        size_run_sheet(Sheet(wb, "Kurva ukuran", store, period), data["runs"])
+
     cu = data["customers"]
     s = Sheet(wb, "Pelanggan", store, period)
     s.header("Segmen", "Pembeli", "Porsi pembeli (%)", "Nilai belanja", "Porsi nilai (%)", "Saran")
@@ -174,6 +178,22 @@ def workbook(store, data):
         _formats(s, {3: COUNT, 4: COUNT, 5: COUNT, 6: PCT, 7: PCT, 8: "0.00"})
     s.finish("A5")
     return wb
+
+
+def size_run_sheet(s, runs):
+    """Kurva ukuran per artikel: one row per size, the artikel's totals first, ukuran putus marked."""
+    s.header("Artikel", "Ukuran", "Terjual", "Porsi (%)", "Stok", "Sell-through (%)", f'Seri {runs["seri"]}',
+        "Keterangan")
+    for a in runs["articles"]:
+        s.add(a["label"], "Semua ukuran", a["units"], 100, a["stock"], _pct(a["sell_through"]), "",
+            ("Ukuran putus: " + a["broken_text"]) if a["broken"] else ("data masih sedikit" if a["few"] else ""),
+            total=True)
+        _formats(s, {3: COUNT, 4: PCT, 5: COUNT, 6: PCT})
+        for z in a["sizes"]:
+            s.add("", z["size"], z["units"], _pct(z["share"]), z["stock"], _pct(z["sell_through"]), z["seri"],
+                "habis" if z["out"] else "")
+            _formats(s, {3: COUNT, 4: PCT, 5: COUNT, 6: PCT, 7: COUNT})
+    s.finish("A5")
 
 
 def _formats(sheet, formats):

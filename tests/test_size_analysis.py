@@ -378,5 +378,12 @@ class SizeRunTests(SizeAnalysisTests):
         self.assertNotIn("Ukuran untuk warna", drawer)                 # the size run already shows it
         listing = self.client.get(url + "&detail=list&dv=artikel").content.decode()
         self.assertIn("Kurva ukuran semua artikel", listing)
+        csv_text = self.client.get(url + "&format=csv&view=ukuran").content.decode("utf-8-sig")
+        self.assertIn("Sepatu · Hitam;Sepatu;Hitam;42;20;76.9;0;100.0;9;ya;42", csv_text)
+        from apps.channels import analysis_export
+        pack = analysis_export.workbook(self.store, analysis_export.collect(self.store, {"range": "30d"}, self.today))
+        sheet = pack["Kurva ukuran"]
+        values = [c.value for row in sheet.iter_rows() for c in row]
+        self.assertIn("Ukuran putus: 42", values)
         kaos_only = self.client.get(url + f"&produk={self.kaos.pk}").content.decode()
-        self.assertNotIn("Kurva ukuran per artikel", kaos_only)      # nothing sold in sizes: no panel
+        self.assertNotIn('id="kurva-ukuran"', kaos_only)      # nothing sold in sizes: no panel
