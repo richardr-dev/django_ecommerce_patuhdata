@@ -2359,6 +2359,14 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 }
 
 /* Product page photo picker (2026-12-10): the file box reads as a drop zone instead of a bare browser control. */
+.pf-drop { position: relative; display: flex; align-items: center; gap: 12px; padding: 20px 16px; border: 1.5px dashed #9fbfd6;
+  border-radius: 12px; background: var(--ds-frost, #eaf7fe); color: var(--ds-muted, #5b7186); font-size: 13px; cursor: pointer; }
+.pf-drop:hover, .pf-drop.is-over, .pf-drop:focus-within { border-color: var(--ds-primary, #0b6fb8); }
+.pf-drop.has-files { color: var(--ds-ink, #012441); }
+/* the real input covers the box (clicks and dropped files reach it) but is invisible: no English browser text */
+.pf-sec .pf-drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.pf-drop .btn { flex: none; pointer-events: none; }
+.pf-drop-text { overflow-wrap: anywhere; }
 .pf-sec input[type="file"] { display: block; width: 100%; padding: 22px 16px; border: 1.5px dashed #9fbfd6; border-radius: 12px;
   background: var(--ds-frost, #eaf7fe); color: var(--ds-muted, #5b7186); font-size: 13px; cursor: pointer; }
 .pf-sec input[type="file"]:hover, .pf-sec input[type="file"]:focus { border-color: var(--ds-primary, #0b6fb8); outline: none; }

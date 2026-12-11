@@ -448,6 +448,15 @@ class ProductForm(StyledModelForm):
         # self.instance still holds the saved values here; the form copies onto it afterwards.
         if cleaned.get("is_digital") and not (cleaned.get("digital_file") or cleaned.get("digital_url")):
             self.add_error("digital_file", "Unggah file atau isi link digital untuk produk digital.")
+        if cleaned.get("is_digital") and self.instance.pk and not Product.objects.filter(pk=self.instance.pk,
+                is_digital=True).exists():
+            # A digital product has no stock: units still on a shelf (or a size's) would leave Persediaan orphaned.
+            from apps.orders.stock import on_shelf, with_mitra
+            held = on_shelf(self.instance) + with_mitra(self.instance) + sum(
+                v.stock for v in self.instance.variants.filter(is_active=True))
+            if held:
+                self.add_error("is_digital", f"Produk ini masih punya stok {held} unit. Keluarkan stoknya dulu "
+                    "(Penyesuaian stok) sebelum dijadikan produk digital.")
         self._clean_wholesale(cleaned)
         cleaned["min_order"] = cleaned.get("min_order") or 1
         cleaned["condition"] = cleaned.get("condition") or "new"
@@ -732,6 +741,10 @@ class ProductVariantRowForm(StyledModelForm):
         cleaned["name"] = made[:160] or typed
         if not cleaned.get("name") and not self.cleaned_data.get("DELETE"):
             self.add_error("variant_name", "Isi warna atau ukuran varian ini.")
+        if not cleaned.get("is_active") and (cleaned.get("stock") or 0) > 0 and not cleaned.get("DELETE"):
+            # A switched-off size disappears from every list while its units would still be on the shelf.
+            self.add_error("is_active", f"Varian ini masih punya stok {cleaned['stock']}. Ubah stoknya ke 0 dulu "
+                "(dicatat sebagai koreksi), atau hapus barisnya.")
         return cleaned
 
     def clean_stock(self):

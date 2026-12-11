@@ -340,3 +340,57 @@ def post_missing(store=None):
         if not live_entry(adjustment.store, SOURCE, adjustment.pk) and _book(adjustment, strict=False):
             posted += 1
     return posted
+
+
+def revalue_cost(store, *, product, variant=None, new_cost, actor=None, adjusted_on=None):
+    """A new harga pokok typed on the product page for an item that still holds stock once the books run. The
+    moving average is never edited silently (Persediaan, the Kartu stok and every later HPP would disagree): one
+    Penyesuaian "Koreksi salah catat" per warehouse takes the units out at the old cost and puts them back at the new
+    one, so Persediaan moves by units x (new − old) against 6960 Selisih persediaan and the card shows both legs.
+
+    Returns the adjustments posted ([] when nothing needs booking: books not started, no units, same cost). Refused
+    (``AdjustmentError``) when units are reserved, at a mitra or owed (stok minus): those cannot be re-valued here;
+    and when the value needs a second person's approval: then it goes through the Penyesuaian stok page."""
+    from apps.orders.models import StockDeficit
+
+    from . import approvals
+    if new_cost is None or not books_started(store):
+        return []
+    new_cost = Decimal(new_cost).quantize(CENT, rounding=ROUND_HALF_UP)
+    old = current_cost(product, variant)
+    if old is None or Decimal(old).quantize(CENT, rounding=ROUND_HALF_UP) == new_cost:
+        return []
+    name = f"{product.name} · {variant.name}" if variant else product.name
+    if variant is not None:
+        from apps.orders.variant_stock import locations
+        reserved = variant.reserved
+        held = [(warehouse_id, units) for warehouse_id, units in locations(variant) if units > 0]
+    else:
+        levels = InventoryLevel.objects.filter(product=product, warehouse__store=store).select_related("warehouse")
+        reserved = sum(level.reserved for level in levels)
+        held = [(level.warehouse_id, level.on_hand) for level in levels if level.on_hand > 0]
+    if not held:
+        return []
+    from apps.orders.stock import with_mitra
+    owed = StockDeficit.objects.filter(product=product, variant=variant, released_at__isnull=True).exists()
+    if reserved or with_mitra(product, variant) or owed:
+        why = ("ada unit yang sedang direservasi" if reserved else "sebagian stok ada di mitra"
+            if with_mitra(product, variant) else "ada stok minus yang belum tertutup")
+        raise AdjustmentError(f"Harga pokok {name} tidak bisa diubah di sini karena {why}. Harga pokok berubah lewat "
+            "penerimaan barang, atau koreksi lewat Penyesuaian stok setelah reservasi / stok mitra selesai.")
+    units = sum(u for _w, u in held)
+    difference = (units * (new_cost - Decimal(old))).quantize(CENT, rounding=ROUND_HALF_UP)
+    if approvals.required(store, "stock_adjustment", abs(difference), actor):
+        raise AdjustmentError(f"Koreksi harga pokok {name} senilai {abs(difference):,.0f} perlu persetujuan. "
+            "Catat lewat Penyesuaian stok (keluarkan lalu masukkan lagi di harga pokok yang benar).".replace(",", "."))
+    from apps.catalog.models import Warehouse
+    warehouses = Warehouse.objects.in_bulk([w for w, _u in held])
+    day = adjusted_on or timezone.localdate()
+    note = f"Koreksi harga pokok di halaman produk: {old:,.0f} → {new_cost:,.0f}".replace(",", ".")
+    posted = []
+    for warehouse_id, count in held:
+        lines = [{"product": product, "variant": variant, "quantity": -count},
+            {"product": product, "variant": variant, "quantity": count, "unit_cost": new_cost}]
+        posted.append(post_adjustment(store, warehouse=warehouses[warehouse_id], adjusted_on=day,
+            reason="correction", lines=lines, notes=note, actor=actor, approved=True))
+    return posted

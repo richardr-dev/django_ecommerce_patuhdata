@@ -7,7 +7,7 @@
     <h1>{% if editing %}{{ product.name }}{% else %}Produk baru{% endif %}</h1>
     <p>{% if editing %}ID Produk <b>#{{ product.id }}</b> · {% if form.has_variants %}{{ product.variants.count }} varian, masing-masing dengan SKU sendiri{% else %}SKU {{ product.sku }}{% endif %}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
-    {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah lagi</button>{% endif %}
+    {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah produk lain</button>{% endif %}
     <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
 </div>
 
@@ -32,7 +32,7 @@
       {% if not editing %}<p>Cukup isi nama, SKU dan harga jual (produk dengan varian: SKU diisi per varian di bagian 3). Bagian bertanda “opsional” boleh dilewati dan diisi kapan saja.</p>{% endif %}</div></header>
       <div class="pf-body pf-two">
         {% include "merchant/_pf_field.html" with f=form.name wide=1 %}
-        {% include "merchant/_pf_field.html" with f=form.sku %}
+        {% include "merchant/_pf_field.html" with f=form.sku req=1 %}
         {% include "merchant/_pf_field.html" with f=form.category %}
         {% include "merchant/_pf_field.html" with f=form.description wide=1 %}
       </div>
@@ -46,7 +46,29 @@
           {% for image in product.images.all %}<figure class="pf-photo"><img src="{{ image.image_url }}" alt="Foto {{ product.name }}"><a href="{% url 'merchant-entity-edit' 'images' image.id %}">Ubah</a></figure>{% endfor %}
         </div>
         {% endif %}
-        {% include "merchant/_pf_field.html" with f=form.photos wide=1 %}
+        <div class="pf-field pf-wide"><span class="pf-label" id="pf-photo-label">Tambah foto produk</span>
+          <label class="pf-drop" data-pf-drop>{{ form.photos }}
+            <span class="btn" aria-hidden="true">Pilih foto</span>
+            <span class="pf-drop-text" data-pf-drop-text>Belum ada foto dipilih · atau seret foto ke sini</span></label>
+          {% if form.photos.help_text %}<p class="pf-help">{{ form.photos.help_text }}</p>{% endif %}
+          {% if form.photos.errors %}<p class="pf-err">{{ form.photos.errors.0 }}</p>{% endif %}
+          <script>(function () {
+            var box = document.querySelector("[data-pf-drop]"); if (!box) return;
+            var input = box.querySelector("input[type=file]"), text = box.querySelector("[data-pf-drop-text]");
+            input.setAttribute("aria-labelledby", "pf-photo-label");
+            function show() {
+              var n = input.files ? input.files.length : 0;
+              text.textContent = n ? (n === 1 ? input.files[0].name : n + " foto dipilih: " +
+                Array.prototype.map.call(input.files, function (f) { return f.name; }).join(", ")) :
+                "Belum ada foto dipilih · atau seret foto ke sini";
+              box.classList.toggle("has-files", n > 0);
+            }
+            input.addEventListener("change", show);
+            box.addEventListener("dragover", function () { box.classList.add("is-over"); });
+            box.addEventListener("dragleave", function () { box.classList.remove("is-over"); });
+            box.addEventListener("drop", function () { box.classList.remove("is-over"); });
+          })();</script>
+        </div>
       </div>
     </section>
 
@@ -91,7 +113,7 @@
     </section>
     <section class="panel pf-sec" data-pf-price><header><h2>Harga</h2></header>
       <div class="pf-body pf-one">
-        {% include "merchant/_pf_field.html" with f=form.price %}
+        {% include "merchant/_pf_field.html" with f=form.price req=1 %}
         {% include "merchant/_pf_field.html" with f=form.cost_price %}
         <dl class="pf-margin" id="pf-margin" hidden><div><dt>Laba per unit</dt><dd data-pf-profit></dd></div><div><dt>Margin</dt><dd data-pf-pct></dd></div></dl>
         {% include "merchant/_pf_field.html" with f=form.compare_at_price %}

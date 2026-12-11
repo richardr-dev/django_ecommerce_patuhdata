@@ -7,7 +7,7 @@ before its goods arrive, or old invoices were issued without enough stock. This 
 difference and can book the adjustment."""
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.catalog.models import InventoryLevel, Product, ProductVariant
 from apps.settlements.models import ConsignmentStock
@@ -33,11 +33,14 @@ def stock_valuation(store):
             "product_id", "variant_id").annotate(total=Sum("quantity")):
         mitra[(row["product_id"], row["variant_id"])] = row["total"] or 0
     variants = {}
-    for variant in ProductVariant.objects.filter(product__store=store, is_active=True):
+    # Active sizes, and any switched-off size still holding units (they are still the company's stock).
+    for variant in ProductVariant.objects.filter(product__store=store).filter(Q(is_active=True) | ~Q(stock=0)):
         variants.setdefault(variant.product_id, []).append(variant)
     rows, missing = [], 0
     for product in Product.objects.filter(store=store):
-        holders = variants.get(product.pk) or [None]
+        holders = list(variants.get(product.pk) or [])
+        if not holders or shelf.get(product.pk) or mitra.get((product.pk, None)):
+            holders.append(None)    # the product's own units (a product without sizes, or stock not yet divided)
         for variant in holders:
             on_shelf = variant.stock if variant else shelf.get(product.pk, 0)
             at_mitra = mitra.get((product.pk, variant.pk if variant else None), 0)

@@ -2554,7 +2554,7 @@ def _product_rows(products, query=""):
         low, high = (min(prices), max(prices)) if prices else (product.price, product.price)
         out.append({"product": product, "photo": images[0].image_url if images else "",
             "category": product.category.path if product.category_id else "",
-            "groups": list(groups.values()), "colours": len([g for g in groups.values() if g["name"]]),
+            "groups": list(groups.values()), "colours": len([g for g in groups.values() if g["name"] and any(x["variant"].is_active for x in g["sizes"])]),
             "sizes": len(sizes), "low": low, "high": high,
             "stock": total if sizes else (product.stock_shown or 0), "open": matched})
     return out
@@ -2743,6 +2743,10 @@ def merchant_entity_edit(request, section, object_id=None):
             if kept:
                 messages.info(request, f"{kept} varian sudah punya riwayat (pesanan atau mutasi stok), jadi "
                     "dinonaktifkan dan tidak dihapus.")
+            revalued = getattr(request, "revalued_costs", None) or []
+            if revalued:
+                messages.info(request, "Harga pokok barang yang masih ada stoknya dinilai ulang lewat Penyesuaian "
+                    "stok " + ", ".join(a.number for a in revalued) + " (koreksi): selisihnya ke Selisih persediaan.")
             for name, units in getattr(variants, "cleared", None) or []:
                 messages.info(request, f"Stok {units} varian {name} dikeluarkan sebagai koreksi stok karena "
                     "variannya dihapus.")
@@ -2809,6 +2813,35 @@ def merchant_entity_edit(request, section, object_id=None):
         **extra))
 
 
+def _revalue_changed_costs(request, store, instance, form, variants):
+    """Before a product page saves a new harga pokok: an item that still holds stock once the books run is re-valued
+    by a Penyesuaian stok (``stock_adjustments.revalue_cost``), never edited silently. Returns the adjustments."""
+    from apps.accounting import stock_adjustments
+    product = Product.objects.get(pk=instance.pk)
+    new_product_cost = form.cleaned_data.get("cost_price", product.cost_price) if "cost_price" in form.cleaned_data \
+        else product.cost_price
+    posted = []
+    try:
+        live = {v.pk: v for v in product.variants.filter(is_active=True)}
+        if not live:
+            posted += stock_adjustments.revalue_cost(store, product=product, new_cost=new_product_cost,
+                actor=request.user)
+            return posted
+        rows = {}
+        if variants is not None and variants.is_bound:
+            for row in variants.live_forms():
+                if row.instance.pk in live:
+                    rows[row.instance.pk] = row.cleaned_data.get("cost_price")
+        for pk, variant in live.items():
+            typed = rows.get(pk, variant.cost_price)
+            new_cost = typed if typed is not None else new_product_cost
+            posted += stock_adjustments.revalue_cost(store, product=product, variant=variant, new_cost=new_cost,
+                actor=request.user)
+    except stock_adjustments.AdjustmentError as error:
+        raise ValidationError(str(error)) from error
+    return posted
+
+
 def _save_entity(request, store, section, entity, form, instance, variants):
     """Save a back-office form; for products, together with its variants."""
     saved = form.save(commit=False)
@@ -2841,8 +2874,13 @@ def _save_entity(request, store, section, entity, form, instance, variants):
             action=f"{section}.{'updated' if instance else 'created'}", object_type=entity.__name__,
             object_id=str(saved.id), details={"label": str(saved), "new_stock": saved.on_hand})
         return saved, 0
+    if entity is Product and instance is not None:
+        revalued = _revalue_changed_costs(request, store, instance, form, variants)
+    else:
+        revalued = []
     saved.save()
     form.save_m2m()
+    request.revalued_costs = revalued   # told after the whole save succeeded
     if hasattr(form, "save_uploads"):
         form.save_uploads(saved)
     if hasattr(form, "save_wholesale"):

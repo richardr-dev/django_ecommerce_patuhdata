@@ -1376,6 +1376,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   product holding stock that gets its first variant rows must divide it (row stocks add up to it, notice on the page)
   and the units move as `transfer_out`/`transfer_in` at the product's old cost, no journal (`variant_merge.move_units`).
   "Buat varian sekaligus" also takes Harga jual / Harga pokok / Stok for every new row.
+  **Harga pokok is never edited silently** (2026-12-11, user: "make sure the backend backbone is good as well";
+  `stock_adjustments.revalue_cost`, called by `views._revalue_changed_costs` before the product page saves;
+  `CostChangeTests` in `tests/test_product_save.py` with the worked example): once the books run, a new cost for a
+  product or size that still holds units posts one Penyesuaian "Koreksi salah catat" per warehouse (units out at the
+  old cost, back in at the new), so Persediaan moves by units x (new − old) against 6960 and the Kartu stok, value by
+  item and every later HPP agree (12 @ 80.000 → 90.000: +Rp120.000). Refused when units are reserved, at a mitra or in
+  open stok minus, or when the value needs approval (then via the Penyesuaian page). Before the books start, or with
+  no units, the cost is simply typed. Also refused on the product page: ticking "Produk digital" while stock is held,
+  and switching off a size that still holds stock (set it to 0 or delete the row); `inventory.stock_valuation` counts
+  a switched-off size still holding units (older data) and a product's own undivided units.
   **Full width with variants** (2026-12-10): `.pf-layout.pf-wide` (server class from `form.has_variants`,
   toggled by the script) lets the Varian table span the page under sections 1-2 while the rail stays beside them; the
   script's first refresh waits for DOMContentLoaded because the rail is parsed after it (before, a full page load never
