@@ -29,6 +29,8 @@ LABELS = {
     "pos.sale_voided": "Struk kasir dibatalkan", "pos.refund": "Retur/refund kasir",
     "pos.paid_out": "Kas keluar kasir", "pos.paid_in": "Kas masuk kasir",
     "pos.shift_variance_approved": "Selisih kas shift disetujui",
+    "flash_sale.created": "Kampanye dibuat", "flash_sale.changed": "Kampanye diubah",
+    "flash_sale.items_set": "Barang kampanye disimpan", "flash_sale.cancelled": "Kampanye dibatalkan",
 }
 
 

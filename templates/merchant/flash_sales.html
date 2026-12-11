@@ -1,0 +1,38 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Flash sale & kampanye{% endblock %}
+{% block content %}
+<div class="pg-head">
+  <div><span class="pg-kicker">Marketplace</span><h1>Flash sale & kampanye</h1>
+    <p>Siapkan flash sale Shopee, TikTok Shop, Tokopedia, Lazada atau Blibli: harga kampanye dicek terhadap potongan marketplace, kuota dicek terhadap stok (termasuk kampanye lain di waktu yang sama), dan hasilnya dihitung setelah pesanan diimpor.</p></div>
+  {% if can_edit %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="fs-new">{% icon "plus" %} Kampanye baru</button></div>{% endif %}
+</div>
+
+<form class="bb-filter" method="get"><div class="bb-track"><nav class="tabs">{% for key, text in tabs %}<a href="?tab={{ key }}" class="{% if tab == key %}on{% endif %}">{{ text }}{% for k, n in counts.items %}{% if k == key %} ({{ n }}){% endif %}{% endfor %}</a>{% endfor %}</nav></div></form>
+
+<section class="panel">
+{% if sales %}
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Kampanye</th><th>Toko</th><th>Waktu</th><th class="num">Barang</th><th class="num">Kuota</th><th>Status</th></tr></thead><tbody>
+{% for s in sales %}<tr><td><a href="{% url 'merchant-flash-sale' s.pk %}"><b>{{ s.name }}</b></a>{% if s.extra_fee_pct %}<br><small class="muted">biaya program {{ s.extra_fee_pct|floatformat:"-2" }}%</small>{% endif %}</td>
+  <td>{{ s.channel }}</td><td>{{ s.starts_at|date:"d M Y H:i" }} – {{ s.ends_at|date:"d M Y H:i" }}</td>
+  <td class="num">{{ s.items.all|length }}</td><td class="num">{{ s.units }}</td>
+  <td><span class="pill {% if s.state == 'running' %}pill-paid{% elif s.state == 'upcoming' %}pill-open{% else %}pill-cancelled{% endif %}">{{ s.state_label }}</span></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}
+<div class="empty"><p>{% if total %}Tidak ada kampanye di tab ini.{% else %}Belum ada kampanye. Buat satu sebelum flash sale dimulai: tempel SKU, harga flash sale dan kuotanya, lalu lihat mana yang rugi atau stoknya kurang.{% endif %}</p>{% if can_edit and not total %}<button type="button" class="btn-primary" data-open="fs-new">Kampanye baru</button>{% endif %}</div>
+{% endif %}
+</section>
+
+{% if can_edit %}
+<dialog id="fs-new" class="pd-dialog" aria-labelledby="fs-new-title" style="max-width:720px">
+  <form method="post" data-unsaved>{% csrf_token %}
+    <header><h2 id="fs-new-title">Kampanye baru</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      {% include "merchant/_flash_sale_fields.html" with sale=None %}
+      <label class="field"><span>Barang (boleh nanti)</span><textarea name="items" rows="5" placeholder="SKU; harga flash sale; kuota&#10;KBL-01; 80.000; 50&#10;KAOS-M; 59.000; 20"></textarea><small>Satu barang per baris; dari Excel boleh ditempel langsung (kolom SKU, harga, kuota). Produk bervarian ditulis per SKU ukuran.</small></label>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Buat kampanye</button></footer>
+  </form>
+</dialog>
+{% include "merchant/_dialog_js.html" %}
+{% endif %}
+{% endblock %}

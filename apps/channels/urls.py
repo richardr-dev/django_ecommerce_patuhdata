@@ -3,6 +3,7 @@ from django.urls import path
 from apps.tax import batch_views, exchange_views, invoice_form_views
 
 from . import (
+    flash_views,
     hub_views,
     income_views,
     mapping_views,
@@ -17,6 +18,8 @@ urlpatterns = [
     path("books/marketplace/", views.merchant_channels, name="merchant-channels"),
     path("books/marketplace/harga/", margin_views.merchant_margin_calculator, name="merchant-margin-calculator"),
     path("books/marketplace/laba/", profit_views.merchant_order_profit, name="merchant-order-profit"),
+    path("books/marketplace/flash-sale/", flash_views.merchant_flash_sales, name="merchant-flash-sales"),
+    path("books/marketplace/flash-sale/<int:sale_id>/", flash_views.merchant_flash_sale, name="merchant-flash-sale"),
     path("platform/tarif-marketplace/", margin_views.platform_marketplace_fees, name="platform-marketplace-fees"),
     path("books/sales/", views.merchant_sales, name="merchant-sales"),
     path("books/sales/stats/", views.merchant_sales_stats, name="merchant-sales-stats"),

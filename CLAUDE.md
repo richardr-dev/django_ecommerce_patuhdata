@@ -724,6 +724,25 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   kategori** (`MarketplaceCategoryFee`, panel `#kategori`, `action=categories` with `cat_<id>`, empty = follow the
   table): `for_product` takes the nearest category up the tree with a fee; `check_catalog` and `losing_sales` use it.
   Tests `PartnerTableTests`, `CategoryFeeTests`. Not built: pushing prices to the API, a Blibli import.
+- **Flash sale & kampanye marketplace** (2026-12-11, user: "cater the needs if there is a flash sale from the shopee
+  tiktokshop and others"; `channels/flash_sales.py`, `flash_views.py`, models `MarketplaceFlashSale` /
+  `MarketplaceFlashSaleItem` (migration `channels/0020`), pages Marketplace › Flash sale & kampanye
+  `/books/marketplace/flash-sale/` and `.../flash-sale/<id>/`, `channels.income` to change, `books.view` to read, audit
+  `flash_sale.*`; tests `tests/test_flash_sales.py` with the worked example). A campaign is one shop, a window, an extra
+  programme fee % and items pasted as `SKU; harga flash sale; kuota` (variant SKU / barcode / alias; a parent with sizes
+  refused; all or nothing). It **books nothing**: its orders come through the usual import / API. **Before**: `check`
+  prices each item against the Kalkulator harga table + the programme fee (category admin fee too): laba per unit,
+  margin, harga impas, Rugi / Tipis / Aman / Tanpa HPP; and the quota against free stock (less reservations and open
+  minus) **plus every other live campaign whose window overlaps** (any shop), "kurang n". **During**: with "Jaga kuota
+  dari toko lain" on, `push_stock_updates` tells the company's *other* API shops free stock less the running campaign's
+  unsold quota (`held_for_campaigns`, `pushed_stock`); its own shop gets the full stock; a cancel or the end gives it
+  back. **After**: `results` = that shop's order lines of the items with the marketplace order time in the window
+  (cancelled/refunded out, API holds shown as "diproses"): units vs quota, average price vs campaign price, HPP,
+  estimated cut + PPh, profit, margin, per day before (14 days) vs during; the real per-order cut is on Laba per pesanan
+  (linked). A past campaign may be entered afterwards to see its results; a cancelled one is closed. Beranda
+  (`recon.todo_items`) warns about campaigns starting within 7 days or running with items under harga impas or quota
+  over stock. Separate from the storefront's own "Produk flash sale" (`catalog.FlashSaleProduct`, Promosi). Not built:
+  pushing campaign prices or quotas to the marketplace API, reading Shopee's campaign file.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

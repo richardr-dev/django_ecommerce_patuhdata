@@ -1,0 +1,11 @@
+<label class="field"><span>Nama kampanye</span><input name="name" required maxlength="120" value="{{ sale.name }}" placeholder="mis. Flash Sale 12.12"></label>
+<div class="field-row">
+  <label class="field"><span>Toko marketplace</span><select name="channel" required>{% for c in shops %}<option value="{{ c.pk }}"{% if sale.channel_id == c.pk %} selected{% endif %}>{{ c }}</option>{% empty %}<option value="">Belum ada toko marketplace</option>{% endfor %}</select></label>
+  <label class="field"><span>Biaya program kampanye (%)</span><input name="extra_fee_pct" inputmode="decimal" value="{% if sale.extra_fee_pct %}{{ sale.extra_fee_pct|floatformat:"-2" }}{% endif %}" placeholder="0"><small>Potongan tambahan selama kampanye (mis. biaya program flash sale), di atas tarif di Kalkulator harga.</small></label>
+</div>
+<div class="field-row">
+  <label class="field"><span>Mulai</span><input type="datetime-local" name="starts_at" required value="{{ sale.starts_at|date:'Y-m-d\TH:i' }}"></label>
+  <label class="field"><span>Selesai</span><input type="datetime-local" name="ends_at" required value="{{ sale.ends_at|date:'Y-m-d\TH:i' }}"></label>
+</div>
+<label class="fs-guard"><input type="checkbox" name="guard" value="1"{% if not sale.pk or sale.guard_other_channels %} checked{% endif %}> <span><b>Jaga kuota dari toko lain</b>: selama kampanye berjalan, kuota yang belum terjual tidak dikirim sebagai stok ke toko marketplace lain yang terhubung API, supaya barang yang dijanjikan ke kampanye tidak terjual dua kali.</span></label>
+<label class="field"><span>Catatan</span><input name="note" maxlength="300" value="{{ sale.note }}" placeholder="opsional"></label>

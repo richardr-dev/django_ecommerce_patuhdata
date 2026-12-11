@@ -2364,3 +2364,11 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .pf-sec input[type="file"]:hover, .pf-sec input[type="file"]:focus { border-color: var(--ds-primary, #0b6fb8); outline: none; }
 .pf-sec input[type="file"]::file-selector-button { margin-right: 12px; padding: 7px 14px; border: 1px solid var(--ds-primary, #0b6fb8);
   border-radius: 8px; background: #fff; color: var(--ds-primary, #0b6fb8); font-weight: 600; cursor: pointer; }
+
+/* Flash sale & kampanye (channels/flash_sales.py) */
+.fs-guard { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 12px; font-size: 13px; line-height: 1.5; color: var(--pd-muted); }
+.fs-guard input { margin-top: 3px; width: 16px; height: 16px; flex: none; }
+.fs-guard b { color: var(--ds-ink, #012441); }
+.fs-items textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.fs-bar { height: 6px; border-radius: 99px; background: #eaf7fe; overflow: hidden; min-width: 80px; margin-top: 4px; }
+.fs-bar > i { display: block; height: 100%; background: #0b6fb8; }

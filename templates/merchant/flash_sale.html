@@ -1,0 +1,84 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}{{ sale.name }}{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-flash-sales' %}">Flash sale & kampanye</a> › <span>{{ sale.name }}</span></nav>
+<div class="dp-head"><div><h1 class="dp-title">{{ sale.name }} <span class="pill {% if state == 'running' %}pill-paid{% elif state == 'upcoming' %}pill-open{% else %}pill-cancelled{% endif %}">{{ state_label }}</span></h1>
+  <p class="dp-sub">{{ sale.channel }} · {{ sale.starts_at|date:"d M Y H:i" }} – {{ sale.ends_at|date:"d M Y H:i" }}{% if sale.extra_fee_pct %} · biaya program {{ sale.extra_fee_pct|floatformat:"-2" }}%{% endif %}{% if sale.guard_other_channels %} · kuota dijaga dari toko lain{% endif %}{% if sale.note %} · {{ sale.note }}{% endif %}</p></div>
+  <div class="dp-actions">
+    {% if state != 'upcoming' %}<a class="btn" href="{{ profit_url }}">Laba per pesanan</a>{% endif %}
+    {% if can_edit %}<button type="button" class="btn" data-open="fs-edit">Ubah</button>
+    <form method="post" data-confirm="Batalkan kampanye {{ sale.name }}? Kuotanya tidak lagi ditahan dari toko lain. Pesanan yang sudah masuk tidak berubah." data-confirm-ok="Batalkan kampanye">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn btn-danger">Batalkan</button></form>{% endif %}
+  </div></div>
+
+{% with t=check.totals %}
+<div class="tiles">
+  {% if result %}{% with r=result.totals %}
+  <div class="tile accent"><small>Terjual {% if state == 'running' %}sejauh ini{% endif %}</small><strong>{{ r.units }} dari {{ r.quota }}</strong><span>{{ r.sell_through }}% kuota{% if r.held %} · {{ r.held }} unit pesanan masih diproses{% endif %}</span></div>
+  <div class="tile"><small>Penjualan kampanye</small><strong>{{ r.value|rp }}</strong><span>{{ r.orders }} pesanan</span></div>
+  <div class="tile {% if r.profit < 0 %}warn{% endif %}"><small>Perkiraan laba</small><strong class="{% if r.profit < 0 %}stock-minus{% endif %}">{{ r.profit|rp }}</strong><span>{% if r.margin is not None %}margin {{ r.margin }}% · {% endif %}setelah HPP & potongan</span></div>
+  {% endwith %}{% else %}
+  <div class="tile accent"><small>Kuota kampanye</small><strong>{{ t.units }} unit</strong><span>{{ check.rows|length }} barang</span></div>
+  <div class="tile"><small>Potensi penjualan</small><strong>{{ t.value|rp }}</strong><span>bila semua kuota terjual</span></div>
+  <div class="tile {% if t.profit < 0 %}warn{% endif %}"><small>Potensi laba</small><strong class="{% if t.profit < 0 %}stock-minus{% endif %}">{{ t.profit|rp }}</strong><span>setelah HPP & potongan marketplace</span></div>
+  {% endif %}
+  <div class="tile {% if t.loss or t.short %}warn{% endif %}"><small>Perlu dicek</small><strong>{{ t.loss }} rugi</strong><span>{{ t.short }} stok kurang · {{ t.thin }} tipis · {{ t.nocost }} tanpa HPP</span></div>
+</div>
+
+{% if t.loss %}<p class="notice bad"><span>{{ t.loss }} barang dijual di bawah harga impas setelah potongan {{ platform_label }}{% if sale.extra_fee_pct %} dan biaya program {{ sale.extra_fee_pct|floatformat:"-2" }}%{% endif %}: setiap unit yang laku menambah rugi. Naikkan harga kampanye ke atas harga impas, atau keluarkan dari kampanye.</span></p>{% endif %}
+{% if t.short %}<p class="notice warn">{{ t.short }} barang kuotanya (ditambah kampanye lain di waktu yang sama) melebihi stok bebas. Kurangi kuota di marketplace, atau terima barang dulu{% if not sale.guard_other_channels %}; nyalakan "Jaga kuota dari toko lain" supaya toko lain tidak ikut menjualnya{% endif %}.</p>{% endif %}
+{% if check.rates.source == 'default' %}<p class="notice"><span>Potongan {{ platform_label }} masih memakai <b>perkiraan awal</b>. Cocokkan dengan Seller Center di <a href="{% url 'merchant-margin-calculator' %}?mp={{ sale.channel.platform }}">Kalkulator harga</a> supaya harga impasnya tepat.</span></p>{% endif %}
+{% endwith %}
+
+{% if result %}
+<section class="panel" id="hasil"><header><div><h2>Hasil kampanye</h2><p>Pesanan {{ sale.channel }} dengan waktu pesanan di dalam jendela kampanye{% if state == 'running' %} sampai sekarang{% endif %}. Potongan diperkirakan dari tabel Kalkulator harga ditambah biaya program; angka pasti per pesanan ada di Laba per pesanan setelah laporan penghasilan diimpor.</p></div></header>
+{% with r=result.totals %}
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th class="num">Terjual</th><th>Kuota</th><th class="num">Harga rata-rata</th><th class="num">Penjualan</th><th class="num">HPP</th><th class="num">Potongan & PPh</th><th class="num">Laba</th><th class="num">Margin</th><th class="num">Per hari sebelum</th><th class="num">Per hari kampanye</th></tr></thead><tbody>
+{% for row in result.rows %}<tr><td><b>{{ row.item.name }}</b><br><small>{{ row.item.sku }}</small></td>
+  <td class="num">{{ row.units }}{% if row.held %}<br><small>+{{ row.held }} diproses</small>{% endif %}</td>
+  <td>{{ row.sell_through }}% dari {{ row.item.quota }}<div class="fs-bar"><i style="width:{{ row.bar|stringformat:"s" }}%"></i></div>{% if row.over_quota %}<small class="stock-minus">melebihi kuota</small>{% endif %}</td>
+  <td class="num">{% if row.avg_price %}{{ row.avg_price|rp }}{% if row.off_price %}<br><small>kampanye {{ row.item.flash_price|rp }}</small>{% endif %}{% else %}-{% endif %}</td>
+  <td class="num">{{ row.value|rp }}</td><td class="num">({{ row.cost|rp }}){% if row.uncosted %}<br><small>{{ row.uncosted }} baris tanpa HPP</small>{% endif %}</td><td class="num">({{ row.cut|rp }})</td>
+  <td class="num {% if row.profit < 0 %}stock-minus{% endif %}"><b>{{ row.profit|rp }}</b></td><td class="num">{% if row.margin is not None %}{{ row.margin }}%{% else %}-{% endif %}</td>
+  <td class="num">{{ row.per_day_before }}</td><td class="num">{% if row.per_day is not None %}{{ row.per_day }}{% else %}-{% endif %}</td></tr>{% endfor %}
+<tr><td><b>Jumlah</b></td><td class="num"><b>{{ r.units }}</b>{% if r.held %}<br><small>+{{ r.held }} diproses</small>{% endif %}</td><td>{{ r.sell_through }}% dari {{ r.quota }}<div class="fs-bar"><i style="width:{{ r.bar|stringformat:"s" }}%"></i></div></td><td></td><td class="num"><b>{{ r.value|rp }}</b></td><td class="num">({{ r.cost|rp }})</td><td class="num">({{ r.cut|rp }})</td><td class="num {% if r.profit < 0 %}stock-minus{% endif %}"><b>{{ r.profit|rp }}</b></td><td class="num">{% if r.margin is not None %}{{ r.margin }}%{% endif %}</td><td colspan="2"></td></tr>
+</tbody></table></div>
+{% if r.uncosted %}<p class="notice warn">Ada barang terjual tanpa harga pokok: labanya terlihat lebih besar dari sebenarnya.</p>{% endif %}
+{% endwith %}
+</section>
+{% endif %}
+
+<section class="panel" id="periksa"><header><div><h2>Harga & stok kampanye</h2><p>Setiap harga kampanye dihitung terhadap potongan {{ platform_label }} ({{ check.rates.cut_pct|floatformat:"-2" }}% termasuk biaya program{% if check.rates.fixed_fee %} + {{ check.rates.fixed_fee|rp }} per pesanan{% endif %}, PPh {{ check.rates.pph_pct|floatformat:"-2" }}%) dan harga pokok. Stok bebas = stok gudang dikurangi reservasi dan stok minus; kuota kampanye lain yang waktunya bersamaan ikut dihitung.</p></div></header>
+{% if check.rows %}
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th class="num">Harga normal</th><th class="num">Harga kampanye</th><th class="num">HPP</th><th class="num">Laba per unit</th><th class="num">Margin</th><th class="num">Harga impas</th><th class="num">Stok bebas</th><th class="num">Kuota</th><th>Status</th></tr></thead><tbody>
+{% for row in check.rows %}<tr><td><b>{{ row.item.name }}</b><br><small>{{ row.item.sku }}{% if row.rates.category %} · admin kategori {{ row.rates.category }}{% endif %}</small></td>
+  <td class="num">{{ row.item.normal_price|rp }}</td>
+  <td class="num"><b>{{ row.item.flash_price|rp }}</b>{% if row.above_normal %}<br><small class="stock-minus">di atas harga normal</small>{% elif row.discount_pct is not None %}<br><small>diskon {{ row.discount_pct }}%</small>{% endif %}</td>
+  <td class="num">{% if row.cost %}{{ row.cost|rp }}{% else %}-{% endif %}</td>
+  <td class="num {% if row.status == 'loss' %}stock-minus{% endif %}">{% if row.quote %}{{ row.quote.profit|rp }}{% else %}-{% endif %}</td>
+  <td class="num">{% if row.quote %}{{ row.quote.margin }}%{% else %}-{% endif %}</td>
+  <td class="num">{% if row.break_even %}{{ row.break_even|rp }}{% else %}-{% endif %}</td>
+  <td class="num {% if row.free < 0 %}stock-minus{% endif %}">{{ row.free }}</td>
+  <td class="num">{{ row.item.quota }}{% if row.shared %}<br><small>+{{ row.shared }} di {{ row.shared_with|join:", " }}</small>{% endif %}{% if row.short %}<br><small class="stock-minus">kurang {{ row.short }}</small>{% endif %}</td>
+  <td><span class="pill {% if row.status == 'loss' %}pill-overdue{% elif row.status == 'ok' %}pill-paid{% else %}pill-open{% endif %}">{{ row.label }}</span></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<div class="empty"><p>Belum ada barang. Tempel SKU, harga flash sale dan kuotanya di bawah.</p></div>{% endif %}
+</section>
+
+{% if can_edit %}
+<section class="panel fs-items" id="barang"><header><div><h2>Barang kampanye</h2><p>Satu barang per baris: <b>SKU; harga flash sale; kuota</b>. Dari Excel boleh ditempel langsung. Menyimpan mengganti seluruh daftar.</p></div></header>
+<form method="post" class="dp-card-body" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="items">
+  <textarea name="items" rows="{% if check.rows|length > 6 %}12{% else %}6{% endif %}" aria-label="Barang kampanye" placeholder="KBL-01; 80.000; 50">{{ items_text }}</textarea>
+  <div class="dp-actions" style="margin-top:12px"><button class="btn-primary">Simpan & periksa</button></div>
+</form></section>
+
+<dialog id="fs-edit" class="pd-dialog" aria-labelledby="fs-edit-title" style="max-width:720px">
+  <form method="post" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="save">
+    <header><h2 id="fs-edit-title">Ubah kampanye</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>{% include "merchant/_flash_sale_fields.html" %}</div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer>
+  </form>
+</dialog>
+{% include "merchant/_dialog_js.html" %}
+{% endif %}
+{% include "merchant/_audit_card.html" %}
+{% endblock %}

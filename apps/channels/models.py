@@ -394,3 +394,54 @@ class MarketplaceCategoryFee(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["store", "platform", "category"],
             name="unique_store_marketplace_category_fee")]
+
+
+class MarketplaceFlashSale(models.Model):
+    """A flash sale or campaign the company joins on one marketplace shop (``channels/flash_sales.py``): the window,
+    the extra programme fee the marketplace takes during it, and whether the campaign's quota is kept off the other
+    shops' stock while it runs. Books nothing: the orders are imported as usual."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="marketplace_flash_sales")
+    channel = models.ForeignKey(SalesChannel, on_delete=models.PROTECT, related_name="flash_sales")
+    name = models.CharField(max_length=120)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    extra_fee_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    guard_other_channels = models.BooleanField(default=True)
+    note = models.CharField(max_length=300, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-starts_at", "-id"]
+        indexes = [models.Index(fields=["store", "starts_at"])]
+
+    def __str__(self):
+        return self.name
+
+
+class MarketplaceFlashSaleItem(models.Model):
+    """One product (or size) in a marketplace flash sale: its campaign price and the units committed to it."""
+    flash_sale = models.ForeignKey(MarketplaceFlashSale, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+")
+    variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    normal_price = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    flash_price = models.DecimalField(max_digits=14, decimal_places=2)
+    quota = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["flash_sale", "product", "variant"],
+            name="unique_flash_sale_item")]   # a product without sizes is kept once by the service
+
+    @property
+    def sku(self):
+        return self.variant.sku if self.variant_id else self.product.sku
+
+    @property
+    def name(self):
+        return f"{self.product.name} · {self.variant.name}" if self.variant_id else self.product.name
+
+    @property
+    def key(self):
+        return (self.product_id, self.variant_id)

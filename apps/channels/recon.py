@@ -256,6 +256,8 @@ def todo_items(store, today=None, *, full_books=True):
             f"(rugi {_rp(sum(row['loss'] for row in losing))})",
             "url": reverse("merchant-margin-calculator") + f"?mp={losing[0]['platform']}&status=loss",
             "action": "Atur harga →", "icon": "alert", "tone": "bad"})
+    from .flash_sales import todo_items as campaign_items
+    items += campaign_items(store)
     if full_books:
         late = 0
         for channel in shops(store):
