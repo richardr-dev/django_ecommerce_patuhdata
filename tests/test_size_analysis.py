@@ -149,7 +149,7 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.client.force_login(self.owner)
         url = reverse("merchant-analysis-dashboard")
         page = self.client.get(url + "?range=30d").content.decode()
-        for text in ("Dasbor analisis", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-detail="warna,ukuran"'):
+        for text in ("Dasbor analisis", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-detail="varian"'):
             self.assertIn(text, page)
         partial = self.client.get(url + "?range=30d&ukuran=42", HTTP_HX_REQUEST="true").content.decode()
         self.assertNotIn("<html", partial)
@@ -226,7 +226,7 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.assertEqual([r["sku"] for r in d["top_variants"]][:1], ["SPT-H-41"])
         texts = " ".join(text for _kind, text in d["findings"])
         self.assertIn("Produk paling laku: Sepatu, 11 unit", texts)
-        self.assertIn("Varian paling laku: Hitam ukuran 41", texts)
+        self.assertIn("Varian paling laku: Hitam / 41 (Sepatu)", texts)
         self.assertEqual(self.build(pelanggan=self.customer.name)["units"], 12)
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
@@ -261,13 +261,14 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.assertLess(colour.index("<b>40</b>"), colour.index("<b>41</b>"))
         product = self.client.get(url + "&detail=produk&dv=" + str(self.sepatu.pk)).content.decode()
         self.assertIn("Warna × ukuran", product)
-        variant = self.client.get(url + "&detail=warna,ukuran&dv=Hitam|41").content.decode()
-        self.assertIn("Hitam / 41", variant)
+        variant = self.client.get(url + f"&detail=varian&dv={self.v[('Hitam', '41')].pk}").content.decode()
+        self.assertIn("Hitam / 41 · Sepatu", variant)              # one variant, opened by its own id
+        self.assertNotIn("Warna × ukuran", variant)
         listing = self.client.get(url + "&detail=list&dv=province").content.decode()
         self.assertIn("Semua provinsi", listing)
         self.assertIn('data-detail="provinsi" data-value="Tanpa provinsi"', listing)
         everyone = self.client.get(url + "&detail=list&dv=variant").content.decode()
-        self.assertIn('data-detail="warna,ukuran" data-value="Hitam|41"', everyone)
+        self.assertIn(f'data-detail="varian" data-value="{self.v[("Hitam", "41")].pk}"', everyone)
         buyer = self.client.get(url + "&detail=pelanggan&dv=" + self.customer.name).content.decode()
         self.assertIn("Terakhir membeli", buyer)
         self.assertIn(reverse("merchant-sales-invoices") + "?q=", buyer)
@@ -294,3 +295,48 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.assertIn("Dasbor ini terisi sendiri", page)
         self.assertIn(reverse("merchant-invoice-batch"), page)
         self.assertNotIn('class="tiles"', page)
+
+
+class RetailVariantTests(Base):
+    """A coffee shop: Kopi Gayo is sold in 250 g, 500 g and 1 kg, ground (Bubuk) or whole beans (Biji), no colours.
+    Sold: 250 g Bubuk x4, 1 kg Bubuk x1, 500 g Biji x2 today. The dashboard has no colour card, a "Gilingan" card
+    of its own, a Gilingan x Ukuran grid, sizes by weight (250 g < 500 g < 1 kg) and variants named "Bubuk / 250 g"."""
+
+    def setUp(self):
+        super().setUp()
+        record_opening_balances(self.store)
+        self.kopi = Product.objects.create(store=self.store, sku="GAYO", name="Kopi Gayo", slug="gayo", price=90_000)
+        self.v = {}
+        for size, grind in (("250 g", "Bubuk"), ("500 g", "Biji"), ("1 kg", "Bubuk")):
+            self.v[(size, grind)] = variant = ProductVariant.objects.create(product=self.kopi,
+                name=f"{grind} / {size}", sku=f"GAYO-{grind[:2]}-{size.replace(' ', '')}", cost_price=D(50_000),
+                attributes={"Ukuran": size, "Gilingan": grind})
+            receive_goods(store=self.store, product=self.kopi, variant=variant, quantity=20, unit_cost=D(50_000))
+        rows = [{"variant": self.v[k], "qty": q, "unit_price": D(90_000)}
+            for k, q in ((("250 g", "Bubuk"), 4), (("1 kg", "Bubuk"), 1), (("500 g", "Biji"), 2))]
+        create_sales_invoice(self.store, lines=rows, buyer_name="Sari", customer=self.customer, on_credit=True)
+
+    def build(self, **params):
+        from apps.channels import insights
+        return insights.variant_dashboard(self.store, {"range": "30d", **params}, self.today)
+
+    def test_a_shop_without_colours_gets_its_own_attribute_and_weights_in_order(self):
+        d = self.build()
+        self.assertFalse(d["has_colour"])
+        self.assertEqual([r["name"] for r in d["rows"]], ["Bubuk / 250 g", "Biji / 500 g", "Bubuk / 1 kg"])
+        self.assertEqual([c["name"] for c in d["extra_cards"]], ["Gilingan"])
+        self.assertEqual({r["label"]: r["units"] for r in d["extra_cards"][0]["b"]["rows"]}, {"Bubuk": 5, "Biji": 2})
+        self.assertEqual((d["rows_axis"], d["cols_axis"]), ("a:Gilingan", "ukuran"))   # no colours: Gilingan x Ukuran
+        self.assertEqual(sorted(["1 kg", "500 g", "250 g", "100 ml", "1 L"], key=size_analysis.size_order),
+            ["100 ml", "250 g", "500 g", "1 kg", "1 L"])
+        ground = self.build(atribut="Gilingan=Bubuk")
+        self.assertEqual(ground["units"], 5)
+        self.assertEqual(ground["attribute_choices"], [("Gilingan", "Biji"), ("Gilingan", "Bubuk")])
+        one = self.build(varian=str(self.v[("500 g", "Biji")].pk))
+        self.assertEqual((one["units"], one["variant_label"]), (2, "Biji / 500 g"))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
+        self.assertIn("Gilingan terlaris", page)
+        self.assertIn("Matriks gilingan × ukuran", page)
+        self.assertNotIn("Warna terlaris", page)
+        self.assertNotIn("Tanpa varian", page)

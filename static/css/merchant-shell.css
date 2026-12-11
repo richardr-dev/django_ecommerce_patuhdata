@@ -2712,3 +2712,4 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .dd-foot { position: sticky; bottom: 0; margin-top: 22px; padding: 12px 22px; background: #fff; border-top: 1px solid #d6e6f0; }
 .dash-all-link { display: block; margin: 0 20px 16px; padding-top: 10px; border-top: 1px solid #eef3f7; font-size: 13px; font-weight: 600; color: #0b6fb8; }
 @media (max-width: 640px) { .dash-drawer { width: 100vw; border-left: 0; } .dd-mini li { grid-template-columns: minmax(0, 1fr) 60px auto 30px; } }
+.dash-axes { display: flex; flex-wrap: wrap; gap: 8px; }

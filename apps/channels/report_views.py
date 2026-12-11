@@ -384,7 +384,7 @@ DETAIL_LISTS = {   # "Lihat semua" on a Dasbor card: breakdown, the filter a row
     "category": ("kategori", "Semua kategori"), "province": ("provinsi", "Semua provinsi"),
     "variant": ("", "Semua varian"),
 }
-DETAIL_FIELDS = {"produk", "warna", "ukuran", "pelanggan", "channel", "kategori", "provinsi"}
+DETAIL_FIELDS = {"produk", "warna", "ukuran", "pelanggan", "channel", "kategori", "provinsi", "atribut", "varian"}
 
 
 def _dashboard_detail(request, store):
@@ -398,6 +398,13 @@ def _dashboard_detail(request, store):
     params = request.GET.copy()
     today = timezone.localdate()
     names = dict(Order.CHANNELS)
+    if fields == ["list"] and values[0].startswith("a:"):
+        data = insights.variant_dashboard(store, params, today)
+        card = next((e for e in data["extra_cards"] if e["dim"] == values[0]), None)
+        if not card:
+            raise Http404
+        return render(request, "merchant/_dash_detail.html", {"mode": "list", "a": data, "dim": values[0],
+            "set": "atribut", "title": f"Semua {card['name'].lower()}", "rows": card["b"]["all"]})
     if fields == ["list"] and values[0] in DETAIL_LISTS:
         dim = values[0]
         data = insights.variant_dashboard(store, params, today)
@@ -420,10 +427,15 @@ def _dashboard_detail(request, store):
             from apps.catalog.models import Category
             parts.append(str(Category.objects.filter(store=store, pk=v).first() or "Kategori") if v.isdigit()
                 else dashboard.NO_CATEGORY)
+        elif f == "atribut":
+            parts.append(v.partition("=")[2] or v)
+        elif f == "varian":
+            parts.append(f'{data["variant_label"]} · {data["all_rows"][0]["product"]}' if data["all_rows"] else "Varian")
         else:
             parts.append(v)
-    kinds = {"produk": "Produk", "warna": "Warna", "ukuran": "Ukuran", "pelanggan": "Pelanggan",
-        "channel": "Channel", "kategori": "Kategori", "provinsi": "Provinsi"}
+    kinds = {"atribut": values[fields.index("atribut")].partition("=")[0] if "atribut" in fields else "Atribut",
+        "produk": "Produk", "warna": "Warna", "ukuran": "Ukuran", "pelanggan": "Pelanggan",
+        "channel": "Channel", "kategori": "Kategori", "provinsi": "Provinsi", "varian": "Varian"}
     kind = "Varian" if set(fields) == {"warna", "ukuran"} else kinds[fields[0]]
     buyer = data["breakdowns"]["buyer"]["all"][0] if "pelanggan" in fields and data["breakdowns"]["buyer"]["all"] else None
     return render(request, "merchant/_dash_detail.html", {"mode": "item", "a": data, "fields": fields,

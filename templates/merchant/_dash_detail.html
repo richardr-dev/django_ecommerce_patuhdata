@@ -7,8 +7,8 @@
 {% if mode == "list" %}
   <p class="dd-note">{{ rows|length }} baris, diurutkan dari {{ a.measure_word }}. Klik satu baris untuk melihat rinciannya.</p>
   <ol class="dash-list dash-ranked dd-list">{% for r in rows %}
-    {% if dim == "variant" %}<li><a href="#" class="dash-row" {% if r.is_variant %}data-detail="warna,ukuran" data-value="{{ r.colour }}|{{ r.size }}"{% else %}data-detail="produk" data-value="{{ r.product_id }}"{% endif %}>
-      <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product }}{% endif %}<small>{{ r.product }} · {{ r.sku }}</small></span>
+    {% if dim == "variant" %}<li><a href="#" class="dash-row" {% if r.is_variant %}data-detail="varian" data-value="{{ r.variant_id }}"{% else %}data-detail="produk" data-value="{{ r.product_id }}"{% endif %}>
+      <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.name }}{% else %}{{ r.product }}{% endif %}<small>{{ r.product }} · {{ r.sku }}</small></span>
       <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
       <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>
     {% else %}{% if set == "pelanggan" %}{% with v=r.filter %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% elif set == "kategori" and not r.key %}{% with v="" %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% else %}{% with v=r.key %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% endif %}{% endif %}
@@ -27,7 +27,7 @@
 
   {% if has_variants %}{% if "ukuran" in fields and "warna" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Warna di ukuran "|add:title b=a.breakdowns.colour %}{% endif %}
   {% if "warna" in fields and "ukuran" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Ukuran untuk warna "|add:title b=a.size_split %}{% endif %}
-  {% if "warna" not in fields and "ukuran" not in fields %}<section class="dd-block"><h3>Warna × ukuran <small>unit terjual</small></h3>
+  {% if "warna" not in fields and "ukuran" not in fields and "varian" not in fields %}<section class="dd-block"><h3>Warna × ukuran <small>unit terjual</small></h3>
     <div class="scroll-x"><table class="sa-heat dash-heat dd-heat"><thead><tr><th scope="col"></th>{% for z in a.sizes %}<th scope="col">{{ z }}</th>{% endfor %}<th scope="col" class="num">Jumlah</th></tr></thead><tbody>
       {% for g in a.grid %}<tr><th scope="row">{{ g.colour }}</th>{% for c in g.cells %}<td class="l{{ c.level }}">{{ c.short }}</td>{% endfor %}<td class="num"><b>{% if a.measure == "unit" %}{{ g.total|floatformat:"0g" }}{% else %}{{ g.total|rp }}{% endif %}</b></td></tr>{% endfor %}
     </tbody></table></div></section>{% endif %}{% endif %}
@@ -40,8 +40,8 @@
     </tbody></table>{% if b.count > 20 %}<p class="dd-note">+{{ b.count|add:"-20" }} pembeli lain.</p>{% endif %}</section>{% endwith %}{% endif %}
 
   {% if "produk" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Produk" b=a.breakdowns.product %}{% endif %}
-  {% if has_variants and not "ukuran" in fields %}<section class="dd-block"><h3>Varian <small>{{ a.variants }} terjual</small></h3><ol class="dd-mini">
-    {% for r in a.all_rows|slice:":10" %}<li><span>{% if r.is_variant %}<b>{{ r.colour }} / {{ r.size }}</b>{% if "produk" not in fields %} <small>{{ r.product }}</small>{% endif %}{% else %}<b>{{ r.product }}</b>{% endif %}</span><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b></li>{% endfor %}</ol></section>{% endif %}
+  {% if has_variants and not "ukuran" in fields and not "varian" in fields %}<section class="dd-block"><h3>Varian <small>{{ a.variants }} terjual</small></h3><ol class="dd-mini">
+    {% for r in a.all_rows|slice:":10" %}<li><span>{% if r.is_variant %}<b>{{ r.name }}</b>{% if "produk" not in fields %} <small>{{ r.product }}</small>{% endif %}{% else %}<b>{{ r.product }}</b>{% endif %}</span><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b></li>{% endfor %}</ol></section>{% endif %}
   {% if "channel" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Channel" b=a.breakdowns.channel %}{% endif %}
   {% if "provinsi" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Provinsi" b=a.breakdowns.province %}{% endif %}
   {% endif %}

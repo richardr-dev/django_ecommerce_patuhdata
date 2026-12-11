@@ -30,27 +30,39 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", 
 
 def size_of(attributes, name, product_size):
     """The size a line was sold in: the variant's Ukuran, else the last part of an older "Hitam / 41" name,
-    else the product's own Ukuran field."""
+    else the product's own Ukuran field. Letter sizes are upper case (s = S); amounts keep their spelling
+    ("250 g", "1 kg")."""
     size = str((attributes or {}).get("Ukuran") or "").strip()
-    if not size and name and " / " in name:
+    if not size and not attributes and name and " / " in name:      # only an older row without its columns
         size = name.rsplit(" / ", 1)[1].strip()
-    return (size or (product_size or "").strip()).upper() or NO_SIZE
+    size = " ".join((size or (product_size or "").strip()).split())
+    if size.upper() in LETTER_SIZES or len(size) <= 3:       # s / xl / 2t typed in any case are one size
+        size = size.upper()
+    return size or NO_SIZE
 
 
 def colour_of(attributes, group_name, name, product_colour):
     attributes = attributes or {}
     colour = str(attributes.get("Varian") or attributes.get("Warna") or group_name or "").strip()
-    if not colour and name and " / " in name:
+    if not colour and not attributes and name and " / " in name:    # "Bubuk / 250 g" with columns is no colour
         colour = name.split(" / ", 1)[0].strip()
     return colour or (product_colour or "").strip() or NO_COLOUR
 
 
+UNITS = {"MG": 0.001, "G": 1, "GR": 1, "GRAM": 1, "KG": 1000, "ML": 1, "CL": 10, "L": 1000, "LT": 1000, "LITER": 1000,
+    "LITRE": 1000, "CC": 1, "PCS": 1, "BIJI": 1}
+
+
 def size_order(key):
-    """Natural order of sizes: numbers by value (28 … 45), letter sizes S < M < L < XL, the rest by name."""
+    """Natural order of sizes: numbers by value (28 … 45), amounts by their weight or volume (250 g < 500 g < 1 kg,
+    100 ml < 1 L), letter sizes S < M < L < XL, the rest by name."""
     text = str(key).upper()
     number = re.fullmatch(r"(\d+(?:[.,]\d+)?)", text)
     if number:
         return (0, float(number.group(1).replace(",", ".")), text)
+    amount = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*([A-Z]+)", text)
+    if amount and amount.group(2) in UNITS:
+        return (0, float(amount.group(1).replace(",", ".")) * UNITS[amount.group(2)], text)
     if text in LETTER_SIZES:
         return (1, LETTER_SIZES.index(text), text)
     return (3 if text == NO_SIZE.upper() else 2, 0, text)

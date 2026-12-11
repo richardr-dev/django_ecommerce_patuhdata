@@ -1173,6 +1173,18 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`breakdowns.colour` under that size), a colour's with "Ukuran untuk warna Magenta" in size order
   (`size_split`), a product's or province's with the warna × ukuran grid; the main page's matrix is the same view
   for everything sold. The variant card names its product only when more than one product sold.
+  **Any retail, not only fashion** (2026-12-11, user: "how do you know Hitam / 41 is universal… I want this to be
+  retail friendly"; `RetailVariantTests` in `tests/test_size_analysis.py`, a coffee shop with Ukuran 250 g / 500 g /
+  1 kg and Gilingan Biji / Bubuk): a variant's own columns beyond Varian / Warna / Ukuran (`variant.attributes`:
+  Bahan, Rasa, Gilingan…, `dashboard._extras`) get a "<kolom> terlaris" card each (up to `EXTRA_CARDS` = 3) and the
+  "Atribut lain" filter (`atribut=Gilingan=Bubuk`, `_attribute`); the grid's rows and columns are chosen (`baris` /
+  `kolom` = warna, ukuran or `a:<kolom>`, selects shown with 3+ axes; only axes that hold values; no colours →
+  first own column × Ukuran); Warna / Ukuran cards and dropdowns hide when nothing sold has them, and "Tanpa
+  ukuran/warna" is left out of those rankings with "n unit tanpa … tidak dihitung"; sizes sort by amount
+  (`size_order` `UNITS`: 250 g < 500 g < 1 kg, 100 ml < 1 L; letter sizes upper-cased, amounts keep "250 g"); a
+  variant is named from the parts it has (`dashboard.variant_name`: "Bubuk / 250 g", never "Tanpa varian / …") and
+  opens by its id (`data-detail="varian"`, filter `varian=<id>`, hidden field in the form, pill "Varian …");
+  `colour_of` / `size_of` split an older "Hitam / 41" name only when the variant has no attributes.
   **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.
