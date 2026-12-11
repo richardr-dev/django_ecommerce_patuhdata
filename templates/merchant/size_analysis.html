@@ -1,0 +1,97 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Ukuran & varian terlaris{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Ukuran &amp; varian terlaris</h1><p>Ukuran, warna, produk, atau channel mana yang paling laku, dan bagaimana trennya per hari, minggu, atau bulan. Dihitung dari invoice penjualan semua channel.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-sales-analytics' %}">Analitik penjualan</a><a class="btn" id="sa-export" href="{% url 'merchant-size-analysis' %}?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
+
+<form id="sa-filter" method="get" action="{% url 'merchant-size-analysis' %}" class="bb-filter mt-6"
+  hx-get="{% url 'merchant-size-analysis' %}" hx-target="#sa-body" hx-push-url="true" hx-swap="innerHTML"
+  hx-trigger="input changed delay:400ms from:#sa-q, change" hx-sync="this:replace">
+  <input type="hidden" name="pilih" id="sa-pick" value="{{ a.selected }}">
+  {% if product %}<input type="hidden" name="produk" value="{{ product.pk }}">{% endif %}
+  <div class="bb-filter-top">
+    <div class="sa-seg" role="radiogroup" aria-label="Lihat per">
+      {% for code, label in dims %}<label><input type="radio" name="dim" value="{{ code }}" class="peer sr-only"{% if a.dim == code %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div>
+    <div class="relative min-w-[220px] flex-1">
+      <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "search" %}</span>
+      <input type="search" id="sa-q" name="q" value="{{ q }}" autocomplete="off" placeholder="Saring produk: nama atau SKU…" aria-label="Saring produk"
+        class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
+    </div>
+    {% if categories %}<label class="relative inline-flex items-center">
+      <select name="kategori" aria-label="Kategori" class="rounded-full border-0 bg-white py-2.5 pl-4 pr-9 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:ring-blue-300 focus:ring-2 focus:ring-blue-500"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    </label>{% endif %}
+  </div>
+  <div class="bb-filter-rows">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Periode">
+      <span class="bb-filter-label">{% icon "calendar" %}Periode</span>
+      <div class="bb-chips">
+        {% for code, label in presets %}<label><input type="radio" name="range" value="{{ code }}" class="peer sr-only"{% if range_preset == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+        <span class="bb-range">
+          <label>Dari<input type="date" name="date_from" value="{{ date_from }}"></label>
+          <label>Sampai<input type="date" name="date_to" value="{{ date_to }}"></label>
+        </span>
+      </div>
+    </div>
+    {% if channel_choices|length > 1 %}
+    <div class="bb-filter-row" role="radiogroup" aria-label="Channel">
+      <span class="bb-filter-label">{% icon "store" %}Channel</span>
+      <div class="bb-chips">
+        <label><input type="radio" name="channel" value="" class="peer sr-only"{% if not channel %} checked{% endif %}><span class="bb-chip">Semua</span></label>
+        {% for code, label in channel_choices %}<label><input type="radio" name="channel" value="{{ code }}" class="peer sr-only"{% if channel == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="bb-filter-row" role="radiogroup" aria-label="Ukuran yang dihitung">
+      <span class="bb-filter-label">{% icon "bar-chart" %}Hitung</span>
+      <div class="bb-chips">
+        {% for code, label in measures %}<label><input type="radio" name="ukur" value="{{ code }}" class="peer sr-only"{% if a.measure == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+      </div>
+    </div>
+  </div>
+</form>
+
+<div id="sa-body" class="sa-body" aria-live="polite">{% include "merchant/_size_analysis_body.html" %}</div>
+<div id="sa-tip" class="sa-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  var form = document.getElementById("sa-filter"), body = document.getElementById("sa-body"), tip = document.getElementById("sa-tip");
+  var pick = document.getElementById("sa-pick");
+  function clear(name) { form.querySelectorAll('[name="' + name + '"]').forEach(function (el) { if (el.type === "radio") el.checked = false; else el.value = ""; }); }
+  function refresh() { if (window.htmx) htmx.trigger(form, "change"); else form.submit(); }
+  form.addEventListener("change", function (e) {
+    if (e.target.name === "range" && e.target.value) { clear("date_from"); clear("date_to"); }
+    if ((e.target.name === "date_from" || e.target.name === "date_to") && e.target.value) clear("range");
+    if (e.target.name === "dim") pick.value = "";       // a size is not a colour: start again on the new view
+  }, true);
+  /* controls inside the results (trend grain, sort) belong to the form through form="sa-filter" */
+  body.addEventListener("change", function (e) { if (e.target.form === form) refresh(); });
+  /* a click on a ranking row or heatmap row focuses the trend on that key; again clears it */
+  body.addEventListener("click", function (e) {
+    var el = e.target.closest("[data-pick]");
+    if (!el) return;
+    e.preventDefault();
+    pick.value = pick.value === el.dataset.pick ? "" : el.dataset.pick;
+    refresh();
+  });
+  var exp = document.getElementById("sa-export"), expBase = exp.getAttribute("href");
+  exp.addEventListener("click", function () {
+    var params = new URLSearchParams(new FormData(form));
+    body.querySelectorAll('[form="sa-filter"]:checked').forEach(function (el) { params.set(el.name, el.value); });
+    Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
+    params.set("format", "csv");
+    exp.setAttribute("href", expBase.split("?")[0] + "?" + params.toString());
+  });
+  function show(el, x, y) {
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - w - 8)) + "px";
+    tip.style.top = Math.max(8, y - h - 12) + "px";
+  }
+  body.addEventListener("mousemove", function (e) { var el = e.target.closest("[data-tip]"); if (el) show(el, e.clientX, e.clientY); else tip.hidden = true; });
+  body.addEventListener("mouseleave", function () { tip.hidden = true; });
+  body.addEventListener("focusin", function (e) { var el = e.target.closest("[data-tip]"); if (el) { var r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); } });
+  body.addEventListener("focusout", function () { tip.hidden = true; });
+})();
+</script>
+{% endblock %}

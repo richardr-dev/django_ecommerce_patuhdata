@@ -13,7 +13,7 @@ from functools import lru_cache
 from django.urls import NoReverseMatch, reverse
 
 # Sidebar groups a Starter company keeps.
-STARTER_GROUPS = frozenset({"Penjualan", "Stok & Produk", "Marketplace", "Pelanggan", "Pengaturan",
+STARTER_GROUPS = frozenset({"Analisis", "Penjualan", "Stok & Produk", "Marketplace", "Pelanggan", "Pengaturan",
     "Toko online", "Promosi"})
 # Links inside those groups that are still for the full package.
 STARTER_LOCKED_LINKS = frozenset({"merchant-quotes", "merchant-sales-orders", "merchant-deliveries",

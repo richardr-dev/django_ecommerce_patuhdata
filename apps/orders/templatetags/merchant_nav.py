@@ -38,6 +38,13 @@ class Group:
 ADMIN = frozenset({"admin"})
 
 NAV = [
+    # Right under Beranda: the questions an owner asks of the sales (which size, colour, product sells), each a
+    # page with a daily / weekly / monthly trend.
+    ("Analisis", [
+        Group("Analisis", "bar-chart", [
+            Link("Ukuran & varian terlaris", "merchant-size-analysis"),
+        ]),
+    ]),
     ("Penjualan", [
         Group("Penjualan", "receipt", [
             Link("Ringkasan penjualan", "merchant-sales", match=("=/books/sales/",
@@ -233,6 +240,7 @@ NAV = [
 # "Menu ringkas" (the default sidebar): the pages a small company uses every week. Everything else is one
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
+    "Analisis": {"Ukuran & varian terlaris"},
     "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},

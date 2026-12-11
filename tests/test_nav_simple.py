@@ -41,14 +41,14 @@ class SimpleMenuTests(TestCase):
         self.assertIn("Impor pesanan", shown)
         self.assertNotIn("Jurnal penyesuaian", shown)
         self.assertIn("Jurnal penyesuaian", nav)                  # still there for the menu search
-        self.assertLess(len(shown), 40)   # grew by Riwayat stok and Posisi stok (2026-12-08)
+        self.assertLess(len(shown), 41)   # grew by Riwayat stok, Posisi stok (2026-12-08), Analisis (2026-12-11)
         self.assertIn('data-default="simple"', nav)
         self.assertIn("Tampilkan menu lengkap", nav)
 
     def test_the_page_you_are_on_is_never_hidden(self):
         nav = nav_html(self.client.get(reverse("merchant-adjustments")))
         self.assertIn("Jurnal penyesuaian", visible_labels(nav))
-        group = re.search(r'<details class="nav-group([^"]*)" open>\s*<summary>.*?Buku besar', nav, re.S)
+        group = re.search(r'<details class="nav-group([^"]*)" open>\s*<summary>.*?Buku besar', nav, re.DOTALL)
         self.assertIsNotNone(group)
         self.assertNotIn("nav-extra", group.group(1))
 

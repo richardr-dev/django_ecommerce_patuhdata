@@ -95,6 +95,7 @@ urlpatterns = [
         name="merchant-invoice-pdf"),
     path("books/sales/analitik/", report_views.merchant_sales_analytics,
         name="merchant-sales-analytics"),
+    path("books/analisis/ukuran/", report_views.merchant_size_analysis, name="merchant-size-analysis"),
     path("books/sales/analitik/excel/", report_views.merchant_sales_analytics_xlsx,
         name="merchant-sales-analytics-xlsx"),
     path("books/sales/laporan/", report_views.merchant_sales_overview,

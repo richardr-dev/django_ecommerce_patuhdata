@@ -1044,6 +1044,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   per channel (`invoice_recap(jenis=)`, kept by `_period_bar.html keep_jenis` and the CSV), Laporan semua channel
   (`sales_report(jenis=)`) and Analitik penjualan (`apply_filters` + `_margin(jenis)`); shown once the company has a
   mitra sale (`report_views._has_mitra`).
+- **Analisis › Ukuran & varian terlaris** (2026-12-11, user: "which size 42, 41, 40 has the most sales… like Power BI
+  or Metabase… toggle daily, weekly, monthly… below the dashboard"; `channels/size_analysis.py:analyze`,
+  `report_views.merchant_size_analysis`, `/books/analisis/ukuran/` `merchant-size-analysis`, templates
+  `size_analysis.html` + `_size_analysis_body.html` (htmx), CSS block "Analisis ukuran & varian" `sa-*`, `reports.view`;
+  tests `tests/test_size_analysis.py` with the worked example). A sidebar section **Analisis** right under Beranda (in
+  `CORE` and `STARTER_GROUPS`; new analysis pages go there). Reads issued invoice lines of every channel (draft, void and
+  opening invoices out); units in base units, omzet before PPN and before the invoice discount; returns = credit-note
+  lines dated in the period. Lihat per Ukuran (variant `attributes["Ukuran"]`, else the last part of an older
+  "Hitam / 41" name, else `Product.size`, else "Tanpa ukuran") / Warna-varian / Produk / Channel; Hitung unit or omzet;
+  trend Harian / Mingguan (Monday) / Bulanan (a daily view over 92 days becomes weekly); clicking a row focuses the
+  trend on that key (`pilih`); ranking with porsi, harga rata-rata, retur, vs the same span before, stok now and
+  "stok cukup" (days at this pace); a key × time heatmap (top 15, one blue ramp); "Urutan ukuran" sorts 39 < 40 … and
+  S < M < L (`size_order`); CSV. One hue only (blue = magnitude). Books nothing.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

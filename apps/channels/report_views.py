@@ -284,3 +284,49 @@ def merchant_sales_analytics_xlsx(request):
     response["Content-Disposition"] = (f'attachment; filename="analitik-penjualan-{store.slug}-'
         f'{a["start"]:%Y%m%d}-{a["end"]:%Y%m%d}.xlsx"')
     return response
+
+
+@login_required(login_url="/login/")
+def merchant_size_analysis(request):
+    """Analisis ukuran & varian: which size, colour, product or channel sells most, with a daily / weekly /
+    monthly trend and a heatmap per size (`size_analysis.analyze`); ``?format=csv`` downloads the ranking."""
+    from apps.accounting.views import render_partial
+    from apps.catalog.models import Category, Product
+
+    from . import size_analysis
+
+    store = _staff_store(request)
+    _require_roles(request, store, REPORT_ROLES)
+    data = size_analysis.analyze(store, request.GET, timezone.localdate())
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (f'attachment; filename="analisis-{data["dim"]}-'
+            f'{data["start"]:%Y%m%d}-{data["end"]:%Y%m%d}.csv"')
+        response.write("\ufeff")
+        writer = csv.writer(response, delimiter=";")
+        writer.writerow([data["dim_label"], "Unit terjual", "Omzet (sebelum PPN)", "Invoice", "Harga rata-rata",
+            "Unit diretur", "Unit bersih", "Porsi (%)", "Periode sebelumnya", "Perubahan (%)", "Stok sekarang",
+            "Stok cukup (hari)"])
+        for r in data["rows"]:
+            writer.writerow([r["key"], r["units"], r["revenue"], r["invoices"], r["avg_price"], r["returned"], r["net"],
+                f'{r["share"]:.1f}', r["previous"], "" if r["change"] is None else f'{r["change"]:.1f}',
+                "" if r["stock"] is None else r["stock"], "" if r["cover_days"] is None else r["cover_days"]])
+        writer.writerow([])
+        writer.writerow(["Tren " + data["grain_label"].lower(), "Unit terjual", "Omzet"])
+        for s in data["series"]:
+            writer.writerow([s["start"].isoformat(), s["units"], s["revenue"]])
+        return response
+    used = set(Invoice.objects.filter(store=store).values_list("order__channel", flat=True))
+    names = dict(Order.CHANNELS)
+    product = None
+    if request.GET.get("produk"):
+        product = Product.objects.filter(store=store, pk=data.get("product_id") or 0).first()
+    return render_partial(request, "merchant/size_analysis.html", "merchant/_size_analysis_body.html",
+        _merchant_context(request, store, a=data, presets=size_analysis.PRESETS, dims=size_analysis.DIMENSIONS,
+            grains=size_analysis.GRAINS, measures=size_analysis.MEASURES, sorts=size_analysis.SORTS,
+            range_preset=request.GET.get("range") or ("" if request.GET.get("date_from") else "30d"),
+            date_from=request.GET.get("date_from", ""), date_to=request.GET.get("date_to", ""),
+            channel=request.GET.get("channel", ""), q=request.GET.get("q", ""),
+            kategori=request.GET.get("kategori", ""), product=product,
+            channel_choices=[(c, names.get(c, c)) for c, _ in Order.CHANNELS if c in used],
+            categories=Category.objects.filter(store=store).select_related("parent", "parent__parent")))

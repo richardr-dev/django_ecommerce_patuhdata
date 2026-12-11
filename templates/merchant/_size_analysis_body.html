@@ -1,0 +1,65 @@
+{% load icons books %}
+<div class="tiles">
+  <div class="tile accent"><small>Unit terjual · {{ a.label }}</small><strong>{{ a.units|floatformat:"0g" }}</strong>
+    <span>{% if a.measure == "unit" %}{% if a.change is None %}Belum ada pembanding{% else %}{% if a.change >= 0 %}▲{% else %}▼{% endif %} {{ a.change|floatformat:"0"|cut:"-" }}% dari {{ a.previous_units|floatformat:"0g" }} di {{ a.span }} hari sebelumnya{% endif %}{% else %}{{ a.returned|floatformat:"0g" }} unit diretur{% endif %}</span></div>
+  <div class="tile"><small>Omzet (sebelum PPN)</small><strong>{{ a.revenue|rp }}</strong>
+    <span>{% if a.measure == "omzet" %}{% if a.change is None %}Belum ada pembanding{% else %}{% if a.change >= 0 %}▲{% else %}▼{% endif %} {{ a.change|floatformat:"0"|cut:"-" }}% dari periode sebelumnya{% endif %}{% else %}{{ a.returned|floatformat:"0g" }} unit diretur{% endif %}</span></div>
+  <div class="tile"><small>{{ a.dim_label }} terlaris</small><strong>{% if a.top %}{{ a.top.key }}{% else %}—{% endif %}</strong>
+    <span>{% if a.top %}{{ a.top.share|floatformat:"0" }}% dari {% if a.measure == "unit" %}unit{% else %}omzet{% endif %} · {{ a.top.units|floatformat:"0g" }} unit{% else %}Belum ada penjualan{% endif %}</span></div>
+  <div class="tile"><small>{% if a.grain == "day" %}Hari{% elif a.grain == "week" %}Minggu{% else %}Bulan{% endif %} tersibuk{% if a.selected %} · {{ a.selected }}{% endif %}</small><strong>{% if a.best_bucket %}{{ a.best_bucket.label }}{% else %}—{% endif %}</strong>
+    <span>{% if a.best_bucket %}{{ a.best_bucket.units|floatformat:"0g" }} unit · {{ a.best_bucket.revenue|rp }}{% else %}—{% endif %}</span></div>
+</div>
+
+{% if not a.rows %}
+<section class="panel"><div class="dp-empty" style="padding:56px 18px"><span class="bb-bubble mx-auto mb-3 [&>svg]:h-4 [&>svg]:w-4">{% icon "bar-chart" %}</span><p class="font-semibold text-slate-800">Belum ada barang terjual pada tampilan ini.</p><p>Ubah periode, channel, atau saringan produk. Penjualan dihitung dari invoice yang sudah terbit.</p></div></section>
+{% else %}
+
+<section class="panel">
+  <header><div><h2>Tren {{ a.grain_label|lower }}{% if a.selected %} · {{ a.dim_label|lower }} {{ a.selected }}{% endif %}</h2>
+    <p>{% if a.measure == "unit" %}Unit terjual{% else %}Omzet sebelum PPN{% endif %} per {% if a.grain == "day" %}hari{% elif a.grain == "week" %}minggu (mulai Senin){% else %}bulan{% endif %}{% if a.selected %}, hanya {{ a.selected }}. <a href="#" data-pick="{{ a.selected }}">Tampilkan semua</a>{% else %}, semua {{ a.dim_label|lower }}. Klik baris di bawah untuk melihat satu {{ a.dim_label|lower }} saja.{% endif %}{% if a.grain_note %} {{ a.grain_note }}{% endif %}</p></div>
+    <div class="sa-seg" role="radiogroup" aria-label="Tren per">
+      {% for code, label in grains %}<label><input type="radio" name="grain" value="{{ code }}" form="sa-filter" class="peer sr-only"{% if a.grain == code %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div></header>
+  <div class="sa-chart">
+    <div class="sa-axis"><span>{% if a.measure == "unit" %}{{ a.series_peak|floatformat:"0g" }}{% else %}{{ a.series_peak|rp }}{% endif %}</span><span>0</span></div>
+    <div class="sa-cols" role="list" aria-label="Tren {{ a.grain_label|lower }}">
+      {% for s in a.series %}<div class="sa-col" tabindex="0" role="listitem" data-tip="{{ s.label }}{% if a.grain == 'week' %} (minggu){% endif %} · {{ s.units|floatformat:'0g' }} unit · {{ s.revenue|rp }}" aria-label="{{ s.label }}: {{ s.units|floatformat:'0' }} unit">
+        <span style="height:{{ s.height|stringformat:'s' }}%"{% if not s.value %} class="is-zero"{% endif %}></span></div>{% endfor %}
+    </div>
+    <div class="sa-ticks">{% for s in a.series %}<span>{% if s.tick %}{{ s.label }}{% endif %}</span>{% endfor %}</div>
+  </div>
+  <details class="px-5 pb-4 text-sm"><summary class="cursor-pointer text-xs font-semibold text-blue-700">Lihat sebagai tabel</summary>
+    <div class="scroll-x mt-2 max-h-64 overflow-y-auto"><table class="tbl"><thead><tr><th>{% if a.grain == "day" %}Tanggal{% elif a.grain == "week" %}Minggu mulai{% else %}Bulan{% endif %}</th><th class="num">Unit</th><th class="num">Omzet</th></tr></thead><tbody>{% for s in a.series %}<tr><td>{{ s.start|date:"d M Y" }}</td><td class="num">{{ s.units|floatformat:"0g" }}</td><td class="num">{{ s.revenue|rp }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+
+<section class="panel">
+  <header><div><h2>Peringkat per {{ a.dim_label|lower }}</h2><p>{{ a.keys }} {{ a.dim_label|lower }} terjual. Porsi dan batang dari {% if a.measure == "unit" %}unit terjual{% else %}omzet{% endif %}; "Stok cukup" = stok sekarang dibagi rata-rata terjual per hari di periode ini.</p></div>
+    {% if a.dim == "ukuran" %}<div class="sa-seg" role="radiogroup" aria-label="Urutkan">
+      {% for code, label in sorts %}<label><input type="radio" name="urut" value="{{ code }}" form="sa-filter" class="peer sr-only"{% if a.sort == code %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div>{% endif %}</header>
+  <div class="scroll-x"><table class="tbl sa-rank"><thead><tr><th>{{ a.dim_label }}</th><th class="sa-barcell">Porsi</th><th class="num">Unit</th><th class="num">Omzet</th><th class="num">Harga rata-rata</th><th class="num">Retur</th><th class="num">vs sebelumnya</th>{% if a.dim != "channel" %}<th class="num">Stok</th><th class="num">Stok cukup</th>{% endif %}</tr></thead><tbody>
+    {% for r in a.rows %}<tr class="{% if r.key == a.selected %}is-picked{% endif %}" data-no-row>
+      <td><a href="#" data-pick="{{ r.key }}" class="sa-key" title="Lihat tren {{ r.key }}">{{ r.key }}</a></td>
+      <td class="sa-barcell"><span class="sa-bar" data-tip="{{ r.key }} · {{ r.share|floatformat:'1' }}%"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span><small>{{ r.share|floatformat:"1" }}%</small></td>
+      <td class="num"><b>{{ r.units|floatformat:"0g" }}</b></td>
+      <td class="num">{{ r.revenue|rp }}</td>
+      <td class="num">{{ r.avg_price|rp }}</td>
+      <td class="num">{% if r.returned %}{{ r.returned|floatformat:"0g" }} <small>({{ r.return_pct|floatformat:"0" }}%)</small>{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
+      <td class="num">{% if r.change is None %}<span class="text-slate-400">baru</span>{% elif r.change >= 0 %}<span class="sa-up">▲ {{ r.change|floatformat:"0" }}%</span>{% else %}<span class="sa-down">▼ {{ r.change|floatformat:"0"|cut:"-" }}%</span>{% endif %}</td>
+      {% if a.dim != "channel" %}<td class="num">{% if r.stock is None %}<span class="text-slate-400">-</span>{% else %}{{ r.stock|floatformat:"0g" }}{% endif %}</td>
+      <td class="num">{% if r.cover_days is None %}{% if r.stock == 0 %}<span class="pill pill-overdue">Habis</span>{% else %}<span class="text-slate-400">-</span>{% endif %}{% elif r.cover_days < 14 %}<span class="pill pill-overdue">{{ r.cover_days }} hari</span>{% else %}{{ r.cover_days }} hari{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr><td><b>Jumlah</b></td><td></td><td class="num"><b>{{ a.units|floatformat:"0g" }}</b></td><td class="num"><b>{{ a.revenue|rp }}</b></td><td></td><td class="num">{{ a.returned|floatformat:"0g" }}</td><td></td>{% if a.dim != "channel" %}<td></td><td></td>{% endif %}</tr></tfoot></table></div>
+</section>
+
+<section class="panel">
+  <header><div><h2>{{ a.dim_label }} × waktu</h2><p>{% if a.measure == "unit" %}Unit terjual{% else %}Omzet{% endif %} per {{ a.dim_label|lower }} per {% if a.grain == "day" %}hari{% elif a.grain == "week" %}minggu{% else %}bulan{% endif %}; makin gelap makin laku.{% if a.pivot_more %} Menampilkan {{ a.pivot|length }} teratas, {{ a.pivot_more }} lainnya ada di peringkat dan CSV.{% endif %}</p></div></header>
+  <div class="scroll-x"><table class="sa-heat"><thead><tr><th scope="col">{{ a.dim_label }}</th>{% for c in a.columns %}<th scope="col">{{ c }}</th>{% endfor %}<th scope="col" class="num">Jumlah</th></tr></thead><tbody>
+    {% for row in a.pivot %}<tr{% if row.selected %} class="is-picked"{% endif %}><th scope="row"><a href="#" data-pick="{{ row.key }}">{{ row.key }}</a></th>
+      {% for c in row.cells %}<td class="l{{ c.level }}" data-tip="{{ row.key }} · {{ c.label }} · {% if a.measure == 'unit' %}{{ c.value|floatformat:'0g' }} unit{% else %}{{ c.value|rp }}{% endif %}">{% if c.value %}{% if a.measure == "unit" %}{{ c.value|floatformat:"0g" }}{% endif %}{% endif %}</td>{% endfor %}
+      <td class="num"><b>{% if a.measure == "unit" %}{{ row.total|floatformat:"0g" }}{% else %}{{ row.total|rp }}{% endif %}</b></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="sa-legend" aria-hidden="true"><span>Sedikit</span>{% for n in "12345" %}<i class="l{{ n }}"></i>{% endfor %}<span>Banyak</span></div>
+</section>
+<p class="px-1 text-xs text-slate-500">Sumber: baris invoice yang terbit (bukan draft, bukan batal, bukan saldo awal) dari semua channel. Unit dalam satuan dasar; omzet sebelum PPN dan sebelum diskon per invoice. Retur dari nota kredit yang tanggalnya di periode ini. Ukuran dibaca dari kolom Ukuran varian (atau Ukuran produk bila tanpa varian).</p>
+{% endif %}
