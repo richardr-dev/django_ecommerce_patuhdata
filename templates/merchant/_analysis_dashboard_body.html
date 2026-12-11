@@ -72,7 +72,7 @@
   <section class="panel dash-top-card">
     <header><div><h2>Varian terlaris</h2><p>Warna dan ukuran</p></div></header>
     <ol class="dash-list dash-ranked">{% for r in a.top_variants %}<li{% if r.is_variant and r.colour == a.colour and r.size == a.size %} class="is-picked"{% endif %}><a href="#" class="dash-row" {% if r.is_variant %}data-detail="warna,ukuran" data-value="{{ r.colour }}|{{ r.size }}"{% else %}data-detail="produk" data-value="{{ r.product_id }}"{% endif %} data-tip="{{ r.product }} · {{ r.sku }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }}">
-      <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product }}{% endif %}<small>{% if r.is_variant %}{{ r.product }}{% else %}{{ r.sku }}{% endif %}</small></span>
+      <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product }}{% endif %}{% if not r.is_variant %}<small>{{ r.sku }}</small>{% elif a.breakdowns.product.count > 1 %}<small>{{ r.product }}</small>{% endif %}</span>
       <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
       <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>{% endfor %}</ol><a href="#" class="dash-all-link" data-detail="list" data-value="variant">Lihat semua {{ a.variants }} →</a>
   </section>

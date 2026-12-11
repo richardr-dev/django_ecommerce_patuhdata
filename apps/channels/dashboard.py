@@ -300,6 +300,7 @@ def build(store, params, today=None):
         "category": _breakdown(cut["category"], weight, lambda k: category_names.get(k, NO_CATEGORY)),
         "buyer": _breakdown(cut["buyer"], weight, lambda k: buyer_names.get(k, NO_BUYER)),
     }
+    size_split = dict(breakdowns["size"], all=sorted(breakdowns["size"]["all"], key=lambda r: size_order(r["key"])))
     for r in breakdowns["buyer"]["all"]:
         r["invoices"] = len(buyer_invoices[r["key"]])
         r["filter"] = "" if r["label"] == NO_BUYER else r["label"]
@@ -354,7 +355,7 @@ def build(store, params, today=None):
         "active": _active(params, filters, colour, size), "breakdowns": breakdowns, "sizes": sizes, "grid": grid,
         "grid_more": max(0, len(matrix) - len(colours)),
         "best_cell": {"colour": best_cell[0], **best_cell[1]} if best_cell and best_cell[1]["value"] else None,
-        "trend": trend, "trend_peak": max((t["value"] for t in trend), default=0),
+        "size_split": size_split, "trend": trend, "trend_peak": max((t["value"] for t in trend), default=0),
         "best_bucket": best_bucket if best_bucket and best_bucket["value"] else None,
         "slow": [r for r in rows if r["low"]][:5],
         "first_sale": not rows and not _ever_sold(store),

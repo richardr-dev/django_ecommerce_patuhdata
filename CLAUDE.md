@@ -1168,7 +1168,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   buyer's "Terakhir membeli" with "Lihat invoice", and "Saring seluruh halaman dengan ini" (`window.pdAnalysisSet`).
   Every card has "Lihat semua n →" / "Rincian →" (`detail=list&dv=<product|variant|size|colour|buyer|channel|
   category|province>`, `DETAIL_LISTS`: the full ranking, each row opening its own panel; `_breakdown` keeps
-  `all`). Filter pills and Reset still use `data-set`. Tests `test_a_click_opens_the_item_*`.
+  `all`). Filter pills and Reset still use `data-set`. Tests `test_a_click_opens_the_item_*`. **Clothing view** (2026-12-11, user: "baju S, M, L,
+  colour magenta… S can have many colour, how should it be viewed"): a size's panel opens with "Warna di ukuran S"
+  (`breakdowns.colour` under that size), a colour's with "Ukuran untuk warna Magenta" in size order
+  (`size_split`), a product's or province's with the warna × ukuran grid; the main page's matrix is the same view
+  for everything sold. The variant card names its product only when more than one product sold.
   **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.

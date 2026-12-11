@@ -255,6 +255,12 @@ class VariantDashboardTests(SizeAnalysisTests):
         for text in ("Ukuran", "Pelanggan", self.customer.name, "Produk", "Sepatu", "Channel", "Provinsi",
                 'data-set="ukuran" data-value="42"', "Saring seluruh halaman dengan ini"):
             self.assertIn(text, size)
+        self.assertIn("Warna di ukuran 42", size)                  # a size opens the colours it sold in
+        colour = self.client.get(url + "&detail=warna&dv=Hitam").content.decode()
+        self.assertIn("Ukuran untuk warna Hitam", colour)          # a colour opens its sizes, in size order
+        self.assertLess(colour.index("<b>40</b>"), colour.index("<b>41</b>"))
+        product = self.client.get(url + "&detail=produk&dv=" + str(self.sepatu.pk)).content.decode()
+        self.assertIn("Warna × ukuran", product)
         variant = self.client.get(url + "&detail=warna,ukuran&dv=Hitam|41").content.decode()
         self.assertIn("Hitam / 41", variant)
         listing = self.client.get(url + "&detail=list&dv=province").content.decode()
