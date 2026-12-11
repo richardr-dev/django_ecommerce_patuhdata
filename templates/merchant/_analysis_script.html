@@ -16,12 +16,14 @@
     var input = form.querySelector('input[type=hidden][name="' + el.dataset.set + '"]');
     if (input) { input.value = input.value === el.dataset.value ? "" : el.dataset.value; refresh(); }
   });
-  var exp = document.getElementById("an-export");
-  if (exp) exp.addEventListener("click", function () {
-    var params = new URLSearchParams(new FormData(form));
-    Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
-    params.set("format", "csv");
-    exp.setAttribute("href", form.getAttribute("action") + "?" + params.toString());
+  // Download links take the filters as they are now (CSV, and the Paket analisis Excel / PDF on Ringkasan).
+  document.querySelectorAll("#an-export, [data-an-export]").forEach(function (exp) {
+    exp.addEventListener("click", function () {
+      var params = new URLSearchParams(new FormData(form));
+      Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
+      params.set("format", exp.dataset.anExport || "csv");
+      exp.setAttribute("href", form.getAttribute("action") + "?" + params.toString());
+    });
   });
   function show(el, x, y) {
     tip.textContent = el.dataset.tip; tip.hidden = false;

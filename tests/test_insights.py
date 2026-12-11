@@ -174,3 +174,32 @@ class InsightTests(Base):
         StoreStaff.objects.create(store=self.store, user=viewer, role="viewer")
         self.client.force_login(viewer)
         self.assertEqual(self.client.post(url, {"action": "digest_send"}).status_code, 403)
+
+    def test_analysis_pack_excel_and_pdf_agree_with_the_pages(self):
+        import io
+
+        from openpyxl import load_workbook
+        from pypdf import PdfReader
+
+        from apps.shops.models import AuditLog
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-overview")
+        got = self.client.get(url + "?range=30d&format=xlsx")
+        self.assertEqual(got.status_code, 200)
+        self.assertIn("paket-analisis-", got["Content-Disposition"])
+        wb = load_workbook(io.BytesIO(got.content))
+        self.assertEqual(wb.sheetnames, ["Ringkasan", "Laba per channel", "Produk ABC", "Ukuran", "Pelanggan",
+            "Restock", "Jam & hari", "Dibeli bersamaan"])
+        summary = {r[0]: r[1] for r in wb["Ringkasan"].iter_rows(values_only=True) if r[0]}
+        self.assertEqual((summary["Penjualan bersih"], summary["Laba kotor"], summary["Jumlah invoice"]),
+            (700_000, 280_000, 3))                         # the same figures as products(): Kabel 600.000 + Lampu 100.000
+        products = {r[1]: r for r in wb["Produk ABC"].iter_rows(min_row=5, values_only=True) if r[0] in ("A", "B", "C")}
+        self.assertEqual((products["Kabel"][0], products["Kabel"][4]), ("A", 600_000))
+        self.assertIn("Kipas", [r[0] for r in wb["Produk ABC"].iter_rows(values_only=True)])     # did not sell
+        pdf = self.client.get(url + "?range=30d&format=pdf")
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        text = " ".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
+        self.assertIn("PAKET ANALISIS PENJUALAN", text)
+        self.assertIn("Rp700.000", text)
+        self.assertIn("Kabel", text)
+        self.assertEqual(AuditLog.objects.filter(store=self.store, action="analysis.pack_exported").count(), 2)

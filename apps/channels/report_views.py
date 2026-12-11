@@ -426,6 +426,29 @@ def _analysis_csv(page, data):
     return response
 
 
+def _analysis_pack(request, store, kind):
+    """Paket analisis: every analysis page of the chosen period in one Excel workbook or one PDF."""
+    from apps.accounting import exports
+    from apps.shops import audit
+
+    from . import analysis_export
+
+    today = timezone.localdate()
+    data = analysis_export.collect(store, request.GET, today)
+    o = data["overview"]
+    name = f'paket-analisis-{store.slug}-{o["start"]:%Y%m%d}-{o["end"]:%Y%m%d}'
+    audit.log(store, request.user, "analysis.pack_exported", store, format=kind,
+        start=o["start"].isoformat(), end=o["end"].isoformat(), channel=request.GET.get("channel", ""))
+    if kind == "xlsx":
+        return exports.response(analysis_export.workbook(store, data), f"{name}.xlsx")
+    channel = request.GET.get("channel", "")
+    out = HttpResponse(analysis_export.pdf(store, data, today=today,
+        channel_label=dict(Order.CHANNELS).get(channel, channel), base_url=request.build_absolute_uri("/")),
+        content_type="application/pdf")
+    out["Content-Disposition"] = f'attachment; filename="{name}.pdf"'
+    return out
+
+
 def _analysis_post(request, store, page):
     """Ringkasan analisis: save the weekly email or send it now (``analysis.digest``)."""
     from django.contrib import messages
@@ -471,6 +494,8 @@ def merchant_analysis(request, page):
     data = getattr(insights, service)(store, request.GET, timezone.localdate())
     if request.GET.get("format") == "csv":
         return _analysis_csv(page, data)
+    if page == "overview" and request.GET.get("format") in ("xlsx", "pdf"):
+        return _analysis_pack(request, store, request.GET.get("format"))
     used = set(Invoice.objects.filter(store=store).values_list("order__channel", flat=True))
     names = dict(Order.CHANNELS)
     default_range = "" if request.GET.get("date_from") else ("90d" if page == "baskets" else "30d")

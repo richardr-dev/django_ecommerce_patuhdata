@@ -1,0 +1,105 @@
+{% load books %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Paket analisis {{ o.label }} · {{ company }}</title>
+<style>
+@page{size:A4;margin:14mm 13mm 16mm;@bottom-right{content:"Halaman " counter(page) " dari " counter(pages);font-size:9px;color:#5b7186}
+  @bottom-left{content:"{{ company|escapejs }} · Paket analisis {{ o.start|date:'d/m/Y' }} s.d. {{ o.end|date:'d/m/Y' }}";font-size:9px;color:#5b7186}}
+*{box-sizing:border-box}
+body{margin:0;font:10.5px/1.45 "Plus Jakarta Sans",Inter,Arial,sans-serif;color:#012441}
+.cover{border-bottom:2px solid #0b6fb8;padding:0 0 12px;margin-bottom:14px}
+.cover small{display:block;color:#0b6fb8;font-weight:700;letter-spacing:.06em;font-size:9.5px}
+.cover h1{margin:2px 0;font-size:20px;letter-spacing:-.01em}.cover p{margin:0;color:#5b7186}
+h2{margin:18px 0 2px;font-size:13.5px;page-break-after:avoid}h2+.sub{margin:0 0 8px;color:#5b7186;page-break-after:avoid}
+.two>div,.keep{page-break-inside:avoid}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{border:1px solid #d6e6f0;border-radius:10px;padding:8px 10px}
+.tile span{display:block;color:#5b7186;font-size:9px}.tile b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.tile i{font-style:normal;color:#5b7186;font-size:9px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;page-break-inside:auto}
+tr{page-break-inside:avoid}
+th{background:#eaf7fe;color:#012441;font-size:9px;font-weight:600;text-align:left;padding:5px 6px}
+td{padding:4.5px 6px;border-bottom:1px solid #eef4f8}
+.n{text-align:right;white-space:nowrap}.muted{color:#5b7186}.minus{color:#b42318}
+tr.tot td{border-top:1.5px solid #0b6fb8;font-weight:700;border-bottom:0}
+.grade{display:inline-block;width:16px;text-align:center;border-radius:4px;background:#eaf7fe;color:#0b6fb8;font-weight:700}
+.weeks{display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:1px solid #d6e6f0;margin-top:6px}
+.weeks div{flex:1;background:#0b6fb8;border-radius:3px 3px 0 0;min-height:1px}
+.weeks div.f{background:#bfe8fb}
+.wl{display:flex;gap:3px;font-size:7.5px;color:#5b7186}.wl span{flex:1;text-align:center}
+.legend{font-size:9px;color:#5b7186;margin-top:4px}.legend b{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:-1px;margin:0 3px 0 8px}
+.note{color:#5b7186;font-size:9px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.page{page-break-before:always}
+</style></head><body>
+<div class="cover"><small>PAKET ANALISIS PENJUALAN</small><h1>{{ company }}</h1>
+  <p>{{ o.label }} · {{ o.start|date:"d/m/Y" }} s.d. {{ o.end|date:"d/m/Y" }}{% if channel_label %} · channel {{ channel_label }}{% endif %} · dibuat {{ today|date:"d/m/Y" }}</p></div>
+
+<div class="tiles">
+  <div class="tile"><span>Penjualan bersih</span><b>{{ o.net|rp }}</b><i>sebelum PPN, setelah retur</i></div>
+  <div class="tile"><span>Laba kotor</span><b>{{ o.profit|rp }}</b><i>{% if o.margin is not None %}margin {{ o.margin|floatformat:1 }}%{% endif %}</i></div>
+  <div class="tile"><span>Invoice</span><b>{{ o.invoices }}</b><i>rata-rata {{ o.basket|rp }}</i></div>
+  <div class="tile"><span>Perkiraan 4 minggu</span><b>{{ o.next4|rp }}</b><i>rata-rata {{ o.weeks.per_week|rp }}/minggu</i></div>
+  <div class="tile"><span>Pembeli aktif</span><b>{{ o.active }}</b><i>{{ o.new }} baru · {{ o.repeat_pct|floatformat:0 }}% kembali</i></div>
+  <div class="tile"><span>Berisiko + tertidur</span><b>{{ o.risk }}</b><i>{{ o.champions }} pelanggan juara</i></div>
+  <div class="tile"><span>Stok habis / segera habis</span><b>{{ o.out }} / {{ o.soon }}</b><i>{{ o.to_order }} barang perlu dipesan</i></div>
+  <div class="tile"><span>Stok tidak laku</span><b>{{ o.dead_value|rp }}</b><i>{{ o.dead_count }} barang, harga pokok</i></div>
+</div>
+
+<h2>Penjualan per minggu</h2><p class="sub">Batang muda = perkiraan (rata-rata penjualan per minggu), tanpa pola musiman.</p>
+<div class="weeks">{% for w in o.weeks.weeks %}<div class="{% if w.forecast %}f{% endif %}" style="height:{{ w.height|stringformat:'s' }}%"></div>{% endfor %}</div>
+<div class="wl">{% for w in o.weeks.weeks %}<span>{{ w.label }}</span>{% endfor %}</div>
+<div class="legend"><b style="background:#0b6fb8"></b>terjual<b style="background:#bfe8fb"></b>perkiraan</div>
+
+<h2>Laba per channel</h2><p class="sub">Setelah retur, HPP, potongan marketplace, ongkir yang dibayar dan iklan.</p>
+<table><thead><tr><th>Channel</th><th class="n">Pesanan</th><th class="n">Penjualan</th><th class="n">HPP</th><th class="n">Potongan</th><th class="n">Ongkir</th><th class="n">Iklan</th><th class="n">Laba setelah iklan</th><th class="n">Margin</th></tr></thead><tbody>
+{% for r in c.rows %}<tr><td>{{ r.label }}{% if r.estimated %} *{% endif %}</td><td class="n">{{ r.orders }}</td><td class="n">{{ r.kept|rp }}</td><td class="n">{{ r.cogs|rp }}</td><td class="n">{{ r.fees|rp }}</td><td class="n">{{ r.courier|rp }}</td><td class="n">{{ r.ads|rp }}</td>
+  <td class="n{% if r.after_ads < 0 %} minus{% endif %}">{{ r.after_ads|rp }}</td><td class="n">{% if r.margin is not None %}{{ r.margin|floatformat:1 }}%{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="9" class="muted">Belum ada penjualan di periode ini.</td></tr>{% endfor %}
+{% if c.rows %}<tr class="tot"><td>Jumlah</td><td class="n">{{ c.total.orders }}</td><td class="n">{{ c.total.kept|rp }}</td><td></td><td></td><td></td><td class="n">{{ c.total.ads|rp }}</td><td class="n">{{ c.total.after_ads|rp }}</td><td class="n">{% if c.total.margin is not None %}{{ c.total.margin|floatformat:1 }}%{% endif %}</td></tr>{% endif %}
+</tbody></table>
+{% if c.general_ads %}<p class="note">Iklan umum (tanpa channel) {{ c.general_ads|rp }} → laba setelah semua iklan {{ c.after_all_ads|rp }}.</p>{% endif %}
+{% if c.total.estimated %}<p class="note">* Potongan marketplace sebagian diperkirakan dari tarif karena laporan penghasilan belum diimpor.</p>{% endif %}
+
+<div class="page"></div>
+<h2>Produk terlaris (ABC)</h2><p class="sub">Kelas A = barang yang bersama-sama membawa 80% penjualan bersih. {{ p.rows|length }} barang terjual; 20 teratas.</p>
+<table><thead><tr><th>Kelas</th><th>Barang</th><th class="n">Unit</th><th class="n">Penjualan</th><th class="n">Laba kotor</th><th class="n">Margin</th><th class="n">Perubahan</th><th class="n">Stok cukup</th></tr></thead><tbody>
+{% for r in top_products %}<tr><td><span class="grade">{{ r.grade }}</span></td><td>{{ r.label }}<br><span class="muted">{{ r.sku }}</span></td><td class="n">{{ r.units|floatformat:0 }}</td><td class="n">{{ r.net|rp }}</td><td class="n">{{ r.profit|rp }}</td>
+  <td class="n">{% if r.margin is not None %}{{ r.margin|floatformat:1 }}%{% else %}—{% endif %}</td><td class="n">{% if r.change is not None %}{{ r.change|floatformat:0 }}%{% else %}<span class="muted">baru</span>{% endif %}</td>
+  <td class="n">{% if r.cover_days is not None %}{{ r.cover_days }} hari{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="muted">Belum ada penjualan.</td></tr>{% endfor %}
+</tbody></table>
+{% if p.dead_count %}<p class="note">{{ p.dead_count }} barang tidak terjual sama sekali, stoknya bernilai {{ p.dead_value|rp }} (harga pokok). Daftarnya ada di file Excel.</p>{% endif %}
+
+<div class="two">
+<div><h2>Ukuran terlaris</h2><p class="sub">Unit terjual per ukuran, semua channel.</p>
+<table><thead><tr><th>Ukuran</th><th class="n">Unit</th><th class="n">Porsi</th><th class="n">Stok cukup</th></tr></thead><tbody>
+{% for r in top_sizes %}<tr><td><b>{{ r.key }}</b></td><td class="n">{{ r.units|floatformat:0 }}</td><td class="n">{{ r.share|floatformat:1 }}%</td><td class="n">{% if r.cover_days is not None %}{{ r.cover_days }} hari{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">Tidak ada data ukuran.</td></tr>{% endfor %}
+</tbody></table></div>
+<div><h2>Segmen pelanggan</h2><p class="sub">Dari tanggal, jumlah dan nilai belanja (RFM).</p>
+<table><thead><tr><th>Segmen</th><th class="n">Pembeli</th><th class="n">Porsi nilai</th></tr></thead><tbody>
+{% for g in cu.segments %}{% if g.count %}<tr><td><b>{{ g.label }}</b><br><span class="muted">{{ g.advice }}</span></td><td class="n">{{ g.count }}</td><td class="n">{{ g.value_share|floatformat:0 }}%</td></tr>{% endif %}
+{% empty %}<tr><td colspan="3" class="muted">Belum ada pembeli.</td></tr>{% endfor %}
+</tbody></table></div>
+</div>
+
+<h2>Perlu dipesan</h2><p class="sub">Dari kecepatan jual {{ r.base }} hari terakhir, waktu tunggu {{ r.lead }} hari dan stok untuk {{ r.cover }} hari.</p>
+<table><thead><tr><th>Barang</th><th class="n">Per hari</th><th class="n">Stok</th><th class="n">Dalam pesanan</th><th>Habis sekitar</th><th class="n">Saran pesan</th><th class="n">Nilai</th></tr></thead><tbody>
+{% for x in to_order %}<tr><td>{{ x.label }}<br><span class="muted">{{ x.sku }}</span></td><td class="n">{{ x.speed|floatformat:1 }}</td><td class="n">{{ x.stock }}</td><td class="n">{{ x.incoming }}</td><td>{% if x.runs_out %}{{ x.runs_out|date:"d/m/Y" }}{% else %}habis{% endif %}</td><td class="n"><b>{{ x.order }}</b></td><td class="n">{{ x.order_value|rp }}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">Tidak ada barang yang perlu dipesan sekarang.</td></tr>{% endfor %}
+</tbody></table>
+
+<div class="two">
+<div><h2>Waktu ramai</h2><p class="sub">Dari jam pesanan marketplace dan jam invoice dibuat.</p>
+<table><tbody>
+<tr><td>Hari paling ramai</td><td class="n"><b>{{ tm.best_day.day|default:"—" }}</b></td></tr>
+<tr><td>Jam paling ramai</td><td class="n"><b>{% if tm.best_hour %}{{ tm.best_hour.hour|stringformat:"02d" }}.00{% else %}—{% endif %}</b></td></tr>
+<tr><td>Jam paling sepi (yang ada penjualan)</td><td class="n">{% if tm.quiet_hour %}{{ tm.quiet_hour.hour|stringformat:"02d" }}.00{% else %}—{% endif %}</td></tr>
+</tbody></table></div>
+<div><h2>Sering dibeli bersamaan</h2><p class="sub">Pasangan produk pada satu invoice.</p>
+<table><thead><tr><th>Pasangan</th><th class="n">Bersamaan</th><th class="n">Lift</th></tr></thead><tbody>
+{% for x in top_pairs %}<tr><td>{{ x.a }} + {{ x.b }}</td><td class="n">{{ x.together }}</td><td class="n">{{ x.lift|floatformat:1 }}</td></tr>
+{% empty %}<tr><td colspan="3" class="muted">Belum ada pasangan yang dibeli bersamaan minimal dua kali.</td></tr>{% endfor %}
+</tbody></table></div>
+</div>
+<p class="note" style="margin-top:14px">Angka dari invoice yang terbit (draft, batal dan saldo awal tidak dihitung). Penjualan sebelum PPN. Rincian lengkap tiap bagian ada di Paket analisis Excel.</p>
+</body></html>
