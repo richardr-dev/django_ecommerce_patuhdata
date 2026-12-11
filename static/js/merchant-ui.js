@@ -21,7 +21,15 @@
   }
   // One delegated listener, so rows added later (cloned or swapped in by htmx) just work.
   document.addEventListener("input", function (event) {
-    if (event.target.matches && event.target.matches("input[data-rupiah]")) formatField(event.target);
+    if (event.target.matches && event.target.matches("input[data-rupiah]")) {
+      // A row added by a script after the page loaded was never wired: a number box cannot hold "1.250.000"
+      // (the browser empties it), so make it a text box before formatting.
+      if (event.target.type === "number") {
+        event.target.type = "text";
+        event.target.setAttribute("inputmode", "numeric");
+      }
+      formatField(event.target);
+    }
   });
   function wireRupiah(root) {
     root.querySelectorAll("input[data-rupiah]").forEach(function (input) {
@@ -39,7 +47,10 @@
   }
   document.addEventListener("submit", function (event) {
     event.target.querySelectorAll("input[data-rupiah]").forEach(function (input) {
-      input.value = digits(input.value);
+      // An unwired box still holds the server's "60000.00": drop the cents before taking the digits, or it posts
+      // 6000000.
+      var value = input.hasAttribute("data-rupiah-ready") ? input.value : String(input.value).split(/[.,]\d{1,2}$/)[0];
+      input.value = digits(value);
     });
   }, true);
 

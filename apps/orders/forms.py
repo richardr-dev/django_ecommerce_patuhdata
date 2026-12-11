@@ -234,7 +234,9 @@ class ProductForm(StyledModelForm):
         normalise_amounts(self, ("price", "compare_at_price", "cost_price"))
         for name in ("price", "compare_at_price", "cost_price"):
             if name in self.fields:
-                self.fields[name].widget.attrs["data-rupiah"] = ""
+                # A text box: a number box cannot hold "1.250.000" while typing (the browser empties it).
+                self.fields[name].widget.input_type = "text"
+                self.fields[name].widget.attrs.update({"data-rupiah": "", "inputmode": "numeric"})
         if "is_featured" in self.fields:
             self.fields["is_featured"].help_text = "Tampil di bagian produk unggulan toko online."
         placeholders = {"brand": "mis. Nike", "barcode": "EAN / UPC", "material": "mis. Kulit sintetis",
@@ -686,6 +688,7 @@ class ProductVariantRowForm(StyledModelForm):
             self.initial["cost_price"] = self.instance.product.cost_price
         normalise_amounts(self, ("price", "cost_price"))
         for name in ("price", "cost_price"):
+            self.fields[name].widget.input_type = "text"   # rows are cloned after load: never a number box
             self.fields[name].widget.attrs.update({"data-rupiah": "", "inputmode": "numeric"})
         self.fields["weight_grams"].widget.attrs["placeholder"] = "Berat produk"
         self.fields["is_active"].initial = True

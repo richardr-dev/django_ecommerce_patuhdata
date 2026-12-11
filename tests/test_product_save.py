@@ -110,3 +110,33 @@ class ProductSaveTests(TestCase):
         moved = InventoryMovement.objects.filter(source_type="variant_merge")
         self.assertEqual(sorted(moved.values_list("kind", "quantity")),
             [("transfer_in", 15), ("transfer_in", 25), ("transfer_out", 15), ("transfer_out", 25)])
+
+
+class MoneyBoxTests(TestCase):
+    """2026-12-11, user: "you make mistakes on creating the product": a variant row added with "+ Tambah varian" is
+    cloned from the page's template after load, so it was a number box that the rupiah formatting never switched to
+    text; typing 1250000 became "1.250.000", which a number box cannot hold, and the browser emptied it ("Isi harga
+    jual varian"). Every money box on the product page is a text box from the server now, and merchant-ui.js switches
+    any number box it formats."""
+
+    def test_every_money_box_on_the_product_page_is_a_text_box(self):
+        import re
+        owner = User.objects.create_user("seller-box")
+        Store.objects.create(owner=owner, name="Toko", slug="toko-box")
+        client = Client()
+        client.force_login(owner)
+        html = client.get(NEW).content.decode()
+        names = ("price", "cost_price", "compare_at_price", "variants-__prefix__-price", "variants-__prefix__-cost_price")
+        for name in names:
+            tag = re.search(rf'<input[^>]*name="{re.escape(name)}"[^>]*>', html)
+            self.assertIsNotNone(tag, name)
+            self.assertIn('type="text"', tag.group(0), name)
+            self.assertIn("data-rupiah", tag.group(0), name)
+
+    def test_the_shared_script_turns_a_number_box_into_text_before_formatting(self):
+        from pathlib import Path
+
+        from django.conf import settings
+        script = (Path(settings.BASE_DIR) / "static/js/merchant-ui.js").read_text()
+        handler = script[script.index('document.addEventListener("input"'):][:600]
+        self.assertIn('event.target.type = "text"', handler)

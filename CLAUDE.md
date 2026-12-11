@@ -1809,6 +1809,14 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
   `dp-*` (detail/document pages), `pd-dialog`, `pill pill-{status}`, `btn`, `btn-primary`.
 - **Dates in text** (messages, WhatsApp, warnings, labels built in Python): `apps.shops.dates.tgl(value, time=, year=,
   long=)` → "06 Des 2026". Never `%b` / `%B` in an f-string (English month names; a worker has no request locale).
+- **Money boxes are text boxes** (2026-12-11, user: "you make mistakes on creating the product"; `MoneyBoxTests` in
+  `tests/test_product_save.py`): a `data-rupiah` box must never be `type="number"`. Rows cloned after load (the
+  product page's "+ Tambah varian" / "Buat varian sekaligus") were never wired, so typing 1250000 became "1.250.000",
+  which a number box cannot hold: the browser emptied it and the save said "Isi harga jual varian". `ProductForm` /
+  `ProductVariantRowForm` render text boxes, `merchant-ui.js` turns any number box it formats into text, and on submit
+  an unwired box drops server cents ("60000.00") before taking the digits. Found by driving the real page in headless
+  Chrome (simple product, builder, typed rows, prices over a million, stock without cost, splitting stock into
+  variants, unchanged re-save, deleting a stocked variant): do the same after changing the product page.
 - **Amounts typed in page scripts**: a `num()` that removes every dot reads a saved "60000.00" as 6.000.000 (found
   2026-12-06 on Penyesuaian stok and Beli tunai, where a pre-filled cost went in 100× too high). Use the robust `num`
   (comma after dot = decimal comma; several dots or `.ddd` at the end = thousands; otherwise a plain decimal);
