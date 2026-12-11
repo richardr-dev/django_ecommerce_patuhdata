@@ -45,7 +45,7 @@
       {% for r in b.all|slice:":20" %}<tr><td>{% if r.customer_id %}<a href="{% url 'merchant-customer-detail' r.customer_id %}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td><td class="num">{{ r.invoices }}</td><td>{{ r.last|date:"d M" }}</td><td class="num"><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% else %}{{ r.value|rp }}{% endif %}</b></td></tr>{% endfor %}
     </tbody></table>{% if b.count > 20 %}<p class="dd-note">+{{ b.count|add:"-20" }} pembeli lain.</p>{% endif %}</section>{% endwith %}{% endif %}
 
-  {% if "produk" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Produk" b=a.breakdowns.product %}{% endif %}
+  {% if "produk" not in fields and "varian" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Produk" b=a.breakdowns.product %}{% endif %}
   {% if has_variants and not "ukuran" in fields and not "varian" in fields %}<section class="dd-block"><h3>Varian <small>{{ a.variants }} terjual</small></h3><ol class="dd-mini">
     {% for r in a.all_rows|slice:":10" %}<li><span>{% if r.is_variant %}<b>{{ r.name }}</b>{% if "produk" not in fields %} <small>{{ r.product }}</small>{% endif %}{% else %}<b>{{ r.product }}</b>{% endif %}</span><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b></li>{% endfor %}</ol></section>{% endif %}
   {% if "channel" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Channel" b=a.breakdowns.channel %}{% endif %}
