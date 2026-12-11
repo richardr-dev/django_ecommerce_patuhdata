@@ -86,7 +86,7 @@ class InsightTests(Base):
             url = reverse(name)
             page = self.client.get(url + "?range=90d")
             self.assertContains(page, text)
-            self.assertContains(page, reverse("merchant-size-analysis") + "?range=90d")   # tabs keep the period
+            self.assertContains(page, reverse("merchant-analysis-restock") + "?range=90d")   # tabs keep the period
             partial = self.client.get(url + "?range=7d", HTTP_HX_REQUEST="true")
             self.assertNotContains(partial, "<html")
             csv = self.client.get(url + "?format=csv")
@@ -203,3 +203,16 @@ class InsightTests(Base):
         self.assertIn("Rp700.000", text)
         self.assertIn("Kabel", text)
         self.assertEqual(AuditLog.objects.filter(store=self.store, action="analysis.pack_exported").count(), 2)
+
+    def test_one_page_five_subjects_and_sales_analytics_takes_the_analysis_periods(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-sales-analytics") + "?range=90d").content.decode()
+        self.assertIn("Omzet · 90 hari terakhir", page)        # 90 hari is not an invoice-list preset
+        self.assertIn("Tren &amp; channel", page)               # the Penjualan subject's analyses
+        self.assertIn(reverse("merchant-analysis-channels") + "?range=90d", page)
+        self.assertNotIn("Filter aktif", page)                  # the period is already a chip in the filter card
+        o = insights.overview(self.store, {"range": "30d"}, self.today)
+        self.assertEqual((o["best_channel"]["label"], o["losing_channels"]), ("Manual / Chat", 0))
+        overview = self.client.get(reverse("merchant-analysis-overview")).content.decode()
+        for subject in ("Ringkasan", "Penjualan", "Produk", "Pelanggan", "Stok", "channel terbaik", "asal pembeli"):
+            self.assertIn(subject, overview)

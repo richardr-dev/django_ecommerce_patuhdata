@@ -6,25 +6,31 @@
   <div class="tile"><small>Perkiraan 4 minggu ke depan</small><strong>{{ a.next4|rp }}</strong><span>dari rata-rata 4 minggu terakhir</span></div>
 </div>
 
-<div class="an-cards mt-5">
+<div class="an-cards an-cards-4 mt-5">
+  <a class="an-card" href="{% url 'merchant-analysis-channels' %}?{{ q }}">
+    <small>Penjualan · channel terbaik</small><strong>{% if a.best_channel %}{{ a.best_channel.label }}{% else %}—{% endif %}</strong>
+    <span>{% if a.best_channel %}Laba setelah iklan {{ a.best_channel.after_ads|rp }}{% if a.best_channel.margin is not None %} ({{ a.best_channel.margin|floatformat:"0" }}%){% endif %}{% else %}Belum ada penjualan{% endif %}{% if a.losing_channels %} · <b class="text-rose-700">{{ a.losing_channels }} channel rugi</b>{% endif %}</span><em>Laba per channel →</em></a>
+  <a class="an-card" href="{% url 'merchant-sales-analytics' %}?{{ q }}">
+    <small>Penjualan · asal pembeli</small><strong>{% if a.province %}{{ a.province.name }}{% else %}—{% endif %}</strong>
+    <span>{% if a.province %}{{ a.province.share|floatformat:"0" }}% omzet · {{ a.province.buyers }} pembeli{% if a.province.unknown %} · {{ a.province.unknown|rp }} tanpa alamat{% endif %}{% else %}Alamat pembeli belum tercatat{% endif %}</span><em>Tren &amp; channel →</em></a>
+  <a class="an-card" href="{% url 'merchant-analysis-timing' %}?{{ q }}">
+    <small>Penjualan · waktu teramai</small><strong>{% if a.best_day %}{{ a.best_day.day }}{% if a.best_hour %}, {{ a.best_hour.hour|stringformat:"02d" }}.00{% endif %}{% else %}—{% endif %}</strong>
+    <span>Jadwalkan promo, iklan, dan live di waktu ini</span><em>Jam &amp; hari ramai →</em></a>
+  <a class="an-card" href="{% url 'merchant-analysis-products' %}?{{ q }}">
+    <small>Produk · andalan</small><strong>{% if a.top_product %}{{ a.top_product.label }}{% else %}—{% endif %}</strong>
+    <span>{{ a.a_items }} barang kelas A membawa {{ a.a_share|floatformat:"0" }}% omzet{% if a.dead_count %} · {{ a.dead_value|rp }} stok tidak laku ({{ a.dead_count }} barang){% endif %}</span><em>ABC &amp; margin →</em></a>
+  <a class="an-card" href="{% url 'merchant-size-analysis' %}?{{ q }}">
+    <small>Produk · ukuran terlaris</small><strong>{% if a.top_size %}{{ a.top_size.key }}{% else %}—{% endif %}</strong>
+    <span>{% if a.top_size %}{{ a.top_size.share|floatformat:"0" }}% dari unit terjual · {{ a.top_size.units|floatformat:"0g" }} unit{% else %}Belum ada penjualan per ukuran{% endif %}</span><em>Ukuran &amp; varian →</em></a>
+  <a class="an-card" href="{% url 'merchant-analysis-baskets' %}">
+    <small>Produk · paket potensial</small><strong>{% if a.pair %}{{ a.pair.a }} + {{ a.pair.b }}{% else %}—{% endif %}</strong>
+    <span>{% if a.pair %}{{ a.pair.together }} kali dibeli bersama dalam 90 hari{% else %}Belum ada pasangan produk yang menonjol{% endif %}</span><em>Dibeli bersamaan →</em></a>
+  <a class="an-card" href="{% url 'merchant-analysis-customers' %}?{% if a.risk %}segmen=berisiko&{% endif %}{{ q }}">
+    <small>Pelanggan</small><strong>{{ a.champions }} juara · {{ a.risk }} mulai pergi</strong>
+    <span>{% if a.risk %}Hubungi yang berisiko pergi dan tertidur minggu ini{% else %}Tidak ada pelanggan yang mulai pergi{% endif %}</span><em>Segmen &amp; retensi →</em></a>
   <a class="an-card" href="{% url 'merchant-analysis-restock' %}{% if a.out or a.soon %}?status={% if a.out %}habis{% else %}segera{% endif %}{% endif %}">
     <small>Stok</small><strong>{% if a.out or a.soon %}{{ a.out }} habis · {{ a.soon }} segera habis{% else %}Semua aman{% endif %}</strong>
     <span>{% if a.to_order %}{{ a.to_order }} barang perlu dipesan, sekitar {{ a.order_value|rp }}{% else %}Belum ada yang perlu dipesan{% endif %}</span><em>Prakiraan &amp; restock →</em></a>
-  <a class="an-card" href="{% url 'merchant-analysis-products' %}?{{ q }}">
-    <small>Produk andalan</small><strong>{% if a.top_product %}{{ a.top_product.label }}{% else %}—{% endif %}</strong>
-    <span>{{ a.a_items }} barang kelas A membawa {{ a.a_share|floatformat:"0" }}% omzet{% if a.dead_count %} · {{ a.dead_value|rp }} stok tidak laku ({{ a.dead_count }} barang){% endif %}</span><em>Produk: ABC &amp; margin →</em></a>
-  <a class="an-card" href="{% url 'merchant-size-analysis' %}?{{ q }}">
-    <small>Ukuran terlaris</small><strong>{% if a.top_size %}{{ a.top_size.key }}{% else %}—{% endif %}</strong>
-    <span>{% if a.top_size %}{{ a.top_size.share|floatformat:"0" }}% dari unit terjual · {{ a.top_size.units|floatformat:"0g" }} unit{% else %}Belum ada penjualan per ukuran{% endif %}</span><em>Ukuran &amp; varian →</em></a>
-  <a class="an-card" href="{% url 'merchant-analysis-customers' %}?{% if a.risk %}segmen=berisiko&{% endif %}{{ q }}">
-    <small>Pelanggan</small><strong>{{ a.champions }} juara · {{ a.risk }} mulai pergi</strong>
-    <span>{% if a.risk %}Hubungi yang berisiko pergi dan tertidur minggu ini{% else %}Tidak ada pelanggan yang mulai pergi{% endif %}</span><em>Pelanggan: RFM &amp; retensi →</em></a>
-  <a class="an-card" href="{% url 'merchant-analysis-timing' %}?{{ q }}">
-    <small>Waktu teramai</small><strong>{% if a.best_day %}{{ a.best_day.day }}{% if a.best_hour %}, {{ a.best_hour.hour|stringformat:"02d" }}.00{% endif %}{% else %}—{% endif %}</strong>
-    <span>Jadwalkan promo, iklan, dan live di waktu ini</span><em>Jam &amp; hari ramai →</em></a>
-  <a class="an-card" href="{% url 'merchant-analysis-baskets' %}">
-    <small>Paket potensial</small><strong>{% if a.pair %}{{ a.pair.a }} + {{ a.pair.b }}{% else %}—{% endif %}</strong>
-    <span>{% if a.pair %}{{ a.pair.together }} kali dibeli bersama dalam 90 hari{% else %}Belum ada pasangan produk yang menonjol{% endif %}</span><em>Sering dibeli bersamaan →</em></a>
 </div>
 
 {% include "merchant/_analysis_weeks.html" with w=a.weeks base_label="4 minggu terakhir" %}

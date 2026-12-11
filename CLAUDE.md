@@ -1091,8 +1091,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   **One Analisis page** (2026-12-11, user: "combine within the one page of analisis page"): the sidebar shows one entry
   "Analisis" under Beranda (`Group(single=True)`: renders the first link only, no section heading; the other links stay
   in `NAV` so nav_access, the plan lock and sites still judge them, are rendered as hidden `.nav-find` for the menu
-  search, and light the one entry); every analysis is a tab of `ANALYSIS_TABS` (short names, wrap instead of scroll).
-  A new analysis page goes in both the group's links and `ANALYSIS_TABS`.
+  search, and light the one entry). **Five subjects** (2026-12-11, user: "rangkum all the analisis even from the sales
+  analisis… simplified"): `ANALYSIS_TABS` = Ringkasan · Penjualan (Tren & channel = Analitik penjualan, Laba per
+  channel, Jam & hari ramai) · Produk (ABC & margin, Ukuran & varian, Dibeli bersamaan) · Pelanggan (Segmen & retensi)
+  · Stok (Prakiraan & restock); a subject with several analyses shows them as pills (`sa-subtabs`). Analitik penjualan
+  uses the shared analysis filter (`_analysis_filter.html`, with the Ke mitra / Bukan mitra row) and the analysis
+  periods: `report_views._analytics_params` turns 7/30/90 hari, 12 bulan into dates for `analytics.analyze` (its Excel
+  too); "Filter aktif" leaves out what the filter card already shows. Ringkasan analisis has one card per analysis in
+  tab order, including channel terbaik (`channel_profit` best after ads, channels at a loss) and asal pembeli
+  (`insights._top_province`, share of all omzet). A new analysis page goes in the group's links and in a subject of
+  `ANALYSIS_TABS`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

@@ -206,23 +206,41 @@ def merchant_sales_analytics(request):
     from urllib.parse import urlencode
 
     from apps.accounting.views import render_partial
+    from apps.billing import modules
 
-    from .invoice_filters import PRESETS, values
+    from . import size_analysis
+    from .invoice_filters import values
 
     store = _staff_store(request)
     _require_roles(request, store, REPORT_ROLES)
     today = timezone.localdate()
-    data = analytics.analyze(store, request.GET, today)
+    params, label = _analytics_params(request, today)
+    data = analytics.analyze(store, params, today)
+    data["label"] = label
+    shown = {"range", "date_from", "date_to", "month", "channel", "jenis"}     # already chips in the filter card
+    data["active"] = [f for f in data["active"] if not shown.intersection(f["keys"])]
     used = set(Order.objects.filter(store=store).values_list("channel", flat=True))
     selected = values(request.GET, "channel")
     return render_partial(request, "merchant/sales_analytics.html", "merchant/_sales_analytics_body.html",
-        _merchant_context(request, store, a=data, presets=PRESETS,
-        range_preset=request.GET.get("range") or ("" if any(request.GET.get(k) for k in (
-            "date_from", "date_to", "month")) else "30d"),
+        _merchant_context(request, store, a=data, presets=size_analysis.PRESETS,
+        range_preset=request.GET.get("range") or ("" if request.GET.get("date_from") else "30d"),
         date_from=request.GET.get("date_from", ""), date_to=request.GET.get("date_to", ""),
-        channel_choices=[(c, n) for c, n in Order.CHANNELS if c in used], channel_selected=selected,
+        channel_choices=[(c, n) for c, n in Order.CHANNELS if c in used], channel=request.GET.get("channel", ""),
         channel_qs=urlencode([("channel", c) for c in selected]), jenis=_jenis(request), kinds=MITRA_TABS,
-        has_mitra=bool(_jenis(request)) or _has_mitra(store)))
+        has_mitra=bool(_jenis(request)) or _has_mitra(store), analysis_url=request.path,
+        full_books=modules.full_books(store)))
+
+
+def _analytics_params(request, today):
+    """Analitik penjualan sits in the Analisis page, so it takes the Analisis periods (7/30/90 hari, 12 bulan…):
+    turned into dates here for ``analytics.analyze`` (which reads the invoice list's presets)."""
+    from . import size_analysis
+    start, end, label = size_analysis.period(request.GET, today)
+    params = request.GET.copy()
+    for key in ("range", "month", "date_from", "date_to"):
+        params.pop(key, None)
+    params["date_from"], params["date_to"] = start.isoformat(), end.isoformat()
+    return params, label
 
 
 @login_required(login_url="/login/")
@@ -235,7 +253,8 @@ def merchant_sales_analytics_xlsx(request):
 
     store = _staff_store(request)
     _require_roles(request, store, REPORT_ROLES)
-    a = analytics.analyze(store, request.GET, timezone.localdate())
+    today = timezone.localdate()
+    a = analytics.analyze(store, _analytics_params(request, today)[0], today)
     book = openpyxl.Workbook()
 
     def sheet(title, header, rows, money=()):
@@ -334,16 +353,14 @@ def merchant_size_analysis(request):
 
 
 # The Analisis section: one tab strip over every analysis page (templates/merchant/_analysis_tabs.html).
-ANALYSIS_TABS = [   # the tabs of the one Analisis page (sidebar: one entry, merchant_nav Group.single)
-    ("merchant-analysis-overview", "Ringkasan"),
-    ("merchant-analysis-channels", "Laba per channel"),
-    ("merchant-analysis-products", "Produk ABC"),
-    ("merchant-size-analysis", "Ukuran & varian"),
-    ("merchant-analysis-customers", "Pelanggan"),
-    ("merchant-analysis-restock", "Restock"),
-    ("merchant-analysis-timing", "Jam & hari"),
-    ("merchant-analysis-baskets", "Dibeli bersamaan"),
-    ("merchant-sales-analytics", "Analitik penjualan"),
+ANALYSIS_TABS = [   # the one Analisis page: five subjects, each with its analyses (2026-12-11, user: "simplified")
+    ("Ringkasan", [("merchant-analysis-overview", "Ringkasan")]),
+    ("Penjualan", [("merchant-sales-analytics", "Tren & channel"), ("merchant-analysis-channels", "Laba per channel"),
+        ("merchant-analysis-timing", "Jam & hari ramai")]),
+    ("Produk", [("merchant-analysis-products", "ABC & margin"), ("merchant-size-analysis", "Ukuran & varian"),
+        ("merchant-analysis-baskets", "Dibeli bersamaan")]),
+    ("Pelanggan", [("merchant-analysis-customers", "Segmen & retensi")]),
+    ("Stok", [("merchant-analysis-restock", "Prakiraan & restock")]),
 ]
 
 ANALYSIS_PAGES = {

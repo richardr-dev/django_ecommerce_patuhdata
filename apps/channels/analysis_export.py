@@ -49,6 +49,10 @@ def summary_rows(o):
         ("Segera habis", o["soon"], "count"), ("Barang perlu dipesan", o["to_order"], "count"),
         ("Nilai saran pesan (harga pokok)", o["order_value"], "money"),
         ("Perkiraan penjualan 4 minggu ke depan", o["next4"], "money")]
+    if o.get("best_channel"):
+        rows.append(("Channel terbaik (laba setelah iklan)", o["best_channel"]["label"], "text"))
+    if o.get("province"):
+        rows.append(("Provinsi pembeli terbanyak", o["province"]["name"], "text"))
     if o["top_product"]:
         rows.append(("Barang terlaris", o["top_product"]["label"], "text"))
     if o["top_size"]:

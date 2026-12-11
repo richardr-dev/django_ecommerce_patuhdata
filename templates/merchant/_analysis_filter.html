@@ -31,6 +31,12 @@
       </div>
     </div>
     {% endif %}
+    {% if has_mitra and kinds %}
+    <div class="bb-filter-row" role="radiogroup" aria-label="Penjualan ke mitra atau bukan">
+      <span class="bb-filter-label">{% icon "users" %}Penjualan</span>
+      <div class="bb-chips">{% for code, label in kinds %}<label><input type="radio" name="jenis" value="{{ code }}" class="peer sr-only"{% if code == jenis %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}</div>
+    </div>
+    {% endif %}
     {% if measure_choices %}
     <div class="bb-filter-row" role="radiogroup" aria-label="Hitung">
       <span class="bb-filter-label">{% icon "bar-chart" %}Hitung</span>

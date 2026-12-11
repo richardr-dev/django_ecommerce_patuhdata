@@ -472,6 +472,8 @@ def overview(store, params, today=None):
     segments = {s["code"]: s for s in cust["segments"]}
     invoices = _invoices(store, prod["start"], prod["end"], params.get("channel") or "").count()
     top_product = prod["rows"][0] if prod["rows"] else None
+    chans = channel_profit(store, params, today)
+    place = _top_province(store, prod["start"], prod["end"], params.get("channel") or "", today)
     return {"start": prod["start"], "end": prod["end"], "label": prod["label"], "net": prod["net"],
         "profit": prod["profit"], "margin": prod["margin"], "invoices": invoices,
         "basket": (prod["net"] / invoices).quantize(Decimal(1), rounding=ROUND_HALF_UP) if invoices else ZERO,
@@ -484,7 +486,27 @@ def overview(store, params, today=None):
         "best_day": times["best_day"], "best_hour": times["best_hour"],
         "out": states.get("habis", 0), "soon": states.get("segera", 0), "to_order": stock["to_order"],
         "order_value": stock["order_value"], "next4": stock["weeks"]["next4"],
-        "pair": pairs["rows"][0] if pairs["rows"] else None, "weeks": stock["weeks"]}
+        "pair": pairs["rows"][0] if pairs["rows"] else None, "weeks": stock["weeks"],
+        "best_channel": chans["best"] if chans["best"] and chans["best"]["kept"] > 0 else None,
+        "losing_channels": sum(1 for r in chans["rows"] if r["after_ads"] < 0), "province": place}
+
+
+def _top_province(store, start, end, channel, today):
+    """Where most of the period's sales went (Analitik penjualan's provinces): name, its share of all the omzet, and
+    how much of the omzet has no province."""
+    from django.http import QueryDict
+
+    from . import analytics
+    params = QueryDict(mutable=True)
+    params.update({"date_from": start.isoformat(), "date_to": end.isoformat()})
+    if channel:
+        params["channel"] = channel
+    data = analytics.analyze(store, params, today)
+    if not data["provinces"]:
+        return None
+    top = data["provinces"][0]
+    return {"name": top["name"], "buyers": top["buyers"], "share": _pct(top["revenue"], data["revenue"]),
+        "unknown": data["unknown_province"]["revenue"] if data["unknown_province"] else ZERO}
 
 
 # ----------------------------------------------------------------------------------------------------------------

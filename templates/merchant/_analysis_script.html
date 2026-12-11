@@ -21,6 +21,10 @@
     exp.addEventListener("click", function () {
       var params = new URLSearchParams(new FormData(form));
       Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
+      if (exp.dataset.anHref) {                    // a download with its own address (Analitik penjualan's Excel)
+        exp.setAttribute("href", exp.dataset.anHref + "?" + params.toString());
+        return;
+      }
       params.set("format", exp.dataset.anExport || "csv");
       exp.setAttribute("href", form.getAttribute("action") + "?" + params.toString());
     });
