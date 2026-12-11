@@ -301,7 +301,18 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `DocumentSequence` "POS") gave out has no invoice (void ones count; opening invoices left out); a draft `Invoice`
   is never deleted any more (marked void, number kept); a credit note voided from its page needs a reason
   (`void_credit_note(reason=)`, `CreditNote.voided_at/voided_by/void_reason`, migration `tax/0038`, dialog `cn-void`;
-  automatic voids pass none).
+  automatic voids pass none). **Third round** (2026-12-11, "what else is needed, continue"): **back-dating** —
+  `Store.invoice_backdate_days` (migration `shops/0047`: 7 for every existing company, `provisioning.install` 7, model
+  default empty = no limit) refuses an invoice dated more than N days back unless the person has `sales.backdate`
+  (admin, manager, finance), logged `invoice.backdated` (`invoice_rules.check_backdate` in `create_from_post` and on a
+  date edit); **a Tempo sale is on a customer account** while the lock is on: `customer_for_credit` links the typed
+  name to the one customer of that name (any case), refuses when several share it, else creates one (audit
+  `customer.created`, source `invoice_tempo`); cash sales stay unlinked as before (`create_from_post` is atomic, so a
+  refused invoice leaves no customer); both set on Tampilan invoice › Aturan invoice (`set_backdate_days`);
+  **Jejak audit invoice** (`/books/sales/invoices/jejak-audit/` `merchant-invoice-audit`,
+  `salesperson_views.merchant_invoice_audit`, `invoice_rules.audit_rows` / `AUDIT_ACTIONS`, period + jenis filter,
+  CSV, print; chip on the invoice list; `reports.view` or `sales.edit`; closed to site-limited people): edits with
+  their changes, voids and payment voids with reasons, reissues, back-dates and every override.
 - **Komisi penjual in the books** (2026-12-10, user said "continue" without choosing, so the defaults: per month
   and salesperson, paid from Kas & bank; `tax/commissions.py`, model `SalesCommission` (migration `tax/0036`), panel
   "Komisi dibukukan" `#komisi` on Penjual & komisi (actions `commission_book` / `commission_pay` / `commission_void` /

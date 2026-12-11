@@ -158,6 +158,22 @@ def set_lock(store, on, *, actor=None):
     return on
 
 
+def set_backdate_days(store, value, *, actor=None):
+    """The back-dating limit typed on Aturan invoice: whole days 0-365, empty = no limit."""
+    from apps.shops.audit import log as audit_log
+    value = (value or "").strip()
+    if value and not value.isdigit():
+        raise InvoiceError("Batas tanggal mundur harus angka hari, misalnya 7.")
+    days = int(value) if value else None
+    if days is not None and days > 365:
+        raise InvoiceError("Batas tanggal mundur paling lama 365 hari.")
+    if store.invoice_backdate_days != days:
+        store.invoice_backdate_days = days
+        store.save(update_fields=["invoice_backdate_days"])
+        audit_log(store, actor, "invoice_rules.backdate_set", store, days=days if days is not None else "-")
+    return days
+
+
 def link_replacement(old, new, *, actor=None):
     """Batalkan & terbitkan ulang: the voided invoice points to the one issued in its place."""
     from apps.shops.audit import log as audit_log
@@ -198,3 +214,94 @@ def describe_changes(before, after):
     """'Jatuh tempo: 10 Des 2026 → 20 Des 2026 · Catatan: - → Kirim JNE' (empty when nothing changed)."""
     return " · ".join(f"{key}: {before.get(key, '-')} → {value}"[:300] for key, value in after.items()
         if before.get(key) != value)
+
+
+# ── Back-dated invoices ───────────────────────────────────────────────────────────────────────────────────────────
+BACKDATE_PERMISSION = "sales.backdate"
+DEFAULT_BACKDATE_DAYS = 7
+
+
+def check_backdate(store, actor, issued_on):
+    """An invoice dated more than ``Store.invoice_backdate_days`` before today is refused unless the person may
+    (``sales.backdate``); returns how many days back it is when that say-so was used (to log it), else None."""
+    from apps.shops.dates import tgl
+    from apps.shops.permissions import can
+    limit = store.invoice_backdate_days
+    if limit is None or issued_on is None:
+        return None
+    late = (timezone.localdate() - issued_on).days
+    if late <= limit:
+        return None
+    if actor is not None and can(actor, store, BACKDATE_PERMISSION):
+        return late
+    raise InvoiceError(f"Tanggal invoice {tgl(issued_on)} sudah {late} hari lalu, lebih dari batas {limit} hari. "
+        "Invoice mundur tanggal hanya boleh dibuat admin, manajer, atau keuangan.")
+
+
+def log_backdate(store, actor, invoice, late):
+    from apps.shops.audit import log as audit_log
+    audit_log(store, actor, "invoice.backdated", invoice, days=late, limit=store.invoice_backdate_days)
+
+
+# ── A credit sale belongs to a customer ───────────────────────────────────────────────────────────────────────────
+def customer_for_credit(store, *, name, company_name="", phone="", npwp="", address="", actor=None):
+    """Piutang is kept per customer (aging, statement, credit limit, reminders), so a Tempo invoice typed without
+    picking a customer is linked to the customer of that name (one exact match, any case), else to a new one."""
+    from apps.shops.audit import log as audit_log
+    from apps.shops.models import Customer
+    name = (name or "").strip()[:120]
+    if not name or name == "Pelanggan":
+        raise InvoiceError("Penjualan tempo harus atas nama pelanggan: pilih pelanggan atau isi nama pembeli.")
+    found = list(Customer.objects.filter(store=store, name__iexact=name)[:2])
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise InvoiceError(f"Ada beberapa pelanggan bernama {name}. Pilih salah satu dari daftar supaya piutangnya "
+            "masuk ke pelanggan yang benar.")
+    customer = Customer.objects.create(store=store, name=name, company_name=(company_name or "").strip()[:160],
+        phone=(phone or "").strip()[:30] if phone != "-" else "", npwp=(npwp or "")[:20],
+        address=(address or "").strip() if address != "-" else "", status=Customer.STATUS_ACTIVE)
+    audit_log(store, actor, "customer.created", customer, source="invoice_tempo")
+    return customer
+
+
+# ── Jejak audit invoice ───────────────────────────────────────────────────────────────────────────────────────────
+AUDIT_ACTIONS = {
+    "invoice.updated": "Diubah", "invoice.voided": "Dibatalkan", "invoice.payment_voided": "Pembayaran dibatalkan",
+    "invoice.reissued": "Diterbitkan ulang", "invoice.backdated": "Tanggal mundur",
+    "invoice.discount_override": "Diskon di atas batas", "invoice.credit_limit_override": "Melewati batas kredit",
+    "invoice.credit_hold_override": "Melewati tahan kredit", "invoice.salesperson_set": "Penjual diganti",
+    "invoice.early_pay_taken": "Diskon bayar cepat", "invoice.replaced_by_import": "Diganti impor",
+    "credit_note.voided": "Nota kredit dibatalkan", "invoice_rules.lock_on": "Kunci invoice dinyalakan",
+    "invoice_rules.lock_off": "Kunci invoice dimatikan",
+}
+DETAIL_LABELS = {"changes": "", "reason": "Alasan", "amount": "Jumlah", "days": "Hari mundur",
+    "replaces": "Menggantikan", "total": "Total"}
+
+
+def audit_rows(store, start, end, *, action=""):
+    """Exceptions on sales documents in a period, newest first: what changed after issue, who cancelled what and why,
+    and every rule someone was allowed past. Each row names its document."""
+    from apps.shops.models import AuditLog
+
+    from .models import CreditNote
+    logs = AuditLog.objects.filter(store=store, action__in=[action] if action in AUDIT_ACTIONS else list(
+        AUDIT_ACTIONS), created_at__date__gte=start, created_at__date__lte=end).select_related("actor").order_by(
+        "-created_at")
+    logs = list(logs[:2000])
+    invoices = {str(pk): number for pk, number in Invoice.objects.filter(store=store, pk__in=[
+        row.object_id for row in logs if row.object_type == "Invoice"]).values_list("pk", "number")}
+    notes = {str(pk): number for pk, number in CreditNote.objects.filter(store=store, pk__in=[
+        row.object_id for row in logs if row.object_type == "CreditNote"]).values_list("pk", "number")}
+    rows = []
+    for row in logs:
+        details = row.details or {}
+        if row.action == "invoice.updated" and not details.get("changes"):
+            continue   # an edit saved without a change, or one logged before changes were recorded
+        number = invoices.get(row.object_id) if row.object_type == "Invoice" else notes.get(row.object_id, "")
+        parts = [(f"{DETAIL_LABELS[key]}: " if DETAIL_LABELS[key] else "") + str(details[key])
+            for key in DETAIL_LABELS if details.get(key) not in (None, "")]
+        rows.append({"when": row.created_at, "who": row.actor.get_username() if row.actor else "Sistem",
+            "what": AUDIT_ACTIONS[row.action], "action": row.action, "kind": row.object_type,
+            "object_id": row.object_id, "number": number or "", "detail": " · ".join(parts)})
+    return rows

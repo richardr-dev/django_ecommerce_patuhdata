@@ -40,7 +40,7 @@ SITE_PAGES = frozenset({
 SITE_CLOSED = frozenset({
     "merchant-invoice-batch", "merchant-invoice-batch-job", "merchant-invoice-batch-template",
     "merchant-invoice-drafts", "merchant-invoice-draft-autosave", "merchant-invoice-returnable",
-    "merchant-invoices-combined", "merchant-invoice-exchange", "merchant-pos-settings",
+    "merchant-invoices-combined", "merchant-invoice-exchange", "merchant-pos-settings", "merchant-invoice-audit",
     "merchant-product-import", "merchant-product-import-marketplace", "merchant-product-import-template",
 })
 

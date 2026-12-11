@@ -609,10 +609,16 @@ def merchant_invoice_style(request):
     if request.method == "POST" and request.POST.get("action") == "rules":   # Aturan invoice (tax/invoice_rules.py)
         if not may_rules:
             raise Http404
-        from .invoice_rules import set_lock
+        from .invoice_rules import set_backdate_days, set_lock
+        from .services import InvoiceError
+        try:
+            set_backdate_days(store, request.POST.get("invoice_backdate_days"), actor=request.user)
+        except InvoiceError as error:
+            messages.error(request, str(error))
+            return redirect(reverse("merchant-invoice-style") + "#aturan")
         on = set_lock(store, request.POST.get("lock_issued_invoices") == "1", actor=request.user)
-        messages.success(request, "Invoice yang sudah terbit sekarang dikunci." if on else
-            "Kunci invoice setelah terbit dimatikan: jumlah invoice yang belum dibayar bisa diubah lagi.")
+        messages.success(request, "Aturan invoice disimpan. " + ("Invoice yang sudah terbit dikunci." if on else
+            "Kunci invoice setelah terbit dimatikan: jumlah invoice yang belum dibayar bisa diubah lagi."))
         return redirect(reverse("merchant-invoice-style") + "#aturan")
     form = StyleForm(request.POST or None, request.FILES or None, instance=profile)
     if request.method == "POST":

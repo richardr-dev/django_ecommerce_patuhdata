@@ -1,0 +1,31 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Jejak audit invoice{% endblock %}
+{% block content %}
+<nav class="dp-crumb" aria-label="Breadcrumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <span>Jejak audit</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Jejak audit invoice</h1>
+  <p>Semua kejadian di luar alur biasa pada invoice dan nota kredit: perubahan setelah terbit (isi lama → baru), pembatalan dengan alasannya, pembayaran yang dibatalkan, dan aturan yang dilewati dengan izin. Catatan ini tidak bisa diubah atau dihapus.</p></div>
+  <div class="dp-actions no-print"><a class="btn" href="?{{ request.GET.urlencode }}{% if request.GET %}&amp;{% endif %}format=csv" data-no-soft>{% icon "download" %} CSV</a>
+    <button type="button" class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button></div></div>
+
+<div class="no-print">{% include "merchant/_period_bar.html" %}</div>
+<form method="get" class="toolbar no-print" style="margin-top:8px">
+  <input type="hidden" name="start" value="{{ start|date:'Y-m-d' }}"><input type="hidden" name="end" value="{{ end|date:'Y-m-d' }}">
+  <label class="field" style="min-width:260px"><span>Jenis kejadian</span><select name="jenis" onchange="this.form.submit()"><option value="">Semua kejadian</option>{% for code, name in actions %}<option value="{{ code }}"{% if action == code %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+</form>
+
+<section class="panel" style="margin-top:16px">
+  <header class="panel-head"><h2>{{ label }}</h2><small>{{ rows|length }} kejadian{% for name, n in counts %} · {{ name }} {{ n }}{% endfor %}</small></header>
+  {% if rows %}
+  <div style="overflow-x:auto"><table class="tbl">
+    <thead><tr><th>Waktu</th><th>Oleh</th><th>Dokumen</th><th>Kejadian</th><th>Rincian</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td style="white-space:nowrap">{{ r.when|date:"d M Y H:i" }}</td>
+      <td>{{ r.who }}</td>
+      <td style="white-space:nowrap">{% if r.kind == "Invoice" and r.number %}<a href="{% url 'merchant-invoice-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "CreditNote" and r.number %}<a href="{% url 'merchant-credit-note-detail' r.object_id %}">{{ r.number }}</a>{% elif r.kind == "Store" %}Aturan invoice{% else %}-{% endif %}</td>
+      <td>{{ r.what }}</td>
+      <td style="max-width:520px">{{ r.detail|default:"-" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="dp-card-body"><p class="dp-help" style="margin:0">Tidak ada kejadian di luar alur biasa pada periode ini.</p></div>{% endif %}
+</section>
+{% endblock %}

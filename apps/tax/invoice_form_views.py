@@ -491,6 +491,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
             .select_related("created_by")))
 
 
+@transaction.atomic   # a customer made for a Tempo sale goes with a refused invoice
 def create_from_post(store, post, *, actor, override=False):
     """A new invoice from the form's fields (the page's POST, or a saved draft's). Raises like
     ``create_sales_invoice``; ``override`` lets a sale past the customer's credit limit through."""
@@ -498,7 +499,12 @@ def create_from_post(store, post, *, actor, override=False):
     lines = _post_lines(post, store)
     clean_lines(lines)
     on_credit = post.get("payment_status") == "credit"
+    if on_credit and customer is None and store.lock_issued_invoices:   # piutang belongs to a customer
+        customer = invoice_rules.customer_for_credit(store, name=post.get("buyer_name", ""),
+            company_name=post.get("company_name", ""), phone=post.get("phone", ""),
+            npwp=normalize_npwp(post.get("buyer_npwp", "")), address=post.get("address", ""), actor=actor)
     issued_on, due = _dates(post, on_credit, customer, store)
+    backdated = invoice_rules.check_backdate(store, actor, issued_on)   # past the limit: only with say-so
     inclusive = post.get("prices_include_tax") == "1"
     discount, rounding = _number(post.get("discount")), Decimal(0)
     if inclusive:   # prices typed with PPN in them
@@ -519,6 +525,8 @@ def create_from_post(store, post, *, actor, override=False):
         paid_to=None if on_credit else _paid_to(store, post.get("paid_to")))
     if over is not None:
         discount_limit.log_override(store, actor, invoice, over)
+    if backdated is not None:
+        invoice_rules.log_backdate(store, actor, invoice, backdated)
     return invoice
 
 
@@ -554,8 +562,10 @@ def _update_from_post(source, post, *, actor, locks, override=False):
     final = invoice_rules.locked_on_issue(source)
     # left empty: the invoice keeps its own date; a final invoice always does
     issued_on = source.issued_on if final else _issue_date(post, store, source.issued_on)
+    backdated = None
     if issued_on != source.issued_on:
         _open_period(store, issued_on)
+        backdated = invoice_rules.check_backdate(store, actor, issued_on)
     due_date = _date(post.get("due_date"), "Jatuh tempo")
     if due_date is None and source.status != Invoice.STATUS_PAID:   # still owed: it must be able to fall due
         due_date = source.due_date or issued_on + timedelta(days=DEFAULT_TERMS_DAYS)
@@ -574,6 +584,8 @@ def _update_from_post(source, post, *, actor, locks, override=False):
         actor=actor, credit_check=not override)
     if over is not None:
         discount_limit.log_override(store, actor, invoice, over)
+    if backdated is not None:
+        invoice_rules.log_backdate(store, actor, invoice, backdated)
     if post.get("paid_to"):   # a cash sale's money moved to the account it really went into
         move_settled_payment(invoice, _paid_to(store, post.get("paid_to")), actor=actor)
     if "salesperson" in post:   # attribution only: changes even after the amounts lock

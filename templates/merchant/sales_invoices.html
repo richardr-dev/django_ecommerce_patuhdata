@@ -20,6 +20,7 @@
   <a href="{% url 'merchant-invoice-new' %}?banyak=1" class="si-chip si-chip-main">{% icon "layers" %}Banyak invoice</a>
   {% if draft_count %}<a href="{% url 'merchant-invoice-new' %}#drafts" class="si-chip si-chip-main">{% icon "note" %}Draft invoice ({{ draft_count }})</a>{% endif %}
   <a href="{% url 'merchant-invoice-batch' %}" class="si-chip">{% icon "upload" %}Impor Excel</a>
+  <a href="{% url 'merchant-invoice-audit' %}" class="si-chip">{% icon "clock" %}Jejak audit</a>
   <a href="{% url 'merchant-import' %}" class="si-chip">{% icon "link" %}Impor pesanan marketplace</a>
   <a href="{% url 'merchant-quote-new' %}" class="si-chip">{% icon "note" %}Buat penawaran</a>
   <a href="{% url 'merchant-recurring-new' %}" class="si-chip">{% icon "calendar" %}Invoice berulang</a>

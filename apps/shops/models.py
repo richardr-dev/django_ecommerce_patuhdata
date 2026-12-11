@@ -54,6 +54,9 @@ class Store(models.Model):
     # longer change; a mistake is corrected by a credit note or by cancelling and issuing again. Off in the model so
     # older tests keep their editable invoices; every installed company has it on (``provisioning.install``, migration).
     lock_issued_invoices = models.BooleanField(default=False, verbose_name="Kunci invoice setelah terbit")
+    # How many days before today an invoice may be dated by someone without ``sales.backdate``; empty = no limit
+    # (model default, so older tests stay as they were; 7 for every installed company).
+    invoice_backdate_days = models.PositiveSmallIntegerField(null=True, blank=True)
     show_store_name = models.BooleanField(default=True,
         help_text="Matikan jika logo sudah memuat nama toko.")
     # The most an invoice may be discounted (line discounts + invoice discount, % of the lines before discount) by

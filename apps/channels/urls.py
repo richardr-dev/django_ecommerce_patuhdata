@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.tax import batch_views, exchange_views, invoice_form_views
+from apps.tax import batch_views, exchange_views, invoice_form_views, salesperson_views
 
 from . import (
     flash_views,
@@ -52,6 +52,8 @@ urlpatterns = [
         name="merchant-channel-stock"),
     path("books/sales/invoices/new/", invoice_form_views.merchant_invoice_form,
         name="merchant-invoice-new"),
+    path("books/sales/invoices/jejak-audit/", salesperson_views.merchant_invoice_audit,
+        name="merchant-invoice-audit"),
     path("books/sales/invoices/draft/", invoice_form_views.merchant_invoice_drafts,
         name="merchant-invoice-drafts"),
     path("books/sales/invoices/retur-bisa/", invoice_form_views.merchant_invoice_returnable,

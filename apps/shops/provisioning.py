@@ -94,7 +94,7 @@ def install(*, store_name, slug, owner_name, owner_email="", owner_phone="", leg
     # and the next receipt covers it. The company can switch it off on Pengaturan › Stok minus.
     store = Store.objects.create(owner=owner, organization=organization, name=store_name, slug=slug,
         support_phone=owner_phone, support_email=owner_email, allow_negative_stock=True,
-        lock_issued_invoices=True)
+        lock_issued_invoices=True, invoice_backdate_days=7)
     if trial_days:
         from .trial import start_trial
         start_trial(store, trial_days)

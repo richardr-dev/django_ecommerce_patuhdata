@@ -229,3 +229,30 @@ def merchant_sales_detail(request):
         start=start, end=end, label=label, preset=preset, presets=PRESETS, group=report["group"],
         group_label=sales_detail.GROUPS[report["group"]],
         person=person, salespeople=list(salespeople.active(store))))
+
+
+@login_required(login_url=LOGIN)
+def merchant_invoice_audit(request):
+    """Jejak audit invoice: every change after issue, cancellation (with its reason) and rule someone was allowed
+    past, for the accountant or auditor (tax/invoice_rules.audit_rows)."""
+    from .invoice_rules import AUDIT_ACTIONS, audit_rows
+    store = _staff_store(request)
+    _require_roles(request, store, permissions.roles("reports.view") | permissions.roles("sales.edit"))
+    start, end, label, preset = _period(request)
+    action = request.GET.get("jenis", "")
+    rows = audit_rows(store, start, end, action=action)
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="jejak-audit-invoice-{start}-{end}.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Waktu", "Oleh", "Dokumen", "Nomor", "Kejadian", "Rincian"])
+        for row in rows:
+            writer.writerow([timezone.localtime(row["when"]).strftime("%d/%m/%Y %H:%M"), row["who"],
+                "Nota kredit" if row["kind"] == "CreditNote" else "Invoice", row["number"], row["what"], row["detail"]])
+        return response
+    counts = {}
+    for row in rows:
+        counts[row["what"]] = counts.get(row["what"], 0) + 1
+    return render(request, "merchant/invoice_audit.html", _merchant_context(request, store, rows=rows,
+        counts=sorted(counts.items()), start=start, end=end, label=label, preset=preset, presets=PRESETS,
+        actions=sorted(AUDIT_ACTIONS.items(), key=lambda item: item[1]), action=action))

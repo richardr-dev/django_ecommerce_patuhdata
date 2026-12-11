@@ -13,6 +13,8 @@ LABELS = {
     "invoice.created": "Invoice dibuat", "invoice.updated": "Invoice diubah",
     "invoice.paid": "Pembayaran dicatat", "invoice.voided": "Invoice dibatalkan",
     "invoice.payment_voided": "Pembayaran invoice dibatalkan", "invoice.reissued": "Diterbitkan ulang (pengganti)",
+    "invoice.backdated": "Invoice bertanggal mundur (disetujui)",
+    "invoice_rules.backdate_set": "Batas tanggal mundur invoice diubah",
     "invoice_rules.lock_on": "Kunci invoice setelah terbit dinyalakan",
     "invoice_rules.lock_off": "Kunci invoice setelah terbit dimatikan",
     "invoice.sent": "Invoice dikirim", "bill.created": "Tagihan dibuat", "bill.paid": "Pembayaran tagihan",

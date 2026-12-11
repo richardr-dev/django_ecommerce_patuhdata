@@ -1,6 +1,7 @@
 """A sales invoice is final once issued (tax/invoice_rules.py), as in an ERP: lines, amounts, date and the buyer's
 tax identity stay as issued; corrections go through a credit note or Batalkan & terbitkan ulang; a void needs a
 reason and never takes received money back silently (the payment is cancelled first)."""
+from datetime import timedelta
 from decimal import Decimal
 
 from django.urls import reverse
@@ -222,3 +223,76 @@ class AuditTrailOfInvoiceTests(Base):
         note.refresh_from_db()
         self.assertEqual((note.status, note.void_reason, note.voided_by), ("void", "Salah jumlah retur", self.owner))
         self.assertEqual(self.on_hand(self.kabel), 98)
+
+
+class BackdateAndCustomerTests(Base):
+    """Two more ERP controls: an invoice dated past the company's limit needs admin / manager / finance (and is
+    logged); a Tempo sale is always on a customer's account (piutang per customer, credit limit)."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+
+        from apps.shops.models import StoreStaff
+        self.store.lock_issued_invoices, self.store.invoice_backdate_days = True, 7
+        self.store.save(update_fields=["lock_issued_invoices", "invoice_backdate_days"])
+        self.clerk = User.objects.create_user("bd-clerk", password="x")
+        StoreStaff.objects.create(store=self.store, user=self.clerk, role="ops")
+
+    def post(self, user, *, days_ago=0, credit=True, customer=None, name="Budi", idem="bd"):
+        self.client.force_login(user)
+        return self.client.post(reverse("merchant-invoice-new"), {"idem": idem, "buyer_name": name,
+            "customer_id": str(customer.pk) if customer else "",
+            "issued_on": (self.today - timedelta(days=days_ago)).isoformat(),
+            "payment_status": "credit" if credit else "paid", "channel": "manual",
+            "product[]": [str(self.kabel.pk)], "description[]": [""], "qty[]": ["1"], "unit_price[]": ["100000"],
+            "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""]}, follow=True)
+
+    def test_a_back_dated_invoice_needs_a_manager(self):
+        response = self.post(self.clerk, days_ago=10, customer=self.customer)
+        self.assertContains(response, "lebih dari batas 7 hari")
+        self.assertFalse(Invoice.objects.exists())
+        self.post(self.clerk, days_ago=7, customer=self.customer, idem="bd2")   # within the limit
+        self.assertEqual(Invoice.objects.count(), 1)
+        self.post(self.owner, days_ago=10, customer=self.customer, idem="bd3")   # the owner may, and it is logged
+        late = Invoice.objects.get(issued_on=self.today - timedelta(days=10))
+        self.assertTrue(AuditLog.objects.filter(action="invoice.backdated", object_id=str(late.pk),
+            details__days="10").exists())
+        rows = invoice_rules.audit_rows(self.store, self.today, self.today)
+        self.assertEqual([(r["what"], r["number"]) for r in rows], [("Tanggal mundur", late.number)])
+
+    def test_a_tempo_sale_is_on_a_customer_account(self):
+        from apps.shops.models import Customer
+        self.post(self.owner, name="budi")   # the existing customer, any case
+        invoice = Invoice.objects.get()
+        self.assertEqual(invoice.order.customer, self.customer)
+        self.post(self.owner, name="Toko Baru Jaya", idem="c2")   # a new name becomes a customer
+        newcomer = Customer.objects.get(store=self.store, name="Toko Baru Jaya")
+        self.assertEqual(Invoice.objects.get(order__customer=newcomer).buyer_name, "Toko Baru Jaya")
+        self.post(self.owner, name="Pembeli Tunai", credit=False, idem="c3")   # a cash sale stays unlinked
+        self.assertFalse(Customer.objects.filter(store=self.store, name="Pembeli Tunai").exists())
+
+    def test_a_refused_tempo_sale_leaves_no_customer_behind(self):
+        from apps.shops.models import Customer
+        self.post(self.clerk, days_ago=30, name="Orang Baru")
+        self.assertFalse(Customer.objects.filter(store=self.store, name="Orang Baru").exists())
+
+    def test_the_audit_page_and_the_rules_panel(self):
+        self.client.force_login(self.owner)
+        invoice = self.invoice()
+        invoice_rules.void_by_person(invoice, reason="Salah pelanggan", actor=self.owner)
+        page = self.client.get(reverse("merchant-invoice-audit"))
+        self.assertContains(page, "Salah pelanggan")
+        self.assertContains(page, invoice.number)
+        csv_page = self.client.get(reverse("merchant-invoice-audit") + "?format=csv")
+        self.assertIn("Salah pelanggan", csv_page.content.decode())
+        style = reverse("merchant-invoice-style")
+        self.client.post(style, {"action": "rules", "lock_issued_invoices": "1", "invoice_backdate_days": "14"})
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.invoice_backdate_days, 14)
+        self.client.post(style, {"action": "rules", "lock_issued_invoices": "1", "invoice_backdate_days": "abc"})
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.invoice_backdate_days, 14)
+        self.client.post(style, {"action": "rules", "lock_issued_invoices": "1", "invoice_backdate_days": ""})
+        self.store.refresh_from_db()
+        self.assertIsNone(self.store.invoice_backdate_days)
