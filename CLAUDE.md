@@ -793,7 +793,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   estimated cut + PPh, profit, margin, per day before (14 days) vs during; the real per-order cut is on Laba per pesanan
   (linked). A past campaign may be entered afterwards to see its results; a cancelled one is closed. Beranda
   (`recon.todo_items`) warns about campaigns starting within 7 days or running with items under harga impas or quota
-  over stock. Separate from the storefront's own "Produk flash sale" (`catalog.FlashSaleProduct`, Promosi). Not built:
+  over stock. **On the Dasbor analisis and in the short menu** (2026-12-12, user: "what about the flash sale, what
+  happened to the latest"): "Flash sale & kampanye" is in `CORE["Marketplace"]`, and the Dasbor's Penjualan section
+  has a card `#flash-sale` from `flash_sales.latest` (campaigns running now with results so far, else the one that
+  ended last, plus the next one with its price check; cancelled never; `LatestCampaignTests`). Separate from the storefront's own "Produk flash sale" (`catalog.FlashSaleProduct`, Promosi). Not built:
   pushing campaign prices or quotas to the marketplace API, reading Shopee's campaign file.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never

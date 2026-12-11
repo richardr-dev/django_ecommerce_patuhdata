@@ -387,3 +387,18 @@ class SizeRunTests(SizeAnalysisTests):
         self.assertIn("Ukuran putus: 42", values)
         kaos_only = self.client.get(url + f"&produk={self.kaos.pk}").content.decode()
         self.assertNotIn('id="kurva-ukuran"', kaos_only)      # nothing sold in sizes: no panel
+
+    def test_the_latest_campaign_is_on_the_dashboard(self):
+        from django.utils import timezone
+
+        from apps.channels import flash_sales
+        from apps.channels.models import SalesChannel
+        shop = SalesChannel.objects.create(store=self.store, platform="shopee", name="Shopee Toko")
+        now = timezone.now()
+        flash_sales.save(self.store, channel_id=shop.pk, name="Harbolnas 12.12", starts_at=now + datetime.timedelta(days=1),
+            ends_at=now + datetime.timedelta(days=1, hours=2), extra_fee_pct="5")
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
+        self.assertIn('id="flash-sale"', page)
+        self.assertIn("Harbolnas 12.12", page)
+        self.assertIn("Akan datang", page)

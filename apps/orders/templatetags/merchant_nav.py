@@ -260,7 +260,7 @@ CORE = {
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
     "Pajak": {"PPN & PPh", "Pajak marketplace"},
     "Marketplace": {"Bulan marketplace", "Toko marketplace", "Impor pesanan", "Penghasilan & biaya",
-        "Rekonsiliasi marketplace", "Laba per pesanan"},
+        "Rekonsiliasi marketplace", "Laba per pesanan", "Flash sale & kampanye"},
     "Mitra konsinyasi": {"Daftar mitra", "Settlement"},
     "Pelanggan": {"Semua pelanggan"},
     "Pengaturan": {"Semua perusahaan", "Pembayaran", "Staf & akses", "Paket langganan"},

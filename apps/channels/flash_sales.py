@@ -373,3 +373,28 @@ def todo_items(store, now=None):
             items.append({"count": found["short"], "label": f"barang kampanye \"{sale.name}\" kuotanya melebihi stok",
                 "url": url, "action": "Periksa →", "icon": "alert", "tone": "warn"})
     return items
+
+
+LATEST_SHOWN = 3
+
+
+def latest(store, now=None):
+    """The Dasbor analisis's campaign card: every campaign running now, else the one that ended last, then the next
+    one to come (at most ``LATEST_SHOWN``), each with its results so far and its price check."""
+    now = now or timezone.now()
+    live = MarketplaceFlashSale.objects.filter(store=store, cancelled_at__isnull=True).select_related("channel",
+        "store")
+    picked = list(live.filter(starts_at__lte=now, ends_at__gte=now).order_by("ends_at")[:LATEST_SHOWN])
+    if not picked:
+        picked = list(live.filter(ends_at__lt=now).order_by("-ends_at")[:1])
+    picked += list(live.filter(starts_at__gt=now).order_by("starts_at")[:max(LATEST_SHOWN - len(picked), 0)][:1])
+    out = []
+    for sale in picked:
+        state = status(sale, now)
+        row = {"sale": sale, "status": state, "status_label": STATUS_LABELS[state]}
+        if state == "upcoming":
+            row["check"] = check(sale)["totals"]
+        else:
+            row["totals"] = results(sale, now)["totals"]
+        out.append(row)
+    return out

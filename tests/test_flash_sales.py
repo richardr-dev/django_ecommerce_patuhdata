@@ -232,3 +232,26 @@ class PageTests(Base):
         client = Client()
         client.force_login(other)
         self.assertEqual(client.get(f"/books/marketplace/flash-sale/{sale.pk}/").status_code, 404)
+
+
+class LatestCampaignTests(Base):
+    """The Dasbor analisis shows the campaigns that matter now: those running (with what they sold so far), else
+    the one that ended last, and the next one to come (with its price check); a cancelled one never."""
+
+    def test_running_then_next_and_never_cancelled(self):
+        self.campaign(name="Payday", start=self.now - timedelta(days=5))
+        running = self.campaign(name="12.12", start=self.now - timedelta(hours=1), end=self.now + timedelta(hours=3))
+        self.sell(self.shopee, self.kabel, 4, D(80_000), self.now - timedelta(minutes=30))
+        upcoming = self.campaign(name="Harbolnas", start=self.now + timedelta(days=2))
+        flash_sales.cancel(self.campaign(name="Batal", start=self.now - timedelta(minutes=10)))
+        found = flash_sales.latest(self.store, self.now)
+        self.assertEqual([(f["sale"].pk, f["status"]) for f in found], [(running.pk, "running"),
+            (upcoming.pk, "upcoming")])
+        self.assertEqual((found[0]["totals"]["units"], found[0]["totals"]["quota"]), (4, 80))
+        self.assertIn("loss", found[1]["check"])
+        MarketplaceFlashSale.objects.filter(pk=running.pk).update(ends_at=self.now - timedelta(minutes=1))
+        self.assertEqual([f["sale"].pk for f in flash_sales.latest(self.store, self.now)], [running.pk, upcoming.pk])
+
+    def test_it_is_in_the_short_menu(self):
+        from apps.orders.templatetags import merchant_nav
+        self.assertIn("Flash sale & kampanye", merchant_nav.CORE["Marketplace"])

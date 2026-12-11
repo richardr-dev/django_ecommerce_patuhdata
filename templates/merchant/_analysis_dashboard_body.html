@@ -66,6 +66,23 @@
     <tr class="dash-total"><td><b>Jumlah</b></td><td class="num">{{ x.channels.total.orders|floatformat:"0g" }}</td><td class="num">{{ x.channels.total.kept|rp }}</td><td></td><td></td><td></td><td class="num"><b>{{ x.channels.total.after_ads|rp }}</b></td><td class="num">{% if x.channels.total.margin is not None %}{{ x.channels.total.margin|floatformat:"1" }}%{% endif %}</td></tr>
   </tbody></table></div>
 </section>{% endif %}
+{% if flash %}<section class="panel" id="flash-sale">
+  <header><div><h2>Flash sale & kampanye</h2><p>Kampanye marketplace yang sedang berjalan, yang terakhir selesai, dan yang berikutnya. Laba sudah dikurangi HPP, potongan marketplace + biaya program, dan PPh (perkiraan dari tarif).</p></div>
+    <a href="{% url 'merchant-flash-sales' %}" class="btn">Semua kampanye</a></header>
+  <div class="scroll-x"><table class="tbl dash-money"><thead><tr><th>Kampanye</th><th>Status</th><th>Waktu</th><th class="num">Terjual / kuota</th><th class="num">Penjualan</th><th class="num">Laba</th><th class="num">Margin</th></tr></thead><tbody>
+    {% for f in flash %}<tr><td><a href="{% url 'merchant-flash-sale' f.sale.pk %}"><b>{{ f.sale.name }}</b></a><span class="dash-sku">{{ f.sale.channel.name }}</span></td>
+      <td><span class="pill pill-{% if f.status == 'running' %}ok{% elif f.status == 'upcoming' %}open{% else %}draft{% endif %}">{{ f.status_label }}</span></td>
+      <td>{{ f.sale.starts_at|date:"d M H:i" }} – {{ f.sale.ends_at|date:"d M H:i" }}</td>
+      {% if f.totals %}<td class="num"><b>{{ f.totals.units|floatformat:"0g" }}</b> / {{ f.totals.quota|floatformat:"0g" }}{% if f.totals.held %}<small class="block text-slate-500">+{{ f.totals.held }} diproses</small>{% endif %}<span class="sa-bar block"><i style="width:{{ f.totals.bar|stringformat:'s' }}%"></i></span></td>
+        <td class="num">{{ f.totals.value|rp }}</td>
+        <td class="num"><span{% if f.totals.profit < 0 %} class="stock-minus"{% endif %}>{{ f.totals.profit|rp }}</span>{% if f.totals.uncosted %}<small class="sa-down" title="Sebagian unit tanpa harga pokok"> *</small>{% endif %}</td>
+        <td class="num">{% if f.totals.margin is None %}-{% else %}{{ f.totals.margin|floatformat:"1" }}%{% endif %}</td>
+      {% else %}<td class="num">0 / {{ f.check.units|floatformat:"0g" }}</td><td class="num" title="Bila seluruh kuota terjual">{{ f.check.value|rp }}</td>
+        <td class="num" title="Perkiraan bila seluruh kuota terjual"><span{% if f.check.profit < 0 %} class="stock-minus"{% endif %}>{{ f.check.profit|rp }}</span></td>
+        <td>{% if f.check.loss %}<span class="dash-margin-pill is-bad">{{ f.check.loss }} rugi</span>{% elif f.check.short %}<span class="dash-margin-pill is-bad">{{ f.check.short }} kuota &gt; stok</span>{% else %}<span class="text-slate-500">perkiraan</span>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}
+  </tbody></table></div>
+</section>{% endif %}
 </section>
 
 <section class="dash-sec" id="produk"><div class="dash-section"><div><h2>Produk</h2><p>Barang, varian, ukuran dan warna yang paling laku. Klik satu baris untuk melihat rinciannya: siapa yang membeli, di mana, lewat channel apa.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-products' %}">ABC & margin →</a> <a href="{% url 'merchant-size-analysis' %}">Ukuran & varian →</a> <a href="{% url 'merchant-analysis-baskets' %}">Dibeli bersamaan →</a></div></div>

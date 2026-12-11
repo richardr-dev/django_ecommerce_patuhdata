@@ -611,7 +611,7 @@ def merchant_analysis(request, page):
     from apps.accounting.views import render_partial
     from apps.billing import modules
 
-    from . import insights, size_analysis, size_runs
+    from . import flash_sales, insights, size_analysis, size_runs
 
     if page not in ANALYSIS_PAGES:
         raise Http404
@@ -655,6 +655,7 @@ def merchant_analysis(request, page):
             "stock_states": dashboard.STOCK_STATES,
             "x": insights.dashboard_panels(store, request.GET, timezone.localdate()) if data["variants"] else None,
             "runs": size_runs.build(store, request.GET, timezone.localdate()) if data.get("has_size") else None,
+            "flash": flash_sales.latest(store),
             "details": [(t, [(reverse(n), label) for n, label in pages]) for t, pages in ANALYSIS_TABS[1:]]}
     if page == "restock":
         extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
