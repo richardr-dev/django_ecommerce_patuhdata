@@ -355,7 +355,7 @@ def merchant_size_analysis(request):
 # The Analisis section: one tab strip over every analysis page (templates/merchant/_analysis_tabs.html).
 ANALYSIS_TABS = [   # the one Analisis page: five subjects, each with its analyses (2026-12-11, user: "simplified")
     ("Dasbor", [("merchant-analysis-dashboard", "Dasbor")]),
-    ("Ringkasan", [("merchant-analysis-overview", "Ringkasan")]),
+    ("Ringkasan", [("merchant-analysis-overview", "Ringkasan & email")]),
     ("Penjualan", [("merchant-sales-analytics", "Tren & channel"), ("merchant-analysis-channels", "Laba per channel"),
         ("merchant-analysis-timing", "Jam & hari ramai")]),
     ("Produk", [("merchant-analysis-products", "ABC & margin"), ("merchant-size-analysis", "Ukuran & varian"),
@@ -553,7 +553,9 @@ def merchant_analysis(request, page):
                 .values_list("pk", "name")),
             "gudang": request.GET.get("gudang", ""), "pelanggan": request.GET.get("pelanggan", ""),
             "jenis": request.GET.get("jenis", ""), "dash_kinds": dashboard.KINDS, "has_mitra": _has_mitra(store),
-            "stock_states": dashboard.STOCK_STATES}
+            "stock_states": dashboard.STOCK_STATES,
+            "x": insights.dashboard_panels(store, request.GET, timezone.localdate()) if data["variants"] else None,
+            "details": [(t, [(reverse(n), label) for n, label in pages]) for t, pages in ANALYSIS_TABS[1:]]}
     if page == "restock":
         extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
     return render_partial(request, template, partial, _merchant_context(request, store, a=data, page=page,

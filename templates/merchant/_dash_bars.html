@@ -1,4 +1,4 @@
-{% load books %}<section class="panel dash-top-card">
+{% load books %}<section class="panel dash-top-card{% if wide %} dash-wide{% endif %}">
   <header><div><h2>{{ title }}</h2>{% if note %}<p>{{ note }}</p>{% endif %}</div></header>
   {% if b.rows %}<ol class="dash-list dash-ranked">{% for r in b.rows %}
     {% if set == "pelanggan" %}{% with v=r.filter %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}

@@ -602,3 +602,25 @@ def variant_dashboard(store, params, today=None):
     """Dasbor analisis (``channels/dashboard.py``): the one screen for the variants that sell."""
     from . import dashboard
     return dashboard.build(store, params, today or timezone.localdate())
+
+
+PANEL_KEYS = ("range", "date_from", "date_to", "channel")
+RESTOCK_SHOWN = 8
+
+
+def dashboard_panels(store, params, today=None):
+    """What the one Analisis page adds from the detail pages, under the period and channel only (the other
+    filters are about items, not these): real profit per channel, customer segments, and what to restock."""
+    today = today or timezone.localdate()
+    base = {k: params.get(k) for k in PANEL_KEYS if params.get(k)}
+    money = channel_profit(store, base, today)
+    people = customers(store, base, today)
+    stock = restock(store, {"channel": base.get("channel", "")}, today)
+    segments = sorted((s for s in people["segments"] if s["count"]), key=lambda s: -s["value"])
+    peak = max((s["count"] for s in segments), default=0) or 1
+    for s in segments:
+        s["bar"] = _pct(s["count"], peak)
+    return {"channels": money, "segments": segments, "buyers": people,
+        "restock": {"rows": [r for r in stock["rows"] if r["state"] in ("habis", "segera")][:RESTOCK_SHOWN],
+            "states": stock["states"], "to_order": stock["to_order"], "order_value": stock["order_value"],
+            "base": stock["base"], "lead": stock["lead"], "cover": stock["cover"], "weeks": stock["weeks"]}}

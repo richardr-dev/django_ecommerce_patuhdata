@@ -1,8 +1,8 @@
 {% load analysis_tags %}{% analysis_tabs request as tabs %}
-<div class="sa-nav"><nav class="sa-tabs" aria-label="Analisis">{% for t in tabs %}<a href="{{ t.href }}" class="{% if t.active %}is-active{% endif %}"{% if t.active %} aria-current="true"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
-{% for t in tabs %}{% if t.active and t.subs %}<nav class="sa-subtabs" aria-label="{{ t.label }}">{% for x in t.subs %}<a href="{{ x.href }}" class="{% if x.active %}is-active{% endif %}"{% if x.active %} aria-current="page"{% endif %}>{{ x.label }}</a>{% endfor %}</nav>{% endif %}{% endfor %}</div>
+<div class="sa-nav sa-detail-nav">{% with home=tabs.0 %}<a class="sa-back" href="{{ home.href }}">← Kembali ke Dasbor analisis</a>{% endwith %}
+<nav class="sa-subtabs" aria-label="Analisis rinci"><span class="sa-detail-label">Analisis rinci:</span>{% for t in tabs %}{% if not forloop.first %}{% for x in t.subs|default_if_none:"" %}<a href="{{ x.href }}" class="{% if x.active %}is-active{% endif %}"{% if x.active %} aria-current="page"{% endif %}>{{ x.label }}</a>{% empty %}<a href="{{ t.href }}" class="{% if t.active %}is-active{% endif %}"{% if t.active %} aria-current="page"{% endif %}>{{ t.sub_label|default:t.label }}</a>{% endfor %}{% endif %}{% endfor %}</nav></div>
 <script>
-(function () {   /* the filters change the address without reloading the tabs: carry the current period on click */
+(function () {   /* the filters change the address without reloading the links: carry the current period on click */
   var nav = document.currentScript.previousElementSibling;
   nav.addEventListener("click", function (e) {
     var a = e.target.closest("a"); if (!a) return;

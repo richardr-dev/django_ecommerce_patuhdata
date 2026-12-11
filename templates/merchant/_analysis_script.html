@@ -33,12 +33,12 @@
     refresh();
   });
   // Download links take the filters as they are now (CSV, and the Paket analisis Excel / PDF on Ringkasan).
-  document.querySelectorAll("#an-export, [data-an-export]").forEach(function (exp) {
+  document.querySelectorAll("#an-export, [data-an-export], [data-an-href]").forEach(function (exp) {
     exp.addEventListener("click", function () {
       var params = new URLSearchParams(new FormData(form));
       Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
       if (exp.dataset.anHref) {                    // a download with its own address (Analitik penjualan's Excel)
-        exp.setAttribute("href", exp.dataset.anHref + "?" + params.toString());
+        exp.setAttribute("href", exp.dataset.anHref + (exp.dataset.anHref.indexOf("?") < 0 ? "?" : "&") + params.toString());
         return;
       }
       params.set("format", exp.dataset.anExport || "csv");

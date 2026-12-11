@@ -1,9 +1,15 @@
 {% extends "merchant/base.html" %}{% load icons %}
 {% block title %}Dasbor analisis{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Apa yang paling laku, di mana, dan ke siapa. Pilih saringan di bawah; semua angka dan grafik ikut berubah. Klik baris mana pun untuk menyaring dengannya.</p></div>
-  <div class="dp-actions"><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} Unduh CSV</a></div></div>
-{% include "merchant/_analysis_tabs.html" %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Semua analisis penjualan dalam satu halaman: ringkasan, penjualan, produk, pelanggan dan stok. Pilih saringan di bawah; semua angka ikut berubah.</p></div>
+  <div class="dp-actions">
+    <a class="btn" href="{% url 'merchant-analysis-overview' %}#ringkasan-mingguan">{% icon "clock" %} Kirim rutin lewat email</a>
+    <details class="dash-menu"><summary class="btn">{% icon "download" %} Unduh</summary><div>
+      <a id="an-export" href="?format=csv" data-no-soft>CSV semua varian</a>
+      <a href="#" data-an-href="{% url 'merchant-analysis-overview' %}?format=xlsx" data-no-soft>Paket analisis (Excel)</a>
+      <a href="#" data-an-href="{% url 'merchant-analysis-overview' %}?format=pdf" data-no-soft>Paket analisis (PDF)</a>
+    </div></details>
+  </div></div>
 
 <form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter dash-filter mt-4"
   hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
@@ -41,6 +47,14 @@
 (function () {
   var range = document.getElementById("dash-range"), dates = document.getElementById("dash-dates");
   range.addEventListener("change", function () { dates.hidden = range.value !== ""; });
+  // The section bar (Ringkasan, Penjualan, Produk, Pelanggan, Stok) scrolls to its section and marks it.
+  document.getElementById("an-body").addEventListener("click", function (e) {
+    var a = e.target.closest(".dash-jump a"); if (!a) return;
+    e.preventDefault();
+    var target = document.getElementById(a.getAttribute("href").slice(1));
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    a.parentNode.querySelectorAll("a").forEach(function (x) { x.classList.toggle("is-here", x === a); });
+  });
 })();
 </script>
 {% endblock %}

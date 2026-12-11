@@ -213,7 +213,7 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.assertIn("Laba kotor", csv)
 
     def test_most_sales_by_buyer_and_category_with_plain_findings(self):
-        """The Metabase-style page: section 1 ranks products, variants, sizes, colours, buyers, channels,
+        """The one Analisis page: sections Ringkasan, Penjualan, Produk, Pelanggan, Stok; it ranks products, variants, sizes, colours, buyers, channels,
         categories and provinces; the three sales of the period went to one customer, so 1 buyer who came back;
         the findings name the best product and variant in words; Per and Stok join the form from the results."""
         d = self.build()
@@ -230,10 +230,19 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.assertEqual(self.build(pelanggan=self.customer.name)["units"], 12)
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
-        for text in ("1. Penjualan terbanyak", "2. Analisis", "Pelanggan terbesar", "Kategori terlaris",
-                "Yang perlu Anda tahu", 'name="grain" form="an-form"', 'name="stok" form="an-form"',
-                'data-set="pelanggan"', 'name="range" id="dash-range"'):
+        for text in ('id="ringkasan"', 'id="penjualan"', 'id="produk"', 'id="pelanggan"', 'id="stok"',
+                "Pelanggan terbesar", "Kategori terlaris", "Laba per channel", "Kelompok pelanggan", "Perlu dipesan",
+                "Perkiraan 4 minggu", 'name="grain" form="an-form"', 'name="stok" form="an-form"',
+                'data-set="pelanggan"', 'name="range" id="dash-range"', "Ringkasan & email"):
             self.assertIn(text, page)
+        self.assertNotIn('class="sa-tabs"', page)                  # one page: no tab strip on the Dasbor
+        detail = self.client.get(reverse("merchant-analysis-customers")).content.decode()
+        self.assertIn("Kembali ke Dasbor analisis", detail)
+        long_name = "Sepatu Lari Ringan dengan Sol Empuk untuk Jalan Jauh Setiap Hari"
+        self.sepatu.name = long_name
+        self.sepatu.save(update_fields=["name"])
+        page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
+        self.assertIn(long_name, page)                              # product names are never cut
 
     def test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide(self):
         from django.db import connection

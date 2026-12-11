@@ -18,5 +18,5 @@ def analysis_tabs(request):
             url = reverse(name)
             subs.append({"href": url + (f"?{keep}" if keep else ""), "label": sub_label, "active": request.path == url})
         tabs.append({"href": subs[0]["href"], "label": label, "active": any(x["active"] for x in subs),
-            "subs": subs if len(subs) > 1 else []})
+            "subs": subs if len(subs) > 1 else [], "sub_label": subs[0]["label"]})
     return tabs

@@ -1148,7 +1148,18 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   up to seven sentences), **1. Penjualan terbanyak** (eight ranked cards, top 6 each: produk, varian, ukuran by
   value, warna, pelanggan (`breakdowns["buyer"]`: customer, else the typed buyer name; clicking sets `pelanggan`),
   channel, kategori, provinsi), **2. Analisis** (trend, untung/rugi, matrix, perlu diisi ulang), then the table
-  "Semua varian yang terjual". **Cross-filter**: any element with `data-set="field[,field]"` +
+  "Semua varian yang terjual". **One page for every analysis** (2026-12-11, user: "can it be combined within one page… simplified and dynamic
+  but easy to read"; supersedes the "1. / 2." sections above): the Dasbor has no tab strip; after the tiles a sticky
+  bar (`dash-jump`) jumps to five sections, each with "→" links to its detail pages: **Ringkasan** (findings),
+  **Penjualan** (trend, Channel terlaris, Laba per channel table from `insights.channel_profit`), **Produk** (4-column
+  `dash-board`: Produk terlaris double width with **full names, never truncated**, varian, ukuran, matrix, warna,
+  kategori; untung/rugi; "Lihat semua n varian" folds the table), **Pelanggan** (biggest buyers, provinces, Kelompok
+  pelanggan = RFM segments from `insights.customers`), **Stok** (Perlu dipesan = habis / segera habis from
+  `insights.restock`, Perkiraan 4 minggu). The detail-page panels come from `insights.dashboard_panels` (period and
+  channel only; computed in the view, not in `dashboard.build`, so its query-count test is unchanged). Header: "Kirim
+  rutin lewat email" (Ringkasan's digest panel) and Unduh (CSV, Paket analisis Excel / PDF via `data-an-href`). The
+  detail pages show "← Kembali ke Dasbor analisis" and one row of "Analisis rinci" pills (`_analysis_tabs.html`).
+  **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns

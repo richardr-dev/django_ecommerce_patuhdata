@@ -2614,3 +2614,56 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .dash-ranked .dash-row > .dash-bar { grid-column: 1 / -1; grid-row: 2; height: 6px; margin-left: 28px; }
 .dash-ranked > li:not(:has(> a)) { padding: 0; }
 @media (max-width: 640px) { .dash-filter .dash-fields { grid-template-columns: 1fr 1fr; } }
+
+/* Dasbor analisis as the one Analisis page (2026-12-11): sections Ringkasan · Penjualan · Produk · Pelanggan · Stok */
+.dash-jump { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin: 20px 0 0; padding: 6px; overflow-x: auto;
+  background: rgba(242,244,247,.94); backdrop-filter: blur(8px); border-bottom: 1px solid #d6e6f0; }
+.dash-jump a { flex: none; padding: 7px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: #5b7186; }
+.dash-jump a:hover, .dash-jump a.is-here { background: #fff; color: #0b6fb8; box-shadow: inset 0 0 0 1px #d6e6f0; }
+.dash-sec { scroll-margin-top: 60px; }
+.dash-sec .dash-section { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.dash-more-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; font-weight: 600; }
+.dash-more-links a { color: #0b6fb8; }
+.dash-findings { padding: 14px 0 2px; }
+.dash-findings ul { padding-top: 0; }
+.dash-grid-1 { grid-template-columns: 1fr; }
+.dash-tops-3 { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important; }
+@media (min-width: 1280px) { .dash-tops-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
+/* names in full: a long product name wraps instead of being cut */
+.dash-ranked .dash-name, .dash-seg .dash-name { white-space: normal; overflow: visible; line-height: 1.35; overflow-wrap: anywhere; }
+.dash-seg .dash-name small { white-space: normal; padding-left: 0; text-align: left; }
+.dash-seg li > .dash-row { grid-template-columns: minmax(0, 1fr) auto 34px; row-gap: 5px; }
+.dash-seg .dash-row > .dash-name { grid-column: 1; grid-row: 1; } .dash-seg .dash-row > b { grid-column: 2; grid-row: 1; }
+.dash-seg .dash-row > small { grid-column: 3; grid-row: 1; } .dash-seg .dash-row > .dash-bar { grid-column: 1 / -1; grid-row: 2; height: 6px; }
+.dash-money td, .dash-money th { white-space: nowrap; }
+.dash-money td:first-child { white-space: normal; min-width: 180px; }
+.dash-money .dash-sku { display: block; color: #5b7186; font-size: 12px; }
+.dash-money tr.dash-total td { background: #f4f8fb; border-top: 1px solid #d6e6f0; }
+.dash-margin-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.dash-margin-pill.is-ok { background: #e6f7ee; color: #0d7a3e; } .dash-margin-pill.is-thin { background: #fff4e5; color: #b85d00; }
+.dash-margin-pill.is-bad { background: #ffebeb; color: #c92a2a; }
+.dash-states { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-state-chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; color: #5b7186; background: #f4f8fb; box-shadow: inset 0 0 0 1px #d6e6f0; white-space: nowrap; }
+.dash-state-chip.is-habis b { color: #c92a2a; } .dash-state-chip.is-segera b { color: #b85d00; }
+.dash-forecast { padding: 8px 20px 20px; }
+.dash-forecast b { display: block; font-size: 26px; color: #0b6fb8; font-variant-numeric: tabular-nums; }
+.dash-forecast span { font-size: 13px; color: #5b7186; }
+.dash-all-wrap { margin-top: 20px; }
+.dash-all-wrap > summary { cursor: pointer; list-style: none; padding: 12px 16px; border: 1px solid #d6e6f0; border-radius: 12px; background: #fff;
+  font-size: 13.5px; font-weight: 600; color: #0b6fb8; }
+.dash-all-wrap > summary::after { content: " ▾"; }
+.dash-all-wrap[open] > summary::after { content: " ▴"; }
+.dash-all-wrap > .panel { margin-top: 12px; }
+.dash-menu { position: relative; }
+.dash-menu > summary { list-style: none; cursor: pointer; }
+.dash-menu > summary::-webkit-details-marker { display: none; }
+.dash-menu > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px; padding: 6px; background: #fff;
+  border: 1px solid #d6e6f0; border-radius: 10px; box-shadow: 0 8px 24px -6px rgba(1,36,65,.15); }
+.dash-menu > div a { display: block; padding: 8px 10px; border-radius: 6px; font-size: 13px; color: #012441; }
+.dash-menu > div a:hover { background: #eaf7fe; }
+.sa-detail-nav { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sa-back { font-size: 13px; font-weight: 600; color: #0b6fb8; }
+.sa-detail-label { font-size: 12.5px; color: #5b7186; font-weight: 600; margin-right: 4px; align-self: center; }
+.dash-sec > .panel { margin-top: 20px; }
+@media (min-width: 1280px) { .dash-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } .dash-board > .dash-wide { grid-column: span 2; } }
+@media (min-width: 900px) and (max-width: 1279px) { .dash-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-board > .dash-wide { grid-column: span 2; } }
