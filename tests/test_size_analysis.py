@@ -211,3 +211,25 @@ class VariantDashboardTests(SizeAnalysisTests):
             self.assertIn(text, page)
         csv = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d&format=csv").content.decode()
         self.assertIn("Laba kotor", csv)
+
+    def test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.tax.models import Invoice
+        with CaptureQueriesContext(connection) as before:
+            self.build(ukur="laba")
+        for _ in range(4):
+            self.sell([(("Hitam", "40"), 1), (("Putih", "41"), 1)], kaos=1)
+        with CaptureQueriesContext(connection) as after:
+            self.build(ukur="laba")
+        self.assertEqual(len(after), len(before))
+        self.assertFalse(self.build()["first_sale"])
+        Invoice.objects.filter(store=self.store).update(status=Invoice.STATUS_VOID)
+        empty = self.build()
+        self.assertTrue(empty["first_sale"])
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-dashboard")).content.decode()
+        self.assertIn("Dasbor ini terisi sendiri", page)
+        self.assertIn(reverse("merchant-invoice-batch"), page)
+        self.assertNotIn('class="tiles"', page)

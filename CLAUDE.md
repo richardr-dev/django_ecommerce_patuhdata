@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2382 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2383 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1126,7 +1126,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   the other filters** (`_product_choices`), never the whole catalogue (a client with thousands of SKUs got a huge
   page); Produk, Warna, Ukuran and Provinsi are all in `_dash_picks.html`. The table shows the SKU under the product
   name and the average price as the Omzet cell's tooltip (CSV keeps both, plus HPP, Laba kotor, Margin, Unit tanpa
-  harga pokok), so it fits 1440px. **Cross-filter**: any element with `data-set="field[,field]"` +
+  harga pokok), so it fits 1440px. A company with no sale yet (`first_sale`, `_ever_sold`) sees a start guide (Impor
+  pesanan marketplace, Impor penjualan dari Excel, Buat invoice) instead of zero tiles; on phones the dropdowns sit two
+  per row. The query count does not grow with the number of sales (pinned by
+  `test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide`). **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns

@@ -98,6 +98,13 @@ def _read(row):
         "province": _province(province or buyer_province)}
 
 
+def _ever_sold(store):
+    """Whether the company has issued any sale at all: a new client gets a start guide, not "change the filter"."""
+    from apps.tax.models import Invoice, InvoiceItem
+    return InvoiceItem.objects.filter(invoice__store=store, product__isnull=False).exclude(
+        invoice__status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).exists()
+
+
 def _province(text):
     """One spelling per province whatever case the order or marketplace wrote ("DKI JAKARTA", "dki jakarta")."""
     name = " ".join((text or "").split()).title()
@@ -316,6 +323,7 @@ def build(store, params, today=None):
         "trend": trend, "trend_peak": max((t["value"] for t in trend), default=0),
         "best_bucket": best_bucket if best_bucket and best_bucket["value"] else None,
         "slow": [r for r in rows if r["low"]][:5],
+        "first_sale": not rows and not _ever_sold(store),
         "losing": sorted((r for r in rows if r["profit"] < 0 and r["no_cost"] < r["units"]),
             key=lambda r: r["profit"])[:6]}
 

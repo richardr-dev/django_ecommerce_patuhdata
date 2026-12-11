@@ -2550,6 +2550,12 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .bb-filter .dash-select input { background: #fff !important; box-shadow: none; border: 1px solid #9fbfd6 !important; }
 .dash-select select:focus, .dash-select input:focus { outline: 2px solid #0b6fb8; outline-offset: 0; }
 .dash-state { display: inline-flex; align-items: center; gap: 10px; }
+@media (max-width: 640px) { .dash-fields { grid-template-columns: 1fr 1fr; gap: 8px 10px; } .dash-select select, .dash-select input { height: 36px; font-size: 12.5px; } }
+.dash-start { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; max-width: 900px; margin: 18px auto 0; text-align: left; }
+.dash-start a { display: block; padding: 14px 16px; border: 1px solid #d6e6f0; border-radius: 12px; background: #fff; color: #012441; }
+.dash-start a:hover { border-color: #0b6fb8; background: #eaf7fe; }
+.dash-start b { display: block; font-size: 14px; margin-bottom: 3px; }
+.dash-start span { font-size: 12.5px; color: #5b7186; }
 .dash-count { font-size: 12.5px; font-weight: 600; color: #0b6fb8; background: #eaf7fe; border-radius: 999px; padding: 4px 10px; }
 .dash-sep { width: 1px; height: 22px; background: #d6e6f0; margin: 0 6px; }
 .dash-table .dash-size { font-weight: 700; }

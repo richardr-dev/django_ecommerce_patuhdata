@@ -7,7 +7,7 @@
   <a href="#" class="dash-clear" data-set="warna,ukuran,produk,provinsi" data-value="{{ a.colour }}|{{ a.size }}|{{ a.product_id|default_if_none:'' }}|{{ a.province }}">Hapus semua</a>
 </div>{% endif %}
 
-<div class="tiles">
+{% if not a.first_sale %}<div class="tiles">
   <div class="tile accent"><small>{{ a.measure_label }} · {{ a.label }}</small>
     <strong>{% if unit == "unit" %}{{ a.units|floatformat:"0g" }}{% else %}{{ a.value|rp }}{% endif %}</strong>
     <span>{% if a.change is None %}Belum ada pembanding{% else %}{% if a.change >= 0 %}▲{% else %}▼{% endif %} {{ a.change|floatformat:"0"|cut:"-" }}% dari periode sebelumnya{% endif %}</span></div>
@@ -21,10 +21,20 @@
     <span>{% if a.top80 %}{{ a.top80 }} varian membawa 80% {{ a.measure_word }}{% else %}—{% endif %}{% if a.returned %} · retur {{ a.return_pct|floatformat:"1" }}%{% endif %}</span></div>
   <div class="tile"><small>{% if unit == "laba" %}Varian paling untung{% else %}Varian terlaris{% endif %}</small><strong class="dash-top">{% if a.top %}{% if a.top.is_variant %}{{ a.top.colour }} / {{ a.top.size }}{% else %}{{ a.top.product|truncatechars:24 }}{% endif %}{% else %}—{% endif %}</strong>
     <span>{% if a.top %}{{ a.top.product|truncatechars:34 }} · {% if unit == "unit" %}{{ a.top.units|floatformat:"0g" }} unit{% elif unit == "laba" %}laba {{ a.top.profit|rp }}{% else %}{{ a.top.revenue|rp }}{% endif %} ({{ a.top.share|floatformat:"0" }}%){% else %}Belum ada penjualan{% endif %}</span></div>
-</div>
+</div>{% endif %}
 
 {% if not a.variants %}
-<section class="panel"><div class="dp-empty" style="padding:56px 18px"><span class="bb-bubble mx-auto mb-3 [&>svg]:h-4 [&>svg]:w-4">{% icon "bar-chart" %}</span><p class="font-semibold text-slate-800">Belum ada barang terjual pada saringan ini.</p><p class="text-sm text-slate-500">Ganti periode atau hapus saringan warna / ukuran.</p></div></section>
+{% if a.first_sale %}<section class="panel"><div class="dp-empty" style="padding:44px 18px">
+  <span class="bb-bubble mx-auto mb-3 [&>svg]:h-4 [&>svg]:w-4">{% icon "bar-chart" %}</span>
+  <p class="font-semibold text-slate-800">Dasbor ini terisi sendiri dari penjualan Anda.</p>
+  <p class="text-sm text-slate-500">Belum ada penjualan barang. Masukkan dengan salah satu cara ini, lalu kembali ke sini:</p>
+  <div class="dash-start">
+    <a href="{% url 'merchant-import' %}"><b>Impor pesanan marketplace</b><span>File pesanan Shopee, TikTok Shop / Tokopedia, Lazada.</span></a>
+    <a href="{% url 'merchant-invoice-batch' %}"><b>Impor penjualan dari Excel</b><span>Catatan penjualan Anda sendiri, pakai template kami.</span></a>
+    <a href="{% url 'merchant-invoice-new' %}"><b>Buat invoice</b><span>Satu penjualan, ketik langsung.</span></a>
+  </div>
+</div></section>
+{% else %}<section class="panel"><div class="dp-empty" style="padding:56px 18px"><span class="bb-bubble mx-auto mb-3 [&>svg]:h-4 [&>svg]:w-4">{% icon "bar-chart" %}</span><p class="font-semibold text-slate-800">Belum ada barang terjual pada saringan ini.</p><p class="text-sm text-slate-500">Ganti periode atau hapus saringan warna / ukuran.</p></div></section>{% endif %}
 {% else %}
 
 <div class="dash-grid">
