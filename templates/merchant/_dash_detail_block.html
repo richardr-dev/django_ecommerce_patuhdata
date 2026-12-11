@@ -1,0 +1,3 @@
+{% load books %}{% if b.count %}<section class="dd-block"><h3>{{ h }} <small>{{ b.count }}</small></h3><ol class="dd-mini">
+  {% for r in b.all|slice:":10" %}<li><span><b>{{ r.label }}</b></span><i class="dd-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></i><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% else %}{{ r.value|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></li>{% endfor %}
+</ol>{% if b.count > 10 %}<p class="dd-note">+{{ b.count|add:"-10" }} lainnya.</p>{% endif %}</section>{% endif %}

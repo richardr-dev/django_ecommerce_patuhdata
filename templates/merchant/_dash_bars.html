@@ -4,6 +4,6 @@
     {% if set == "pelanggan" %}{% with v=r.filter %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}
     {% elif set == "kategori" and not r.key %}{% with v="" %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}
     {% else %}{% with v=r.key %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% endif %}{% endfor %}
-  </ol>{% if b.more %}<p class="dash-empty-note">+{{ b.more }} lainnya</p>{% endif %}
+  </ol>{% if dim %}<a href="#" class="dash-all-link" data-detail="list" data-value="{{ dim }}">{% if b.more %}Lihat semua {{ b.count }} →{% else %}Rincian →{% endif %}</a>{% endif %}
   {% else %}<p class="dash-empty-note">Belum ada data.</p>{% endif %}
 </section>

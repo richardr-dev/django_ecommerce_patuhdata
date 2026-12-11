@@ -42,11 +42,38 @@
 </form>
 
 <div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_dashboard_body.html" %}</div>
+<dialog class="dash-drawer" id="dash-drawer" aria-label="Rincian"><div id="dash-drawer-body" aria-live="polite"></div></dialog>
 {% include "merchant/_analysis_script.html" %}
 <script>
 (function () {
   var range = document.getElementById("dash-range"), dates = document.getElementById("dash-dates");
   range.addEventListener("change", function () { dates.hidden = range.value !== ""; });
+  // Side panel: a click on any item (province, product, variant, buyer, channel…) or "Lihat semua" opens its
+  // details under the page's filters; inside the panel a row opens its own details.
+  var drawer = document.getElementById("dash-drawer"), panel = document.getElementById("dash-drawer-body");
+  var form = document.getElementById("an-form");
+  function openDetail(el) {
+    var params = new URLSearchParams(new FormData(form));
+    Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
+    params.set("detail", el.dataset.detail); params.set("dv", el.dataset.value || "");
+    panel.innerHTML = '<p class="dd-note">Memuat…</p>';
+    if (!drawer.open) drawer.showModal();
+    fetch(form.getAttribute("action") + "?" + params.toString(), {headers: {"HX-Request": "true"}, credentials: "same-origin"})
+      .then(function (r) { if (!r.ok) throw r; return r.text(); })
+      .then(function (html) { panel.innerHTML = html; panel.scrollTop = 0; drawer.scrollTop = 0; })
+      .catch(function () { panel.innerHTML = '<p class="dd-note">Rincian tidak bisa dimuat. Coba lagi.</p>'; });
+  }
+  function onDetail(e) {
+    var el = e.target.closest("[data-detail]"); if (!el) return;
+    e.preventDefault(); openDetail(el);
+  }
+  document.getElementById("an-body").addEventListener("click", onDetail);
+  drawer.addEventListener("click", function (e) {
+    if (e.target === drawer || e.target.closest("[data-dd-close]")) { e.preventDefault(); drawer.close(); return; }
+    var f = e.target.closest("[data-dd-filter]");
+    if (f) { e.preventDefault(); drawer.close(); if (window.pdAnalysisSet) window.pdAnalysisSet(f); return; }
+    onDetail(e);
+  });
   // The section bar (Ringkasan, Penjualan, Produk, Pelanggan, Stok) scrolls to its section and marks it.
   document.getElementById("an-body").addEventListener("click", function (e) {
     var a = e.target.closest(".dash-jump a"); if (!a) return;

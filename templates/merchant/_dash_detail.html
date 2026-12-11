@@ -1,0 +1,43 @@
+{% load books %}{# The Dasbor's side panel (report_views._dashboard_detail): one item, or a card's full list. #}
+<header class="dd-head">
+  <div><span class="pg-kicker">{% if mode == "list" %}Daftar lengkap{% else %}{{ kind }}{% endif %} · {{ a.label }}</span>
+    <h2>{{ title }}</h2></div>
+  <button type="button" class="dd-close" data-dd-close aria-label="Tutup">×</button>
+</header>
+{% if mode == "list" %}
+  <p class="dd-note">{{ rows|length }} baris, diurutkan dari {{ a.measure_word }}. Klik satu baris untuk melihat rinciannya.</p>
+  <ol class="dash-list dash-ranked dd-list">{% for r in rows %}
+    {% if dim == "variant" %}<li><a href="#" class="dash-row" {% if r.is_variant %}data-detail="warna,ukuran" data-value="{{ r.colour }}|{{ r.size }}"{% else %}data-detail="produk" data-value="{{ r.product_id }}"{% endif %}>
+      <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product }}{% endif %}<small>{{ r.product }} · {{ r.sku }}</small></span>
+      <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
+      <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>
+    {% else %}{% if set == "pelanggan" %}{% with v=r.filter %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% elif set == "kategori" and not r.key %}{% with v="" %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% else %}{% with v=r.key %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% endif %}{% endif %}
+  {% empty %}<li class="dd-note">Belum ada data.</li>{% endfor %}</ol>
+{% else %}
+  {% if not a.units %}<p class="dd-note">Tidak ada penjualan untuk ini pada periode dan saringan sekarang.</p>{% else %}
+  <div class="dd-figures">
+    <div><small>Omzet</small><b>{{ a.revenue|rp }}</b>{% if a.changes.revenue is not None %}<span class="{% if a.changes.revenue >= 0 %}sa-up{% else %}sa-down{% endif %}">{% if a.changes.revenue >= 0 %}▲{% else %}▼{% endif %} {{ a.changes.revenue|floatformat:"0"|cut:"-" }}%</span>{% endif %}</div>
+    <div><small>Unit</small><b>{{ a.units|floatformat:"0g" }}</b></div>
+    <div><small>Laba kotor</small><b{% if a.profit < 0 %} class="stock-minus"{% endif %}>{{ a.profit|rp }}</b>{% if a.margin is not None %}<span>margin {{ a.margin|floatformat:"0" }}%</span>{% endif %}</div>
+    <div><small>Transaksi</small><b>{{ a.invoices|floatformat:"0g" }}</b><span>{{ a.basket|rp }} rata-rata</span></div>
+    {% if "pelanggan" not in fields %}<div><small>Pembeli</small><b>{{ a.buyers|floatformat:"0g" }}</b>{% if a.repeat %}<span>{{ a.repeat }} kembali lagi</span>{% endif %}</div>{% endif %}
+  </div>
+  <div class="dd-trend" aria-label="Penjualan per {{ a.grain_label|lower }}">{% for s in a.trend %}<i style="height:{{ s.height|stringformat:'s' }}%" data-tip="{{ s.label }} · {{ s.units|floatformat:'0g' }} unit · {{ s.revenue|rp }}" title="{{ s.label }} · {{ s.units|floatformat:'0g' }} unit"></i>{% endfor %}</div>
+  <p class="dd-note">Penjualan per {{ a.grain_label|lower|cut:"an" }}{% if a.best_bucket %}, tertinggi {{ a.best_bucket.label }}{% endif %}.</p>
+
+  {% if buyer %}<div class="dd-buyer">{% if buyer.last %}Terakhir membeli <b>{{ buyer.last|date:"d M Y" }}</b> · {% endif %}{{ buyer.invoices }} transaksi pada periode ini.
+    <span>{% if buyer.customer_id %}<a href="{% url 'merchant-customer-detail' buyer.customer_id %}">Buka data pelanggan →</a>{% endif %}<a href="{{ invoices_url }}">Lihat invoice →</a></span></div>{% endif %}
+
+  {% if "pelanggan" not in fields %}{% with b=a.breakdowns.buyer %}<section class="dd-block"><h3>Pelanggan <small>{{ b.count }} pembeli</small></h3>
+    <table class="dd-table"><thead><tr><th>Nama</th><th class="num">Transaksi</th><th>Terakhir</th><th class="num">{% if a.measure == "unit" %}Unit{% else %}{{ a.measure_label }}{% endif %}</th></tr></thead><tbody>
+      {% for r in b.all|slice:":20" %}<tr><td>{% if r.customer_id %}<a href="{% url 'merchant-customer-detail' r.customer_id %}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td><td class="num">{{ r.invoices }}</td><td>{{ r.last|date:"d M" }}</td><td class="num"><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% else %}{{ r.value|rp }}{% endif %}</b></td></tr>{% endfor %}
+    </tbody></table>{% if b.count > 20 %}<p class="dd-note">+{{ b.count|add:"-20" }} pembeli lain.</p>{% endif %}</section>{% endwith %}{% endif %}
+
+  {% if "produk" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Produk" b=a.breakdowns.product %}{% endif %}
+  {% if has_variants and not "ukuran" in fields %}<section class="dd-block"><h3>Varian <small>{{ a.variants }} terjual</small></h3><ol class="dd-mini">
+    {% for r in a.all_rows|slice:":10" %}<li><span>{% if r.is_variant %}<b>{{ r.colour }} / {{ r.size }}</b>{% if "produk" not in fields %} <small>{{ r.product }}</small>{% endif %}{% else %}<b>{{ r.product }}</b>{% endif %}</span><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b></li>{% endfor %}</ol></section>{% endif %}
+  {% if "channel" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Channel" b=a.breakdowns.channel %}{% endif %}
+  {% if "provinsi" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Provinsi" b=a.breakdowns.province %}{% endif %}
+  {% endif %}
+  <footer class="dd-foot"><a href="#" class="btn-primary" data-dd-filter data-set="{{ detail_set }}" data-value="{{ detail_value }}">Saring seluruh halaman dengan ini</a></footer>
+{% endif %}

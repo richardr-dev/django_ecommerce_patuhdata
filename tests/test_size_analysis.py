@@ -149,7 +149,7 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.client.force_login(self.owner)
         url = reverse("merchant-analysis-dashboard")
         page = self.client.get(url + "?range=30d").content.decode()
-        for text in ("Dasbor analisis", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-set="warna,ukuran"'):
+        for text in ("Dasbor analisis", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-detail="warna,ukuran"'):
             self.assertIn(text, page)
         partial = self.client.get(url + "?range=30d&ukuran=42", HTTP_HX_REQUEST="true").content.decode()
         self.assertNotIn("<html", partial)
@@ -233,7 +233,7 @@ class VariantDashboardTests(SizeAnalysisTests):
         for text in ('id="ringkasan"', 'id="penjualan"', 'id="produk"', 'id="pelanggan"', 'id="stok"',
                 "Pelanggan terbesar", "Kategori terlaris", "Laba per channel", "Kelompok pelanggan", "Perlu dipesan",
                 "Perkiraan 4 minggu", 'name="grain" form="an-form"', 'name="stok" form="an-form"',
-                'data-set="pelanggan"', 'name="range" id="dash-range"', "Ringkasan & email"):
+                'data-detail="pelanggan"', 'data-detail="list"', 'name="range" id="dash-range"', "Ringkasan & email"):
             self.assertIn(text, page)
         self.assertNotIn('class="sa-tabs"', page)                  # one page: no tab strip on the Dasbor
         detail = self.client.get(reverse("merchant-analysis-customers")).content.decode()
@@ -243,6 +243,29 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.sepatu.save(update_fields=["name"])
         page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
         self.assertIn(long_name, page)                              # product names are never cut
+
+    def test_a_click_opens_the_item_who_bought_it_where_and_how(self):
+        """The side panel: a size opens its buyers, products, variants, channels and provinces under the page's
+        filters; "Lihat semua" lists every province; a buyer's panel says when they last bought and links their
+        invoices; the button filters the whole page."""
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-dashboard") + "?range=30d"
+        size = self.client.get(url + "&detail=ukuran&dv=42", HTTP_HX_REQUEST="true").content.decode()
+        self.assertNotIn("<html", size)
+        for text in ("Ukuran", "Pelanggan", self.customer.name, "Produk", "Sepatu", "Channel", "Provinsi",
+                'data-set="ukuran" data-value="42"', "Saring seluruh halaman dengan ini"):
+            self.assertIn(text, size)
+        variant = self.client.get(url + "&detail=warna,ukuran&dv=Hitam|41").content.decode()
+        self.assertIn("Hitam / 41", variant)
+        listing = self.client.get(url + "&detail=list&dv=province").content.decode()
+        self.assertIn("Semua provinsi", listing)
+        self.assertIn('data-detail="provinsi" data-value="Tanpa provinsi"', listing)
+        everyone = self.client.get(url + "&detail=list&dv=variant").content.decode()
+        self.assertIn('data-detail="warna,ukuran" data-value="Hitam|41"', everyone)
+        buyer = self.client.get(url + "&detail=pelanggan&dv=" + self.customer.name).content.decode()
+        self.assertIn("Terakhir membeli", buyer)
+        self.assertIn(reverse("merchant-sales-invoices") + "?q=", buyer)
+        self.assertEqual(self.client.get(url + "&detail=stok&dv=x").status_code, 404)
 
     def test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide(self):
         from django.db import connection

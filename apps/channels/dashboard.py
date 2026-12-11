@@ -201,7 +201,7 @@ def build(store, params, today=None):
     cut = {dim: defaultdict(_sums) for dim in ("size", "colour", "product", "channel", "province", "category",
         "buyer")}
     buyer_invoices = defaultdict(set)
-    buyer_names, category_names = {}, {}
+    buyer_names, category_names, buyer_last = {}, {}, {}
     matrix = defaultdict(lambda: defaultdict(_sums))
     series = defaultdict(_sums)
     invoices = set()
@@ -220,6 +220,7 @@ def build(store, params, today=None):
                 ("buyer", x["buyer"])):
             _add(cut[dim][value], x)
         buyer_invoices[x["buyer"]].add(x["invoice"])
+        buyer_last[x["buyer"]] = max(buyer_last.get(x["buyer"], x["day"]), x["day"])
         buyer_names.setdefault(x["buyer"], x["buyer_name"])
         category_names.setdefault(x["category"], x["category_name"])
         _add(matrix[x["colour"]][x["size"]], x)
@@ -299,9 +300,11 @@ def build(store, params, today=None):
         "category": _breakdown(cut["category"], weight, lambda k: category_names.get(k, NO_CATEGORY)),
         "buyer": _breakdown(cut["buyer"], weight, lambda k: buyer_names.get(k, NO_BUYER)),
     }
-    for r in breakdowns["buyer"]["rows"]:
+    for r in breakdowns["buyer"]["all"]:
         r["invoices"] = len(buyer_invoices[r["key"]])
         r["filter"] = "" if r["label"] == NO_BUYER else r["label"]
+        r["last"] = buyer_last.get(r["key"])
+        r["customer_id"] = r["key"][1:] if r["key"].startswith("c") else ""
     named = [k for k in buyer_invoices if buyer_names.get(k) != NO_BUYER]
     buyers = len(named)
     repeat = sum(1 for k in named if len(buyer_invoices[k]) > 1)
@@ -446,7 +449,7 @@ def _breakdown(table, weight, name):
     peak = rows[0]["value"] if rows else 0
     for r in rows:
         r["share"], r["bar"] = _pct(r["value"], whole), _bar(r["value"], peak)
-    return {"rows": rows[:BREAKDOWN_ROWS], "more": max(0, len(rows) - BREAKDOWN_ROWS), "count": len(rows)}
+    return {"rows": rows[:BREAKDOWN_ROWS], "all": rows, "more": max(0, len(rows) - BREAKDOWN_ROWS), "count": len(rows)}
 
 
 def _stock(store, keys):

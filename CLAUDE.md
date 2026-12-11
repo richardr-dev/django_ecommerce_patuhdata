@@ -1159,6 +1159,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   channel only; computed in the view, not in `dashboard.build`, so its query-count test is unchanged). Header: "Kirim
   rutin lewat email" (Ringkasan's digest panel) and Unduh (CSV, Paket analisis Excel / PDF via `data-an-href`). The
   detail pages show "← Kembali ke Dasbor analisis" and one row of "Analisis rinci" pills (`_analysis_tabs.html`).
+  **A click opens the item** (2026-12-11, user: "if clicked I can see the customers and stuff"): rows of the cards,
+  the matrix, the channel table, the loss list and the variant table carry `data-detail="field[,field]"` +
+  `data-value`, which opens a right-hand panel (`<dialog id="dash-drawer">`, fetched from the same URL with
+  `?detail=<fields>&dv=<values>`, `report_views._dashboard_detail`, `_dash_detail.html`): the item under the page's
+  filters (`dashboard.build` with that filter set): figures, a mini trend, Pelanggan (up to 20 with transactions and
+  last purchase, linked to the customer page), Produk, Varian, Channel, Provinsi (the drilled field left out), a
+  buyer's "Terakhir membeli" with "Lihat invoice", and "Saring seluruh halaman dengan ini" (`window.pdAnalysisSet`).
+  Every card has "Lihat semua n →" / "Rincian →" (`detail=list&dv=<product|variant|size|colour|buyer|channel|
+  category|province>`, `DETAIL_LISTS`: the full ranking, each row opening its own panel; `_breakdown` keeps
+  `all`). Filter pills and Reset still use `data-set`. Tests `test_a_click_opens_the_item_*`.
   **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.

@@ -1,5 +1,6 @@
 import csv
 from datetime import date, timedelta
+from urllib.parse import quote
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
@@ -377,6 +378,61 @@ ANALYSIS_PAGES = {
 }
 
 
+DETAIL_LISTS = {   # "Lihat semua" on a Dasbor card: breakdown, the filter a row opens, title
+    "product": ("produk", "Semua produk"), "size": ("ukuran", "Semua ukuran"), "colour": ("warna", "Semua warna"),
+    "buyer": ("pelanggan", "Semua pelanggan"), "channel": ("channel", "Semua channel"),
+    "category": ("kategori", "Semua kategori"), "province": ("provinsi", "Semua provinsi"),
+    "variant": ("", "Semua varian"),
+}
+DETAIL_FIELDS = {"produk", "warna", "ukuran", "pelanggan", "channel", "kategori", "provinsi"}
+
+
+def _dashboard_detail(request, store):
+    """The Dasbor's side panel: one item (a province, product, variant, buyer, channel…) under the page's filters
+    with who bought it, what, where and through which channel; or a card's full list ("Lihat semua")."""
+    from django.http import Http404
+
+    from . import dashboard, insights
+    fields = [f for f in request.GET.get("detail", "").split(",") if f]
+    values = request.GET.get("dv", "").split("|")
+    params = request.GET.copy()
+    today = timezone.localdate()
+    names = dict(Order.CHANNELS)
+    if fields == ["list"] and values[0] in DETAIL_LISTS:
+        dim = values[0]
+        data = insights.variant_dashboard(store, params, today)
+        field, title = DETAIL_LISTS[dim]
+        rows = data["all_rows"] if dim == "variant" else data["breakdowns"][dim]["all"]
+        return render(request, "merchant/_dash_detail.html", {"mode": "list", "a": data, "dim": dim, "set": field,
+            "title": title, "rows": rows})
+    if not fields or any(f not in DETAIL_FIELDS for f in fields):
+        raise Http404
+    for f, v in zip(fields, values + [""] * len(fields)):
+        params[f] = v
+    data = insights.variant_dashboard(store, params, today)
+    parts = []
+    for f, v in zip(fields, values):
+        if f == "produk":
+            parts.append(data["product_name"] or "Produk")
+        elif f == "channel":
+            parts.append(names.get(v, v))
+        elif f == "kategori":
+            from apps.catalog.models import Category
+            parts.append(str(Category.objects.filter(store=store, pk=v).first() or "Kategori") if v.isdigit()
+                else dashboard.NO_CATEGORY)
+        else:
+            parts.append(v)
+    kinds = {"produk": "Produk", "warna": "Warna", "ukuran": "Ukuran", "pelanggan": "Pelanggan",
+        "channel": "Channel", "kategori": "Kategori", "provinsi": "Provinsi"}
+    kind = "Varian" if set(fields) == {"warna", "ukuran"} else kinds[fields[0]]
+    buyer = data["breakdowns"]["buyer"]["all"][0] if "pelanggan" in fields and data["breakdowns"]["buyer"]["all"] else None
+    return render(request, "merchant/_dash_detail.html", {"mode": "item", "a": data, "fields": fields,
+        "detail_set": ",".join(fields), "detail_value": "|".join(values[:len(fields)]), "kind": kind,
+        "title": " / ".join(parts), "buyer": buyer,
+        "has_variants": any(r["is_variant"] for r in data["all_rows"]),
+        "invoices_url": reverse("merchant-sales-invoices") + "?q=" + quote(values[0]) if "pelanggan" in fields else ""})
+
+
 def insights_states():
     from .insights import RESTOCK_STATES
     return RESTOCK_STATES
@@ -525,6 +581,8 @@ def merchant_analysis(request, page):
     if request.method == "POST":
         return _analysis_post(request, store, page)
     service, template, partial = ANALYSIS_PAGES[page]
+    if page == "dashboard" and request.GET.get("detail"):
+        return _dashboard_detail(request, store)
     data = getattr(insights, service)(store, request.GET, timezone.localdate())
     if request.GET.get("format") == "csv":
         return _analysis_csv(page, data)

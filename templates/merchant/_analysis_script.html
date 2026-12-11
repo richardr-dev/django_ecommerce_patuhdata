@@ -15,6 +15,10 @@
     var el = e.target.closest("[data-set]");
     if (!el) return;
     e.preventDefault();
+    applySet(el);
+  });
+  window.pdAnalysisSet = applySet;                     // the Dasbor's side panel filters the page with it
+  function applySet(el) {
     // data-set="warna,ukuran" data-value="Hitam|41" sets several filters at once; the same click again clears them
     // Works on hidden fields, selects and radio groups (Dasbor: produk is a select, channel a radio row).
     var names = el.dataset.set.split(","), wanted = (el.dataset.value || "").split("|");
@@ -31,7 +35,7 @@
     var same = names.every(function (n, i) { return current(n) === (wanted[i] || ""); });
     names.forEach(function (n, i) { put(n, same ? "" : (wanted[i] || "")); });
     refresh();
-  });
+  }
   // Download links take the filters as they are now (CSV, and the Paket analisis Excel / PDF on Ringkasan).
   document.querySelectorAll("#an-export, [data-an-export], [data-an-href]").forEach(function (exp) {
     exp.addEventListener("click", function () {
