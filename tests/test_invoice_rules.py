@@ -296,3 +296,4 @@ class BackdateAndCustomerTests(Base):
         self.client.post(style, {"action": "rules", "lock_issued_invoices": "1", "invoice_backdate_days": ""})
         self.store.refresh_from_db()
         self.assertIsNone(self.store.invoice_backdate_days)
+        self.assertContains(self.client.get(reverse("merchant-invoice-audit")), "Total: Rp222.000")

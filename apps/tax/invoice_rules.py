@@ -277,14 +277,17 @@ AUDIT_ACTIONS = {
 }
 DETAIL_LABELS = {"changes": "", "reason": "Alasan", "amount": "Jumlah", "days": "Hari mundur",
     "replaces": "Menggantikan", "total": "Total"}
+MONEY_DETAILS = {"amount", "total"}
 
 
 def audit_rows(store, start, end, *, action=""):
     """Exceptions on sales documents in a period, newest first: what changed after issue, who cancelled what and why,
     and every rule someone was allowed past. Each row names its document."""
+    from apps.shops import currency
     from apps.shops.models import AuditLog
 
     from .models import CreditNote
+    money = currency.for_store(store)
     logs = AuditLog.objects.filter(store=store, action__in=[action] if action in AUDIT_ACTIONS else list(
         AUDIT_ACTIONS), created_at__date__gte=start, created_at__date__lte=end).select_related("actor").order_by(
         "-created_at")
@@ -299,8 +302,8 @@ def audit_rows(store, start, end, *, action=""):
         if row.action == "invoice.updated" and not details.get("changes"):
             continue   # an edit saved without a change, or one logged before changes were recorded
         number = invoices.get(row.object_id) if row.object_type == "Invoice" else notes.get(row.object_id, "")
-        parts = [(f"{DETAIL_LABELS[key]}: " if DETAIL_LABELS[key] else "") + str(details[key])
-            for key in DETAIL_LABELS if details.get(key) not in (None, "")]
+        parts = [(f"{DETAIL_LABELS[key]}: " if DETAIL_LABELS[key] else "") + (money.format(details[key])
+            if key in MONEY_DETAILS else str(details[key])) for key in DETAIL_LABELS if details.get(key) not in (None, "")]
         rows.append({"when": row.created_at, "who": row.actor.get_username() if row.actor else "Sistem",
             "what": AUDIT_ACTIONS[row.action], "action": row.action, "kind": row.object_type,
             "object_id": row.object_id, "number": number or "", "detail": " · ".join(parts)})
