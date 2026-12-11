@@ -63,9 +63,11 @@ class Row:
         return len(self.invoices)
 
 
-def invoices(store, start, end, *, salesperson=None):
+def invoices(store, start, end, *, salesperson=None, channel=""):
     rows = Invoice.objects.filter(store=store, issued_on__gte=start, issued_on__lte=end).exclude(
-        status=Invoice.STATUS_VOID).exclude(order__order_type="opening")
+        status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).exclude(order__order_type="opening")
+    if channel:
+        rows = rows.filter(order__channel=channel)
     if salesperson == "-":
         rows = rows.filter(salesperson__isnull=True)
     elif salesperson:
@@ -73,9 +75,11 @@ def invoices(store, start, end, *, salesperson=None):
     return rows
 
 
-def notes(store, start, end, *, salesperson=None):
+def notes(store, start, end, *, salesperson=None, channel=""):
     rows = CreditNote.objects.filter(store=store, issued_on__gte=start, issued_on__lte=end).exclude(
         status=CreditNote.STATUS_VOID).exclude(invoice__order__order_type="opening")
+    if channel:
+        rows = rows.filter(invoice__order__channel=channel)
     if salesperson == "-":
         rows = rows.filter(invoice__salesperson__isnull=True)
     elif salesperson:
@@ -117,7 +121,7 @@ def _line_key(group, invoice, item=None, month=None):
     return (("s", item.description.strip().lower()), item.description, "jasa / lain-lain", "")
 
 
-def build(store, start, end, *, group="pelanggan", salesperson=None):
+def build(store, start, end, *, group="pelanggan", salesperson=None, channel=""):
     """The report for ``start``..``end``: ``{"rows", "totals", "missing_cost", ...}``, rows biggest net sales first."""
     group = group if group in GROUPS else "pelanggan"
     rows = {}
@@ -127,7 +131,7 @@ def build(store, start, end, *, group="pelanggan", salesperson=None):
             rows[key] = Row(key=key, label=label, sub=sub, link=link)
         return rows[key]
 
-    sold = list(invoices(store, start, end, salesperson=salesperson).select_related("order__customer",
+    sold = list(invoices(store, start, end, salesperson=salesperson, channel=channel).select_related("order__customer",
         "salesperson"))
     costs = _costs([invoice.order_id for invoice in sold])
     items = defaultdict(list)
@@ -160,7 +164,7 @@ def build(store, start, end, *, group="pelanggan", salesperson=None):
             elif not invoice.from_deliveries:
                 row.missing_cost += 1
 
-    credited = list(notes(store, start, end, salesperson=salesperson).select_related("invoice__order__customer",
+    credited = list(notes(store, start, end, salesperson=salesperson, channel=channel).select_related("invoice__order__customer",
         "invoice__salesperson"))
     note_items = defaultdict(list)
     for item in CreditNoteItem.objects.filter(note__in=credited).select_related("product", "variant"):

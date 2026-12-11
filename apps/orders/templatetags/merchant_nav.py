@@ -43,13 +43,17 @@ NAV = [
     ("Analisis", [
         Group("Analisis", "bar-chart", [
             Link("Ukuran & varian terlaris", "merchant-size-analysis"),
+            Link("Produk: ABC & margin", "merchant-analysis-products"),
+            Link("Pelanggan: RFM & retensi", "merchant-analysis-customers"),
+            Link("Jam & hari ramai", "merchant-analysis-timing"),
+            Link("Sering dibeli bersamaan", "merchant-analysis-baskets"),
+            Link("Analitik penjualan", "merchant-sales-analytics"),
         ]),
     ]),
     ("Penjualan", [
         Group("Penjualan", "receipt", [
             Link("Ringkasan penjualan", "merchant-sales", match=("=/books/sales/",
                 "/books/sales/stats/")),
-            Link("Analitik penjualan", "merchant-sales-analytics"),
             Link("Pesanan", "merchant-orders", match=("/books/orders/",)),
             # Creating an invoice is one button on this page (and in "Buat baru"), not a menu item.
             Link("Invoice penjualan", "merchant-sales-invoices",
@@ -240,7 +244,7 @@ NAV = [
 # "Menu ringkas" (the default sidebar): the pages a small company uses every week. Everything else is one
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
-    "Analisis": {"Ukuran & varian terlaris"},
+    "Analisis": {"Ukuran & varian terlaris", "Produk: ABC & margin", "Pelanggan: RFM & retensi"},
     "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},

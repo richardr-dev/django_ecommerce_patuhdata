@@ -1,0 +1,29 @@
+{% load books %}
+<div class="tiles">
+  <div class="tile accent"><small>Hari teramai · {{ a.label }}</small><strong>{% if a.best_day %}{{ a.best_day.day }}{% else %}—{% endif %}</strong><span>{% if a.best_day %}{{ a.best_day.count }} invoice · {{ a.best_day.revenue|rp }}{% else %}Belum ada penjualan{% endif %}</span></div>
+  <div class="tile"><small>Jam teramai</small><strong>{% if a.best_hour %}{{ a.best_hour.hour|stringformat:"02d" }}.00{% else %}—{% endif %}</strong><span>{% if a.best_hour %}sampai {{ a.best_hour.hour|add:1|stringformat:"02d" }}.00{% else %}jam belum tercatat{% endif %}</span></div>
+  <div class="tile"><small>Jam paling sepi (08-21)</small><strong>{% if a.quiet_hour %}{{ a.quiet_hour.hour|stringformat:"02d" }}.00{% else %}—{% endif %}</strong><span>cocok untuk promo kilat</span></div>
+  <div class="tile"><small>Invoice dengan jam</small><strong>{{ a.timed }}</strong><span>{% if a.untimed %}{{ a.untimed }} lainnya hanya dihitung per hari{% else %}semua invoice tercatat jamnya{% endif %}</span></div>
+</div>
+
+<section class="panel mt-5">
+  <header><div><h2>Hari × jam</h2><p>{% if a.measure == "omzet" %}Omzet{% else %}Jumlah invoice{% endif %} per hari dan jam saat pesanan dicatat. Makin gelap makin ramai.</p></div></header>
+  {% if a.timed %}
+  <div class="scroll-x"><table class="sa-heat an-hours"><thead><tr><th scope="col">Hari</th>{% for h in a.hours %}<th scope="col">{{ h.hour|stringformat:"02d" }}</th>{% endfor %}</tr></thead><tbody>
+    {% for row in a.rows %}<tr><th scope="row">{{ row.day }}</th>{% for c in row.cells %}<td class="l{{ c.level }}" data-tip="{{ row.day }} {{ c.hour|stringformat:'02d' }}.00 · {% if a.measure == 'omzet' %}{{ c.value|rp }}{% else %}{{ c.value|floatformat:'0' }} invoice{% endif %}">{% if c.value and a.measure != "omzet" %}{{ c.value|floatformat:"0" }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <div class="sa-legend" aria-hidden="true"><span>Sepi</span>{% for n in "12345" %}<i class="l{{ n }}"></i>{% endfor %}<span>Ramai</span></div>
+  {% else %}<div class="dp-empty" style="padding:40px 18px"><p>Belum ada invoice yang tercatat pada hari penjualannya, jadi jamnya tidak diketahui (misalnya semua dari unggahan Excel bulan lalu).</p></div>{% endif %}
+</section>
+
+<div class="grid gap-5 lg:grid-cols-2">
+  <section class="panel !mb-0">
+    <header><div><h2>Per hari</h2><p>Semua invoice di periode ini menurut tanggalnya.</p></div></header>
+    <div class="grid gap-1 p-3">{% for d in a.days %}<div class="an-barrow" data-tip="{{ d.day }} · {{ d.count }} invoice · {{ d.revenue|rp }}"><span>{{ d.day }}</span><span class="sa-bar"><i style="width:{{ d.bar|stringformat:'s' }}%"></i></span><b>{% if a.measure == "omzet" %}{{ d.revenue|rp }}{% else %}{{ d.count }}{% endif %}</b></div>{% endfor %}</div>
+  </section>
+  <section class="panel !mb-0">
+    <header><div><h2>Per jam</h2><p>Hanya invoice yang dicatat pada hari penjualannya.</p></div></header>
+    <div class="an-hourbars" role="list">{% for h in a.hours %}<div class="sa-col" role="listitem" tabindex="0" data-tip="{{ h.hour|stringformat:'02d' }}.00 · {% if a.measure == 'omzet' %}{{ h.value|rp }}{% else %}{{ h.value|floatformat:'0' }} invoice{% endif %}"><span style="height:{{ h.bar|stringformat:'s' }}%"{% if not h.value %} class="is-zero"{% endif %}></span></div>{% endfor %}</div>
+    <div class="an-hourticks">{% for h in a.hours %}<span>{% if h.hour|divisibleby:3 %}{{ h.hour|stringformat:"02d" }}{% endif %}</span>{% endfor %}</div>
+  </section>
+</div>

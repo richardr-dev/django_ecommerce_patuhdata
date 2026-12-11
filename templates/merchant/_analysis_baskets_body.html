@@ -1,0 +1,15 @@
+<div class="tiles">
+  <div class="tile accent"><small>Invoice · {{ a.label }}</small><strong>{{ a.invoices }}</strong><span>{{ a.products }} produk berbeda terjual</span></div>
+  <div class="tile"><small>Lebih dari satu produk</small><strong>{{ a.multi_pct|floatformat:"0" }}%</strong><span>{{ a.multi }} invoice berisi 2 produk atau lebih</span></div>
+  <div class="tile"><small>Pasangan ditemukan</small><strong>{{ a.pairs }}</strong><span>muncul bersama minimal 2 kali</span></div>
+  <div class="tile"><small>Pasangan teratas</small><strong class="!text-base">{% if a.rows %}{{ a.rows.0.a }} + {{ a.rows.0.b }}{% else %}—{% endif %}</strong><span>{% if a.rows %}{{ a.rows.0.together }} kali bersama{% endif %}</span></div>
+</div>
+<section class="panel mt-5">
+  <header><div><h2>Pasangan produk</h2><p>"A lalu B" = dari invoice yang berisi A, berapa persen juga berisi B. Lift di atas 1 = dibeli bersama lebih sering dari kebetulan; di atas 2 kuat untuk paket.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Produk A</th><th>Produk B</th><th class="num">Bersamaan</th><th class="num">A lalu B</th><th class="num">B lalu A</th><th class="num">Lift</th></tr></thead><tbody>
+    {% for r in a.rows %}<tr><td><b class="text-slate-900">{{ r.a }}</b><small>{{ r.a_count }} invoice</small></td><td><b class="text-slate-900">{{ r.b }}</b><small>{{ r.b_count }} invoice</small></td>
+      <td class="num"><b>{{ r.together }}</b></td><td class="num">{{ r.a_then_b|floatformat:"0" }}%</td><td class="num">{{ r.b_then_a|floatformat:"0" }}%</td>
+      <td class="num">{% if r.lift >= 2 %}<span class="pill pill-paid">{{ r.lift }}</span>{% else %}{{ r.lift }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="!py-8 text-center text-slate-400">Belum ada dua produk yang dibeli bersama minimal 2 kali di periode ini. Coba periode yang lebih panjang.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<p class="px-1 text-xs text-slate-500">Dihitung per produk (ukuran dan warna digabung) dari invoice yang terbit. Invoice dengan lebih dari 30 produk (grosir) tidak dihitung untuk pasangan.</p>

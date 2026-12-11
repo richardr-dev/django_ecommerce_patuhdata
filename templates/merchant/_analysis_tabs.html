@@ -1,0 +1,13 @@
+{% load analysis_tags %}{% analysis_tabs request as tabs %}
+<nav class="sa-tabs" aria-label="Halaman analisis">{% for t in tabs %}<a href="{{ t.href }}" class="{% if t.active %}is-active{% endif %}"{% if t.active %} aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>
+<script>
+(function () {   /* the filters change the address without reloading the tabs: carry the current period on click */
+  var nav = document.currentScript.previousElementSibling;
+  nav.addEventListener("click", function (e) {
+    var a = e.target.closest("a"); if (!a) return;
+    var now = new URLSearchParams(location.search), keep = new URLSearchParams();
+    ["range", "date_from", "date_to", "channel"].forEach(function (k) { if (now.get(k)) keep.set(k, now.get(k)); });
+    a.setAttribute("href", a.getAttribute("href").split("?")[0] + (keep.toString() ? "?" + keep.toString() : ""));
+  }, true);
+})();
+</script>

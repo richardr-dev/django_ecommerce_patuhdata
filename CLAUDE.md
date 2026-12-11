@@ -1057,6 +1057,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   trend on that key (`pilih`); ranking with porsi, harga rata-rata, retur, vs the same span before, stok now and
   "stok cukup" (days at this pace); a key × time heatmap (top 15, one blue ramp); "Urutan ukuran" sorts 39 < 40 … and
   S < M < L (`size_order`); CSV. One hue only (blue = magnitude). Books nothing.
+- **Analisis suite** (2026-12-11, user: "create functions for analysis as a whole so I can sell this as SaaS";
+  `channels/insights.py`, `report_views.merchant_analysis(page)` + `ANALYSIS_TABS` (tab strip
+  `_analysis_tabs.html`, tag `analysis_tabs` keeps period and channel), shared `_analysis_filter.html` /
+  `_analysis_script.html`, CSV on each; tests `tests/test_insights.py` with the worked example). Pages under
+  `/books/analisis/`: **produk/** (ABC by net sales A 80% / B 15% / C, gross profit from
+  `sales_detail.build(group="barang", channel=)`, change vs the span before, stock and days of cover, "stok tidak laku"
+  at cost), **pelanggan/** (RFM quintiles over the whole history to the end date → Juara, Setia, Potensial, Baru,
+  Perlu perhatian, Berisiko, Tertidur, Hilang with advice; 12-month cohort retention), **waktu/** (weekday x hour; the
+  hour is the marketplace order time, else when the invoice was typed, only if on the sale's date: an order made by
+  `create_sales_invoice` sits at 12:00 of its date, so never read `Order.created_at` as an hour), **keranjang/**
+  (product pairs on one invoice, min 2 together, invoices over 30 products left out, A→B %, lift). "Analitik penjualan"
+  moved into the Analisis group. `sales_detail.invoices` now also leaves draft invoices out and takes `channel=`.
+  A new analysis page: service in `insights.py`, entry in `ANALYSIS_PAGES` / `ANALYSIS_TABS`, a URL, a sidebar link.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

@@ -1,0 +1,40 @@
+{% load books %}
+<div class="tiles">
+  <div class="tile accent"><small>Pembeli aktif · {{ a.label }}</small><strong>{{ a.active }}</strong><span>{{ a.new }} di antaranya pembeli baru</span></div>
+  <div class="tile"><small>Kembali membeli</small><strong>{{ a.repeat_pct|floatformat:"0" }}%</strong><span>pembeli aktif yang sudah lebih dari sekali membeli</span></div>
+  <div class="tile"><small>Semua pembeli tercatat</small><strong>{{ a.buyers }}</strong><span>total belanja {{ a.value|rp }}</span></div>
+  <div class="tile"><small>Berisiko pergi + tertidur</small><strong>{% for s in a.segments %}{% if s.code == "berisiko" %}{{ s.count }}{% endif %}{% endfor %} + {% for s in a.segments %}{% if s.code == "tidur" %}{{ s.count }}{% endif %}{% endfor %}</strong><span>layak dihubungi minggu ini</span></div>
+</div>
+
+<section class="panel mt-5">
+  <header><div><h2>Segmen RFM</h2><p>R = seberapa baru membeli, F = seberapa sering, M = seberapa besar, masing-masing nilai 1-5 dibanding pembeli lain. Klik segmen untuk melihat orangnya.</p></div></header>
+  <div class="an-seg-grid">
+    {% for s in a.segments %}<a href="#" data-set="segmen" data-value="{{ s.code }}" class="an-seg{% if a.chosen == s.code %} is-picked{% endif %}" data-tip="{{ s.label }} · {{ s.count }} pembeli · {{ s.value|rp }}">
+      <span class="an-seg-head"><b>{{ s.label }}</b><strong>{{ s.count }}</strong></span>
+      <span class="sa-bar"><i style="width:{{ s.share|stringformat:'s' }}%"></i></span>
+      <small>{{ s.share|floatformat:"0" }}% pembeli · {{ s.value_share|floatformat:"0" }}% belanja</small>
+      <small class="an-advice">{{ s.advice }}</small>
+    </a>{% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <header><div><h2>{% if a.chosen %}{{ a.chosen_label }}{% else %}Pelanggan dengan belanja terbesar{% endif %}</h2><p>{% if a.chosen %}<a href="#" data-set="segmen" data-value="{{ a.chosen }}">Tampilkan semua segmen</a> · {% endif %}Maksimal 100 orang; CSV berisi daftar yang sama.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Segmen</th><th class="num">Terakhir beli</th><th class="num">Invoice</th><th class="num">Total belanja</th><th class="num">Rata-rata</th><th class="num">R · F · M</th></tr></thead><tbody>
+    {% for b in a.listed %}<tr>
+      <td>{% if b.customer_id %}<a class="rowlink font-semibold" href="{% url 'merchant-customer-detail' b.customer_id %}">{{ b.name }}</a>{% else %}<b>{{ b.name }}</b>{% endif %}{% if b.phone %}<small>{{ b.phone }}</small>{% endif %}</td>
+      <td>{% for s in a.segments %}{% if s.code == b.segment %}<span class="pill pill-{% if s.code == 'juara' or s.code == 'setia' %}paid{% elif s.code == 'berisiko' or s.code == 'hilang' %}overdue{% elif s.code == 'tidur' or s.code == 'perhatian' %}partial{% else %}issued{% endif %}">{{ s.label }}</span>{% endif %}{% endfor %}</td>
+      <td class="num">{{ b.last|date:"d M Y" }}<small>{{ b.days }} hari lalu</small></td>
+      <td class="num">{{ b.count }}</td><td class="num"><b>{{ b.value|rp }}</b></td><td class="num">{{ b.avg|rp }}</td>
+      <td class="num">{{ b.r }} · {{ b.f }} · {{ b.m }}</td></tr>
+    {% empty %}<tr><td colspan="7" class="!py-8 text-center text-slate-400">Belum ada pembeli.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<section class="panel">
+  <header><div><h2>Retensi per bulan pertama beli</h2><p>Baris = bulan pembeli pertama kali membeli; kolom = berapa persen dari mereka membeli lagi n bulan kemudian. Makin gelap makin banyak yang kembali.</p></div></header>
+  <div class="scroll-x"><table class="sa-heat"><thead><tr><th scope="col">Bulan pertama</th><th scope="col" class="num">Pembeli</th>{% for n in a.cohorts.offsets %}<th scope="col">+{{ n }}</th>{% endfor %}</tr></thead><tbody>
+    {% for row in a.cohorts.rows %}<tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.size }}</td>
+      {% for c in row.cells %}<td class="l{{ c.level }}" data-tip="{{ row.label }} · +{{ c.offset }} bulan · {{ c.count }} dari {{ row.size }} ({{ c.pct|floatformat:'0' }}%)">{% if c.count %}{{ c.pct|floatformat:"0" }}%{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+</section>
+<p class="px-1 text-xs text-slate-500">Pembeli dikenali dari data pelanggan, atau dari nama pembeli bila invoice tidak terhubung ke pelanggan. Belanja = total invoice termasuk PPN; invoice batal, draft, dan saldo awal tidak dihitung.</p>

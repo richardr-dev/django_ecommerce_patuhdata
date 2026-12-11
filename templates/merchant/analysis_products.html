@@ -1,0 +1,10 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Produk: ABC & margin{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Produk: ABC &amp; margin</h1><p>Barang mana yang menghasilkan omzet dan laba, mana yang hanya memenuhi gudang. Kelas A = barang yang membentuk 80% omzet pertama.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-sales-detail' %}">Penjualan rinci &amp; laba kotor</a><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
+{% include "merchant/_analysis_tabs.html" %}
+{% include "merchant/_analysis_filter.html" with search_placeholder="Saring barang: nama atau SKU…" hidden_name="kelas" hidden_value=a.grade %}
+<div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_products_body.html" %}</div>
+{% include "merchant/_analysis_script.html" %}
+{% endblock %}

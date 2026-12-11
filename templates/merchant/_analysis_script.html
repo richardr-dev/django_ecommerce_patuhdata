@@ -1,0 +1,37 @@
+<div id="an-tip" class="sa-tip" role="tooltip" hidden></div>
+<script>
+(function () {
+  var form = document.getElementById("an-form"), body = document.getElementById("an-body"), tip = document.getElementById("an-tip");
+  function clear(name) { form.querySelectorAll('[name="' + name + '"]').forEach(function (el) { if (el.type === "radio") el.checked = false; else el.value = ""; }); }
+  function refresh() { if (window.htmx) htmx.trigger(form, "change"); else form.submit(); }
+  form.addEventListener("change", function (e) {
+    if (e.target.name === "range" && e.target.value) { clear("date_from"); clear("date_to"); }
+    if ((e.target.name === "date_from" || e.target.name === "date_to") && e.target.value) clear("range");
+  }, true);
+  body.addEventListener("change", function (e) { if (e.target.form === form) refresh(); });
+  body.addEventListener("click", function (e) {         // links inside the results that set one filter
+    var el = e.target.closest("[data-set]");
+    if (!el) return;
+    e.preventDefault();
+    var input = form.querySelector('input[type=hidden][name="' + el.dataset.set + '"]');
+    if (input) { input.value = input.value === el.dataset.value ? "" : el.dataset.value; refresh(); }
+  });
+  var exp = document.getElementById("an-export");
+  if (exp) exp.addEventListener("click", function () {
+    var params = new URLSearchParams(new FormData(form));
+    Array.from(params.keys()).forEach(function (k) { if (params.get(k) === "") params.delete(k); });
+    params.set("format", "csv");
+    exp.setAttribute("href", form.getAttribute("action") + "?" + params.toString());
+  });
+  function show(el, x, y) {
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - w - 8)) + "px";
+    tip.style.top = Math.max(8, y - h - 12) + "px";
+  }
+  body.addEventListener("mousemove", function (e) { var el = e.target.closest("[data-tip]"); if (el) show(el, e.clientX, e.clientY); else tip.hidden = true; });
+  body.addEventListener("mouseleave", function () { tip.hidden = true; });
+  body.addEventListener("focusin", function (e) { var el = e.target.closest("[data-tip]"); if (el) { var r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); } });
+  body.addEventListener("focusout", function () { tip.hidden = true; });
+})();
+</script>

@@ -1,0 +1,48 @@
+{% load icons books %}
+<div class="tiles">
+  <div class="tile accent"><small>Penjualan bersih · {{ a.label }}</small><strong>{{ a.net|rp }}</strong><span>{{ a.all }} barang terjual · {{ a.units|floatformat:"0g" }} unit</span></div>
+  <div class="tile"><small>Laba kotor</small><strong>{{ a.profit|rp }}</strong><span>{% if a.margin is None %}—{% else %}Margin {{ a.margin|floatformat:"1" }}%{% endif %}</span></div>
+  <div class="tile"><small>Stok tidak laku</small><strong>{{ a.dead_value|rp }}</strong><span>{{ a.dead_count }} barang masih ada stok, tidak terjual di periode ini</span></div>
+  <div class="tile"><small>Perputaran lambat</small><strong>{{ a.slow }}</strong><span>barang dengan stok cukup lebih dari 90 hari</span></div>
+</div>
+{% if a.missing_cost %}<p class="notice warn mt-4">{{ a.missing_cost }} barang terjual tanpa harga pokok, jadi laba kotornya terlihat terlalu besar. Isi harga pokok di <a href="{% url 'merchant-entity-list' 'products' %}">Produk</a>.</p>{% endif %}
+
+<section class="panel mt-5">
+  <header><div><h2>Kelas ABC</h2><p>Klik satu kelas untuk melihat barangnya saja. Biasanya sedikit barang (A) membawa sebagian besar omzet: jaga stoknya tidak pernah habis.</p></div></header>
+  <div class="an-abc">
+    {% for c in a.classes %}<a href="#" data-set="kelas" data-value="{{ c.code }}" class="an-abc-card{% if a.grade == c.code %} is-picked{% endif %}">
+      <b class="an-grade g{{ c.code }}">{{ c.code }}</b>
+      <span><strong>{{ c.items }} barang</strong> · {{ c.share_items|floatformat:"0" }}% dari jumlah barang<br><small>{{ c.text }}</small></span>
+      <span class="an-abc-fig"><strong>{{ c.net|rp }}</strong><small>{{ c.share_net|floatformat:"0" }}% omzet · laba {{ c.profit|rp }}</small></span>
+    </a>{% endfor %}
+  </div>
+</section>
+
+{% if not a.rows %}
+<section class="panel"><div class="dp-empty" style="padding:48px 18px"><p class="font-semibold text-slate-800">Belum ada barang terjual pada tampilan ini.</p><p>Ubah periode, channel, atau saringan.</p></div></section>
+{% else %}
+<section class="panel">
+  <header><div><h2>{% if a.grade %}Kelas {{ a.grade }} · {% endif %}Barang terlaris &amp; labanya</h2><p>Penjualan bersih = sebelum PPN, setelah diskon dan retur. HPP dari harga pokok saat dijual (sama dengan Laporan penjualan rinci).{% if a.grade %} <a href="#" data-set="kelas" data-value="{{ a.grade }}">Tampilkan semua kelas</a>{% endif %}</p></div></header>
+  <div class="scroll-x"><table class="tbl sa-rank"><thead><tr><th>Kelas</th><th>Barang</th><th class="sa-barcell">Porsi</th><th class="num">Unit</th><th class="num">Penjualan bersih</th><th class="num">Laba kotor</th><th class="num">Margin</th><th class="num">vs sebelumnya</th><th class="num">Stok</th><th class="num">Stok cukup</th></tr></thead><tbody>
+    {% for r in a.rows %}<tr data-no-row>
+      <td><b class="an-grade g{{ r.grade }}">{{ r.grade }}</b></td>
+      <td><b class="text-slate-900">{{ r.label }}</b><small>{{ r.sku }}</small></td>
+      <td class="sa-barcell"><span class="sa-bar" data-tip="{{ r.label }} · kumulatif {{ r.cumulative|floatformat:'0' }}%"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span><small>{{ r.share|floatformat:"1" }}%</small></td>
+      <td class="num">{{ r.units|floatformat:"0g" }}</td>
+      <td class="num"><b>{{ r.net|rp }}</b></td>
+      <td class="num">{% if r.missing_cost %}<span class="text-amber-700" title="Ada penjualan tanpa harga pokok">{{ r.profit|rp }}*</span>{% elif r.profit < 0 %}<span class="neg">{{ r.profit|rp }}</span>{% else %}{{ r.profit|rp }}{% endif %}</td>
+      <td class="num">{% if r.margin is None %}-{% else %}{{ r.margin|floatformat:"1" }}%{% endif %}</td>
+      <td class="num">{% if r.change is None %}<span class="text-slate-400">baru</span>{% elif r.change >= 0 %}<span class="sa-up">▲ {{ r.change|floatformat:"0" }}%</span>{% else %}<span class="sa-down">▼ {{ r.change|floatformat:"0"|cut:"-" }}%</span>{% endif %}</td>
+      <td class="num">{% if r.stock is None %}<span class="text-slate-400">-</span>{% else %}{{ r.stock|floatformat:"0g" }}{% endif %}</td>
+      <td class="num">{% if r.cover_days is None %}{% if r.stock == 0 %}<span class="pill pill-overdue">Habis</span>{% else %}<span class="text-slate-400">-</span>{% endif %}{% elif r.cover_days < 14 %}<span class="pill pill-overdue">{{ r.cover_days }} hari</span>{% elif r.slow %}<span class="pill pill-draft">{{ r.cover_days }} hari</span>{% else %}{{ r.cover_days }} hari{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <header><div><h2>Stok yang tidak terjual</h2><p>Barang aktif yang masih ada stoknya tetapi tidak terjual sama sekali di periode ini, nilai menurut harga pokok. Pertimbangkan promo, bundling, atau retur ke supplier.</p></div><b class="text-lg text-blue-700">{{ a.dead_value|rp }}</b></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th>SKU</th><th class="num">Stok</th><th class="num">Nilai</th></tr></thead><tbody>
+    {% for d in a.dead %}<tr><td>{{ d.label }}</td><td>{{ d.sku }}</td><td class="num">{{ d.units|floatformat:"0g" }}</td><td class="num">{% if d.no_cost %}<span class="text-amber-700">tanpa harga pokok</span>{% else %}{{ d.value|rp }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="!py-6 text-center text-slate-400">Semua barang yang punya stok terjual di periode ini.</td></tr>{% endfor %}</tbody></table></div>
+  {% if a.dead_count > a.dead|length %}<p class="px-5 pb-4 text-xs text-slate-500">Menampilkan {{ a.dead|length }} dengan nilai terbesar dari {{ a.dead_count }}; semuanya ada di CSV.</p>{% endif %}
+</section>

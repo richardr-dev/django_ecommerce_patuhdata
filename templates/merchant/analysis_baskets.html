@@ -1,0 +1,10 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Sering dibeli bersamaan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Sering dibeli bersamaan</h1><p>Pasangan produk yang sering ada di satu invoice: bahan untuk paket bundling, rekomendasi, dan penempatan barang.</p></div>
+  <div class="dp-actions"><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
+{% include "merchant/_analysis_tabs.html" %}
+{% include "merchant/_analysis_filter.html" with search_placeholder="Cari pasangan untuk satu produk…" %}
+<div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_baskets_body.html" %}</div>
+{% include "merchant/_analysis_script.html" %}
+{% endblock %}

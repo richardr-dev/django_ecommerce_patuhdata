@@ -2431,3 +2431,35 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .sa-legend i{display:inline-block;width:18px;height:10px;border-radius:3px}
 .sa-legend span{margin:0 4px}
 .sa-tip{position:fixed;z-index:60;pointer-events:none;max-width:260px;padding:8px 11px;border-radius:10px;background:#012441;color:#fff;font:600 12px/1.45 Inter,system-ui,sans-serif;box-shadow:0 10px 24px -8px rgba(1,36,65,.5)}
+
+/* Analisis pages (channels/insights.py): tab strip, ABC cards, RFM segments, hour bars */
+.sa-tabs{display:flex;gap:4px;overflow-x:auto;margin-top:16px;border-bottom:1px solid #d6e6f0;scrollbar-width:none}
+.sa-tabs a{flex:none;padding:10px 14px;font-size:14px;font-weight:600;color:#5b7186;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.sa-tabs a:hover{color:#012441}
+.sa-tabs a.is-active{color:#0b6fb8;border-bottom-color:#0b6fb8}
+.an-abc{display:grid;gap:10px;padding:14px 16px 18px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.an-abc-card{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;padding:14px;border-radius:12px;box-shadow:inset 0 0 0 1px #d6e6f0;color:#012441}
+.an-abc-card:hover{box-shadow:inset 0 0 0 1px #0b6fb8}
+.an-abc-card.is-picked{background:#eaf7fe;box-shadow:inset 0 0 0 2px #0b6fb8}
+.an-abc-card small{color:#5b7186;font-size:12px}
+.an-abc-fig{grid-column:2;display:flex;flex-direction:column}
+.an-grade{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;font-weight:800;font-size:13px}
+.an-grade.gA{background:#0b6fb8;color:#fff}
+.an-grade.gB{background:#7fbde6;color:#012441}
+.an-grade.gC{background:#e3f1fb;color:#012441}
+.an-seg-grid{display:grid;gap:10px;padding:14px 16px 18px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.an-seg{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:12px;box-shadow:inset 0 0 0 1px #d6e6f0;color:#012441}
+.an-seg:hover{box-shadow:inset 0 0 0 1px #0b6fb8}
+.an-seg.is-picked{background:#eaf7fe;box-shadow:inset 0 0 0 2px #0b6fb8}
+.an-seg .sa-bar{width:100%;margin:0}
+.an-seg-head{display:flex;justify-content:space-between;align-items:baseline}
+.an-seg-head strong{font-size:22px;font-variant-numeric:tabular-nums}
+.an-seg small{font-size:12px;color:#5b7186}
+.an-seg .an-advice{color:#012441;opacity:.8;line-height:1.4}
+.an-barrow{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;padding:6px 10px;font-size:13px}
+.an-barrow .sa-bar{width:100%;margin:0}
+.an-barrow b{font-variant-numeric:tabular-nums;color:#012441}
+.an-hourbars{display:flex;align-items:flex-end;gap:2px;height:160px;margin:16px 16px 0;border-bottom:1px solid #d6e6f0}
+.an-hourticks{display:flex;gap:2px;margin:4px 16px 16px}
+.an-hourticks span{flex:1 1 0;font-size:10.5px;color:#5b7186;text-align:left}
+.an-hours td{min-width:26px}

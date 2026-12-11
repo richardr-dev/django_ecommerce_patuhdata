@@ -330,3 +330,87 @@ def merchant_size_analysis(request):
             kategori=request.GET.get("kategori", ""), product=product,
             channel_choices=[(c, names.get(c, c)) for c, _ in Order.CHANNELS if c in used],
             categories=Category.objects.filter(store=store).select_related("parent", "parent__parent")))
+
+
+# The Analisis section: one tab strip over every analysis page (templates/merchant/_analysis_tabs.html).
+ANALYSIS_TABS = [
+    ("merchant-size-analysis", "Ukuran & varian"),
+    ("merchant-analysis-products", "Produk: ABC & margin"),
+    ("merchant-analysis-customers", "Pelanggan: RFM & retensi"),
+    ("merchant-analysis-timing", "Jam & hari ramai"),
+    ("merchant-analysis-baskets", "Sering dibeli bersamaan"),
+    ("merchant-sales-analytics", "Analitik penjualan"),
+]
+
+ANALYSIS_PAGES = {
+    # page: (service, template, body partial, CSV header, CSV rows)
+    "products": ("products", "merchant/analysis_products.html", "merchant/_analysis_products_body.html"),
+    "customers": ("customers", "merchant/analysis_customers.html", "merchant/_analysis_customers_body.html"),
+    "timing": ("timing", "merchant/analysis_timing.html", "merchant/_analysis_timing_body.html"),
+    "baskets": ("baskets", "merchant/analysis_baskets.html", "merchant/_analysis_baskets_body.html"),
+}
+
+
+def _analysis_csv(page, data):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="analisis-{page}-{data["start"]:%Y%m%d}-{data["end"]:%Y%m%d}.csv"'
+    response.write("﻿")
+    w = csv.writer(response, delimiter=";")
+    if page == "products":
+        w.writerow(["Kelas", "Barang", "SKU", "Unit", "Penjualan bersih", "HPP", "Laba kotor", "Margin (%)",
+            "Porsi (%)", "Kumulatif (%)", "Perubahan (%)", "Stok", "Stok cukup (hari)"])
+        for r in data["rows"]:
+            w.writerow([r["grade"], r["label"], r["sku"], r["units"], r["net"], r["cogs"], r["profit"],
+                "" if r["margin"] is None else r["margin"], f'{r["share"]:.1f}', f'{r["cumulative"]:.1f}',
+                "" if r["change"] is None else f'{r["change"]:.1f}', "" if r["stock"] is None else r["stock"],
+                "" if r["cover_days"] is None else r["cover_days"]])
+        w.writerow([])
+        w.writerow(["Tidak terjual di periode ini", "SKU", "Stok", "Nilai (harga pokok)"])
+        for d in data["dead_all"]:
+            w.writerow([d["label"], d["sku"], d["units"], d["value"]])
+    elif page == "customers":
+        w.writerow(["Pelanggan", "No. HP", "Segmen", "Terakhir beli", "Hari sejak", "Jumlah invoice",
+            "Total belanja", "Rata-rata", "R", "F", "M"])
+        labels = {s["code"]: s["label"] for s in data["segments"]}
+        for b in data["listed"]:
+            w.writerow([b["name"], b["phone"], labels[b["segment"]], b["last"].isoformat(), b["days"], b["count"],
+                b["value"], b["avg"], b["r"], b["f"], b["m"]])
+    elif page == "timing":
+        w.writerow(["Hari"] + [f"{h:02d}" for h in range(24)] + ["Jumlah"])
+        for row in data["rows"]:
+            w.writerow([row["day"]] + [c["value"] for c in row["cells"]] + [row["total"]])
+    else:
+        w.writerow(["Produk A", "Produk B", "Bersamaan", "Invoice A", "Invoice B", "A lalu B (%)", "B lalu A (%)",
+            "Lift"])
+        for r in data["rows"]:
+            w.writerow([r["a"], r["b"], r["together"], r["a_count"], r["b_count"], f'{r["a_then_b"]:.1f}',
+                f'{r["b_then_a"]:.1f}', r["lift"]])
+    return response
+
+
+@login_required(login_url="/login/")
+def merchant_analysis(request, page):
+    """Analisis › Produk / Pelanggan / Jam & hari / Sering dibeli bersamaan (`channels/insights.py`)."""
+    from django.http import Http404
+
+    from apps.accounting.views import render_partial
+
+    from . import insights, size_analysis
+
+    if page not in ANALYSIS_PAGES:
+        raise Http404
+    store = _staff_store(request)
+    _require_roles(request, store, REPORT_ROLES)
+    service, template, partial = ANALYSIS_PAGES[page]
+    data = getattr(insights, service)(store, request.GET, timezone.localdate())
+    if request.GET.get("format") == "csv":
+        return _analysis_csv(page, data)
+    used = set(Invoice.objects.filter(store=store).values_list("order__channel", flat=True))
+    names = dict(Order.CHANNELS)
+    default_range = "" if request.GET.get("date_from") else ("90d" if page == "baskets" else "30d")
+    return render_partial(request, template, partial, _merchant_context(request, store, a=data, page=page,
+        presets=size_analysis.PRESETS, range_preset=request.GET.get("range") or default_range,
+        date_from=request.GET.get("date_from", ""), date_to=request.GET.get("date_to", ""),
+        channel=request.GET.get("channel", ""), q=request.GET.get("q", ""), ukur=request.GET.get("ukur", ""),
+        channel_choices=[(c, names.get(c, c)) for c, _ in Order.CHANNELS if c in used],
+        analysis_url=request.path, timing_measures=[("invoice", "Jumlah invoice"), ("omzet", "Omzet")]))

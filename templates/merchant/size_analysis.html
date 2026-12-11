@@ -4,6 +4,7 @@
 <div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Ukuran &amp; varian terlaris</h1><p>Ukuran, warna, produk, atau channel mana yang paling laku, dan bagaimana trennya per hari, minggu, atau bulan. Dihitung dari invoice penjualan semua channel.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-sales-analytics' %}">Analitik penjualan</a><a class="btn" id="sa-export" href="{% url 'merchant-size-analysis' %}?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
 
+{% include "merchant/_analysis_tabs.html" %}
 <form id="sa-filter" method="get" action="{% url 'merchant-size-analysis' %}" class="bb-filter mt-6"
   hx-get="{% url 'merchant-size-analysis' %}" hx-target="#sa-body" hx-push-url="true" hx-swap="innerHTML"
   hx-trigger="input changed delay:400ms from:#sa-q, change" hx-sync="this:replace">

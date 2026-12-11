@@ -1,0 +1,40 @@
+{% load icons %}
+<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
+  hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
+  hx-trigger="input changed delay:400ms from:#an-q, change" hx-sync="this:replace">
+  {% if hidden_name %}<input type="hidden" name="{{ hidden_name }}" value="{{ hidden_value }}">{% endif %}
+  {% if search_placeholder %}<div class="bb-filter-top">
+    <div class="relative min-w-[220px] flex-1">
+      <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "search" %}</span>
+      <input type="search" id="an-q" name="q" value="{{ q }}" autocomplete="off" placeholder="{{ search_placeholder }}" aria-label="{{ search_placeholder }}"
+        class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
+    </div>
+  </div>{% endif %}
+  <div class="bb-filter-rows">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Periode">
+      <span class="bb-filter-label">{% icon "calendar" %}{% if period_label %}{{ period_label }}{% else %}Periode{% endif %}</span>
+      <div class="bb-chips">
+        {% for code, label in presets %}<label><input type="radio" name="range" value="{{ code }}" class="peer sr-only"{% if range_preset == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+        <span class="bb-range">
+          <label>Dari<input type="date" name="date_from" value="{{ date_from }}"></label>
+          <label>Sampai<input type="date" name="date_to" value="{{ date_to }}"></label>
+        </span>
+      </div>
+    </div>
+    {% if channel_choices|length > 1 %}
+    <div class="bb-filter-row" role="radiogroup" aria-label="Channel">
+      <span class="bb-filter-label">{% icon "store" %}Channel</span>
+      <div class="bb-chips">
+        <label><input type="radio" name="channel" value="" class="peer sr-only"{% if not channel %} checked{% endif %}><span class="bb-chip">Semua</span></label>
+        {% for code, label in channel_choices %}<label><input type="radio" name="channel" value="{{ code }}" class="peer sr-only"{% if channel == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {% if measure_choices %}
+    <div class="bb-filter-row" role="radiogroup" aria-label="Hitung">
+      <span class="bb-filter-label">{% icon "bar-chart" %}Hitung</span>
+      <div class="bb-chips">{% for code, label in measure_choices %}<label><input type="radio" name="ukur" value="{{ code }}" class="peer sr-only"{% if ukur == code or not ukur and forloop.first %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}</div>
+    </div>
+    {% endif %}
+  </div>
+</form>
