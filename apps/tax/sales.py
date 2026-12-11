@@ -422,6 +422,9 @@ def invoice_locks(invoice):
         reasons.append("dibuat dari surat jalan")
     if invoice.currency:
         reasons.append("invoice mata uang asing (batalkan dan terbitkan lagi untuk mengubah jumlahnya)")
+    from .invoice_rules import LOCK_REASON, locked_on_issue
+    if locked_on_issue(invoice):
+        reasons.append(LOCK_REASON)
     return reasons
 
 
@@ -459,6 +462,11 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
     if invoice.status == Invoice.STATUS_VOID:
         raise InvoiceError("Invoice yang dibatalkan tidak bisa diubah.")
     order = invoice.order
+    from .invoice_rules import locked_on_issue, refuse_identity_change
+    final = locked_on_issue(invoice)
+    if final:   # final once issued: date and the buyer's tax identity stay as issued
+        refuse_identity_change(invoice, buyer_label=_buyer_label(buyer_name, company_name), buyer_npwp=buyer_npwp,
+            buyer_address=buyer_address, issued_on=issued_on, customer=customer)
     amounts_changed = False
     if lines is not None:
         lines = clean_lines(lines)
@@ -521,8 +529,8 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
         _write_items(invoice, lines)
         order = new_order
     else:
-        Order.objects.filter(pk=order.pk).update(customer_name=buyer_name[:120],
-            phone=(phone or "-")[:30], shipping_address=(buyer_address or "-")[:300],
+        Order.objects.filter(pk=order.pk).update(customer_name=(order.customer_name if final else buyer_name)[:120],
+            phone=(phone or "-")[:30], shipping_address=(order.shipping_address if final else buyer_address or "-")[:300],
             delivery_notes=notes[:300], external_order_id=external_order_id[:100],
             customer=customer or order.customer)
 

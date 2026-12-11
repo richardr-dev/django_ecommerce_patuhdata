@@ -81,6 +81,18 @@
   </aside>
 </form>
 
+{% if may_rules %}
+<section class="panel" id="aturan" style="margin-top:20px">
+  <header class="panel-head"><h2>Aturan invoice</h2></header>
+  <form method="post" style="padding:16px 20px;display:grid;gap:10px">{% csrf_token %}<input type="hidden" name="action" value="rules">
+    <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="lock_issued_invoices" value="1"{% if merchant_store.lock_issued_invoices %} checked{% endif %} style="width:18px;height:18px;margin-top:2px;accent-color:var(--ds-primary)">
+      <span><b>Kunci invoice setelah terbit</b> (disarankan, standar ERP dan akuntansi)<br><small class="dp-help">Barang, jumlah, tanggal, dan identitas pembeli invoice yang sudah terbit tidak bisa diubah. Koreksi lewat nota kredit, atau Batalkan &amp; terbitkan ulang dengan alasan. Jatuh tempo, catatan, referensi, penjual, kurir dan resi tetap bisa diubah.</small></span></label>
+    <p class="dp-help" style="margin:0">Untuk semua perusahaan: membatalkan invoice wajib dengan alasan, dan invoice yang sudah dibayar baru bisa dibatalkan setelah pembayarannya dibatalkan.</p>
+    <div><button class="btn-primary">Simpan aturan</button></div>
+  </form>
+</section>
+{% endif %}
+
 <script>
 (function () {
   var accent = document.getElementById("accent"), picker = document.getElementById("accent-picker");

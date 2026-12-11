@@ -39,6 +39,7 @@ MATRIX = {
     "sales.edit": ("Penjualan", "Membuat dan mengubah invoice dan penawaran", {"admin", "manager", "ops", "finance", "bookkeeper", "ar_staff"}),
     "sales.credit": ("Penjualan", "Mengatur batas kredit pelanggan dan menjual kredit melewatinya", {"admin", "manager", "finance"}),
     "sales.commission": ("Penjualan", "Membukukan dan membayar komisi penjual", {"admin", "manager", "finance"}),
+    "sales.rules": ("Penjualan", "Mengatur aturan invoice (kunci invoice setelah terbit)", {"admin"}),
     "sales.discount_override": ("Penjualan", "Mengatur batas diskon invoice dan memberi diskon di atasnya", {"admin", "manager"}),
     "invoice.style": ("Penjualan", "Mengatur alamat perusahaan, logo, dan tampilan invoice", {"admin", "manager", "finance"}),
     "returns.manage": ("Penjualan", "Mencatat, memeriksa, dan menyelesaikan retur barang", {"admin", "manager", "ops"}),

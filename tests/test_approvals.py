@@ -107,7 +107,8 @@ class ApprovalTests(Base):
         self.assertFalse(JournalEntry.objects.filter(memo="Koreksi besar").exists())
         invoice = self.invoice(kabel=20)                                 # well above the threshold
         self.client.force_login(self.manager)                            # the one who may void invoices
-        self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "void"})
+        self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "void",
+            "reason": "Pembeli batal"})
         self.as_clerk()
         invoice.refresh_from_db()
         self.assertNotEqual(invoice.status, "void")
@@ -118,7 +119,7 @@ class ApprovalTests(Base):
             approvals.approve(request, self.finance)
         invoice.refresh_from_db()
         self.bill.refresh_from_db()
-        self.assertEqual(invoice.status, "void")
+        self.assertEqual((invoice.status, invoice.void_reason), ("void", "Pembeli batal"))
         self.assertEqual(self.bill.status, Bill.STATUS_VOID)
         self.assertTrue(JournalEntry.objects.filter(memo="Koreksi besar").exists())
 

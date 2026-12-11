@@ -51,17 +51,16 @@
         <button type="button" onclick="window.print()">{% icon "printer" %}<span>Cetak</span></button>
         {% if invoice.status != 'void' %}
         <hr>
-        <form method="post" action="{% url 'merchant-invoice-delete' invoice.id %}"
-              data-confirm="Batalkan invoice {{ invoice.number }}? Penjualan, pembayaran dan stoknya dibalik di pembukuan.">
-          {% csrf_token %}
-          <button type="submit" class="danger">{% icon "alert" %}<span>Batalkan invoice</span></button>
-        </form>
+        {% if invoice.status == 'draft' %}<form method="post" action="{% url 'merchant-invoice-delete' invoice.id %}" data-confirm="Hapus draft {{ invoice.number }}?">{% csrf_token %}<button type="submit" class="danger">{% icon "alert" %}<span>Hapus draft</span></button></form>
+        {% else %}<button type="button" data-open="void-dialog">{% icon "copy" %}<span>Batalkan &amp; terbitkan ulang</span></button>
+        <button type="button" class="danger" data-open="void-dialog" data-void-only>{% icon "alert" %}<span>Batalkan invoice</span></button>{% endif %}
         {% endif %}
       </div>
     </details>
   </div>
 </div>
 
+{% if invoice.status == 'void' %}<div class="notice warn" style="margin-bottom:16px;display:flex;align-items:center;gap:10px"><span class="bb-bubble bad">{% icon "alert" %}</span><span><b>Invoice ini dibatalkan</b>{% if invoice.void_reason %}: {{ invoice.void_reason }}{% endif %}.{% if invoice.replaced_by_id %} Penggantinya <a href="{% url 'merchant-invoice-detail' invoice.replaced_by_id %}">{{ invoice.replaced_by.number }}</a>.{% elif can_reissue %} <a href="{% url 'merchant-invoice-duplicate' invoice.id %}?replaces={{ invoice.id }}">Terbitkan ulang penggantinya</a>.{% endif %}</span></div>{% endif %}
 {% if swap.replaces %}<div class="notice" style="margin-bottom:16px;display:flex;align-items:center;gap:10px"><span class="bb-bubble">{% icon "swap" %}</span><span><b>Invoice pengganti</b> dari <a href="{% url 'merchant-invoice-detail' swap.replaces.original_invoice.pk %}">{{ swap.replaces.original_invoice.number }}</a> (penukaran barang). Barang lama dikembalikan lewat nota kredit {{ swap.replaces.credit_note.number }}.</span></div>{% endif %}
 <div class="dp-grid">
   {# ── The invoice as the customer sees it ─────────────────────────────── #}
@@ -168,8 +167,8 @@
     </div>
     {% if b.footer %}<div class="dp-notes" style="padding:0 32px 22px"><h4>Info pembayaran &amp; syarat</h4><p>{{ b.footer }}</p></div>{% endif %}
     {% if swap.swaps or swap.replaces or invoice.replaced_by_id or invoice.replaced.all %}<div class="dp-notes dp-history" style="padding:0 32px 18px"><h4>Riwayat dokumen</h4>
-      {% if invoice.replaced_by_id %}<p>No. pesanan {{ invoice.order.external_order_id }} diunggah lagi dengan isi lain: invoice ini dibatalkan dan diganti <a href="{% url 'merchant-invoice-detail' invoice.replaced_by_id %}">{{ invoice.replaced_by.number }}</a> (Impor penjualan dari Excel)</p>{% endif %}
-      {% for old in invoice.replaced.all %}<p>Menggantikan <a href="{% url 'merchant-invoice-detail' old.pk %}">{{ old.number }}</a> (dibatalkan): no. pesanan yang sama diunggah lagi dengan isi lain</p>{% endfor %}
+      {% if invoice.replaced_by_id %}{% if invoice.import_fingerprint %}<p>No. pesanan {{ invoice.order.external_order_id }} diunggah lagi dengan isi lain: invoice ini dibatalkan dan diganti <a href="{% url 'merchant-invoice-detail' invoice.replaced_by_id %}">{{ invoice.replaced_by.number }}</a> (Impor penjualan dari Excel)</p>{% else %}<p>Dibatalkan{% if invoice.void_reason %} ({{ invoice.void_reason }}){% endif %} dan diterbitkan ulang sebagai <a href="{% url 'merchant-invoice-detail' invoice.replaced_by_id %}">{{ invoice.replaced_by.number }}</a></p>{% endif %}{% endif %}
+      {% for old in invoice.replaced.all %}{% if old.import_fingerprint %}<p>Menggantikan <a href="{% url 'merchant-invoice-detail' old.pk %}">{{ old.number }}</a> (dibatalkan): no. pesanan yang sama diunggah lagi dengan isi lain</p>{% else %}<p>Diterbitkan ulang menggantikan <a href="{% url 'merchant-invoice-detail' old.pk %}">{{ old.number }}</a>{% if old.void_reason %} (dibatalkan: {{ old.void_reason }}){% endif %}</p>{% endif %}{% endfor %}
       {% for x in swap.swaps %}<p>{{ x.credit_note.issued_on|date:"d M Y" }} · Ditukar {{ x.quantity|floatformat:"-2" }} × {{ x.original_item.sku|default:x.original_item.description }} → {{ x.replacement_sku }} · nota kredit {{ x.credit_note.number }} · invoice pengganti <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a></p>{% endfor %}
       {% if swap.replaces %}<p>{{ invoice.issued_on|date:"d M Y" }} · Pengganti dari <a href="{% url 'merchant-invoice-detail' swap.replaces.original_invoice.pk %}">{{ swap.replaces.original_invoice.number }}</a> · nota kredit {{ swap.replaces.credit_note.number }}</p>{% endif %}
     </div>{% endif %}
@@ -235,7 +234,8 @@
         <li class="ok"><strong><span>{% if pmt.method == "writeoff" %}Piutang dihapus{% else %}Pembayaran diterima{% endif %}</span><span>{{ pmt.amount|rp }}</span></strong>
           {% if pmt.withheld %}<small>Diterima {{ pmt.received|rp }} · PPh dipotong pembeli {{ pmt.withheld|rp }}</small>{% endif %}
           <small>{{ pmt.paid_on|date:"d M Y" }} · {{ pmt.get_method_display }}{% if pmt.reference %} · {{ pmt.reference }}{% endif %}</small>
-          {% if pmt.note %}<small>{{ pmt.note }}</small>{% endif %}</li>
+          {% if pmt.note %}<small>{{ pmt.note }}</small>{% endif %}
+          {% if invoice.status != 'void' and pmt.pk in voidable_payments %}<small class="no-print"><button type="button" data-open="payvoid-dialog" data-payment="{{ pmt.pk }}" data-label="{% if pmt.method == 'writeoff' %}penghapusan piutang{% else %}pembayaran{% endif %} {{ pmt.amount|rp }}" style="color:var(--ds-bad);font-weight:600;background:none;border:0;padding:0;cursor:pointer">Batalkan {% if pmt.method == 'writeoff' %}penghapusan{% else %}pembayaran{% endif %}</button></small>{% elif invoice.status != 'void' and pmt.receipt_id %}<small class="no-print">Lewat penerimaan <a href="{% url 'merchant-receipt-detail' pmt.receipt_id %}">{{ pmt.receipt.number }}</a> (batalkan di sana)</small>{% endif %}</li>
         {% endfor %}
         {% if paid_elsewhere %}<li class="ok"><strong><span>Lunas lewat {{ invoice.order.get_channel_display }}</span><span>{{ paid_elsewhere|rp }}</span></strong>
           <small>Dibayar pembeli di {{ invoice.order.get_channel_display }}, bukan lewat Catat pembayaran.</small></li>{% endif %}
@@ -243,7 +243,7 @@
         <li class="{% if note.status == 'void' %}{% else %}ok{% endif %}"><strong><span><a href="{% url 'merchant-credit-note-detail' note.id %}" style="color:inherit">Nota kredit {{ note.number }}</a>{% if note.status == 'void' %} <span class="tag" style="background:#f2f4f7;color:#667085;padding:0 6px;border-radius:4px;font-size:10.5px">batal</span>{% endif %}</span><span>−{{ note.total|rp }}</span></strong>
           <small>{{ note.issued_on|date:"d M Y" }} · {{ note.get_reason_display }}</small></li>
         {% endfor %}
-        {% if invoice.status == 'void' %}<li><strong>Invoice dibatalkan</strong><small>Pembukuannya dibalik.</small></li>{% endif %}
+        {% if invoice.status == 'void' %}<li><strong>Invoice dibatalkan</strong><small>{% if invoice.voided_at %}{{ invoice.voided_at|date:"d M Y H:i" }}{% if invoice.voided_by %} · {{ invoice.voided_by.get_full_name|default:invoice.voided_by.username }}{% endif %} · {% endif %}Pembukuannya dibalik.</small>{% if invoice.void_reason %}<small>Alasan: {{ invoice.void_reason }}</small>{% endif %}</li>{% endif %}
       </ul>
     </section>
 
@@ -318,6 +318,44 @@
 {% endif %}
 
 {# ── Write off the balance ───────────────────────────────────────────── #}
+{% if invoice.status != 'void' and invoice.status != 'draft' %}
+<dialog id="void-dialog" class="pd-dialog" aria-labelledby="void-title">
+  <form method="post" action="{% url 'merchant-invoice-delete' invoice.id %}">{% csrf_token %}
+    <header><h2 id="void-title">Batalkan invoice {{ invoice.number }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      {% if money_payment_count %}<div class="notice warn">{% icon "alert" %}<span>Invoice ini sudah punya {{ money_payment_count }} pembayaran. Batalkan pembayarannya dulu di Riwayat, baru invoice bisa dibatalkan.</span></div>{% endif %}
+      <p class="dp-help">Invoice yang sudah terbit tidak dihapus. Pembatalan membalik penjualan, PPN, HPP, dan stoknya di pembukuan; nomornya tetap tercatat sebagai batal.</p>
+      <label class="field"><span>Alasan pembatalan</span><input type="text" name="reason" required minlength="5" maxlength="300" placeholder="Contoh: salah harga, diterbitkan ulang"></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" name="reissue" value="1" id="void-reissue" checked style="width:16px;height:16px;margin-top:2px;accent-color:var(--ds-primary)"><span><b>Terbitkan ulang</b>: setelah dibatalkan, buka salinannya untuk diperbaiki dan disimpan sebagai invoice baru (nomor baru, menunjuk ke invoice ini).</span></label>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn btn-danger"{% if money_payment_count %} disabled{% endif %}>Batalkan invoice</button></footer>
+  </form>
+</dialog>
+<dialog id="payvoid-dialog" class="pd-dialog" aria-labelledby="payvoid-title">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="void_payment"><input type="hidden" name="payment" id="payvoid-id">
+    <header><h2 id="payvoid-title">Batalkan <span id="payvoid-label">pembayaran</span></h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <p class="dp-help">Jurnal pembayarannya dibalik dan invoice terbuka lagi. Uang yang memang diterima dicatat ulang dengan Catat pembayaran.</p>
+      <label class="field"><span>Alasan</span><input type="text" name="reason" required minlength="5" maxlength="300" placeholder="Contoh: salah invoice, transfer ditolak bank"></label>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn btn-danger">Batalkan pembayaran</button></footer>
+  </form>
+</dialog>
+<script>
+(function () {
+  var box = document.getElementById("void-reissue");
+  document.querySelectorAll('[data-open="void-dialog"]').forEach(function (b) {
+    b.addEventListener("click", function () { if (box) box.checked = !b.hasAttribute("data-void-only"); });
+  });
+  document.querySelectorAll('[data-open="payvoid-dialog"]').forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.getElementById("payvoid-id").value = b.dataset.payment;
+      document.getElementById("payvoid-label").textContent = b.dataset.label;
+    });
+  });
+})();
+</script>
+{% endif %}
 <dialog id="writeoff-dialog" class="pd-dialog" aria-labelledby="writeoff-title">
   <form method="post">
     {% csrf_token %}<input type="hidden" name="action" value="writeoff">

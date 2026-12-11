@@ -1,0 +1,178 @@
+"""A sales invoice is final once issued (tax/invoice_rules.py), as in an ERP: lines, amounts, date and the buyer's
+tax identity stay as issued; corrections go through a credit note or Batalkan & terbitkan ulang; a void needs a
+reason and never takes received money back silently (the payment is cancelled first)."""
+from decimal import Decimal
+
+from django.urls import reverse
+from test_sales_docs import Base
+
+from apps.accounting.controls import _balances, invoice_open_balance
+from apps.accounting.models import JournalEntry
+from apps.shops.models import AuditLog
+from apps.tax import invoice_rules
+from apps.tax.models import Invoice, InvoicePayment
+from apps.tax.receipts import receive_payment
+from apps.tax.sales import invoice_lines, invoice_locks, update_sales_invoice
+from apps.tax.services import InvoiceError, record_payment
+
+D = Decimal
+
+
+class RigidInvoiceTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.store.lock_issued_invoices = True
+        self.store.save(update_fields=["lock_issued_invoices"])
+        self.client.force_login(self.owner)
+
+    def tie(self):
+        return invoice_open_balance(self.store, self.today, _balances(self.store)).status
+
+    def edit(self, invoice, **change):
+        fields = {"buyer_name": "Budi", "issued_on": invoice.issued_on, "due_date": invoice.due_date, "notes": "",
+            "customer": self.customer, "buyer_address": invoice.buyer_address, "buyer_npwp": invoice.buyer_npwp}
+        fields.update(change)
+        return update_sales_invoice(Invoice.objects.get(pk=invoice.pk), **fields)
+
+    def test_an_issued_invoice_keeps_its_lines_amounts_date_and_buyer(self):
+        invoice = self.invoice()
+        self.assertIn(invoice_rules.LOCK_REASON, invoice_locks(invoice))
+        lines = invoice_lines(invoice)
+        lines[0]["qty"] = 3
+        with self.assertRaisesMessage(InvoiceError, "nota kredit"):
+            self.edit(invoice, lines=lines)
+        with self.assertRaisesMessage(InvoiceError, "tanggal invoice"):
+            self.edit(invoice, issued_on=invoice.issued_on.replace(day=1) if invoice.issued_on.day > 1
+                else invoice.issued_on.replace(day=2))
+        with self.assertRaisesMessage(InvoiceError, "nama pembeli"):
+            self.edit(invoice, buyer_name="Andi")
+        with self.assertRaisesMessage(InvoiceError, "NPWP"):
+            self.edit(invoice, buyer_npwp="0987654321098765")
+        # what does not touch the books or the faktur still changes
+        later = invoice.due_date.replace(year=invoice.due_date.year + 1)
+        edited = self.edit(invoice, due_date=later, notes="Kirim lewat JNE")
+        self.assertEqual((edited.due_date, edited.notes, edited.total), (later, "Kirim lewat JNE", D(222_000)))
+
+    def test_the_edit_form_keeps_the_issued_buyer_and_date(self):
+        invoice = self.invoice()
+        page = self.client.get(reverse("merchant-invoice-edit", args=[invoice.pk]))
+        self.assertContains(page, "sudah terbit dan final")
+        self.assertContains(page, 'id="f-name" readonly')
+        self.client.post(reverse("merchant-invoice-edit", args=[invoice.pk]), {"buyer_name": "Orang Lain",
+            "issued_on": "2020-01-01", "notes": "catatan baru", "due_date": invoice.due_date.isoformat(),
+            "buyer_npwp": "1111111111111111", "address": "Jl. Lain"})
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.buyer_name, invoice.issued_on, invoice.buyer_npwp, invoice.notes),
+            ("Budi", self.today, "", "catatan baru"))
+        self.assertEqual(invoice.total, D(222_000))
+
+    def test_without_the_switch_an_unpaid_invoice_is_still_editable(self):
+        self.store.lock_issued_invoices = False
+        self.store.save(update_fields=["lock_issued_invoices"])
+        invoice = self.invoice()
+        lines = invoice_lines(invoice)
+        lines[0]["qty"] = 3
+        self.assertEqual(self.edit(invoice, lines=lines).total, D(333_000))
+
+    def test_a_void_needs_a_reason_and_keeps_it(self):
+        invoice = self.invoice()
+        url = reverse("merchant-invoice-delete", args=[invoice.pk])
+        self.client.post(url, {"reason": ""})
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, Invoice.STATUS_ISSUED)
+        self.client.post(url, {"reason": "Salah pelanggan"})
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, invoice.void_reason, invoice.voided_by), ("void", "Salah pelanggan",
+            self.owner))
+        self.assertEqual(self.on_hand(self.kabel), 100)
+        self.assertTrue(AuditLog.objects.filter(action="invoice.voided", object_id=str(invoice.pk),
+            details__reason="Salah pelanggan").exists())
+        self.assertContains(self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk])), "Salah pelanggan")
+        self.assertEqual(self.tie(), "ok")
+
+    def test_a_paid_invoice_is_voided_only_after_its_payment(self):
+        """222.000 on credit, 100.000 received by transfer: the void is refused; cancelling the payment reverses its
+        entry (bank back down, Piutang back up) and reopens the invoice; then it voids."""
+        invoice = self.invoice()
+        record_payment(invoice, D(100_000), self.today, "transfer", user=self.owner, bank_account=self.main)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, Invoice.STATUS_PARTIAL)
+        with self.assertRaisesMessage(InvoiceError, "Batalkan pembayaran"):
+            invoice_rules.void_by_person(invoice, reason="Salah harga", actor=self.owner)
+        page = self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk]))
+        self.assertContains(page, "Batalkan pembayaran")
+        payment = invoice.payments.get()
+        with self.assertRaisesMessage(InvoiceError, "alasan"):
+            invoice_rules.void_payment(payment, reason="", actor=self.owner)
+        self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "void_payment",
+            "payment": payment.pk, "reason": "Transfer ditolak bank"})
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, invoice.payments.count()), (Invoice.STATUS_ISSUED, 0))
+        entry = JournalEntry.objects.get(store=self.store, source_type="invoice_payment", source_id=str(payment.pk))
+        self.assertTrue(entry.superseded)   # kept and reversed, never deleted
+        self.assertEqual(self.tie(), "ok")
+        invoice_rules.void_by_person(invoice, reason="Salah harga", actor=self.owner)
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).status, "void")
+
+    def test_a_cash_sale_voids_with_its_own_payment(self):
+        invoice = self.invoice(credit=False)
+        self.assertEqual(invoice.status, Invoice.STATUS_PAID)
+        self.assertEqual(invoice_rules.money_payments(invoice), [])
+        invoice_rules.void_by_person(invoice, reason="Pembeli batal", actor=self.owner)
+        self.assertEqual(Invoice.objects.get(pk=invoice.pk).status, "void")
+        self.assertEqual(self.tie(), "ok")
+
+    def test_a_payment_from_a_receipt_is_cancelled_with_the_receipt(self):
+        invoice = self.invoice()
+        receive_payment(self.store, customer=self.customer, buyer_name="Budi", date=self.today, amount=D(50_000),
+            method="transfer", allocations=[(invoice, D(50_000))], bank_account=self.main, actor=self.owner)
+        with self.assertRaisesMessage(InvoiceError, "penerimaan"):
+            invoice_rules.void_payment(invoice.payments.get(), reason="Salah invoice", actor=self.owner)
+
+    def test_batalkan_dan_terbitkan_ulang(self):
+        """Void with a reason and reissue: the copy opens, is corrected (3 units instead of 2) and saved under a new
+        number; the old invoice points to it and both pages say so."""
+        old = self.invoice()
+        response = self.client.post(reverse("merchant-invoice-delete", args=[old.pk]),
+            {"reason": "Salah jumlah", "reissue": "1"})
+        self.assertRedirects(response, reverse("merchant-invoice-duplicate", args=[old.pk]) + f"?replaces={old.pk}",
+            fetch_redirect_response=False)
+        page = self.client.get(response["Location"])
+        self.assertContains(page, f"Terbitkan ulang pengganti {old.number}")
+        self.assertContains(page, f'name="replaces" value="{old.pk}"')
+        self.client.post(reverse("merchant-invoice-duplicate", args=[old.pk]), {"idem": "reissue-1",
+            "replaces": str(old.pk), "customer_id": str(self.customer.pk), "buyer_name": "Budi",
+            "issued_on": self.today.isoformat(), "payment_status": "credit", "channel": "manual",
+            "product[]": [str(self.kabel.pk)], "description[]": [""], "qty[]": ["3"], "unit_price[]": ["100000"],
+            "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""]})
+        old.refresh_from_db()
+        new = old.replaced_by
+        self.assertIsNotNone(new)
+        self.assertNotEqual(new.number, old.number)
+        self.assertEqual(new.total, D(333_000))
+        self.assertEqual(self.on_hand(self.kabel), 97)
+        self.assertContains(self.client.get(reverse("merchant-invoice-detail", args=[old.pk])), new.number)
+        self.assertContains(self.client.get(reverse("merchant-invoice-detail", args=[new.pk])),
+            "Diterbitkan ulang menggantikan")
+        self.assertEqual(self.tie(), "ok")
+
+    def test_the_switch_on_tampilan_invoice(self):
+        url = reverse("merchant-invoice-style")
+        self.assertContains(self.client.get(url), "Kunci invoice setelah terbit")
+        self.client.post(url, {"action": "rules"})
+        self.store.refresh_from_db()
+        self.assertFalse(self.store.lock_issued_invoices)
+        self.client.post(url, {"action": "rules", "lock_issued_invoices": "1"})
+        self.store.refresh_from_db()
+        self.assertTrue(self.store.lock_issued_invoices)
+        self.assertTrue(AuditLog.objects.filter(action="invoice_rules.lock_on").exists())
+
+    def test_writeoff_is_cancelled_like_a_payment(self):
+        from apps.tax.writeoff import write_off_invoice
+        invoice = self.invoice()
+        write_off_invoice(invoice, date=self.today, reason="Pailit", actor=self.owner)
+        payment = InvoicePayment.objects.get(invoice=invoice)
+        invoice_rules.void_payment(payment, reason="Pembeli ternyata bayar", actor=self.owner)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, Invoice.STATUS_ISSUED)
+        self.assertEqual(self.tie(), "ok")

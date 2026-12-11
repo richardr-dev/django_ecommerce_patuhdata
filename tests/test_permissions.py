@@ -25,7 +25,7 @@ EXPECTED = {
     "returns.manage": {"admin", "manager", "ops"}, "invoice.style": {"admin", "manager", "finance"},
     "orders.manage": {"admin", "manager", "ops", "customer_service"}, "giftcards.manage": {"admin", "manager", "customer_service"},
     "settlement.manage": {"admin", "manager", "finance"}, "settlement.view": {"admin", "manager", "finance", "viewer", "bookkeeper"},
-    "catalog.edit": {"admin", "manager", "ops"}, "stock.fulfil": {"admin", "manager", "ops", "warehouse"}, "stock.receive": {"admin", "manager", "finance", "warehouse", "bookkeeper", "ap_staff"}, "purchase.cash": {"admin", "finance", "bookkeeper", "ap_staff"}, "purchase.landed_cost": {"admin", "manager", "finance", "bookkeeper", "ap_staff"}, "sales.credit": {"admin", "manager", "finance"}, "sales.discount_override": {"admin", "manager"}, "sales.commission": {"admin", "manager", "finance"},
+    "catalog.edit": {"admin", "manager", "ops"}, "stock.fulfil": {"admin", "manager", "ops", "warehouse"}, "stock.receive": {"admin", "manager", "finance", "warehouse", "bookkeeper", "ap_staff"}, "purchase.cash": {"admin", "finance", "bookkeeper", "ap_staff"}, "purchase.landed_cost": {"admin", "manager", "finance", "bookkeeper", "ap_staff"}, "sales.credit": {"admin", "manager", "finance"}, "sales.discount_override": {"admin", "manager"}, "sales.rules": {"admin"}, "sales.commission": {"admin", "manager", "finance"},
     "stock.oversell": {"admin", "manager"},
     "pos.sell": {"admin", "manager", "ops", "cashier"}, "pos.shift": {"admin", "manager", "cashier"},
     "pos.shift_approve": {"admin", "manager", "finance"}, "pos.void": {"admin", "manager", "cashier"},

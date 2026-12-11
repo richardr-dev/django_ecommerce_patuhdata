@@ -93,7 +93,8 @@ def install(*, store_name, slug, owner_name, owner_email="", owner_phone="", leg
     # Stok minus starts on (user decision 2026-11-30): a sale is recorded even before the goods are booked in,
     # and the next receipt covers it. The company can switch it off on Pengaturan › Stok minus.
     store = Store.objects.create(owner=owner, organization=organization, name=store_name, slug=slug,
-        support_phone=owner_phone, support_email=owner_email, allow_negative_stock=True)
+        support_phone=owner_phone, support_email=owner_email, allow_negative_stock=True,
+        lock_issued_invoices=True)
     if trial_days:
         from .trial import start_trial
         start_trial(store, trial_days)

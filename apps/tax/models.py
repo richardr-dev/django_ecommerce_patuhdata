@@ -143,6 +143,10 @@ class Invoice(models.Model):
     # void; the money it had (a marketplace payment) moved to the replacement.
     replaced_by = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="replaced")
+    # Who cancelled it, when and why (``tax/invoice_rules.void_by_person``); empty for older voids and automatic ones.
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

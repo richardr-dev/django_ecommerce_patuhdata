@@ -2380,3 +2380,6 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .fs-items textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .fs-bar { height: 6px; border-radius: 99px; background: #eaf7fe; overflow: hidden; min-width: 80px; margin-top: 4px; }
 .fs-bar > i { display: block; height: 100%; background: #0b6fb8; }
+
+/* Invoice form: fields kept as issued on a final invoice (tax/invoice_rules.py) */
+.if-page input[readonly]{background:#f2f4f7 !important;color:#5b7186;cursor:not-allowed;box-shadow:inset 0 0 0 1px #d6e6f0 !important}

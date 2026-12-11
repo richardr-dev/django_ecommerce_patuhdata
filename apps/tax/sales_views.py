@@ -10,6 +10,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -20,7 +21,7 @@ from apps.catalog.models import Product
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import trail as audit_trail
 from apps.shops.models import AuditLog, Customer
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 
 from . import credit_notes, quotes, receipts, recurring, sharing
 from .models import (
@@ -604,6 +605,15 @@ def merchant_invoice_style(request):
                 branding.validate_logo(upload)
             return upload
 
+    may_rules = can(request.user, store, "sales.rules")
+    if request.method == "POST" and request.POST.get("action") == "rules":   # Aturan invoice (tax/invoice_rules.py)
+        if not may_rules:
+            raise Http404
+        from .invoice_rules import set_lock
+        on = set_lock(store, request.POST.get("lock_issued_invoices") == "1", actor=request.user)
+        messages.success(request, "Invoice yang sudah terbit sekarang dikunci." if on else
+            "Kunci invoice setelah terbit dimatikan: jumlah invoice yang belum dibayar bisa diubah lagi.")
+        return redirect(reverse("merchant-invoice-style") + "#aturan")
     form = StyleForm(request.POST or None, request.FILES or None, instance=profile)
     if request.method == "POST":
         if form.is_valid():
@@ -614,4 +624,4 @@ def merchant_invoice_style(request):
             return redirect("merchant-invoice-style")
         messages.error(request, "Tampilan belum disimpan: periksa isian yang bertanda merah.")
     return render(request, "merchant/invoice_style.html", _merchant_context(request, store,
-        form=form, brand=branding.brand(store), store_logo=bool(store.logo)))
+        form=form, brand=branding.brand(store), store_logo=bool(store.logo), may_rules=may_rules))

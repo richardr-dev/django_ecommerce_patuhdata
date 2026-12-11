@@ -73,8 +73,13 @@ class AuditTrailTests(Base):
         invoice = self.invoice(credit=True)
         self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "pay",
             "amount": "50000", "paid_on": self.today.isoformat(), "method": "transfer"})
-        self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "void"})
+        # a paid invoice is voided once its payment is cancelled (tax/invoice_rules.py), with a reason
+        self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "void_payment",
+            "payment": invoice.payments.get().pk, "reason": "Transfer ditolak"})
+        self.client.post(reverse("merchant-invoice-detail", args=[invoice.pk]), {"action": "void",
+            "reason": "Salah pelanggan"})
         what = [row["what"] for row in trail(self.store, invoice)]
+        self.assertIn("Pembayaran invoice dibatalkan", what)
         self.assertIn("Pembayaran dicatat", what)
         self.assertIn("Invoice dibatalkan", what)
         page = self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk]))
@@ -195,8 +200,7 @@ class FraudCheckTests(Base):
 
     def test_big_manual_journals_and_voided_paid_invoices(self):
         from apps.accounting import controls
-        from apps.accounting.ledger import post_journal
-        from apps.accounting.ledger import chart_of_accounts
+        from apps.accounting.ledger import chart_of_accounts, post_journal
         cost = next(c for c, a in chart_of_accounts(self.store).items() if a.type == "expense" and c not in {"5100", "6100"})
         post_journal(self.store, date=self.today, memo="Koreksi besar", lines=[(cost, 20_000_000, 0), ("1100", 0, 20_000_000)])
         check = self.check("manual_journals")

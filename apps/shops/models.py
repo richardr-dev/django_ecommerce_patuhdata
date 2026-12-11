@@ -50,6 +50,10 @@ class Store(models.Model):
     allow_negative_stock = models.BooleanField(default=False, verbose_name="Izinkan stok minus",
         help_text="Admin dan manajer boleh menjual melebihi stok tercatat. Kekurangannya dicatat sebagai "
             "stok minus dengan harga pokok sementara, lalu dikoreksi saat barang diterima.")
+    # Invoices are final once issued (``tax/invoice_rules.py``): lines, amounts, date and the buyer's tax identity no
+    # longer change; a mistake is corrected by a credit note or by cancelling and issuing again. Off in the model so
+    # older tests keep their editable invoices; every installed company has it on (``provisioning.install``, migration).
+    lock_issued_invoices = models.BooleanField(default=False, verbose_name="Kunci invoice setelah terbit")
     show_store_name = models.BooleanField(default=True,
         help_text="Matikan jika logo sudah memuat nama toko.")
     # The most an invoice may be discounted (line discounts + invoice discount, % of the lines before discount) by

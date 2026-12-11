@@ -1,6 +1,7 @@
 """The one invoice form: new, edit and duplicate are the same page, and a customer can be added
 to the CRM from inside it."""
 import re
+import uuid
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -31,7 +32,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 
-from . import credit_limit, discount_limit, invoice_drafts, salespeople
+from . import credit_limit, discount_limit, invoice_drafts, invoice_rules, salespeople
 from .models import Invoice
 from .sales import (
     clean_lines,
@@ -453,6 +454,8 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
             idempotency.finish(store, "invoice", idem, invoice.pk)
             if not editing:
                 invoice_drafts.drop_for_form(store, _draft_pk(post.get("draft_id")), idem)
+                if post.get("replaces"):   # Batalkan & terbitkan ulang: the voided invoice points to this one
+                    invoice_rules.link_replacement(_replaced(store, post.get("replaces")), invoice, actor=request.user)
             if override and customer is not None:
                 credit_limit.log_override(store, request.user, invoice, customer)
             AuditLog.objects.create(store=store, actor=request.user,
@@ -468,6 +471,9 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
     return render(request, "merchant/invoice_form.html", _merchant_context(request, store,
         allow_minus=may_sell_short(store, request.user),
         mode=mode, source=source, locks=locks, initial=initial, terms=TERMS, vat_rate=vat_rate,
+        final=editing and invoice_rules.locked_on_issue(source),
+        replaces=source if mode == "duplicate" and source.status == Invoice.STATUS_VOID and not source.replaced_by_id
+            and (request.GET.get("replaces") or request.POST.get("replaces")) == str(source.pk) else None,
         **_fx_choices(store),
         price_lists=__import__("apps.tax.pricing", fromlist=["lists_for_form"]).lists_for_form(store),
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}],
@@ -543,17 +549,22 @@ def _update_from_post(source, post, *, actor, locks, override=False):
     if lines is not None:   # refused only when the edit raises the discount past the limit and past what it had
         over = discount_limit.check(store, actor, lines, discount,
             before=discount_limit.percent(invoice_lines(source), source.discount))
-    issued_on = _issue_date(post, store, source.issued_on)   # left empty: the invoice keeps its own date
+    final = invoice_rules.locked_on_issue(source)
+    # left empty: the invoice keeps its own date; a final invoice always does
+    issued_on = source.issued_on if final else _issue_date(post, store, source.issued_on)
     if issued_on != source.issued_on:
         _open_period(store, issued_on)
     due_date = _date(post.get("due_date"), "Jatuh tempo")
     if due_date is None and source.status != Invoice.STATUS_PAID:   # still owed: it must be able to fall due
         due_date = source.due_date or issued_on + timedelta(days=DEFAULT_TERMS_DAYS)
-    invoice = update_sales_invoice(source, buyer_name=post.get("buyer_name", "").strip() or (
-            customer.name if customer else "Pelanggan"), company_name=post.get("company_name", ""),
-        buyer_npwp=normalize_npwp(post.get("buyer_npwp", "")), phone=post.get("phone", "-"),
-        customer=customer, notes=post.get("notes", ""),
-        issued_on=issued_on, buyer_address=post.get("address", ""), due_date=due_date,
+    buyer = {"buyer_name": post.get("buyer_name", "").strip() or (customer.name if customer else "Pelanggan"),
+        "company_name": post.get("company_name", ""), "buyer_npwp": normalize_npwp(post.get("buyer_npwp", "")),
+        "customer": customer, "issued_on": issued_on, "buyer_address": post.get("address", "")}
+    if final:   # final once issued: the page shows these read-only, kept as issued
+        buyer = {"buyer_name": source.buyer_name, "company_name": "", "buyer_npwp": source.buyer_npwp, "customer": None,
+            "issued_on": source.issued_on, "buyer_address": source.buyer_address}
+    invoice = update_sales_invoice(source, **buyer, phone=post.get("phone", "-"), notes=post.get("notes", ""),
+        due_date=due_date,
         external_order_id=post.get("reference", ""), lines=lines,
         discount=discount if lines is not None else None,
         shipping=_number(post.get("shipping")) if lines is not None else None,
@@ -569,6 +580,14 @@ def _update_from_post(source, post, *, actor, locks, override=False):
         courier_code=post.get("courier", "").strip().lower()[:40],
         tracking_number=post.get("tracking_number", "").strip()[:100])
     return invoice
+
+
+def _replaced(store, value):
+    """The voided invoice a new one is issued in place of (``?replaces=`` on the duplicate form), or None."""
+    try:
+        return Invoice.objects.filter(store=store, pk=uuid.UUID(str(value))).first()
+    except (ValueError, TypeError):
+        return None
 
 
 def _settled(invoice):

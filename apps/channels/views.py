@@ -922,22 +922,21 @@ def merchant_invoice_detail(request, invoice_id):
             return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
         if action == "void":
-            from apps.accounting import approvals
-            from apps.accounting.ledger import LedgerError
-            from apps.tax.posting import void_invoice
-            if approvals.required(store, "invoice_void", invoice.total, request.user):
-                approvals.submit(store, "invoice_void", invoice.total, f"Batalkan invoice {invoice.number}",
-                    {"invoice_id": str(invoice.pk)}, request.user, subject=invoice)
-                messages.info(request, "Pembatalan ini perlu persetujuan orang lain. Sudah diajukan di menu Persetujuan.")
-                return redirect("merchant-invoice-detail", invoice_id=invoice.id)
-            try:
-                void_invoice(invoice, actor=request.user)
-            except LedgerError as error:
-                messages.error(request, str(error))
+            return _void_invoice_by_person(request, store, invoice)
+
+        if action == "void_payment":
+            from apps.tax import invoice_rules
+            from apps.tax.services import InvoiceError
+            payment = invoice.payments.filter(pk=request.POST.get("payment") or 0).first()
+            if payment is None:
+                messages.error(request, "Pembayaran tidak ditemukan.")
             else:
-                from apps.shops.audit import log as audit_log
-                audit_log(store, request.user, "invoice.voided", invoice, total=invoice.total)
-                messages.success(request, "Invoice dibatalkan.")
+                try:
+                    invoice_rules.void_payment(payment, reason=request.POST.get("reason", ""), actor=request.user)
+                except InvoiceError as error:
+                    messages.error(request, str(error))
+                else:
+                    messages.success(request, "Pembayaran dibatalkan: jurnalnya dibalik dan invoice terbuka lagi.")
             return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
     items = invoice.items.select_related("product", "variant__group").all()
@@ -1045,7 +1044,20 @@ def merchant_invoice_detail(request, invoice_id):
         can_retur=_returnable_doc(invoice) and _can_return(request, store) and bool(order_lines_list),
         can_tukar=_returnable_doc(invoice) and _can_exchange(request, store) and bool(swap and swap.get("lines")),
         order_returns=list(order.return_requests.order_by("-created_at")),
+        **_void_context(invoice),
     ))
+
+
+def _void_context(invoice):
+    """What the invoice page needs for Batalkan / terbitkan ulang and cancelling a payment (tax/invoice_rules.py)."""
+    from apps.tax.invoice_rules import money_payments
+    if invoice.status == "void":
+        return {"can_reissue": not invoice.replaced_by_id and not invoice.import_fingerprint
+            and invoice.order.order_type == "direct" and not getattr(invoice.order, "channel_order", None),
+            "voidable_payments": set(), "money_payment_count": 0}
+    paid = money_payments(invoice)
+    return {"can_reissue": False, "money_payment_count": len(paid),
+        "voidable_payments": {p.pk for p in paid if not p.receipt_id and not p.fx_difference}}
 
 
 def _can_style(request, store):
@@ -1129,16 +1141,40 @@ def merchant_invoice_delete(request, invoice_id):
     inv_num = inv.number
     if inv.status == Invoice.STATUS_DRAFT:
         inv.delete()
-    else:
-        from apps.accounting.ledger import LedgerError
-        from apps.tax.posting import void_invoice
-        try:
-            void_invoice(inv, actor=request.user)
-        except LedgerError as error:
-            messages.error(request, str(error))
-            return redirect("merchant-invoice-detail", invoice_id=inv.id)
-    messages.success(request, f"Invoice {inv_num} dihapus/dibatalkan.")
-    return redirect("merchant-sales-invoices")
+        messages.success(request, f"Draft invoice {inv_num} dihapus.")
+        return redirect("merchant-sales-invoices")
+    return _void_invoice_by_person(request, store, inv)
+
+
+def _void_invoice_by_person(request, store, invoice):
+    """Batalkan invoice (with a reason; payments cancelled first), or Batalkan & terbitkan ulang: void, then the
+    duplicate form opens to issue the corrected one, which the old one will point to."""
+    from apps.accounting import approvals
+    from apps.tax import invoice_rules
+    from apps.tax.services import InvoiceError
+    reason = request.POST.get("reason", "")
+    reissue = request.POST.get("reissue") == "1"
+    try:
+        invoice_rules.check_void(invoice, reason)
+    except InvoiceError as error:
+        messages.error(request, str(error))
+        return redirect("merchant-invoice-detail", invoice_id=invoice.id)
+    if approvals.required(store, "invoice_void", invoice.total, request.user):
+        approvals.submit(store, "invoice_void", invoice.total, f"Batalkan invoice {invoice.number}",
+            {"invoice_id": str(invoice.pk), "reason": reason.strip()[:300]}, request.user, subject=invoice)
+        messages.info(request, "Pembatalan ini perlu persetujuan orang lain. Sudah diajukan di menu Persetujuan.")
+        return redirect("merchant-invoice-detail", invoice_id=invoice.id)
+    try:
+        invoice_rules.void_by_person(invoice, reason=reason, actor=request.user)
+    except InvoiceError as error:
+        messages.error(request, str(error))
+        return redirect("merchant-invoice-detail", invoice_id=invoice.id)
+    if reissue:
+        messages.success(request, f"Invoice {invoice.number} dibatalkan. Perbaiki isinya di bawah lalu simpan "
+            "sebagai invoice baru.")
+        return redirect(reverse("merchant-invoice-duplicate", args=[invoice.pk]) + f"?replaces={invoice.pk}")
+    messages.success(request, f"Invoice {invoice.number} dibatalkan.")
+    return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
 
 @login_required(login_url="/login/")

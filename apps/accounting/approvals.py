@@ -74,10 +74,14 @@ def _bill_void(store, p, actor):
 
 
 def _invoice_void(store, p, actor):
+    from apps.tax.invoice_rules import void_by_person
     from apps.tax.models import Invoice
     from apps.tax.posting import void_invoice
     invoice = Invoice.objects.get(pk=p["invoice_id"], store=store)
-    void_invoice(invoice, actor=actor)
+    if p.get("reason"):   # asked with a reason (tax/invoice_rules.py): kept on the invoice
+        void_by_person(invoice, reason=p["reason"], actor=actor, approved=True)
+        return
+    void_invoice(invoice, actor=actor)   # an older request, asked before reasons were required
     audit_log(store, actor, "invoice.voided", invoice, total=invoice.total, approved=True)
 
 

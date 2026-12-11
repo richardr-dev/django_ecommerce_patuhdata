@@ -275,6 +275,27 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   typed line as typed (`_raw_rows`; before, a new invoice came back empty); amounts with cents reach the form as
   33333.33 (`_plain`) and those boxes drop `data-rupiah` (whole rupiah only), so an untouched edit of an imported
   invoice no longer changes its price; a typed 0 price for a mitra stays 0.
+- **The invoice is final once issued** (2026-12-11, user: "I wanted the sales invoice to be rigid like most ERP or
+  Accounting system"; `tax/invoice_rules.py`, tests `tests/test_invoice_rules.py`). `Store.lock_issued_invoices`
+  ("Kunci invoice setelah terbit", migration `shops/0046`: model default off so older tests keep editable invoices,
+  switched **on** for every existing company by the migration and for new ones by `provisioning.install`; panel
+  "Aturan invoice" on Tampilan invoice, permission `sales.rules` (admin), audit `invoice_rules.lock_on/off`). On:
+  `invoice_locks` adds `LOCK_REASON`, so lines and amounts never change after issue, and `update_sales_invoice`
+  refuses a change of date, buyer name/company, NPWP, address or linked customer (`refuse_identity_change`); the edit
+  form shows them read-only and `_update_from_post` keeps the issued values. Still editable: due date, notes,
+  reference, phone, salesperson, courier/resi, the cash sale's "Diterima di". **For every company**: a person's void
+  goes through `void_by_person` (reason ≥ 5 letters kept on `Invoice.voided_at/voided_by/void_reason`, migration
+  `tax/0037`, audit `invoice.voided` with the reason; the approval payload carries it) and is refused while
+  `money_payments` exist (anything but the cash sale's automatic payment and marketplace/import payments): cancel the
+  payment first with **Batalkan pembayaran** in the invoice's Riwayat (`void_payment`: reason, entry reversed strict,
+  row removed like a voided receipt's allocations, customer credit that paid it restored, invoice reopens; refused for
+  a receipt's allocation, a bank-matched or an fx-difference payment; also undoes a write-off; audit
+  `invoice.payment_voided`). **Batalkan & terbitkan ulang** (Lainnya menu, dialog `void-dialog` with "Terbitkan
+  ulang" ticked): void, then the duplicate form at `?replaces=<id>` with a hidden `replaces`; the new invoice sets the
+  old one's `replaced_by` (`link_replacement`, audit `invoice.reissued`) and both pages say so (the import's own
+  replacement wording is kept for `import_fingerprint` invoices). Automatic voids (imports, POS, marketplace
+  lifecycle) still call `posting.void_invoice` directly. Not done: a typed buyer name still stays unlinked (decision of
+  2026-12-07).
 - **Komisi penjual in the books** (2026-12-10, user said "continue" without choosing, so the defaults: per month
   and salesperson, paid from Kas & bank; `tax/commissions.py`, model `SalesCommission` (migration `tax/0036`), panel
   "Komisi dibukukan" `#komisi` on Penjual & komisi (actions `commission_book` / `commission_pay` / `commission_void` /
