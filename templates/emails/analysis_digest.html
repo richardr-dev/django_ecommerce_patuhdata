@@ -2,7 +2,7 @@
 <html lang="id"><body style="margin:0;padding:24px;background:#f2f4f7;font-family:Arial,Helvetica,sans-serif;color:#012441">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #d6e6f0;border-radius:12px">
   <tr><td style="padding:24px 24px 8px">
-    <p style="margin:0;font-size:12px;font-weight:bold;color:#0b6fb8;text-transform:uppercase;letter-spacing:.05em">Ringkasan analisis mingguan</p>
+    <p style="margin:0;font-size:12px;font-weight:bold;color:#0b6fb8;text-transform:uppercase;letter-spacing:.05em">Ringkasan analisis {% if digest.frequency == "monthly" %}bulanan{% else %}mingguan{% endif %}</p>
     <h1 style="margin:6px 0 4px;font-size:22px">{{ store.name }}</h1>
     <p style="margin:0;color:#5b7186;font-size:14px">{{ a.start|date:"d M Y" }} – {{ a.end|date:"d M Y" }}</p>
   </td></tr>
@@ -24,7 +24,7 @@
     <div style="background:#fff4e5;border-radius:8px;padding:12px 14px;font-size:14px;color:#7a3e00">
       <b>Perlu tindakan</b>
       {% if a.out or a.soon %}<p style="margin:6px 0 0">{{ a.out }} barang habis, {{ a.soon }} segera habis; {{ a.to_order }} barang perlu dipesan.</p>{% endif %}
-      {% if a.risk %}<p style="margin:6px 0 0">{{ a.risk }} pelanggan mulai pergi: layak dihubungi minggu ini.</p>{% endif %}
+      {% if a.risk %}<p style="margin:6px 0 0">{{ a.risk }} pelanggan mulai pergi: layak dihubungi segera.</p>{% endif %}
     </div></td></tr>{% endif %}
   {% if base_url %}<tr><td style="padding:0 24px 24px"><a href="{{ base_url }}/books/analisis/" style="display:inline-block;background:#0b6fb8;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px;font-size:14px">Buka Ringkasan analisis</a></td></tr>{% endif %}
   <tr><td style="padding:12px 24px;border-top:1px solid #d6e6f0;font-size:12px;color:#5b7186">Angka dari invoice yang terbit (sebelum PPN). Pengaturan penerima ada di Analisis › Ringkasan analisis.</td></tr>

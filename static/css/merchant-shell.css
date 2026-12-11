@@ -2478,9 +2478,10 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .an-step{display:flex;justify-content:space-between;padding:8px 12px;border-radius:8px;font-size:14px;font-variant-numeric:tabular-nums}
 .an-step:nth-child(odd){background:#f4f8fb}
 .an-step-total{border-top:2px solid #012441;border-radius:0;font-weight:700;background:none !important}
-.an-digest{display:grid;grid-template-columns:auto 200px 1fr;gap:12px 16px;align-items:end;padding:16px 20px 20px}
+.an-digest{display:grid;grid-template-columns:auto 200px 200px 1fr;gap:12px 16px;align-items:end;padding:16px 20px 20px}
 .an-digest .an-wide{grid-column:1 / -1}
 .an-digest textarea{width:100%}
+.an-attach{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;font-size:13px;color:#5b7186;font-weight:600}
 .an-check{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;padding-bottom:10px}
 .an-digest-actions{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .an-digest-actions small{color:#5b7186;font-size:12px}

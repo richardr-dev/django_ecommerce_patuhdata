@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2383 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2385 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1073,9 +1073,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   weekly chart with the 4-week forecast) and **Prakiraan & restock** `/books/analisis/restock/` (`insights.restock`,
   `?dasar=28|56|91&lead=&cover=&status=habis|segera|aman|berlebih`: speed per item net of returns, stock + open
   purchase-order units, run-out date, order = ceil(speed x (lead + cover)) − stock − on order, valued at cost; trend =
-  second half of the base vs the first; weekly forecast = the base's average, no seasonality; items without a stock
+  second half of the base vs the first; weekly forecast = the base's average, seasonal when possible (below); items without a stock
   record are left out); worked examples in `tests/test_insights.py`. Links to full-package pages (Usulan pembelian,
-  Penjualan rinci) show only with `full_books`.
+  Penjualan rinci) show only with `full_books`. **Seasonality** (2026-12-11, `insights.seasonality`, `?musim=1|0`,
+  default on, chip "Musim" shown only with a year of history; test `test_restock_follows_last_years_pattern` with
+  the worked example): with sales a year ago (52 weeks, same weekdays) the coming lead + cover days use the base speed
+  x last year's ratio of those days to its base (`factor`, 0,3-3, two decimals), so "Saran pesan" and "Habis sekitar"
+  follow Harbolnas / Lebaran peaks; each of the 4 forecast weeks is the base average x that week's ratio a year ago
+  (Ringkasan's and the email's "perkiraan 4 minggu" too). One ratio for the whole company (per item is too sparse).
   A new analysis page: service in `insights.py`, entry in `ANALYSIS_PAGES` / `ANALYSIS_TABS`, a URL, a sidebar link.
   **Laba per channel** `/books/analisis/channel/` (`insights.channel_profit`: `order_profit.channels` now vs the span
   before; kept sales, HPP, marketplace cut, ongkir, profit, ads from the ledger, after ads, margin, ROAS; `?pilih=<code>`
@@ -1083,7 +1088,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   migration `channels/0021`, panel `#ringkasan-mingguan` on Ringkasan analisis, permission `analysis.digest` (admin,
   manager), audit `analysis.digest_set` / `analysis.digest_sent`; email `emails/analysis_digest.html`, max 10
   recipients, the 7 days before the send day; `run_books` sends due ones once a day (`digest.run_all`); "Bagikan lewat
-  WhatsApp" is a wa.me link with the same text). **Tampilan tersimpan** (`_analysis_views.html`, in the shared filter):
+  WhatsApp" is a wa.me link with the same text). **Monthly and with the pack attached** (2026-12-11, migration
+  `channels/0022`: `AnalysisDigest.frequency` weekly/monthly, `attach_xlsx`, `attach_pdf`; panel "Ringkasan lewat
+  email"): monthly is sent on the 1st for the whole month before (`digest.month_before`, `is_due`); the Paket analisis
+  Excel / PDF of the same period is attached (`digest.attachments` → `analysis_export.collect/workbook/pdf`); test
+  `test_monthly_digest_with_the_analysis_pack_attached`. **Tampilan tersimpan** (`_analysis_views.html`, in the shared filter):
   filters saved per page in the browser (`localStorage` `pd-analysis-views:<path>`, max 20). Tests in `tests/test_insights.py`.
   **Paket analisis** (Ringkasan analisis `?format=xlsx|pdf`, `channels/analysis_export.py`: `collect` reads every page's
   service once, `workbook` = 8 sheets, `pdf` = weasyprint of `merchant/analysis_pack_pdf.html`; audit

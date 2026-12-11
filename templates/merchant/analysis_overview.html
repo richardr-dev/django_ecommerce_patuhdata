@@ -10,20 +10,24 @@
 <div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_overview_body.html" %}</div>
 
 <section class="panel" id="ringkasan-mingguan">
-  <header><div><h2>Ringkasan mingguan</h2><p>Angka 7 hari terakhir dikirim ke email setiap minggu: penjualan, laba, produk dan ukuran terlaris, stok yang perlu dipesan, dan pelanggan yang mulai pergi.</p></div>
+  <header><div><h2>Ringkasan lewat email</h2><p>Penjualan, laba, produk dan ukuran terlaris, stok yang perlu dipesan, dan pelanggan yang mulai pergi: setiap minggu (7 hari sebelumnya) atau setiap tanggal 1 (sebulan penuh sebelumnya), bisa dengan Paket analisis terlampir.</p></div>
     <a class="btn" href="{{ wa_link }}" target="_blank" rel="noopener" data-no-soft>Kirim tampilan ini lewat WhatsApp</a></header>
   {% if can_digest %}
   <form method="post" class="an-digest">{% csrf_token %}
-    <label class="an-check"><input type="checkbox" name="enabled" value="1"{% if digest.enabled %} checked{% endif %}> Kirim otomatis setiap</label>
-    <label class="field"><span>Hari</span><select name="weekday">{% for n, label in weekdays %}<option value="{{ n }}"{% if digest.weekday == n %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="an-check"><input type="checkbox" name="enabled" value="1"{% if digest.enabled %} checked{% endif %}> Kirim otomatis</label>
+    <label class="field"><span>Seberapa sering</span><select name="frequency">{% for code, label in frequencies %}<option value="{{ code }}"{% if digest.frequency == code %} selected{% endif %}>{{ label }}{% if code == "monthly" %} (tanggal 1){% endif %}</option>{% endfor %}</select></label>
+    <label class="field"><span>Hari (mingguan)</span><select name="weekday">{% for n, label in weekdays %}<option value="{{ n }}"{% if digest.weekday == n %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label class="field an-wide"><span>Email penerima (satu per baris, maks. 10)</span><textarea name="recipients" rows="3" placeholder="pemilik@perusahaan.co.id">{{ digest.recipients }}</textarea></label>
+    <div class="an-wide an-attach"><span>Lampirkan Paket analisis</span>
+      <label class="an-check"><input type="checkbox" name="attach_pdf" value="1"{% if digest.attach_pdf %} checked{% endif %}> Laporan PDF</label>
+      <label class="an-check"><input type="checkbox" name="attach_xlsx" value="1"{% if digest.attach_xlsx %} checked{% endif %}> Excel lengkap</label></div>
     <div class="an-digest-actions">
       <button class="btn-primary" name="action" value="digest_save">Simpan</button>
       {% if digest.pk and digest.recipients %}<button class="btn" name="action" value="digest_send">Kirim contoh sekarang</button>{% endif %}
       <small>{% if digest.last_sent_on %}Terakhir dikirim {{ digest.last_sent_on|date:"d M Y" }}.{% endif %}{% if digest.last_error %} <span class="text-rose-700">Gagal terakhir: {{ digest.last_error }}</span>{% endif %}</small>
     </div>
   </form>
-  {% else %}<p class="px-5 pb-5 text-sm text-slate-500">{% if digest.enabled %}Dikirim setiap {{ digest.get_weekday_display }} ke {{ digest.emails|length }} alamat.{% else %}Belum aktif.{% endif %} Pemilik atau manajer dapat mengaturnya.</p>{% endif %}
+  {% else %}<p class="px-5 pb-5 text-sm text-slate-500">{% if digest.enabled %}Dikirim {% if digest.frequency == "monthly" %}setiap tanggal 1{% else %}setiap {{ digest.get_weekday_display }}{% endif %} ke {{ digest.emails|length }} alamat.{% else %}Belum aktif.{% endif %} Pemilik atau manajer dapat mengaturnya.</p>{% endif %}
 </section>
 {% include "merchant/_analysis_script.html" %}
 {% endblock %}

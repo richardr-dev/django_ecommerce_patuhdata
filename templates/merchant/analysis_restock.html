@@ -29,6 +29,10 @@
       <span class="bb-filter-label">{% icon "box" %}Cukup untuk</span>
       <div class="bb-chips">{% for d in covers %}<label><input type="radio" name="cover" value="{{ d }}" class="peer sr-only"{% if a.cover == d %} checked{% endif %}><span class="bb-chip">{{ d }} hari</span></label>{% endfor %}<span class="bb-hint">setelah barang datang</span></div>
     </div>
+    {% if a.season_possible %}<div class="bb-filter-row" role="radiogroup" aria-label="Pola musiman">
+      <span class="bb-filter-label">{% icon "calendar" %}Musim</span>
+      <div class="bb-chips"><label><input type="radio" name="musim" value="1" class="peer sr-only"{% if a.use_season %} checked{% endif %}><span class="bb-chip">Ikuti pola tahun lalu</span></label><label><input type="radio" name="musim" value="0" class="peer sr-only"{% if not a.use_season %} checked{% endif %}><span class="bb-chip">Rata-rata saja</span></label><span class="bb-hint">untuk Harbolnas, Lebaran, akhir tahun</span></div>
+    </div>{% endif %}
     {% if channel_choices|length > 1 %}
     <div class="bb-filter-row" role="radiogroup" aria-label="Channel">
       <span class="bb-filter-label">{% icon "store" %}Channel</span>

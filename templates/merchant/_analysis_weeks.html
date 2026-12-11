@@ -1,10 +1,10 @@
 {% load books %}
 <section class="panel">
-  <header><div><h2>Penjualan per minggu &amp; perkiraan</h2><p>12 minggu terakhir (penjualan sebelum PPN, setelah diskon) dan 4 minggu ke depan dengan rata-rata {{ base_label }}: <b>{{ w.per_week|rp }}</b> per minggu. Batang bergaris = perkiraan.</p></div><div class="text-right"><b class="text-lg text-blue-700">{{ w.next4|rp }}</b><small class="block text-xs text-slate-500">perkiraan 4 minggu ke depan</small></div></header>
+  <header><div><h2>Penjualan per minggu &amp; perkiraan</h2><p>12 minggu terakhir (penjualan sebelum PPN, setelah diskon) dan 4 minggu ke depan dengan rata-rata {{ base_label }}: <b>{{ w.per_week|rp }}</b> per minggu{% if w.seasonal %}, dikali pola minggu yang sama tahun lalu{% endif %}. Batang bergaris = perkiraan.</p></div><div class="text-right"><b class="text-lg text-blue-700">{{ w.next4|rp }}</b><small class="block text-xs text-slate-500">perkiraan 4 minggu ke depan</small></div></header>
   <div class="sa-chart">
     <div class="sa-axis"><span>{{ w.peak|rp }}</span><span>0</span></div>
     <div class="sa-cols" role="list" aria-label="Penjualan per minggu">
-      {% for x in w.weeks %}<div class="sa-col" tabindex="0" role="listitem" data-tip="Minggu {{ x.label }}{% if x.forecast %} (perkiraan){% elif x.partial %} (berjalan){% endif %} · {{ x.value|rp }}"><span style="height:{{ x.height|stringformat:'s' }}%" class="{% if x.forecast %}is-forecast{% elif not x.value %}is-zero{% endif %}"></span></div>{% endfor %}
+      {% for x in w.weeks %}<div class="sa-col" tabindex="0" role="listitem" data-tip="Minggu {{ x.label }}{% if x.forecast %} (perkiraan{% if w.seasonal %}, {{ x.ratio|floatformat:"1" }}× rata-rata seperti tahun lalu{% endif %}){% elif x.partial %} (berjalan){% endif %} · {{ x.value|rp }}"><span style="height:{{ x.height|stringformat:'s' }}%" class="{% if x.forecast %}is-forecast{% elif not x.value %}is-zero{% endif %}"></span></div>{% endfor %}
     </div>
     <div class="sa-ticks">{% for x in w.weeks %}<span>{% if forloop.counter|divisibleby:2 or x.forecast and forloop.counter == 13 %}{{ x.label }}{% endif %}</span>{% endfor %}</div>
   </div>

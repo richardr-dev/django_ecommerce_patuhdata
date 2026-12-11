@@ -113,6 +113,30 @@ class InsightTests(Base):
         self.assertEqual(len(a["weeks"]["weeks"]), 16)
         self.assertEqual(a["weeks"]["per_week"], D(175_000))     # 700.000 before PPN in 28 days, x 7 / 28
 
+    def test_restock_follows_last_years_pattern(self):
+        """A year ago Kabel sold 4 in the 28 days before (Rp400.000, the base) and 8 in the 28 days after (Rp800.000):
+        twice the pace. With lead 14 + cover 14 the coming speed is 6/28 x 2 = 12/28 a day: order 12 - 2 held = 10
+        (6 - 2 = 4 on the plain average), and the 2 held last 4 days, not 9."""
+        ago = timedelta(days=364)
+        self.sell(self.customer, (ago + timedelta(days=14)).days, kabel=4)       # in last year's base window
+        for days_after in (3, 10, 17, 24):                                       # last year's coming 28 days
+            self.sell(self.customer, (ago - timedelta(days=days_after)).days, kabel=2)
+        InventoryLevel.objects.filter(product=self.kabel).update(on_hand=2)
+        params = {"lead": "14", "cover": "14"}
+        a = insights.restock(self.store, params, self.today)
+        kabel = next(r for r in a["rows"] if r["label"] == "Kabel")
+        self.assertEqual((a["factor"], kabel["order"], kabel["days"], kabel["week_ahead"]), (D(2), 10, 4, 3))
+        self.assertTrue(a["weeks"]["seasonal"])
+        plain = insights.restock(self.store, {**params, "musim": "0"}, self.today)
+        kabel = next(r for r in plain["rows"] if r["label"] == "Kabel")
+        self.assertEqual((plain["factor"], kabel["order"], kabel["days"]), (1, 4, 9))
+        self.assertTrue(plain["season_possible"])
+        self.assertEqual(plain["weeks"]["next4"], plain["weeks"]["per_week"] * 4)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-restock") + "?lead=14&cover=14").content.decode()
+        self.assertIn("Mengikuti pola tahun lalu", page)
+        self.assertIn("Ikuti pola tahun lalu", page)
+
     def test_overview_collects_one_number_from_every_page(self):
         InventoryLevel.objects.filter(product=self.kabel).update(on_hand=0)
         a = insights.overview(self.store, {"range": "30d"}, self.today)
@@ -174,6 +198,36 @@ class InsightTests(Base):
         StoreStaff.objects.create(store=self.store, user=viewer, role="viewer")
         self.client.force_login(viewer)
         self.assertEqual(self.client.post(url, {"action": "digest_send"}).status_code, 403)
+
+    def test_monthly_digest_with_the_analysis_pack_attached(self):
+        """Monthly: sent on the 1st for the whole month before, with the Excel and PDF of that month attached."""
+        import datetime as dt
+        import io
+
+        import openpyxl
+        from django.core import mail
+
+        from apps.channels import digest
+        from apps.channels.models import AnalysisDigest
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-overview")
+        self.client.post(url, {"action": "digest_save", "enabled": "1", "frequency": "monthly", "weekday": "0",
+            "recipients": "pemilik@toko.id", "attach_pdf": "1", "attach_xlsx": "1"})
+        saved = AnalysisDigest.objects.get()
+        self.assertEqual((saved.frequency, saved.attach_pdf, saved.attach_xlsx), ("monthly", True, True))
+        first = (self.today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)       # the 1st of next month
+        self.assertEqual(digest.run_all(first - dt.timedelta(days=1)), 0)              # not the 1st: nothing
+        self.assertEqual(digest.run_all(first), 1)
+        message = mail.outbox[-1]
+        self.assertIn("bulanan", message.subject)
+        names = [a[0] for a in message.attachments]
+        stem = f"paket-analisis-{self.store.slug}-{self.today.replace(day=1):%Y%m%d}-{first - dt.timedelta(days=1):%Y%m%d}"
+        self.assertEqual(names, [f"{stem}.xlsx", f"{stem}.pdf"])
+        self.assertTrue(message.attachments[1][1].startswith(b"%PDF"))
+        book = openpyxl.load_workbook(io.BytesIO(message.attachments[0][1]))
+        self.assertIn("Ringkasan", book.sheetnames[0])
+        self.assertEqual(digest.month_before(dt.date(2026, 3, 1)), (dt.date(2026, 2, 1), dt.date(2026, 2, 28)))
+        self.assertEqual(digest.run_all(first), 0)                                     # once a day only
 
     def test_analysis_pack_excel_and_pdf_agree_with_the_pages(self):
         import io

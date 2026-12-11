@@ -493,11 +493,16 @@ def _analysis_post(request, store, page):
         if action == "digest_save":
             saved = digest.save_settings(store, enabled=request.POST.get("enabled") == "1",
                 recipients=request.POST.get("recipients", ""), weekday=request.POST.get("weekday"),
-                actor=request.user)
-            messages.success(request, "Ringkasan mingguan " + ("aktif." if saved.enabled else "disimpan (belum aktif)."))
+                frequency=request.POST.get("frequency", "weekly"), attach_xlsx=request.POST.get("attach_xlsx") == "1",
+                attach_pdf=request.POST.get("attach_pdf") == "1", actor=request.user)
+            messages.success(request, f"Ringkasan {saved.get_frequency_display().lower()} "
+                + ("aktif." if saved.enabled else "disimpan (belum aktif)."))
         elif action == "digest_send":
-            count = digest.send(store, actor=request.user, base_url=request.build_absolute_uri("/").rstrip("/"))
-            messages.success(request, f"Ringkasan 7 hari terakhir dikirim ke {count} alamat email.")
+            settings = digest.settings_for(store)
+            count = digest.send(store, settings, actor=request.user,
+                base_url=request.build_absolute_uri("/").rstrip("/"))
+            what = "bulan lalu" if settings.frequency == "monthly" else "7 hari terakhir"
+            messages.success(request, f"Ringkasan {what} dikirim ke {count} alamat email.")
     except digest.DigestError as error:
         messages.error(request, str(error))
     return redirect(reverse("merchant-analysis-overview") + "#ringkasan-mingguan")
@@ -533,6 +538,7 @@ def merchant_analysis(request, page):
         from . import digest
         from .models import AnalysisDigest
         extra = {"digest": digest.settings_for(store), "weekdays": AnalysisDigest.WEEKDAYS,
+            "frequencies": AnalysisDigest.FREQUENCIES,
             "can_digest": can(request.user, store, "analysis.digest"),
             "wa_link": digest.whatsapp_link(store, data)}
     if page == "dashboard":

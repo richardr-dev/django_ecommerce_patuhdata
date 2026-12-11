@@ -455,6 +455,11 @@ class AnalysisDigest(models.Model):
     enabled = models.BooleanField(default=False)
     recipients = models.TextField(blank=True, help_text="Email addresses, one per line or separated by commas.")
     weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS, default=0)
+    FREQUENCIES = [("weekly", "Mingguan"), ("monthly", "Bulanan")]
+    # Weekly: on ``weekday``, the seven days before. Monthly: on the 1st, the whole month before.
+    frequency = models.CharField(max_length=10, choices=FREQUENCIES, default="weekly")
+    attach_xlsx = models.BooleanField(default=False, help_text="Attach the Paket analisis workbook.")
+    attach_pdf = models.BooleanField(default=False, help_text="Attach the Paket analisis PDF report.")
     last_sent_on = models.DateField(null=True, blank=True)
     last_error = models.CharField(max_length=300, blank=True)
 

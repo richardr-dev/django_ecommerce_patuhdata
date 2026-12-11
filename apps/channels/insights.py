@@ -379,15 +379,55 @@ def _int(value, default, allowed):
     return value if value in allowed else default
 
 
+YEAR = datetime.timedelta(days=364)          # 52 weeks: last year's same weekdays
+SEASON_LIMITS = (Decimal("0.3"), Decimal(3))
+
+
+def _net_by_day(store, start, end, channel):
+    totals = defaultdict(lambda: ZERO)
+    for day, subtotal, discount in _invoices(store, start, end, channel).values_list("issued_on", "subtotal",
+            "discount"):
+        totals[day] += (subtotal or ZERO) - (discount or ZERO)
+    return totals
+
+
+def seasonality(store, today, base, horizon, channel=""):
+    """Last year's pattern, when the company has a year of history: how the ``horizon`` days after today and each of
+    the next 4 weeks sold a year ago, against the ``base`` days before today a year ago. ``None`` without history.
+    Ratios are clamped to 0,3-3 so one odd week a year ago cannot order ten times the stock."""
+    start = today - datetime.timedelta(days=base - 1)
+    if not _invoices(store, start - YEAR, today - YEAR, channel).exists():        # no sales a year ago
+        return None
+    monday = today - datetime.timedelta(days=today.weekday())
+    last = max(today + datetime.timedelta(days=horizon), monday + datetime.timedelta(weeks=5)) - YEAR
+    days = _net_by_day(store, start - YEAR, last, channel)
+    base_daily = sum((v for d, v in days.items() if d <= today - YEAR), ZERO) / base
+    if base_daily <= 0:
+        return None
+
+    def ratio(first, length):
+        total = sum((days.get(first + datetime.timedelta(days=i), ZERO) for i in range(length)), ZERO)
+        value = (total / length / base_daily).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return min(max(value, SEASON_LIMITS[0]), SEASON_LIMITS[1])
+    return {"ahead": ratio(today + datetime.timedelta(days=1) - YEAR, horizon),
+        "weeks": [ratio(monday + datetime.timedelta(weeks=i) - YEAR, 7) for i in range(1, 5)],
+        "horizon": horizon}
+
+
 def restock(store, params, today=None):
     """Sales speed per item over the last ``dasar`` days (net of returns), the day its stock (with open purchase
     orders) runs out, and what to order to cover ``lead`` days of waiting plus ``cover`` days after the goods
-    arrive. Plus a weekly sales forecast for the next 4 weeks from the same base."""
+    arrive. Plus a weekly sales forecast for the next 4 weeks from the same base. With a year of history and
+    ``musim`` on (default), both follow last year's pattern (`seasonality`): the coming days' speed is the base
+    speed x last year's ratio of those days to its base."""
     today = today or timezone.localdate()
     base = _int(params.get("dasar"), 28, {b for b, _ in BASES})
     lead = _int(params.get("lead"), 14, {7, 14, 21, 30, 45, 60})
     cover = _int(params.get("cover"), 30, {14, 30, 45, 60, 90})
     channel = params.get("channel") or ""
+    use_season = (params.get("musim") or "1") != "0"
+    season = seasonality(store, today, base, lead + cover, channel) if use_season else None
+    factor = season["ahead"] if season else Decimal(1)
     start = today - datetime.timedelta(days=base - 1)
     half = start + datetime.timedelta(days=base // 2)
     report = sales_detail.build(store, start, today, group="barang", channel=channel)
@@ -402,19 +442,21 @@ def restock(store, params, today=None):
         if q and q not in row.label.lower() and q not in (row.sub or "").lower():
             continue
         speed = row.quantity / base
+        ahead = speed * factor                          # the coming days' speed (last year's pattern applied)
         on_hand, cost = stock.get(row.key, (None, None))
         if on_hand is None:
             continue                                   # untracked item: nothing to run out of
         coming = incoming.get(row.key, 0)
         have = on_hand + coming
-        days = int(have / speed) if speed else None
-        need = math.ceil(speed * (lead + cover)) - have
+        days = int(have / ahead) if ahead else None
+        need = math.ceil(ahead * (lead + cover)) - have
         first, second = early.get(row.key, ZERO), row.quantity - early.get(row.key, ZERO)
         trend = _delta(second, first) if first else None
         state = ("habis" if on_hand <= 0 and not coming else "segera" if days is not None and days < lead
             else "berlebih" if days is not None and days > OVERSTOCK_DAYS else "aman")
         rows.append({"label": row.label, "sku": row.sub, "units": row.quantity,
             "speed": speed.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "week": math.ceil(speed * 7),
+            "week_ahead": math.ceil(ahead * 7),
             "stock": on_hand, "incoming": coming, "days": days,
             "runs_out": today + datetime.timedelta(days=days) if state != "habis" and days is not None
                 and days < 3650 else None,
@@ -429,11 +471,15 @@ def restock(store, params, today=None):
         "cover": cover, "rows": shown, "all": len(rows), "chosen": chosen,
         "states": [{"code": c, "label": t, "count": counts.get(c, 0)} for c, t in RESTOCK_STATES],
         "to_order": sum(1 for r in rows if r["order"]), "order_value": sum((r["order_value"] for r in rows), ZERO),
-        "weeks": _weekly_forecast(store, today, base, channel)}
+        "weeks": _weekly_forecast(store, today, base, channel, season),
+        "season": season, "use_season": use_season, "factor": factor,
+        "season_possible": season is not None or (not use_season and seasonality(store, today, base, lead + cover,
+            channel) is not None)}
 
 
-def _weekly_forecast(store, today, base, channel):
-    """The last 12 weeks of net sales (Monday weeks) and the next 4 at the average of the last ``base`` days."""
+def _weekly_forecast(store, today, base, channel, season=None):
+    """The last 12 weeks of net sales (Monday weeks) and the next 4 at the average of the last ``base`` days, each
+    times last year's ratio for that week when ``season`` is given."""
     monday = today - datetime.timedelta(days=today.weekday())
     first = monday - datetime.timedelta(weeks=11)
     totals = defaultdict(lambda: ZERO)
@@ -446,13 +492,16 @@ def _weekly_forecast(store, today, base, channel):
     per_week = per_week.quantize(Decimal(1), rounding=ROUND_HALF_UP)
     weeks = [{"start": first + datetime.timedelta(weeks=i), "value": totals[first + datetime.timedelta(weeks=i)],
         "forecast": False, "partial": first + datetime.timedelta(weeks=i) == monday} for i in range(12)]
-    weeks += [{"start": monday + datetime.timedelta(weeks=i), "value": per_week, "forecast": True, "partial": False}
+    shape = season["weeks"] if season else [Decimal(1)] * 4
+    weeks += [{"start": monday + datetime.timedelta(weeks=i), "forecast": True, "partial": False,
+        "value": (per_week * shape[i - 1]).quantize(Decimal(1), rounding=ROUND_HALF_UP), "ratio": shape[i - 1]}
         for i in range(1, 5)]
     peak = max((w["value"] for w in weeks), default=ZERO) or 1
     for w in weeks:
         w["height"] = _pct(w["value"], peak) if w["value"] > 0 else 0.0
         w["label"] = f"{w['start'].day} {MONTHS[w['start'].month - 1]}"
-    return {"weeks": weeks, "per_week": per_week, "next4": per_week * 4, "peak": peak}
+    return {"weeks": weeks, "per_week": per_week, "next4": sum((w["value"] for w in weeks if w["forecast"]), ZERO),
+        "peak": peak, "seasonal": bool(season)}
 
 
 # ----------------------------------------------------------------------------------------------------------------
