@@ -1508,6 +1508,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   warna (`VariantGroup`, photo), each with Ukuran / SKU / Harga / Stok / Status. A search (name, SKU, variant SKU or
   name, barcode) opens the matching product with that size marked; chips Semua / Aktif / Nonaktif (`?status=`). Open
   minus is fetched once per page (no query per row); the script binds to the table, never `document`.
+  **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
+  `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
+  Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the
+  product's) / Stok / Nilai stok (units held x cost) / Status.
 - **Varian & ukuran** (`catalog/variant_groups.py`, model `VariantGroup`, `ProductVariant.group`, migration
   `catalog/0032`; view `catalog/variant_group_views.py` at `/books/stock/produk/<id>/varian/` (POST add / edit /
   delete, permission `catalog.edit`); cards in `merchant/product_variants.html`, dialogs in

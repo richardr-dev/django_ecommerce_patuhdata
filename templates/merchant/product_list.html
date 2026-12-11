@@ -36,16 +36,20 @@
       </tr>
       {% if row.groups %}<tr class="pl-variants" id="pl-v{{ p.pk }}" data-pl-for="{{ p.pk }}"{% if not row.open %} hidden{% endif %}><td colspan="7" data-no-row>
         <div class="pl-groups">{% for group in row.groups %}
-          <div class="pl-group">
-            {% if group.name %}<div class="pl-group-head">{% if group.image %}<img src="{{ group.image }}" alt="" loading="lazy">{% endif %}<b>{{ group.name }}</b><small>{{ group.sizes|length }} ukuran</small></div>{% endif %}
-            <table class="pl-sizes"><thead><tr><th>Ukuran</th><th>SKU</th><th class="num">Harga</th><th class="num">Stok</th><th>Status</th></tr></thead><tbody>
+          <section class="pl-group">
+            <div class="pl-group-head">{% if group.image %}<img src="{{ group.image }}" alt="" loading="lazy">{% endif %}<b>{{ group.name|default:"Tanpa warna" }}</b>
+              <span class="pl-group-meta">{{ group.sizes|length }} ukuran · stok {{ group.stock }}{% if group.value %} · nilai {{ group.value|rp }}{% endif %}</span></div>
+            <div class="pl-sizes-wrap"><table class="pl-sizes"><thead><tr><th>Ukuran</th><th>SKU</th><th>Barcode</th>{% for a in group.extra %}<th>{{ a }}</th>{% endfor %}<th class="num">Harga jual</th><th class="num">Harga pokok</th><th class="num">Stok</th><th class="num">Nilai stok</th><th>Status</th></tr></thead><tbody>
               {% for s in group.sizes %}<tr class="{% if s.hit %}is-hit{% endif %}{% if not s.variant.is_active %} is-off{% endif %}">
-                <td><b>{{ s.size }}</b></td><td class="pl-sku">{{ s.variant.sku }}</td>
+                <td><b>{{ s.size }}</b></td><td class="pl-sku">{{ s.variant.sku }}</td><td class="pl-sku">{{ s.variant.barcode|default:"—" }}</td>
+                {% for v in s.attr_values %}<td>{{ v|default:"—" }}</td>{% endfor %}
                 <td class="num">{{ s.variant.effective_price|rp }}</td>
+                <td class="num">{% if s.cost is not None %}{{ s.cost|rp }}{% else %}<span class="pl-muted">Belum diisi</span>{% endif %}</td>
                 <td class="num">{% if s.stock < 0 %}<b class="stock-minus">{{ s.stock }}</b>{% elif s.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ s.stock }}{% endif %}</td>
+                <td class="num">{% if s.value is not None %}{{ s.value|rp }}{% else %}<span class="pl-muted">—</span>{% endif %}</td>
                 <td>{% if s.variant.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td></tr>{% endfor %}
-            </tbody></table>
-          </div>{% endfor %}</div>
+            </tbody></table></div>
+          </section>{% endfor %}</div>
         <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }} →</a>
       </td></tr>{% endif %}
     {% endwith %}{% empty %}

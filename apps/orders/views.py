@@ -2543,18 +2543,32 @@ def _product_rows(products, query=""):
             hit = bool(needle) and (needle in variant.sku.lower() or needle == (variant.barcode or "").lower()
                 or needle in variant.name.lower())
             matched = matched or hit
-            name = variant.group.name if variant.group_id else ""
-            group = groups.setdefault(name, {"name": name, "image": variant.group.image_url if variant.group_id
-                else "", "sizes": []})
-            group["sizes"].append({"variant": variant, "size": variant.size or variant.name, "stock": free, "hit": hit})
+            attrs = variant.attributes or {}
+            name = (variant.group.name if variant.group_id else "") or attrs.get("Varian", "")
+            if not name and " / " in variant.name:
+                name = variant.name.split(" / ")[0].strip()
+            group = groups.setdefault(name.casefold(), {"name": name, "image": "", "sizes": [], "stock": 0,
+                "value": Decimal(0), "extra": []})
+            if variant.group_id and not group["image"]:
+                group["image"] = variant.group.image_url
+            extra = {k: v for k, v in attrs.items() if k not in ("Varian", "Ukuran") and v not in ("", None)}
+            group["extra"] += [k for k in extra if k not in group["extra"]]
+            size = variant.size or (variant.name.split(" / ", 1)[1] if " / " in variant.name else variant.name)
+            cost = variant.cost_price if variant.cost_price is not None else product.cost_price
+            value = cost * variant.stock if cost is not None and variant.is_active else None
+            group["sizes"].append({"variant": variant, "size": size, "stock": free, "hit": hit, "cost": cost,
+                "value": value, "attrs": extra})
             if variant.is_active:
+                group["stock"] += free
+                group["value"] += value or 0
                 sizes.append(variant)
                 prices.append(variant.effective_price)
                 total += free
         low, high = (min(prices), max(prices)) if prices else (product.price, product.price)
         out.append({"product": product, "photo": images[0].image_url if images else "",
             "category": product.category.path if product.category_id else "",
-            "groups": list(groups.values()), "colours": len([g for g in groups.values() if g["name"] and any(x["variant"].is_active for x in g["sizes"])]),
+            "groups": [{**g, "sizes": [{**x, "attr_values": [x["attrs"].get(k, "") for k in g["extra"]]}
+                for x in g["sizes"]]} for g in groups.values()], "colours": len([g for g in groups.values() if g["name"] and any(x["variant"].is_active for x in g["sizes"])]),
             "sizes": len(sizes), "low": low, "high": high,
             "stock": total if sizes else (product.stock_shown or 0), "open": matched})
     return out

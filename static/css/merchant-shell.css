@@ -2485,3 +2485,13 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .an-digest-actions{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .an-digest-actions small{color:#5b7186;font-size:12px}
 @media (max-width:640px){.an-digest{grid-template-columns:1fr}}
+
+/* Product list, opened variants (2026-12-11, user: "make this full"): one full-width block per colour, sizes with
+   barcode, own attributes, harga pokok and nilai stok; the table scrolls inside its block on a narrow screen. */
+.pl-variants > td { padding: 12px 16px 16px !important; }
+.pl-groups { grid-template-columns: 1fr; }
+.pl-group-head { flex-wrap: wrap; background: #f4f8fb; }
+.pl-group-meta { margin-left: auto; color: #5b7186; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pl-sizes-wrap { overflow-x: auto; }
+.pl-sizes th, .pl-sizes td { white-space: nowrap; }
+.pl-sizes th { background: #fff; border-bottom: 1px solid #d6e6f0; }
