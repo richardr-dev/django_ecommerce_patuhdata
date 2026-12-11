@@ -1,0 +1,10 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Laba per channel{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Laba per channel</h1><p>Berapa yang benar-benar tersisa dari tiap channel setelah retur, harga pokok, potongan marketplace, ongkir, dan iklan.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-order-profit' %}">Laba per pesanan</a><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
+{% include "merchant/_analysis_tabs.html" %}
+{% include "merchant/_analysis_filter.html" with hidden_name="pilih" hidden_value=a.chosen hide_channel=True %}
+<div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_channels_body.html" %}</div>
+{% include "merchant/_analysis_script.html" %}
+{% endblock %}

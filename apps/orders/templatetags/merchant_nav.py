@@ -49,6 +49,7 @@ NAV = [
             Link("Jam & hari ramai", "merchant-analysis-timing"),
             Link("Sering dibeli bersamaan", "merchant-analysis-baskets"),
             Link("Prakiraan & restock", "merchant-analysis-restock"),
+            Link("Laba per channel", "merchant-analysis-channels"),
             Link("Analitik penjualan", "merchant-sales-analytics"),
         ]),
     ]),

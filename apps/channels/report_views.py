@@ -5,13 +5,14 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.dates import tgl
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 from apps.tax.models import Invoice
 
 from . import analytics, sales_export
@@ -341,6 +342,7 @@ ANALYSIS_TABS = [
     ("merchant-analysis-timing", "Jam & hari ramai"),
     ("merchant-analysis-baskets", "Sering dibeli bersamaan"),
     ("merchant-analysis-restock", "Prakiraan & restock"),
+    ("merchant-analysis-channels", "Laba per channel"),
     ("merchant-sales-analytics", "Analitik penjualan"),
 ]
 
@@ -351,6 +353,7 @@ ANALYSIS_PAGES = {
     "timing": ("timing", "merchant/analysis_timing.html", "merchant/_analysis_timing_body.html"),
     "baskets": ("baskets", "merchant/analysis_baskets.html", "merchant/_analysis_baskets_body.html"),
     "restock": ("restock", "merchant/analysis_restock.html", "merchant/_analysis_restock_body.html"),
+    "channels": ("channel_profit", "merchant/analysis_channels.html", "merchant/_analysis_channels_body.html"),
     "overview": ("overview", "merchant/analysis_overview.html", "merchant/_analysis_overview_body.html"),
 }
 
@@ -392,6 +395,16 @@ def _analysis_csv(page, data):
             w.writerow([r["label"], r["sku"], labels[r["state"]], r["units"], r["speed"], r["stock"], r["incoming"],
                 "" if r["days"] is None else r["days"], r["runs_out"].isoformat() if r["runs_out"] else "",
                 r["order"], r["order_value"], "" if r["trend"] is None else f'{r["trend"]:.0f}'])
+    elif page == "channels":
+        w.writerow(["Channel", "Pesanan", "Penjualan bersih setelah retur", "Ongkir ditagih", "HPP",
+            "Potongan marketplace", "Ongkir dibayar", "Laba sebelum iklan", "Iklan", "Laba setelah iklan",
+            "Margin (%)", "ROAS"])
+        for r in data["rows"]:
+            w.writerow([r["label"], r["orders"], r["kept"], r["shipping"], r["cogs"], r["fees"], r["courier"],
+                r["profit"], r["ads"], r["after_ads"], "" if r["margin"] is None else f'{r["margin"]:.1f}',
+                "" if r["roas"] is None else f'{r["roas"]:.1f}'])
+        w.writerow(["Iklan umum (tanpa channel)", "", "", "", "", "", "", "", data["general_ads"],
+            data["after_all_ads"]])
     elif page == "overview":
         w.writerow(["Ukuran", "Nilai"])
         for label, value in (("Periode", f"{data['start']} - {data['end']}"), ("Penjualan bersih", data["net"]),
@@ -413,6 +426,31 @@ def _analysis_csv(page, data):
     return response
 
 
+def _analysis_post(request, store, page):
+    """Ringkasan analisis: save the weekly email or send it now (``analysis.digest``)."""
+    from django.contrib import messages
+    from django.core.exceptions import PermissionDenied
+    from django.shortcuts import redirect
+
+    from . import digest
+
+    if page != "overview" or not can(request.user, store, "analysis.digest"):
+        raise PermissionDenied
+    action = request.POST.get("action")
+    try:
+        if action == "digest_save":
+            saved = digest.save_settings(store, enabled=request.POST.get("enabled") == "1",
+                recipients=request.POST.get("recipients", ""), weekday=request.POST.get("weekday"),
+                actor=request.user)
+            messages.success(request, "Ringkasan mingguan " + ("aktif." if saved.enabled else "disimpan (belum aktif)."))
+        elif action == "digest_send":
+            count = digest.send(store, actor=request.user, base_url=request.build_absolute_uri("/").rstrip("/"))
+            messages.success(request, f"Ringkasan 7 hari terakhir dikirim ke {count} alamat email.")
+    except digest.DigestError as error:
+        messages.error(request, str(error))
+    return redirect(reverse("merchant-analysis-overview") + "#ringkasan-mingguan")
+
+
 @login_required(login_url="/login/")
 def merchant_analysis(request, page):
     """Analisis › Produk / Pelanggan / Jam & hari / Sering dibeli bersamaan (`channels/insights.py`)."""
@@ -427,6 +465,8 @@ def merchant_analysis(request, page):
         raise Http404
     store = _staff_store(request)
     _require_roles(request, store, REPORT_ROLES)
+    if request.method == "POST":
+        return _analysis_post(request, store, page)
     service, template, partial = ANALYSIS_PAGES[page]
     data = getattr(insights, service)(store, request.GET, timezone.localdate())
     if request.GET.get("format") == "csv":
@@ -435,6 +475,12 @@ def merchant_analysis(request, page):
     names = dict(Order.CHANNELS)
     default_range = "" if request.GET.get("date_from") else ("90d" if page == "baskets" else "30d")
     extra = {}
+    if page == "overview":
+        from . import digest
+        from .models import AnalysisDigest
+        extra = {"digest": digest.settings_for(store), "weekdays": AnalysisDigest.WEEKDAYS,
+            "can_digest": can(request.user, store, "analysis.digest"),
+            "wa_link": digest.whatsapp_link(store, data)}
     if page == "restock":
         extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
     return render_partial(request, template, partial, _merchant_context(request, store, a=data, page=page,

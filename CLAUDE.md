@@ -1077,6 +1077,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   record are left out); worked examples in `tests/test_insights.py`. Links to full-package pages (Usulan pembelian,
   Penjualan rinci) show only with `full_books`.
   A new analysis page: service in `insights.py`, entry in `ANALYSIS_PAGES` / `ANALYSIS_TABS`, a URL, a sidebar link.
+  **Laba per channel** `/books/analisis/channel/` (`insights.channel_profit`: `order_profit.channels` now vs the span
+  before; kept sales, HPP, marketplace cut, ongkir, profit, ads from the ledger, after ads, margin, ROAS; `?pilih=<code>`
+  shows the waterfall penjualan → setelah iklan). **Ringkasan mingguan** (`channels/digest.py`, model `AnalysisDigest`,
+  migration `channels/0021`, panel `#ringkasan-mingguan` on Ringkasan analisis, permission `analysis.digest` (admin,
+  manager), audit `analysis.digest_set` / `analysis.digest_sent`; email `emails/analysis_digest.html`, max 10
+  recipients, the 7 days before the send day; `run_books` sends due ones once a day (`digest.run_all`); "Bagikan lewat
+  WhatsApp" is a wa.me link with the same text). **Tampilan tersimpan** (`_analysis_views.html`, in the shared filter):
+  filters saved per page in the browser (`localStorage` `pd-analysis-views:<path>`, max 20). Tests in `tests/test_insights.py`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

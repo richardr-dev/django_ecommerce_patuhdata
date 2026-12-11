@@ -1,0 +1,41 @@
+{% load icons %}
+<details class="relative an-views" data-views>
+  <summary class="inline-flex cursor-pointer list-none items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:ring-blue-300">{% icon "star" %}Tampilan <span class="text-xs text-slate-400">▾</span></summary>
+  <div class="absolute right-0 z-20 mt-2 w-72 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-900/5">
+    <p class="px-1 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Tampilan tersimpan</p>
+    <div class="grid gap-0.5" data-views-list></div>
+    <div class="mt-2 flex gap-2 border-t border-slate-100 pt-3"><input data-views-name maxlength="40" placeholder="Nama tampilan ini" aria-label="Nama tampilan" class="min-w-0 flex-1 rounded-full border-0 px-3 py-1.5 text-sm ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><button type="button" data-views-save class="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">Simpan</button></div>
+    <p class="mt-2 px-1 text-[11px] text-slate-400">Periode, channel, dan pilihan lain halaman ini. Disimpan di perangkat ini.</p>
+  </div>
+</details>
+<script>
+(function () {
+  var box = document.currentScript.previousElementSibling, key = "pd-analysis-views:" + location.pathname;
+  var list = box.querySelector("[data-views-list]"), name = box.querySelector("[data-views-name]");
+  function load() { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) { return []; } }
+  function store(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+  function draw() {
+    var views = load(); list.innerHTML = "";
+    if (!views.length) { list.innerHTML = '<p class="px-1 py-2 text-xs text-slate-400">Belum ada. Atur filter, beri nama, lalu Simpan.</p>'; return; }
+    views.forEach(function (v, i) {
+      var row = document.createElement("div"); row.className = "flex items-center gap-1";
+      var a = document.createElement("a"); a.href = location.pathname + v.q; a.textContent = v.name;
+      a.className = "flex-1 truncate rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-blue-50";
+      var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.title = "Hapus";
+      x.setAttribute("aria-label", "Hapus tampilan " + v.name); x.className = "rounded px-2 text-slate-400 hover:text-rose-600";
+      x.addEventListener("click", function () { var all = load(); all.splice(i, 1); store(all); draw(); });
+      row.appendChild(a); row.appendChild(x); list.appendChild(row);
+    });
+  }
+  box.querySelector("[data-views-save]").addEventListener("click", function () {
+    var label = (name.value || "").trim(); if (!label) { name.focus(); return; }
+    var q = new URLSearchParams(location.search); q.delete("format");
+    var views = load().filter(function (v) { return v.name !== label; });
+    views.push({name: label, q: q.toString() ? "?" + q.toString() : ""}); store(views.slice(-20)); name.value = ""; draw();
+    if (window.pdToast) pdToast("Tampilan “" + label + "” disimpan.", "success");
+  });
+  ["change", "input", "keyup"].forEach(function (t) { box.addEventListener(t, function (e) { e.stopPropagation(); }); });
+  name.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); box.querySelector("[data-views-save]").click(); } });
+  draw();
+})();
+</script>

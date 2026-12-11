@@ -128,3 +128,49 @@ class InsightTests(Base):
         self.assertContains(restock, "sudah habis")
         csv = self.client.get(reverse("merchant-analysis-restock") + "?format=csv").content.decode("utf-8-sig")
         self.assertIn("Kabel;KBL;Habis;6", csv)
+
+    def test_profit_per_channel_after_ads(self):
+        a = insights.channel_profit(self.store, {"range": "30d"}, self.today)
+        self.assertEqual(len(a["rows"]), 1)
+        manual = a["rows"][0]
+        self.assertEqual((manual["orders"], manual["kept"], manual["cogs"]), (3, D(700_000), D(420_000)))
+        self.assertEqual(manual["after_ads"], D(280_000))          # no fees, courier or ads on a manual sale
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-channels") + f"?pilih={manual['code']}")
+        self.assertContains(page, "dari penjualan ke laba")
+        csv = self.client.get(reverse("merchant-analysis-channels") + "?format=csv").content.decode("utf-8-sig")
+        self.assertIn(";3;700000", csv)
+
+    def test_weekly_digest_settings_sending_and_the_worker(self):
+        from django.core import mail
+        from django.core.management import call_command
+
+        from apps.channels import digest
+        from apps.channels.models import AnalysisDigest
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-overview")
+        self.client.post(url, {"action": "digest_save", "enabled": "1", "recipients": "bukan-email", "weekday": "0"})
+        self.assertFalse(AnalysisDigest.objects.exists())          # refused, nothing saved
+        self.client.post(url, {"action": "digest_save", "enabled": "1", "weekday": str(self.today.weekday()),
+            "recipients": "Pemilik@Toko.id, keuangan@toko.id\npemilik@toko.id"})
+        saved = AnalysisDigest.objects.get()
+        self.assertEqual((saved.enabled, saved.emails()), (True, ["pemilik@toko.id", "keuangan@toko.id"]))
+        self.client.post(url, {"action": "digest_send"})
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertIn("Ringkasan analisis", message.subject)
+        self.assertIn("Penjualan bersih: Rp", message.body)
+        self.assertIn("Rp", message.alternatives[0][0])
+        mail.outbox.clear()
+        import io
+        call_command("run_books", stdout=io.StringIO())             # sent today already: not again
+        self.assertEqual(len(mail.outbox), 0)
+        AnalysisDigest.objects.update(last_sent_on=None)
+        self.assertEqual(digest.run_all(self.today), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("wa.me", self.client.get(url).content.decode())
+        viewer = self.store.owner.__class__.objects.create_user("an-viewer", password="x")
+        from apps.shops.models import StoreStaff
+        StoreStaff.objects.create(store=self.store, user=viewer, role="viewer")
+        self.client.force_login(viewer)
+        self.assertEqual(self.client.post(url, {"action": "digest_send"}).status_code, 403)

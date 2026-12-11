@@ -37,6 +37,11 @@ class Command(BaseCommand):
         self.stdout.write(f"{overdue} invoice lewat jatuh tempo.")
         reminded = reminders.run_all(today)
         self.stdout.write(f"{reminded} pengingat pembayaran otomatis dikirim.")
+        from django.conf import settings
+
+        from apps.channels import digest
+        digests = digest.run_all(today, base_url=settings.PUBLIC_BASE_URL)
+        self.stdout.write(f"{digests} ringkasan analisis mingguan dikirim.")
         self.stdout.write(f"{adjusted} jurnal penyesuaian (biaya dibayar di muka, akrual, berulang) dicatat.")
         self.stdout.write(f"{posted} jurnal diposting, {issued} invoice berulang diterbitkan, "
             f"{depreciated} jurnal penyusutan dicatat.")

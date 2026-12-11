@@ -3,6 +3,7 @@ shows exactly what was recorded and nothing is added by hand."""
 from .models import AuditLog
 
 LABELS = {
+    "analysis.digest_set": "Ringkasan analisis mingguan diatur", "analysis.digest_sent": "Ringkasan analisis dikirim",
     "stock_adjustment.posted": "Penyesuaian stok dibukukan", "stock_adjustment.voided": "Penyesuaian stok dibatalkan",
     "payroll.created": "Penggajian disusun", "payroll.updated": "Penggajian dihitung ulang",
     "payroll.posted": "Penggajian diposting", "payroll.paid": "Gaji dibayar", "payroll.bpjs_paid": "BPJS disetor",

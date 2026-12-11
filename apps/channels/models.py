@@ -445,3 +445,19 @@ class MarketplaceFlashSaleItem(models.Model):
     @property
     def key(self):
         return (self.product_id, self.variant_id)
+
+
+class AnalysisDigest(models.Model):
+    """The weekly Analisis summary by email (`channels/digest.py`): who receives it and on which weekday; sent by
+    the daily books worker for the seven days before."""
+    WEEKDAYS = [(0, "Senin"), (1, "Selasa"), (2, "Rabu"), (3, "Kamis"), (4, "Jumat"), (5, "Sabtu"), (6, "Minggu")]
+    store = models.OneToOneField(Store, on_delete=models.CASCADE, related_name="analysis_digest")
+    enabled = models.BooleanField(default=False)
+    recipients = models.TextField(blank=True, help_text="Email addresses, one per line or separated by commas.")
+    weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS, default=0)
+    last_sent_on = models.DateField(null=True, blank=True)
+    last_error = models.CharField(max_length=300, blank=True)
+
+    def emails(self):
+        import re
+        return [e for e in re.split(r"[\s,;]+", self.recipients or "") if e]

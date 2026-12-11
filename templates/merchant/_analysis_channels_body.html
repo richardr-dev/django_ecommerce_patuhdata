@@ -1,0 +1,44 @@
+{% load books %}
+<div class="tiles">
+  <div class="tile accent"><small>Laba setelah iklan · {{ a.label }}</small><strong>{{ a.after_all_ads|rp }}</strong><span>{% if a.general_ads %}setelah juga iklan umum {{ a.general_ads|rp }}{% else %}semua channel{% endif %}</span></div>
+  <div class="tile"><small>Penjualan bersih setelah retur</small><strong>{{ a.total.kept|rp }}</strong><span>{{ a.total.orders }} pesanan{% if a.total.margin is not None %} · margin setelah iklan {{ a.total.margin|floatformat:"1" }}%{% endif %}</span></div>
+  <div class="tile"><small>Channel paling untung</small><strong>{% if a.best %}{{ a.best.label }}{% else %}—{% endif %}</strong><span>{% if a.best %}{{ a.best.after_ads|rp }} setelah iklan{% endif %}</span></div>
+  <div class="tile"><small>Margin paling tipis</small><strong>{% if a.worst %}{{ a.worst.label }}{% else %}—{% endif %}</strong><span>{% if a.worst and a.worst.margin is not None %}{{ a.worst.margin|floatformat:"1" }}% setelah iklan{% endif %}</span></div>
+</div>
+{% if a.total.estimated %}<p class="notice warn mt-4">{{ a.total.estimated }} pesanan marketplace belum ada laporan penghasilannya, jadi potongannya diperkirakan dari Kalkulator harga. Impor laporan penghasilan agar angkanya pasti.</p>{% endif %}
+{% if a.total.missing_cost %}<p class="notice warn mt-3">{{ a.total.missing_cost }} pesanan berisi barang tanpa harga pokok, jadi labanya terlihat terlalu besar.</p>{% endif %}
+
+{% if not a.rows %}
+<section class="panel mt-5"><div class="dp-empty" style="padding:48px 18px"><p class="font-semibold text-slate-800">Belum ada penjualan pada periode ini.</p></div></section>
+{% else %}
+<section class="panel mt-5">
+  <header><div><h2>Dari penjualan sampai laba</h2><p>Batang = penjualan bersih setelah retur; bagian gelap = yang tersisa setelah semua biaya dan iklan. Urut dari margin paling tipis. Klik channel untuk rinciannya.</p></div></header>
+  <div class="scroll-x"><table class="tbl sa-rank"><thead><tr><th>Channel</th><th class="sa-barcell">Tersisa</th><th class="num">Pesanan</th><th class="num">Penjualan</th><th class="num">HPP</th><th class="num">Potongan MP</th><th class="num">Ongkir dibayar</th><th class="num">Iklan</th><th class="num">Laba setelah iklan</th><th class="num">Margin</th><th class="num">ROAS</th><th class="num">vs sebelumnya</th></tr></thead><tbody>
+    {% for r in a.rows %}<tr class="{% if r.code == a.chosen %}is-picked{% endif %}" data-no-row>
+      <td><a href="#" data-set="pilih" data-value="{{ r.code }}" class="sa-key">{{ r.label }}</a>{% if r.losing %}<small class="!text-rose-700">{{ r.losing }} pesanan rugi</small>{% endif %}</td>
+      <td class="sa-barcell"><span class="sa-bar an-stack" style="width:{{ r.bar|stringformat:'s' }}px;min-width:24px" data-tip="{{ r.label }} · tersisa {{ r.kept_bar|floatformat:'0' }}% dari penjualan"><i style="width:{{ r.kept_bar|stringformat:'s' }}%"></i></span></td>
+      <td class="num">{{ r.orders }}</td>
+      <td class="num">{{ r.kept|rp }}</td>
+      <td class="num">{{ r.cogs|rp }}</td>
+      <td class="num">{{ r.fees|rp }}{% if r.fee_pct is not None and r.fees %}<small>{{ r.fee_pct|floatformat:"1" }}%</small>{% endif %}</td>
+      <td class="num">{{ r.courier|rp }}</td>
+      <td class="num">{{ r.ads|rp }}</td>
+      <td class="num"><b class="{% if r.after_ads < 0 %}neg{% endif %}">{{ r.after_ads|rp }}</b></td>
+      <td class="num">{% if r.margin is None %}-{% else %}{{ r.margin|floatformat:"1" }}%{% endif %}</td>
+      <td class="num">{% if r.roas is None %}<span class="text-slate-400">-</span>{% else %}{{ r.roas|floatformat:"1" }}x{% endif %}</td>
+      <td class="num">{% if r.change is None %}<span class="text-slate-400">-</span>{% elif r.change >= 0 %}<span class="sa-up">▲ {{ r.change|floatformat:"0" }}%</span>{% else %}<span class="sa-down">▼ {{ r.change|floatformat:"0"|cut:"-" }}%</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+    <tfoot><tr><td><b>Jumlah</b></td><td></td><td class="num">{{ a.total.orders }}</td><td class="num"><b>{{ a.total.kept|rp }}</b></td><td colspan="3"></td><td class="num">{{ a.total.ads|rp }}</td><td class="num"><b>{{ a.total.after_ads|rp }}</b></td><td class="num">{% if a.total.margin is not None %}{{ a.total.margin|floatformat:"1" }}%{% endif %}</td><td colspan="2"></td></tr>
+    {% if a.general_ads %}<tr><td colspan="7">Iklan umum (tidak terikat channel, akun 6400)</td><td class="num">{{ a.general_ads|rp }}</td><td class="num"><b>{{ a.after_all_ads|rp }}</b></td><td colspan="3"></td></tr>{% endif %}</tfoot></table></div>
+</section>
+{% if a.detail %}
+<section class="panel">
+  <header><div><h2>{{ a.detail.label }}: dari penjualan ke laba</h2><p><a href="#" data-set="pilih" data-value="{{ a.detail.code }}">Tutup rincian</a></p></div><b class="text-lg {% if a.detail.after_ads < 0 %}text-rose-600{% else %}text-blue-700{% endif %}">{{ a.detail.after_ads|rp }}</b></header>
+  <div class="grid gap-1 p-4">
+    {% for name, value in a.detail.steps %}<div class="an-step"><span>{{ name }}</span><b class="{% if value < 0 %}neg{% endif %}">{{ value|rp }}</b></div>{% endfor %}
+    <div class="an-step an-step-total"><span>Laba setelah iklan</span><b>{{ a.detail.after_ads|rp }}</b></div>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+<p class="px-1 text-xs text-slate-500">Sama dengan <a href="{% url 'merchant-order-profit' %}" class="text-blue-700">Laba per pesanan</a>: invoice yang terbit di periode ini; retur dari nota kreditnya; potongan marketplace dari laporan penghasilan, angka sheet, atau perkiraan; iklan dari akun iklan per marketplace (6410–6440) di buku besar.</p>

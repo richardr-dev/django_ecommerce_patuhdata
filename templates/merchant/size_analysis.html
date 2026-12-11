@@ -19,6 +19,7 @@
       <input type="search" id="sa-q" name="q" value="{{ q }}" autocomplete="off" placeholder="Saring produk: nama atau SKU…" aria-label="Saring produk"
         class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
     </div>
+    {% include "merchant/_analysis_views.html" %}
     {% if categories %}<label class="relative inline-flex items-center">
       <select name="kategori" aria-label="Kategori" class="rounded-full border-0 bg-white py-2.5 pl-4 pr-9 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:ring-blue-300 focus:ring-2 focus:ring-blue-500"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
     </label>{% endif %}

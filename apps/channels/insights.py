@@ -485,3 +485,43 @@ def overview(store, params, today=None):
         "out": states.get("habis", 0), "soon": states.get("segera", 0), "to_order": stock["to_order"],
         "order_value": stock["order_value"], "next4": stock["weeks"]["next4"],
         "pair": pairs["rows"][0] if pairs["rows"] else None, "weeks": stock["weeks"]}
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Profit per channel after ads
+
+def channel_profit(store, params, today=None):
+    """Per channel, from Laba per pesanan (`order_profit`): sales → returns → HPP → marketplace cut → courier paid →
+    profit → the channel's ads from the ledger → after ads; ROAS and the change against the span before."""
+    from . import order_profit
+    today = today or timezone.localdate()
+    start, end, label = period(params, today)
+    span = (end - start).days + 1
+    now = order_profit.channels(store, start, end)
+    before = order_profit.channels(store, start - datetime.timedelta(days=span), start - datetime.timedelta(days=1))
+    earlier = {c.channel: c.after_ads for c in before["channels"]}
+    peak = max((c.kept for c in now["channels"]), default=ZERO) or 1
+    rows = []
+    for c in now["channels"]:
+        steps = [("Penjualan bersih", c.net_sales), ("Ongkir ditagih", c.shipping), ("Retur", -c.returns),
+            ("HPP", -c.cogs), ("Potongan marketplace", -c.fees), ("Ongkir dibayar", -c.courier), ("Iklan", -c.ads)]
+        rows.append({"code": c.channel, "label": c.label, "orders": c.orders, "kept": c.kept, "returns": c.returns,
+            "cogs": c.cogs, "fees": c.fees, "courier": c.courier, "shipping": c.shipping, "profit": c.profit,
+            "ads": c.ads, "after_ads": c.after_ads, "margin": float(c.after_ads_pct) if c.kept else None,
+            "fee_pct": float(c.fee_pct) if c.kept else None,
+            "roas": float(c.kept / c.ads) if c.ads else None, "losing": c.losing, "estimated": c.estimated,
+            "missing_cost": c.missing_cost, "change": _delta(c.after_ads, earlier[c.channel])
+                if earlier.get(c.channel) and earlier[c.channel] > 0 else None,
+            "bar": _pct(c.kept, peak) if c.kept > 0 else 0.0,
+            "kept_bar": _pct(max(c.after_ads, ZERO), c.kept) if c.kept > 0 else 0.0,
+            "steps": steps})
+    chosen = params.get("pilih") or ""
+    total = now["total"]
+    return {"start": start, "end": end, "label": label, "rows": rows, "chosen": chosen,
+        "detail": next((r for r in rows if r["code"] == chosen), None),
+        "total": {"orders": total.orders, "kept": total.kept, "profit": total.profit, "ads": total.ads,
+            "after_ads": total.after_ads, "margin": float(total.after_ads_pct) if total.kept else None,
+            "estimated": total.estimated, "missing_cost": total.missing_cost, "losing": total.losing},
+        "general_ads": now["general_ads"], "after_all_ads": now["after_all_ads"],
+        "best": max(rows, key=lambda r: r["after_ads"]) if rows else None,
+        "worst": min(rows, key=lambda r: r["margin"] if r["margin"] is not None else 999) if rows else None}
