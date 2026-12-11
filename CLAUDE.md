@@ -1138,7 +1138,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   harga pokok), so it fits 1440px. A company with no sale yet (`first_sale`, `_ever_sold`) sees a start guide (Impor
   pesanan marketplace, Impor penjualan dari Excel, Buat invoice) instead of zero tiles; on phones the dropdowns sit two
   per row. The query count does not grow with the number of sales (pinned by
-  `test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide`). **Cross-filter**: any element with `data-set="field[,field]"` +
+  `test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide`). **Metabase-style layout** (2026-12-11, user: "I don't understand your analytics… like Metabase, dropdown
+  filters… show the data for most sales and the most analytics"): every filter is one dropdown in one grid (Periode
+  is a select of the presets with "Pilih tanggal…" showing Dari / Sampai, Channel, Kategori, Produk, Warna, Ukuran,
+  Provinsi, Pelanggan, Dijual dari, Penjualan, Urutkan dari = measure); "Per" (grain) and "Stok" sit in their
+  panels' headers and join the form with `form="an-form"` (`_analysis_script.html` finds fields through
+  `form.elements`). Body: five tiles (Omzet, Unit, Laba kotor, Transaksi with rata-rata per transaksi, Pembeli with
+  how many came back; each with ▲/▼ vs the span before, `changes`), "Yang perlu Anda tahu" (`dashboard._findings`:
+  up to seven sentences), **1. Penjualan terbanyak** (eight ranked cards, top 6 each: produk, varian, ukuran by
+  value, warna, pelanggan (`breakdowns["buyer"]`: customer, else the typed buyer name; clicking sets `pelanggan`),
+  channel, kategori, provinsi), **2. Analisis** (trend, untung/rugi, matrix, perlu diisi ulang), then the table
+  "Semua varian yang terjual". **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns

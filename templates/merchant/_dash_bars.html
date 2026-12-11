@@ -1,10 +1,9 @@
-{% load books %}<section class="panel">
-  <header><div><h2>{{ title }}</h2><p>{{ note }}</p></div></header>
-  {% if b.rows %}<ul class="dash-list">{% for r in b.rows %}
-    <li{% if picked|stringformat:"s" == r.key|stringformat:"s" %} class="is-picked"{% endif %}><a href="#" data-set="{{ set }}" data-value="{{ r.key }}" data-tip="{{ r.label }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }} · laba {{ r.profit|rp }}">
-      <span class="dash-name">{{ r.label|truncatechars:38 }}</span>
-      <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
-      <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% else %}{{ r.value|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>{% endfor %}
-  </ul>{% if b.more %}<p class="dash-empty-note">+{{ b.more }} lainnya (lihat tabel varian)</p>{% endif %}
+{% load books %}<section class="panel dash-top-card">
+  <header><div><h2>{{ title }}</h2>{% if note %}<p>{{ note }}</p>{% endif %}</div></header>
+  {% if b.rows %}<ol class="dash-list dash-ranked">{% for r in b.rows %}
+    {% if set == "pelanggan" %}{% with v=r.filter %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}
+    {% elif set == "kategori" and not r.key %}{% with v="" %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}
+    {% else %}{% with v=r.key %}{% include "merchant/_dash_bar_row.html" %}{% endwith %}{% endif %}{% endfor %}
+  </ol>{% if b.more %}<p class="dash-empty-note">+{{ b.more }} lainnya</p>{% endif %}
   {% else %}<p class="dash-empty-note">Belum ada data.</p>{% endif %}
 </section>

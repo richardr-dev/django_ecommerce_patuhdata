@@ -1,11 +1,11 @@
 {% extends "merchant/base.html" %}{% load icons %}
 {% block title %}Dasbor analisis{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Varian mana yang paling laku, dalam satu layar. Saring dengan kotak di bawah, atau klik ukuran, warna, produk, channel, dan kotak di matriks: semua bagian ikut tersaring.</p></div>
-  <div class="dp-actions"><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV varian</a></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Apa yang paling laku, di mana, dan ke siapa. Pilih saringan di bawah; semua angka dan grafik ikut berubah. Klik baris mana pun untuk menyaring dengannya.</p></div>
+  <div class="dp-actions"><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} Unduh CSV</a></div></div>
 {% include "merchant/_analysis_tabs.html" %}
 
-<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
+<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter dash-filter mt-4"
   hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
   hx-trigger="input changed delay:400ms from:#an-q, input changed delay:400ms from:#an-buyer, change" hx-sync="this:replace">
   <div class="bb-filter-top">
@@ -18,39 +18,29 @@
     {% include "merchant/_analysis_views.html" %}
   </div>
   <div class="dash-fields">
+    <label class="dash-select"><span>{% icon "calendar" %}Periode</span><select name="range" id="dash-range">
+      {% for code, label in presets %}<option value="{{ code }}"{% if range_preset == code %} selected{% endif %}>{{ label }}{% if code|slice:"-1:" == "d" %} terakhir{% endif %}</option>{% endfor %}
+      <option value=""{% if not range_preset %} selected{% endif %}>Pilih tanggal…</option></select></label>
+    <div class="dash-dates" id="dash-dates"{% if range_preset %} hidden{% endif %}>
+      <label class="dash-select"><span>Dari</span><input type="date" name="date_from" value="{{ date_from }}"></label>
+      <label class="dash-select"><span>Sampai</span><input type="date" name="date_to" value="{{ date_to }}"></label>
+    </div>
+    {% if channel_choices|length > 1 %}<label class="dash-select"><span>{% icon "store" %}Channel</span><select name="channel"><option value="">Semua channel</option>{% for code, label in channel_choices %}<option value="{{ code }}"{% if channel == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}
     <label class="dash-select"><span>Kategori</span><select name="kategori"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.path }}</option>{% endfor %}</select></label>
     {% include "merchant/_dash_picks.html" %}
-    <label class="dash-select"><span>Pelanggan</span><input type="search" id="an-buyer" name="pelanggan" value="{{ pelanggan }}" placeholder="Nama pembeli…" autocomplete="off"></label>
+    <label class="dash-select"><span>Pelanggan</span><input type="search" id="an-buyer" name="pelanggan" value="{{ pelanggan }}" placeholder="Ketik nama pembeli…" autocomplete="off"></label>
     {% if warehouses|length > 1 %}<label class="dash-select"><span>Dijual dari</span><select name="gudang"><option value="">Semua gudang</option>{% for pk, name in warehouses %}<option value="{{ pk }}"{% if gudang == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
-    {% if has_mitra or jenis %}<label class="dash-select"><span>Penjualan</span><select name="jenis">{% for code, label in dash_kinds %}<option value="{{ code }}"{% if jenis == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}
-    <label class="dash-select"><span>Stok</span><select name="stok">{% for code, label in stock_states %}<option value="{{ code }}"{% if a.stock_state == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  </div>
-  <div class="bb-filter-rows">
-    <div class="bb-filter-row" role="radiogroup" aria-label="Periode">
-      <span class="bb-filter-label">{% icon "calendar" %}Periode</span>
-      <div class="bb-chips">
-        {% for code, label in presets %}<label><input type="radio" name="range" value="{{ code }}" class="peer sr-only"{% if range_preset == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
-        <span class="bb-range"><label>Dari<input type="date" name="date_from" value="{{ date_from }}"></label><label>Sampai<input type="date" name="date_to" value="{{ date_to }}"></label></span>
-      </div>
-    </div>
-    {% if channel_choices|length > 1 %}<div class="bb-filter-row" role="radiogroup" aria-label="Channel">
-      <span class="bb-filter-label">{% icon "store" %}Channel</span>
-      <div class="bb-chips">
-        <label><input type="radio" name="channel" value="" class="peer sr-only"{% if not channel %} checked{% endif %}><span class="bb-chip">Semua</span></label>
-        {% for code, label in channel_choices %}<label><input type="radio" name="channel" value="{{ code }}" class="peer sr-only"{% if channel == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
-      </div>
-    </div>{% endif %}
-    <div class="bb-filter-row">
-      <span class="bb-filter-label">{% icon "bar-chart" %}Tampilkan</span>
-      <div class="bb-chips">
-        {% for code, label in measure_choices %}<label><input type="radio" name="ukur" value="{{ code }}" class="peer sr-only"{% if a.measure == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
-        <span class="dash-sep" aria-hidden="true"></span>
-        {% for code, label in grains %}<label><input type="radio" name="grain" value="{{ code }}" class="peer sr-only"{% if a.grain == code %} checked{% endif %}><span class="bb-chip">Tren {{ label|lower }}</span></label>{% endfor %}
-      </div>
-    </div>
+    {% if has_mitra or jenis %}<label class="dash-select"><span>Penjualan</span><select name="jenis">{% for code, label in dash_kinds %}<option value="{{ code }}"{% if jenis == code %} selected{% endif %}>{% if code %}{{ label }}{% else %}Mitra &amp; bukan mitra{% endif %}</option>{% endfor %}</select></label>{% endif %}
+    <label class="dash-select dash-measure"><span>{% icon "bar-chart" %}Urutkan dari</span><select name="ukur">{% for code, label in measure_choices %}<option value="{{ code }}"{% if a.measure == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   </div>
 </form>
 
 <div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_dashboard_body.html" %}</div>
 {% include "merchant/_analysis_script.html" %}
+<script>
+(function () {
+  var range = document.getElementById("dash-range"), dates = document.getElementById("dash-dates");
+  range.addEventListener("change", function () { dates.hidden = range.value !== ""; });
+})();
+</script>
 {% endblock %}

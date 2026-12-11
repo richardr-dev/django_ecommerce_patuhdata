@@ -1,0 +1,3 @@
+{% load books %}<div class="tile{% if accent %} accent{% endif %}"><small>{{ label }} · {{ a.label }}</small>
+    <strong>{% if money %}{{ value|rp }}{% else %}{{ value|floatformat:"0g" }}{% endif %}</strong>
+    <span>{% if change is None %}Belum ada pembanding{% elif change >= 0 %}<b class="sa-up">▲ {{ change|floatformat:"0" }}%</b> dari periode sebelumnya{% else %}<b class="sa-down">▼ {{ change|floatformat:"0"|cut:"-" }}%</b> dari periode sebelumnya{% endif %}{% if note %} · {{ note }}{% endif %}</span></div>

@@ -7,20 +7,15 @@
   <a href="#" class="dash-clear" data-set="warna,ukuran,produk,provinsi" data-value="{{ a.colour }}|{{ a.size }}|{{ a.product_id|default_if_none:'' }}|{{ a.province }}">Hapus semua</a>
 </div>{% endif %}
 
-{% if not a.first_sale %}<div class="tiles">
-  <div class="tile accent"><small>{{ a.measure_label }} · {{ a.label }}</small>
-    <strong>{% if unit == "unit" %}{{ a.units|floatformat:"0g" }}{% else %}{{ a.value|rp }}{% endif %}</strong>
-    <span>{% if a.change is None %}Belum ada pembanding{% else %}{% if a.change >= 0 %}▲{% else %}▼{% endif %} {{ a.change|floatformat:"0"|cut:"-" }}% dari periode sebelumnya{% endif %}</span></div>
-  <div class="tile"><small>{% if unit == "omzet" %}Unit terjual{% else %}Omzet{% endif %}</small>
-    <strong>{% if unit == "omzet" %}{{ a.units|floatformat:"0g" }}{% else %}{{ a.revenue|rp }}{% endif %}</strong>
-    <span>{{ a.invoices }} invoice · rata-rata {{ a.avg_price|rp }}/unit</span></div>
-  <div class="tile"><small>{% if unit == "laba" %}HPP{% else %}Laba kotor{% endif %}</small>
-    <strong{% if unit != "laba" and a.profit < 0 %} class="stock-minus"{% endif %}>{% if unit == "laba" %}{{ a.cost|rp }}{% else %}{{ a.profit|rp }}{% endif %}</strong>
-    <span>{% if a.margin is not None %}Margin {{ a.margin|floatformat:"1" }}%{% else %}—{% endif %} · sebelum potongan marketplace{% if a.no_cost %} · <b class="sa-down">{{ a.no_cost|floatformat:"0g" }} unit tanpa harga pokok</b>{% endif %}</span></div>
-  <div class="tile"><small>Varian terjual</small><strong>{{ a.variants }}</strong>
-    <span>{% if a.top80 %}{{ a.top80 }} varian membawa 80% {{ a.measure_word }}{% else %}—{% endif %}{% if a.returned %} · retur {{ a.return_pct|floatformat:"1" }}%{% endif %}</span></div>
-  <div class="tile"><small>{% if unit == "laba" %}Varian paling untung{% else %}Varian terlaris{% endif %}</small><strong class="dash-top">{% if a.top %}{% if a.top.is_variant %}{{ a.top.colour }} / {{ a.top.size }}{% else %}{{ a.top.product|truncatechars:24 }}{% endif %}{% else %}—{% endif %}</strong>
-    <span>{% if a.top %}{{ a.top.product|truncatechars:34 }} · {% if unit == "unit" %}{{ a.top.units|floatformat:"0g" }} unit{% elif unit == "laba" %}laba {{ a.top.profit|rp }}{% else %}{{ a.top.revenue|rp }}{% endif %} ({{ a.top.share|floatformat:"0" }}%){% else %}Belum ada penjualan{% endif %}</span></div>
+{% if not a.first_sale %}<div class="tiles dash-tiles">
+  {% include "merchant/_dash_tile.html" with label="Omzet" value=a.revenue money=1 change=a.changes.revenue note="sebelum PPN" accent=1 %}
+  {% include "merchant/_dash_tile.html" with label="Unit terjual" value=a.units change=a.changes.units note=a.variants|stringformat:"s"|add:" varian berbeda" %}
+  <div class="tile"><small>Laba kotor</small><strong{% if a.profit < 0 %} class="stock-minus"{% endif %}>{{ a.profit|rp }}</strong>
+    <span>{% if a.margin is not None %}Margin {{ a.margin|floatformat:"1" }}%{% else %}—{% endif %}{% if a.changes.profit is not None %} · {% if a.changes.profit >= 0 %}<b class="sa-up">▲ {{ a.changes.profit|floatformat:"0" }}%</b>{% else %}<b class="sa-down">▼ {{ a.changes.profit|floatformat:"0"|cut:"-" }}%</b>{% endif %}{% endif %}{% if a.no_cost %}<br><b class="sa-down">{{ a.no_cost|floatformat:"0g" }} unit tanpa harga pokok</b>{% endif %}</span></div>
+  <div class="tile"><small>Transaksi</small><strong>{{ a.invoices|floatformat:"0g" }}</strong>
+    <span>Rata-rata {{ a.basket|rp }} per transaksi{% if a.changes.invoices is not None %} · {% if a.changes.invoices >= 0 %}<b class="sa-up">▲ {{ a.changes.invoices|floatformat:"0" }}%</b>{% else %}<b class="sa-down">▼ {{ a.changes.invoices|floatformat:"0"|cut:"-" }}%</b>{% endif %}{% endif %}</span></div>
+  <div class="tile"><small>Pembeli</small><strong>{{ a.buyers|floatformat:"0g" }}</strong>
+    <span>{% if a.buyers %}{{ a.repeat }} belanja lebih dari sekali ({{ a.repeat_pct|floatformat:"0" }}%){% else %}Belum ada nama pembeli{% endif %}</span></div>
 </div>{% endif %}
 
 {% if not a.variants %}
@@ -37,9 +32,34 @@
 {% else %}<section class="panel"><div class="dp-empty" style="padding:56px 18px"><span class="bb-bubble mx-auto mb-3 [&>svg]:h-4 [&>svg]:w-4">{% icon "bar-chart" %}</span><p class="font-semibold text-slate-800">Belum ada barang terjual pada saringan ini.</p><p class="text-sm text-slate-500">Ganti periode atau hapus saringan warna / ukuran.</p></div></section>{% endif %}
 {% else %}
 
+{% if a.findings %}<section class="panel dash-findings">
+  <header><div><h2>Yang perlu Anda tahu</h2><p>{{ a.label }}, dibandingkan dengan periode yang sama sebelumnya.</p></div></header>
+  <ul>{% for kind, text in a.findings %}<li class="is-{{ kind }}"><i aria-hidden="true"></i>{{ text }}</li>{% endfor %}</ul>
+</section>{% endif %}
+
+<div class="dash-section"><h2>1. Penjualan terbanyak</h2><p>Diurutkan dari {{ a.measure_word }}. Klik satu baris untuk melihat datanya saja; klik lagi untuk kembali.</p></div>
+<div class="dash-tops">
+  {% include "merchant/_dash_bars.html" with title="Produk terlaris" b=a.breakdowns.product set="produk" picked=a.product_id %}
+  <section class="panel dash-top-card">
+    <header><div><h2>Varian terlaris</h2><p>Warna dan ukuran</p></div></header>
+    <ol class="dash-list dash-ranked">{% for r in a.top_variants %}<li{% if r.is_variant and r.colour == a.colour and r.size == a.size %} class="is-picked"{% endif %}><a href="#" class="dash-row" {% if r.is_variant %}data-set="warna,ukuran" data-value="{{ r.colour }}|{{ r.size }}"{% else %}data-set="produk" data-value="{{ r.product_id }}"{% endif %} data-tip="{{ r.product }} · {{ r.sku }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }}">
+      <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product|truncatechars:30 }}{% endif %}<small>{% if r.is_variant %}{{ r.product|truncatechars:34 }}{% else %}{{ r.sku }}{% endif %}</small></span>
+      <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
+      <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>{% endfor %}</ol>
+  </section>
+  {% include "merchant/_dash_bars.html" with title="Ukuran terlaris" b=a.breakdowns.size set="ukuran" picked=a.size %}
+  {% include "merchant/_dash_bars.html" with title="Warna terlaris" b=a.breakdowns.colour set="warna" picked=a.colour %}
+  {% include "merchant/_dash_bars.html" with title="Pelanggan terbesar" b=a.breakdowns.buyer set="pelanggan" picked=pelanggan note="Siapa yang paling banyak membeli" %}
+  {% include "merchant/_dash_bars.html" with title="Channel terlaris" b=a.breakdowns.channel set="channel" picked=channel %}
+  {% include "merchant/_dash_bars.html" with title="Kategori terlaris" b=a.breakdowns.category set="kategori" picked=kategori %}
+  {% include "merchant/_dash_bars.html" with title="Provinsi pembeli" b=a.breakdowns.province set="provinsi" picked=a.province note="Dari alamat pesanan" %}
+</div>
+
+<div class="dash-section"><h2>2. Analisis</h2><p>Kapan penjualan naik, kombinasi warna × ukuran yang dicari, mana yang rugi, dan stok yang perlu diisi.</p></div>
 <div class="dash-grid">
   <section class="panel dash-span2">
-    <header><div><h2>Tren {{ a.grain_label|lower }}</h2><p>{{ a.measure_label }}{% if unit != "unit" %} sebelum PPN{% endif %}{% if a.best_bucket %} · tertinggi {{ a.best_bucket.label }}: <b>{% if unit == "unit" %}{{ a.best_bucket.units|floatformat:"0g" }} unit{% else %}{{ a.best_bucket.value|rp }}{% endif %}</b>{% endif %}{% if a.grain_note %} · {{ a.grain_note }}{% endif %}</p></div></header>
+    <header><div><h2>Penjualan dari waktu ke waktu</h2><p>{{ a.measure_label }}{% if unit != "unit" %} sebelum PPN{% endif %}{% if a.best_bucket %} · tertinggi {{ a.best_bucket.label }}: <b>{% if unit == "unit" %}{{ a.best_bucket.units|floatformat:"0g" }} unit{% else %}{{ a.best_bucket.value|rp }}{% endif %}</b>{% endif %}{% if a.grain_note %} · {{ a.grain_note }}{% endif %}</p></div>
+      <label class="dash-inline"><span>Per</span><select name="grain" form="an-form">{% for code, label in grains %}<option value="{{ code }}"{% if a.grain == code %} selected{% endif %}>{{ label|cut:"an"|lower }}</option>{% endfor %}</select></label></header>
     <div class="sa-chart">
       <div class="sa-axis"><span>{% if unit == "unit" %}{{ a.trend_peak|floatformat:"0g" }}{% else %}{{ a.trend_peak|rp }}{% endif %}</span><span>0</span></div>
       <div class="sa-cols dash-cols" role="list" aria-label="Tren {{ a.grain_label|lower }}">
@@ -48,7 +68,12 @@
       <div class="sa-ticks">{% for s in a.trend %}<span>{% if s.tick %}{{ s.label }}{% endif %}</span>{% endfor %}</div>
     </div>
   </section>
-  {% include "merchant/_dash_bars.html" with title="Ukuran" b=a.breakdowns.size set="ukuran" picked=a.size note="Urut ukuran. Klik untuk menyaring." %}
+<section class="panel" id="dash-margin">
+    <header><div><h2>Untung atau rugi per varian</h2><p>Varian yang terjual di bawah harga pokoknya. Potongan marketplace, ongkir dan iklan ada di <a href="{% url 'merchant-analysis-channels' %}">Laba per channel</a>.</p></div></header>
+    {% if a.losing %}<ul class="dash-list">{% for r in a.losing %}<li><a href="#" {% if r.is_variant %}data-set="warna,ukuran" data-value="{{ r.colour }}|{{ r.size }}"{% else %}data-set="produk" data-value="{{ r.product_id }}"{% endif %}><span class="dash-name">{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product|truncatechars:30 }}{% endif %}<small>{{ r.product|truncatechars:34 }} · {{ r.sku }}</small></span><span class="dash-bar"></span><b class="stock-minus">{{ r.profit|rp }}</b><small>{% if r.margin is not None %}{{ r.margin|floatformat:"0" }}%{% endif %}</small></a></li>{% endfor %}</ul>
+    {% else %}<p class="dash-empty-note">Tidak ada varian yang terjual di bawah harga pokoknya pada saringan ini.</p>{% endif %}
+    {% if a.no_cost %}<p class="dash-empty-note"><b class="sa-down">{{ a.no_cost|floatformat:"0g" }} unit</b> terjual tanpa harga pokok, jadi labanya terlihat lebih besar. Isi harga pokok di produknya.</p>{% endif %}
+  </section>
 </div>
 
 <div class="dash-grid">
@@ -61,22 +86,6 @@
     </tbody></table></div>
     <div class="sa-legend"><span>sedikit</span><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i><span>banyak</span>{% if a.grid_more %}<span>· {{ a.grid_more }} warna lain di tabel varian</span>{% endif %}</div>
   </section>
-  {% include "merchant/_dash_bars.html" with title="Warna / varian" b=a.breakdowns.colour set="warna" picked=a.colour note="Klik untuk menyaring." %}
-</div>
-
-<div class="dash-grid">
-  {% include "merchant/_dash_bars.html" with title="Produk" b=a.breakdowns.product set="produk" picked=a.product_id note="Klik untuk satu produk." %}
-  {% include "merchant/_dash_bars.html" with title="Channel" b=a.breakdowns.channel set="channel" picked=channel note="Klik untuk satu channel." %}
-  {% include "merchant/_dash_bars.html" with title="Provinsi pembeli" b=a.breakdowns.province set="provinsi" picked=a.province note="Dari alamat pesanan. Klik untuk satu provinsi." %}
-</div>
-
-<div class="dash-grid">
-  <section class="panel dash-span2" id="dash-margin">
-    <header><div><h2>Untung atau rugi per varian</h2><p>Laba kotor = omzet sebelum PPN − HPP yang dibukukan saat dijual; potongan marketplace, ongkir dan iklan ada di <a href="{% url 'merchant-analysis-channels' %}">Laba per channel</a>.</p></div></header>
-    {% if a.losing %}<ul class="dash-list">{% for r in a.losing %}<li><a href="#" {% if r.is_variant %}data-set="warna,ukuran" data-value="{{ r.colour }}|{{ r.size }}"{% else %}data-set="produk" data-value="{{ r.product_id }}"{% endif %}><span class="dash-name">{% if r.is_variant %}{{ r.colour }} / {{ r.size }}{% else %}{{ r.product|truncatechars:30 }}{% endif %}<small>{{ r.product|truncatechars:34 }} · {{ r.sku }}</small></span><span class="dash-bar"></span><b class="stock-minus">{{ r.profit|rp }}</b><small>{% if r.margin is not None %}{{ r.margin|floatformat:"0" }}%{% endif %}</small></a></li>{% endfor %}</ul>
-    {% else %}<p class="dash-empty-note">Tidak ada varian yang terjual di bawah harga pokoknya pada saringan ini.</p>{% endif %}
-    {% if a.no_cost %}<p class="dash-empty-note"><b class="sa-down">{{ a.no_cost|floatformat:"0g" }} unit</b> terjual tanpa harga pokok, jadi labanya terlihat lebih besar. Isi harga pokok di produknya.</p>{% endif %}
-  </section>
   <section class="panel">
     <header><div><h2>Perlu diisi ulang</h2><p>Varian laku yang stoknya kurang dari 14 hari. <a href="#" data-set="stok" data-value="menipis">Saring tabel</a></p></div></header>
     {% if a.slow %}<ul class="dash-list">{% for r in a.slow %}<li><span class="dash-name">{% if r.is_variant %}{{ r.colour }} / {{ r.size }}<small>{{ r.product|truncatechars:30 }}</small>{% else %}{{ r.product|truncatechars:30 }}<small>{{ r.sku }}</small>{% endif %}</span><b class="{% if not r.stock %}stock-minus{% endif %}">{% if r.cover_days is not None %}{{ r.cover_days }} hari{% else %}habis{% endif %}</b></li>{% endfor %}</ul>
@@ -85,8 +94,9 @@
   </section>
 </div>
 
-<section class="panel">
-  <header><div><h2>Varian terlaris</h2><p>{% if a.stock_state %}{{ a.listed }} dari {{ a.variants }} varian terjual dengan stok {% if a.stock_state == "habis" %}habis{% elif a.stock_state == "menipis" %}menipis (kurang dari 14 hari){% else %}aman{% endif %} · <a href="#" data-set="stok" data-value="{{ a.stock_state }}">tampilkan semua</a>{% else %}{{ a.variants }} varian terjual{% endif %}{% if a.more %}, {{ a.rows|length }} teratas ditampilkan (semua di CSV){% endif %}. Diurutkan dari {{ a.measure_word }}; "Stok cukup" = stok sekarang dibagi rata-rata terjual per hari.</p></div></header>
+<section class="panel dash-all">
+  <header><div><h2>Semua varian yang terjual</h2><p>{% if a.stock_state %}{{ a.listed }} dari {{ a.variants }} varian terjual dengan stok {% if a.stock_state == "habis" %}habis{% elif a.stock_state == "menipis" %}menipis (kurang dari 14 hari){% else %}aman{% endif %} · <a href="#" data-set="stok" data-value="{{ a.stock_state }}">tampilkan semua</a>{% else %}{{ a.variants }} varian terjual{% endif %}{% if a.more %}, {{ a.rows|length }} teratas ditampilkan (semua di CSV){% endif %}. Diurutkan dari {{ a.measure_word }}; "Stok cukup" = stok sekarang dibagi rata-rata terjual per hari.</p></div>
+    <label class="dash-inline"><span>Stok</span><select name="stok" form="an-form">{% for code, label in stock_states %}<option value="{{ code }}"{% if a.stock_state == code %} selected{% endif %}>{% if code %}{{ label }}{% else %}Semua stok{% endif %}</option>{% endfor %}</select></label></header>
   <div class="scroll-x"><table class="tbl sa-rank dash-table"><thead><tr><th class="num">#</th><th>Produk</th><th>Warna</th><th>Ukuran</th><th class="sa-barcell">Porsi</th><th class="num">Unit</th><th class="num">Omzet</th><th class="num">Laba kotor</th><th class="num">Margin</th><th class="num">Perubahan</th><th class="num">Retur</th><th class="num">Stok</th><th class="num">Stok cukup</th></tr></thead><tbody>
     {% for r in a.rows %}<tr{% if r.colour == a.colour and r.size == a.size %} class="is-picked"{% endif %}>
       <td class="num">{{ r.rank }}</td>

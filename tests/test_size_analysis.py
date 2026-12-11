@@ -212,6 +212,29 @@ class VariantDashboardTests(SizeAnalysisTests):
         csv = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d&format=csv").content.decode()
         self.assertIn("Laba kotor", csv)
 
+    def test_most_sales_by_buyer_and_category_with_plain_findings(self):
+        """The Metabase-style page: section 1 ranks products, variants, sizes, colours, buyers, channels,
+        categories and provinces; the three sales of the period went to one customer, so 1 buyer who came back;
+        the findings name the best product and variant in words; Per and Stok join the form from the results."""
+        d = self.build()
+        buyer = d["breakdowns"]["buyer"]["rows"][0]
+        self.assertEqual((buyer["label"], buyer["units"], buyer["invoices"], buyer["filter"]),
+            (self.customer.name, 12, 3, self.customer.name))
+        self.assertEqual((d["buyers"], d["repeat"], d["invoices"], d["basket"]), (1, 1, 3, D(1_126_667)))
+        self.assertEqual([r["label"] for r in d["breakdowns"]["category"]["rows"]], ["Tanpa kategori"])
+        self.assertEqual([r["key"] for r in d["breakdowns"]["size"]["rows"]][:2], ["41", "42"])   # most sold first
+        self.assertEqual([r["sku"] for r in d["top_variants"]][:1], ["SPT-H-41"])
+        texts = " ".join(text for _kind, text in d["findings"])
+        self.assertIn("Produk paling laku: Sepatu, 11 unit", texts)
+        self.assertIn("Varian paling laku: Hitam ukuran 41", texts)
+        self.assertEqual(self.build(pelanggan=self.customer.name)["units"], 12)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d").content.decode()
+        for text in ("1. Penjualan terbanyak", "2. Analisis", "Pelanggan terbesar", "Kategori terlaris",
+                "Yang perlu Anda tahu", 'name="grain" form="an-form"', 'name="stok" form="an-form"',
+                'data-set="pelanggan"', 'name="range" id="dash-range"'):
+            self.assertIn(text, page)
+
     def test_queries_do_not_grow_with_sales_and_a_new_company_gets_a_start_guide(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext

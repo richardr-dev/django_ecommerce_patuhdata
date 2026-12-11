@@ -35,15 +35,19 @@ from .size_analysis import (
 ZERO = Decimal(0)
 TOP_VARIANTS = 25
 MATRIX_COLOURS = 10
-BREAKDOWN_ROWS = 8
+BREAKDOWN_ROWS = 6
 FIELDS = ("invoice__issued_on", "invoice_id", "quantity", "unit_factor", "line_total", "product_id", "variant_id",
     "product__name", "product__sku", "variant__sku", "variant__attributes", "variant__name", "variant__group__name",
     "product__size", "product__color", "invoice__order__channel", "invoice__order_id",
-    "invoice__order__province", "invoice__order__channel_order__buyer__province")
+    "invoice__order__province", "invoice__order__channel_order__buyer__province", "invoice__buyer_name",
+    "invoice__order__customer_id", "invoice__order__customer__name", "product__category_id", "product__category__name")
 MEASURES = [("unit", "Unit terjual"), ("omzet", "Omzet"), ("laba", "Laba kotor")]
 WEIGHTS = {"unit": "units", "omzet": "revenue", "laba": "profit"}
 WORDS = {"unit": "unit", "omzet": "omzet", "laba": "laba kotor"}
 NO_PROVINCE = "Tanpa provinsi"
+NO_CATEGORY = "Tanpa kategori"
+NO_BUYER = "Tanpa nama pembeli"
+TOP_LIST = 6
 SUMS = ("units", "revenue", "cost", "profit")
 
 
@@ -90,12 +94,16 @@ def _stock_state(row):
 
 def _read(row):
     (day, invoice_id, qty, factor, total, product_id, variant_id, p_name, p_sku, v_sku, attrs, v_name, group,
-        p_size, p_colour, channel, order_id, province, buyer_province) = row
+        p_size, p_colour, channel, order_id, province, buyer_province, buyer_name, customer_id, customer_name,
+        category_id, category_name) = row
+    buyer = (customer_name or buyer_name or "").strip()
     return {"day": day, "invoice": invoice_id, "units": (qty or 0) * (factor or 1), "revenue": total or ZERO,
         "product_id": product_id, "variant_id": variant_id, "product": p_name, "sku": v_sku or p_sku or "",
         "size": size_of(attrs, v_name, p_size), "colour": colour_of(attrs, group, v_name, p_colour),
         "channel": channel or "", "order": order_id,
-        "province": _province(province or buyer_province)}
+        "province": _province(province or buyer_province),
+        "buyer": f"c{customer_id}" if customer_id else (buyer.lower() or "-"), "buyer_name": buyer or NO_BUYER,
+        "category": category_id or 0, "category_name": category_name or NO_CATEGORY}
 
 
 def _ever_sold(store):
@@ -190,7 +198,10 @@ def build(store, params, today=None):
     variants = defaultdict(lambda: {**_sums(), "invoices": set(), "previous": ZERO, "returned": ZERO,
         "no_cost": ZERO})
     info = {}
-    cut = {dim: defaultdict(_sums) for dim in ("size", "colour", "product", "channel", "province")}
+    cut = {dim: defaultdict(_sums) for dim in ("size", "colour", "product", "channel", "province", "category",
+        "buyer")}
+    buyer_invoices = defaultdict(set)
+    buyer_names, category_names = {}, {}
     matrix = defaultdict(lambda: defaultdict(_sums))
     series = defaultdict(_sums)
     invoices = set()
@@ -205,11 +216,16 @@ def build(store, params, today=None):
         info.setdefault(key, x)
         invoices.add(x["invoice"])
         for dim, value in (("size", x["size"]), ("colour", x["colour"]), ("product", x["product_id"]),
-                ("channel", x["channel"]), ("province", x["province"])):
+                ("channel", x["channel"]), ("province", x["province"]), ("category", x["category"]),
+                ("buyer", x["buyer"])):
             _add(cut[dim][value], x)
+        buyer_invoices[x["buyer"]].add(x["invoice"])
+        buyer_names.setdefault(x["buyer"], x["buyer_name"])
+        category_names.setdefault(x["category"], x["category_name"])
         _add(matrix[x["colour"]][x["size"]], x)
         _add(series[bucket_of(x["day"], grain)], x)
     previous_total = _sums()
+    previous_invoices = {x["invoice"] for x in before}
     for x in before:
         variants[_variant_key(x)]["previous"] += x[weight]
         info.setdefault(_variant_key(x), x)
@@ -275,12 +291,20 @@ def build(store, params, today=None):
 
     product_names = {x["product_id"]: x["product"] for x in lines}
     breakdowns = {
-        "size": _breakdown(cut["size"], weight, lambda k: k, size_sort=True),
+        "size": _breakdown(cut["size"], weight, lambda k: k),
         "colour": _breakdown(cut["colour"], weight, lambda k: k),
         "product": _breakdown(cut["product"], weight, lambda k: product_names.get(k, "-")),
         "channel": _breakdown(cut["channel"], weight, lambda k: names.get(k, k or "Lainnya")),
         "province": _breakdown(cut["province"], weight, lambda k: k),
+        "category": _breakdown(cut["category"], weight, lambda k: category_names.get(k, NO_CATEGORY)),
+        "buyer": _breakdown(cut["buyer"], weight, lambda k: buyer_names.get(k, NO_BUYER)),
     }
+    for r in breakdowns["buyer"]["rows"]:
+        r["invoices"] = len(buyer_invoices[r["key"]])
+        r["filter"] = "" if r["label"] == NO_BUYER else r["label"]
+    named = [k for k in buyer_invoices if buyer_names.get(k) != NO_BUYER]
+    buyers = len(named)
+    repeat = sum(1 for k in named if len(buyer_invoices[k]) > 1)
 
     sizes = sorted({s for c in matrix.values() for s in c}, key=size_order)
     colours = sorted(matrix, key=lambda c: -sum(cell[weight] for cell in matrix[c].values()))[:MATRIX_COLOURS]
@@ -308,6 +332,13 @@ def build(store, params, today=None):
         "units": total["units"], "revenue": total["revenue"], "cost": total["cost"], "profit": total["profit"],
         "margin": _pct(total["profit"], total["revenue"]) if total["revenue"] else None, "no_cost": no_cost,
         "value": total[weight], "invoices": len(invoices),
+        "buyers": buyers, "repeat": repeat, "repeat_pct": _pct(repeat, buyers),
+        "basket": (total["revenue"] / len(invoices)).quantize(Decimal(1), rounding=ROUND_HALF_UP) if invoices else ZERO,
+        "changes": {"units": _delta(total["units"], previous_total["units"]),
+            "revenue": _delta(total["revenue"], previous_total["revenue"]),
+            "profit": _delta(total["profit"], previous_total["profit"]),
+            "invoices": _delta(len(invoices), len(previous_invoices))},
+        "top_variants": rows[:TOP_LIST],
         "variants": len(rows), "returned": returned_total,
         "return_pct": _pct(returned_total, total["units"]),
         "avg_price": (total["revenue"] / total["units"]).quantize(Decimal(1), rounding=ROUND_HALF_UP)
@@ -324,8 +355,60 @@ def build(store, params, today=None):
         "best_bucket": best_bucket if best_bucket and best_bucket["value"] else None,
         "slow": [r for r in rows if r["low"]][:5],
         "first_sale": not rows and not _ever_sold(store),
+        "findings": _findings(rows, breakdowns, total, previous_total, measure, label, buyers, repeat, no_cost),
         "losing": sorted((r for r in rows if r["profit"] < 0 and r["no_cost"] < r["units"]),
             key=lambda r: r["profit"])[:6]}
+
+
+def _money(value):
+    """"Rp12,5 jt" / "Rp850 rb" for a sentence (the tiles carry the exact figure)."""
+    value = Decimal(value or 0)
+    if abs(value) >= 1_000_000_000:
+        return "Rp" + f"{value / 1_000_000_000:.1f}".replace(".", ",") + " M"
+    if abs(value) >= 1_000_000:
+        return "Rp" + f"{value / 1_000_000:.1f}".replace(".", ",") + " jt"
+    return "Rp" + f"{value / 1_000:.0f}" + " rb"
+
+
+def _findings(rows, breakdowns, total, previous, measure, label, buyers, repeat, no_cost):
+    """Up to six plain sentences a shop owner reads first: what sold most, where, to whom, what needs doing."""
+    out = []
+    weight = WEIGHTS[measure]
+
+    def amount(row):
+        if measure == "unit":
+            return f"{row['units']:,.0f}".replace(",", ".") + " unit"
+        return _money(row[weight]) + (" laba" if measure == "laba" else "")
+
+    change = _delta(total["revenue"], previous["revenue"])
+    if change is not None:
+        word = "naik" if change >= 0 else "turun"
+        out.append(("up" if change >= 0 else "down",
+            (f"Omzet {label.lower()} {word} {abs(change):.0f}% dibanding periode sebelumnya "
+            f"({_money(previous['revenue'])} → {_money(total['revenue'])}).")))
+    product = breakdowns["product"]["rows"][:1]
+    if product:
+        p = product[0]
+        out.append(("best", f"Produk paling laku: {p['label']}, {amount(p)} ({p['share']:.0f}% dari semuanya)."))
+    if rows and rows[0]["is_variant"]:
+        v = rows[0]
+        out.append(("best", f"Varian paling laku: {v['colour']} ukuran {v['size']} ({v['product']}), {amount(v)}."))
+    for dim, text in (("size", "Ukuran paling dicari"), ("channel", "Channel terbesar")):
+        b = sorted(breakdowns[dim]["rows"], key=lambda r: -r["value"])[:1]
+        if b and breakdowns[dim]["count"] > 1:
+            out.append(("info", f"{text}: {b[0]['label']} ({b[0]['share']:.0f}%)."))
+    if buyers:
+        out.append(("info", f"{buyers} pembeli bernama; {repeat} di antaranya belanja lebih dari sekali."))
+    losing = sum(1 for r in rows if r["profit"] < 0 and r["no_cost"] < r["units"])
+    if losing:
+        out.append(("warn", f"{losing} varian terjual di bawah harga pokoknya. Lihat 'Untung atau rugi'."))
+    low = sum(1 for r in rows if r["low"])
+    if low:
+        out.append(("warn", f"{low} varian laku stoknya tinggal kurang dari {LOW_DAYS} hari."))
+    if no_cost:
+        out.append(("warn", f"{no_cost:,.0f}".replace(",", ".") + " unit terjual tanpa harga pokok, jadi labanya "
+            "belum bisa dihitung. Isi harga pokok di produknya."))
+    return out[:7]
 
 
 def _active(params, f, colour, size):
@@ -354,7 +437,7 @@ def _pct(part, whole):
     return float(Decimal(part) * 100 / Decimal(whole)) if whole else 0.0
 
 
-def _breakdown(table, weight, name, size_sort=False):
+def _breakdown(table, weight, name):
     rows = [{"key": k, "label": name(k), "units": v["units"], "revenue": v["revenue"], "profit": v["profit"],
         "value": v[weight]}
         for k, v in table.items() if v["units"]]
@@ -363,10 +446,7 @@ def _breakdown(table, weight, name, size_sort=False):
     peak = rows[0]["value"] if rows else 0
     for r in rows:
         r["share"], r["bar"] = _pct(r["value"], whole), _bar(r["value"], peak)
-    shown = rows[:BREAKDOWN_ROWS]
-    if size_sort:
-        shown.sort(key=lambda r: size_order(r["key"]))
-    return {"rows": shown, "more": max(0, len(rows) - BREAKDOWN_ROWS), "count": len(rows)}
+    return {"rows": rows[:BREAKDOWN_ROWS], "more": max(0, len(rows) - BREAKDOWN_ROWS), "count": len(rows)}
 
 
 def _stock(store, keys):
