@@ -1,0 +1,45 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Dasbor analisis{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Varian mana yang paling laku, dalam satu layar. Klik ukuran, warna, produk, channel, atau kotak di matriks untuk menyaring seluruh dasbor.</p></div>
+  <div class="dp-actions"><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV varian</a></div></div>
+{% include "merchant/_analysis_tabs.html" %}
+
+<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
+  hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML" hx-trigger="change" hx-sync="this:replace">
+  <input type="hidden" name="warna" value="{{ a.colour }}"><input type="hidden" name="ukuran" value="{{ a.size }}">
+  <div class="bb-filter-top">
+    <label class="dash-select"><span>Kategori</span><select name="kategori"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.path }}</option>{% endfor %}</select></label>
+    <label class="dash-select"><span>Produk</span><select name="produk"><option value="">Semua produk</option>{% for pk, name in products %}<option value="{{ pk }}"{% if produk == pk|stringformat:"s" %} selected{% endif %}>{{ name|truncatechars:70 }}</option>{% endfor %}</select></label>
+    <div class="flex-1"></div>
+    {% include "merchant/_analysis_views.html" %}
+  </div>
+  <div class="bb-filter-rows">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Periode">
+      <span class="bb-filter-label">{% icon "calendar" %}Periode</span>
+      <div class="bb-chips">
+        {% for code, label in presets %}<label><input type="radio" name="range" value="{{ code }}" class="peer sr-only"{% if range_preset == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+        <span class="bb-range"><label>Dari<input type="date" name="date_from" value="{{ date_from }}"></label><label>Sampai<input type="date" name="date_to" value="{{ date_to }}"></label></span>
+      </div>
+    </div>
+    {% if channel_choices|length > 1 %}<div class="bb-filter-row" role="radiogroup" aria-label="Channel">
+      <span class="bb-filter-label">{% icon "store" %}Channel</span>
+      <div class="bb-chips">
+        <label><input type="radio" name="channel" value="" class="peer sr-only"{% if not channel %} checked{% endif %}><span class="bb-chip">Semua</span></label>
+        {% for code, label in channel_choices %}<label><input type="radio" name="channel" value="{{ code }}" class="peer sr-only"{% if channel == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+      </div>
+    </div>{% endif %}
+    <div class="bb-filter-row">
+      <span class="bb-filter-label">{% icon "bar-chart" %}Tampilkan</span>
+      <div class="bb-chips">
+        {% for code, label in measure_choices %}<label><input type="radio" name="ukur" value="{{ code }}" class="peer sr-only"{% if a.measure == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+        <span class="dash-sep" aria-hidden="true"></span>
+        {% for code, label in grains %}<label><input type="radio" name="grain" value="{{ code }}" class="peer sr-only"{% if a.grain == code %} checked{% endif %}><span class="bb-chip">Tren {{ label|lower }}</span></label>{% endfor %}
+      </div>
+    </div>
+  </div>
+</form>
+
+<div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_dashboard_body.html" %}</div>
+{% include "merchant/_analysis_script.html" %}
+{% endblock %}

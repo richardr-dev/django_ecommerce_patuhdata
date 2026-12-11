@@ -1,0 +1,10 @@
+{% load books %}<section class="panel">
+  <header><div><h2>{{ title }}</h2><p>{{ note }}</p></div></header>
+  {% if b.rows %}<ul class="dash-list">{% for r in b.rows %}
+    <li{% if picked|stringformat:"s" == r.key|stringformat:"s" %} class="is-picked"{% endif %}><a href="#" data-set="{{ set }}" data-value="{{ r.key }}" data-tip="{{ r.label }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }}">
+      <span class="dash-name">{{ r.label|truncatechars:38 }}</span>
+      <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
+      <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>{% endfor %}
+  </ul>{% if b.more %}<p class="dash-empty-note">+{{ b.more }} lainnya (lihat tabel varian)</p>{% endif %}
+  {% else %}<p class="dash-empty-note">Belum ada data.</p>{% endif %}
+</section>

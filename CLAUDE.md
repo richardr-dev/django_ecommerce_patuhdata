@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2289 tests, 2026-12-10; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2380 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1101,6 +1101,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   tab order, including channel terbaik (`channel_profit` best after ads, channels at a loss) and asal pembeli
   (`insights._top_province`, share of all omzet). A new analysis page goes in the group's links and in a subject of
   `ANALYSIS_TABS`.
+  **Dasbor analisis** (2026-12-11, user: "one dashboard analytic for all… find the variant product that sells a lot…
+  filters that can be toggled"; `channels/dashboard.build` via `insights.variant_dashboard`, `/books/analisis/dasbor/`
+  `merchant-analysis-dashboard`, templates `analysis_dashboard.html` + `_analysis_dashboard_body.html` +
+  `_dash_bars.html`, CSS block `dash-*`; tests `VariantDashboardTests` in `tests/test_size_analysis.py`). The first tab
+  ("Dasbor") and what the sidebar's Analisis entry opens. One row per sold SKU (variant, else product): tiles, trend,
+  Ukuran / Warna / Produk / Channel bars, a warna × ukuran matrix, "Perlu diisi ulang" (under 14 days of stock), and
+  Varian terlaris (top 25, CSV has all). Filters Kategori, Produk, Periode, Channel, unit/omzet, grain; `warna` and
+  `ukuran` are applied after reading the lines. **Cross-filter**: any element with `data-set="field[,field]"` +
+  `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
+  again clears it), handled once in `_analysis_script.html`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a
   margin without those warnings.

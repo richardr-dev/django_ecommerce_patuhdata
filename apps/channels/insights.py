@@ -547,3 +547,9 @@ def channel_profit(store, params, today=None):
         "general_ads": now["general_ads"], "after_all_ads": now["after_all_ads"],
         "best": max(rows, key=lambda r: r["after_ads"]) if rows else None,
         "worst": min(rows, key=lambda r: r["margin"] if r["margin"] is not None else 999) if rows else None}
+
+
+def variant_dashboard(store, params, today=None):
+    """Dasbor analisis (``channels/dashboard.py``): the one screen for the variants that sell."""
+    from . import dashboard
+    return dashboard.build(store, params, today or timezone.localdate())

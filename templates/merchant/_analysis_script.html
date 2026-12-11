@@ -13,8 +13,22 @@
     var el = e.target.closest("[data-set]");
     if (!el) return;
     e.preventDefault();
-    var input = form.querySelector('input[type=hidden][name="' + el.dataset.set + '"]');
-    if (input) { input.value = input.value === el.dataset.value ? "" : el.dataset.value; refresh(); }
+    // data-set="warna,ukuran" data-value="Hitam|41" sets several filters at once; the same click again clears them
+    // Works on hidden fields, selects and radio groups (Dasbor: produk is a select, channel a radio row).
+    var names = el.dataset.set.split(","), wanted = (el.dataset.value || "").split("|");
+    function current(n) { return new FormData(form).get(n) || ""; }
+    function put(n, value) {
+      var fields = form.querySelectorAll('[name="' + n + '"]');
+      fields.forEach(function (f) {
+        if (f.type === "radio") f.checked = f.value === value;
+        else f.value = value;
+      });
+      return fields.length;
+    }
+    if (names.some(function (n) { return !form.querySelector('[name="' + n + '"]'); })) return;
+    var same = names.every(function (n, i) { return current(n) === (wanted[i] || ""); });
+    names.forEach(function (n, i) { put(n, same ? "" : (wanted[i] || "")); });
+    refresh();
   });
   // Download links take the filters as they are now (CSV, and the Paket analisis Excel / PDF on Ringkasan).
   document.querySelectorAll("#an-export, [data-an-export]").forEach(function (exp) {

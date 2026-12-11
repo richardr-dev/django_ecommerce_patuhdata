@@ -354,6 +354,7 @@ def merchant_size_analysis(request):
 
 # The Analisis section: one tab strip over every analysis page (templates/merchant/_analysis_tabs.html).
 ANALYSIS_TABS = [   # the one Analisis page: five subjects, each with its analyses (2026-12-11, user: "simplified")
+    ("Dasbor", [("merchant-analysis-dashboard", "Dasbor")]),
     ("Ringkasan", [("merchant-analysis-overview", "Ringkasan")]),
     ("Penjualan", [("merchant-sales-analytics", "Tren & channel"), ("merchant-analysis-channels", "Laba per channel"),
         ("merchant-analysis-timing", "Jam & hari ramai")]),
@@ -372,6 +373,7 @@ ANALYSIS_PAGES = {
     "restock": ("restock", "merchant/analysis_restock.html", "merchant/_analysis_restock_body.html"),
     "channels": ("channel_profit", "merchant/analysis_channels.html", "merchant/_analysis_channels_body.html"),
     "overview": ("overview", "merchant/analysis_overview.html", "merchant/_analysis_overview_body.html"),
+    "dashboard": ("variant_dashboard", "merchant/analysis_dashboard.html", "merchant/_analysis_dashboard_body.html"),
 }
 
 
@@ -430,6 +432,14 @@ def _analysis_csv(page, data):
                 ("Berisiko + tertidur", data["risk"]), ("Barang habis", data["out"]), ("Segera habis", data["soon"]),
                 ("Perkiraan 4 minggu ke depan", data["next4"]), ("Stok tidak laku", data["dead_value"])):
             w.writerow([label, value])
+    elif page == "dashboard":
+        w.writerow(["Peringkat", "Produk", "Warna / varian", "Ukuran", "SKU", "Unit", "Omzet", "Porsi (%)",
+            "Harga rata-rata", "Invoice", "Retur", "Perubahan (%)", "Stok", "Stok cukup (hari)"])
+        for r in data["all_rows"]:
+            w.writerow([r["rank"], r["product"], r["colour"], r["size"], r["sku"], r["units"], r["revenue"],
+                f'{r["share"]:.1f}', r["avg_price"], r["invoices"], r["returned"],
+                "" if r["change"] is None else f'{r["change"]:.1f}', "" if r["stock"] is None else r["stock"],
+                "" if r["cover_days"] is None else r["cover_days"]])
     elif page == "timing":
         w.writerow(["Hari"] + [f"{h:02d}" for h in range(24)] + ["Jumlah"])
         for row in data["rows"]:
@@ -523,6 +533,15 @@ def merchant_analysis(request, page):
         extra = {"digest": digest.settings_for(store), "weekdays": AnalysisDigest.WEEKDAYS,
             "can_digest": can(request.user, store, "analysis.digest"),
             "wa_link": digest.whatsapp_link(store, data)}
+    if page == "dashboard":
+        from apps.catalog.models import Category, Product
+
+        from . import size_analysis as sizes
+        extra = {"categories": sorted(Category.objects.filter(store=store), key=lambda c: c.path.lower()),
+            "products": Product.objects.filter(store=store, is_active=True, merged_into__isnull=True)
+                .order_by("name").values_list("pk", "name"),
+            "grains": sizes.GRAINS, "measure_choices": sizes.MEASURES,
+            "kategori": request.GET.get("kategori", ""), "produk": request.GET.get("produk", "")}
     if page == "restock":
         extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
     return render_partial(request, template, partial, _merchant_context(request, store, a=data, page=page,

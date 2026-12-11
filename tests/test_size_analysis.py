@@ -109,3 +109,53 @@ class SizeAnalysisTests(Base):
         self.assertIn("41;7", csv)
         dashboard = self.client.get(reverse("merchant-dashboard"))
         self.assertContains(dashboard, reverse("merchant-size-analysis"))
+
+
+class VariantDashboardTests(SizeAnalysisTests):
+    """Dasbor analisis on the same sales: the best variant is Hitam / 41 (5 units), the matrix adds colours by size,
+    and every filter (warna, ukuran, produk, channel) narrows the whole dashboard."""
+
+    def build(self, **params):
+        from apps.channels import insights
+        return insights.variant_dashboard(self.store, {"range": "30d", **params}, self.today)
+
+    def test_best_variant_matrix_and_breakdowns(self):
+        d = self.build()
+        self.assertEqual((d["units"], d["revenue"], d["variants"]), (12, D(3_380_000), 5))
+        first = d["rows"][0]
+        self.assertEqual((first["product"], first["colour"], first["size"], first["units"], first["sku"]),
+            ("Sepatu", "Hitam", "41", 5, "SPT-H-41"))
+        self.assertEqual(first["returned"], 1)                 # the credit note dated today
+        self.assertEqual(d["returned"], 1)
+        hitam = next(g for g in d["grid"] if g["colour"] == "Hitam")
+        self.assertEqual({c["size"]: c["value"] for c in hitam["cells"] if c["value"]}, {"40": 1, "41": 5, "42": 3})
+        self.assertEqual((d["best_cell"]["colour"], d["best_cell"]["size"]), ("Hitam", "41"))
+        sizes = {r["key"]: r["value"] for r in d["breakdowns"]["size"]["rows"]}
+        self.assertEqual((sizes["41"], sizes["42"], sizes["40"]), (7, 3, 1))
+        self.assertEqual(sum(t["value"] for t in d["trend"]), 12)
+        omzet = self.build(ukur="omzet")
+        self.assertEqual(omzet["rows"][0]["revenue"], D(1_500_000))
+
+    def test_filters_narrow_the_whole_dashboard(self):
+        one = self.build(warna="Hitam", ukuran="41")
+        self.assertEqual((one["units"], one["variants"], [r["sku"] for r in one["rows"]]), (5, 1, ["SPT-H-41"]))
+        size = self.build(ukuran="41")
+        self.assertEqual(sorted(r["sku"] for r in size["rows"]), ["SPT-H-41", "SPT-P-41"])
+        kaos = self.build(produk=str(self.kaos.pk))
+        self.assertEqual((kaos["units"], kaos["product_name"], kaos["rows"][0]["is_variant"]), (1, "Kaos", False))
+        self.assertEqual(self.build(channel="shopee")["units"], 0)
+
+    def test_page_partial_csv_and_sidebar(self):
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-dashboard")
+        page = self.client.get(url + "?range=30d").content.decode()
+        for text in ("Dasbor analisis", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-set="warna,ukuran"'):
+            self.assertIn(text, page)
+        partial = self.client.get(url + "?range=30d&ukuran=42", HTTP_HX_REQUEST="true").content.decode()
+        self.assertNotIn("<html", partial)
+        self.assertIn("SPT-H-42", partial)
+        self.assertNotIn("SPT-H-41", partial)
+        csv = self.client.get(url + "?range=30d&format=csv").content.decode()
+        self.assertIn("SPT-H-41", csv)
+        beranda = self.client.get(reverse("merchant-dashboard")).content.decode()
+        self.assertIn(url, beranda)                            # the sidebar's Analisis entry opens the dashboard

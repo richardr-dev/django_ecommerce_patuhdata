@@ -44,6 +44,7 @@ NAV = [
     # (user decision 2026-12-11, "combine within one page"): every analysis is a tab of the Analisis page.
     ("Analisis", [
         Group("Analisis", "bar-chart", single=True, links=[
+            Link("Dasbor analisis", "merchant-analysis-dashboard"),
             Link("Ringkasan analisis", "merchant-analysis-overview", match=("=/books/analisis/",)),
             Link("Ukuran & varian terlaris", "merchant-size-analysis"),
             Link("Produk: ABC & margin", "merchant-analysis-products"),
@@ -249,7 +250,7 @@ NAV = [
 # "Menu ringkas" (the default sidebar): the pages a small company uses every week. Everything else is one
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
-    "Analisis": {"Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
+    "Analisis": {"Dasbor analisis", "Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
     "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},

@@ -104,6 +104,8 @@ urlpatterns = [
         name="merchant-analysis-timing"),
     path("books/analisis/", report_views.merchant_analysis, {"page": "overview"},
         name="merchant-analysis-overview"),
+    path("books/analisis/dasbor/", report_views.merchant_analysis, {"page": "dashboard"},
+        name="merchant-analysis-dashboard"),
     path("books/analisis/restock/", report_views.merchant_analysis, {"page": "restock"},
         name="merchant-analysis-restock"),
     path("books/analisis/channel/", report_views.merchant_analysis, {"page": "channels"},
