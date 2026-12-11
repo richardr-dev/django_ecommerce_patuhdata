@@ -326,7 +326,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   penjualan logs `customer.terms_updated` with `changes` old → new (`segment_views._terms_snapshot`), shown in Jejak
   audit; a higher credit limit (or "no limit") above the approval kind `credit_limit` threshold is asked
   (`credit_limit.needs_approval` / `submit_raise`, executor `apply_limit`), the other terms save at once; lowering
-  never waits. The Persetujuan list links the parked invoice / the customer.
+  never waits. The Persetujuan list links the parked invoice / the customer. **Fifth round** (2026-12-11): draft "Terbitkan" (and so a Banyak invoice saved as drafts) no longer only refuses an invoice above the `invoice_issue` threshold: `invoice_drafts.issue` catches `ApprovalNeeded` and `invoice_rules.ask_for_draft` submits the draft (error `WAITING`, one pending request per draft, pressing again makes none); the void invoice PDF carries a DIBATALKAN watermark and a line with date, reason, replacement and "Tidak berlaku sebagai tagihan".
 - **Komisi penjual in the books** (2026-12-10, user said "continue" without choosing, so the defaults: per month
   and salesperson, paid from Kas & bank; `tax/commissions.py`, model `SalesCommission` (migration `tax/0036`), panel
   "Komisi dibukukan" `#komisi` on Penjual & komisi (actions `commission_book` / `commission_pay` / `commission_void` /

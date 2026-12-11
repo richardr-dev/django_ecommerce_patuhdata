@@ -83,6 +83,7 @@ def issue(store, drafts, *, actor, override=False):
     """Issue each draft as its own invoice, oldest first. ``(made, failed)``: an invoice that is refused
     (stock, credit limit, closed period, a bad line) leaves its draft in place with the reason, and the
     others still go through."""
+    from .invoice_rules import ApprovalNeeded, ask_for_draft
     made, failed = [], []
     for pk in drafts.order_by("created_at", "id").values_list("pk", flat=True):
         try:
@@ -92,6 +93,9 @@ def issue(store, drafts, *, actor, override=False):
                     continue
                 invoice = issue_fields(store, as_post(draft), actor=actor, override=override)
                 draft.delete()
+        except ApprovalNeeded as need:   # above the threshold: this draft is asked for, the others go on
+            ask_for_draft(store, InvoiceDraft.objects.get(store=store, pk=pk), actor=actor, total=need.total)
+            failed.append(pk)
         except (InvoiceError, LedgerError, InvalidOperation, ValueError) as error:   # CreditNoteError too
             InvoiceDraft.objects.filter(store=store, pk=pk).update(error=str(error)[:500] or "Isian tidak valid.")
             failed.append(pk)

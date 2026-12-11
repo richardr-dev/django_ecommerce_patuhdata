@@ -74,12 +74,18 @@
   .footer-left { font-size: 7.5pt; color: #9ca3af; }
   .footer-right { font-size: 7.5pt; color: #9ca3af; text-align: right; }
   .npwp-row { font-size: 7.5pt; color: #9ca3af; margin-top: 2pt; font-family: 'Courier New', monospace; }
+  .inv-page { position: relative; }
+  .void-mark { position: absolute; top: 330px; left: 0; right: 0; text-align: center; font-size: 42pt;
+    font-weight: 800; letter-spacing: 2px; color: rgba(220, 38, 38, .16); transform: rotate(-22deg); z-index: 10; }
+  .void-note { margin: 6px 0 0; padding: 6px 10px; border: 1px solid #fca5a5; border-radius: 6px; color: #b42318;
+    font-size: 8.5pt; }
 </style>
 </head>
 <body>
 {% for invoice in invoices %}
 {% brand invoice.store invoice as b %}
-<div{% if not forloop.first %} class="page-break"{% endif %}>
+<div class="inv-page{% if not forloop.first %} page-break{% endif %}">
+{% if invoice.status == 'void' %}<div class="void-mark">DIBATALKAN</div>{% endif %}
 
   <div class="inv-header">
     <div style="display:flex;align-items:flex-start;gap:10pt">
@@ -99,6 +105,7 @@
       <div class="inv-number">{{ invoice.number }}</div>
       <div>
         {% with state=invoice.exchange_state %}{% if state == "Ditukar" %}<span class="status-badge status-void">Ditukar</span>{% elif invoice.fully_returned %}<span class="status-badge status-void">Diretur</span>{% else %}<span class="status-badge status-{{ invoice.status }}">{{ invoice.get_status_display }}</span>{% if state %} <span class="status-badge status-void">{{ state }}</span>{% endif %}{% endif %}{% endwith %}
+        {% if invoice.status == 'void' %}<p class="void-note">Invoice ini DIBATALKAN{% if invoice.voided_at %} pada {{ invoice.voided_at|date:"d M Y" }}{% endif %}{% if invoice.void_reason %}: {{ invoice.void_reason }}{% endif %}.{% if invoice.replaced_by %} Penggantinya {{ invoice.replaced_by.number }}.{% endif %} Tidak berlaku sebagai tagihan.</p>{% endif %}
       </div>
     </div>
   </div>

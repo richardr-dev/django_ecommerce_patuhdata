@@ -402,3 +402,41 @@ class SecondPersonTests(Base):
         self.client.post(url, {"credit_limit": "500000"})   # lowering never waits
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.credit_limit, D(500_000))
+
+    def draft(self, qty):
+        from django.http import QueryDict
+
+        from apps.tax import invoice_drafts
+        post = QueryDict(mutable=True)
+        post.update({"buyer_name": "Budi", "customer_id": str(self.customer.pk), "issued_on": self.today.isoformat(),
+            "payment_status": "credit", "channel": "manual"})
+        for key, value in (("product[]", str(self.kabel.pk)), ("description[]", ""), ("qty[]", str(qty)),
+                ("unit_price[]", "100000"), ("line_discount[]", ""), ("unit[]", ""), ("note[]", ""), ("code[]", "")):
+            post.setlist(key, [value])
+        return invoice_drafts.save(self.store, post, actor=self.clerk)
+
+    def test_terbitkan_from_the_draft_list_asks_for_the_large_one(self):
+        from apps.accounting.models import ApprovalRequest
+        from apps.tax.models import InvoiceDraft
+        small, large = self.draft(2), self.draft(20)
+        self.client.force_login(self.clerk)
+        url = reverse("merchant-invoice-drafts")
+        response = self.client.post(url, {"draft": [small.pk, large.pk]}, follow=True)
+        self.assertContains(response, "diajukan di menu Persetujuan")
+        self.assertEqual(Invoice.objects.count(), 1)   # the small one
+        self.assertEqual(InvoiceDraft.objects.get().error, invoice_rules.WAITING)
+        self.client.post(url, {"draft": [large.pk]})   # pressed again: still one request
+        self.assertEqual(ApprovalRequest.objects.filter(kind="invoice_issue").count(), 1)
+
+    def test_the_pdf_of_a_cancelled_invoice_says_so(self):
+        import io
+
+        from pypdf import PdfReader
+        invoice = self.invoice()
+        invoice_rules.void_by_person(invoice, reason="Salah pelanggan", actor=self.owner)
+        self.client.force_login(self.owner)
+        pdf = self.client.get(reverse("merchant-invoice-pdf", args=[invoice.pk]))
+        text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf.content)).pages)
+        self.assertIn("DIBATALKAN", text)
+        self.assertIn("Salah pelanggan", text)
+        self.assertIn("Tidak berlaku sebagai tagihan", text)

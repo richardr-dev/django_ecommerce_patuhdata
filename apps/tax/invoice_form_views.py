@@ -834,8 +834,13 @@ def merchant_invoice_drafts(request):
     _log_made(store, request.user, made, override, "draft")
     if made:
         messages.success(request, _made_text(made))
-    if failed:
-        messages.error(request, f"{len(failed)} draft belum bisa diterbitkan; alasannya tertulis di daftar draft.")
+    waiting = invoice_drafts.InvoiceDraft.objects.filter(store=store, pk__in=failed, error=invoice_rules.WAITING).count()
+    if waiting:
+        messages.info(request, f"{waiting} draft di atas batas persetujuan: diajukan di menu Persetujuan dan terbit "
+            "setelah disetujui orang lain.")
+    if len(failed) > waiting:
+        messages.error(request, f"{len(failed) - waiting} draft belum bisa diterbitkan; alasannya tertulis di daftar "
+            "draft.")
     if not made and not failed:
         messages.info(request, "Pilih draft yang akan diterbitkan.")
     return redirect("merchant-invoice-new")

@@ -328,7 +328,8 @@ class ApprovalNeeded(InvoiceError):
         from apps.shops import currency
         self.total = total
         super().__init__(f"Invoice {currency.for_store(store).format(total)} di atas batas persetujuan: perlu "
-            "disetujui orang lain sebelum terbit. Buka di Satu invoice lalu simpan untuk mengajukannya.")
+            "disetujui orang lain sebelum terbit. Simpan sebagai draft lalu Terbitkan dari daftar draft untuk "
+            "mengajukannya.")
 
 
 def check_issue_approval(store, invoice, actor):
@@ -341,13 +342,26 @@ def check_issue_approval(store, invoice, actor):
 
 def submit_issue(store, post, *, actor, total):
     """Park the form as a draft and ask for approval; the approver's yes issues it as the person who typed it."""
-    from apps.accounting import approvals
-    from apps.shops import currency
 
     from . import invoice_drafts
     draft = invoice_drafts.save(store, post, actor=actor)
-    draft.error = "Menunggu persetujuan sebelum terbit."
-    draft.save(update_fields=["error"])
+    return ask_for_draft(store, draft, actor=actor, total=total)
+
+
+WAITING = "Menunggu persetujuan sebelum terbit."
+
+
+def ask_for_draft(store, draft, *, actor, total):
+    """Ask approval for issuing a saved draft, once: a draft already waiting is not asked for twice."""
+    from apps.accounting import approvals
+    from apps.accounting.models import ApprovalRequest
+    from apps.shops import currency
+
+    from .models import InvoiceDraft
+    InvoiceDraft.objects.filter(pk=draft.pk).update(error=WAITING)
+    if ApprovalRequest.objects.filter(store=store, kind=ISSUE_KIND, status=ApprovalRequest.PENDING,
+            payload__draft_id=draft.pk).exists():
+        return draft
     approvals.submit(store, ISSUE_KIND, total, f"Terbitkan invoice untuk {draft.buyer_name or 'pelanggan'} "
         f"({currency.for_store(store).format(total)})", {"draft_id": draft.pk}, actor)
     return draft
