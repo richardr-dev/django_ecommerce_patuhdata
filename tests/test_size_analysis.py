@@ -159,3 +159,27 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.assertIn("SPT-H-41", csv)
         beranda = self.client.get(reverse("merchant-dashboard")).content.decode()
         self.assertIn(url, beranda)                            # the sidebar's Analisis entry opens the dashboard
+
+    def test_every_filter_sits_on_the_dashboard(self):
+        """Search, buyer, warehouse, mitra and stock status narrow every block; Warna / Ukuran list only what sold
+        under the other filters and come back out of band with each refresh."""
+        d = self.build(q="SPT-P")
+        self.assertEqual(([r["sku"] for r in d["rows"]], d["colour_choices"], d["size_choices"]), (["SPT-P-41"], ["Putih"], ["41"]))
+        self.assertEqual(self.build(pelanggan="budi")["units"], 12)
+        self.assertEqual(self.build(pelanggan="tidak ada")["units"], 0)
+        self.assertEqual(self.build(jenis="mitra")["units"], 0)
+        self.assertEqual(self.build(jenis="non")["units"], 12)
+        all_states = {r["sku"]: r["state"] for r in self.build()["all_rows"]}
+        self.assertEqual(all_states["SPT-H-41"], "aman")
+        self.assertEqual(self.build(stok="habis")["rows"], [])
+        safe = self.build(stok="aman", warna="Hitam")
+        self.assertEqual((safe["units"], safe["active"], safe["listed"]), (9, 2, 3))   # tiles keep every variant
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-dashboard")
+        partial = self.client.get(url + "?range=30d&q=SPT-P", HTTP_HX_REQUEST="true").content.decode()
+        self.assertIn('id="dash-warna" hx-swap-oob="true"', partial)
+        self.assertIn("1 saringan aktif", partial)
+        page = self.client.get(url + "?range=30d").content.decode()
+        for name in ('name="q"', 'name="pelanggan"', 'name="warna"', 'name="ukuran"', 'name="stok"'):
+            self.assertIn(name, page)
+        self.assertNotIn("hx-swap-oob", page)

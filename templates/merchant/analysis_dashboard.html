@@ -1,18 +1,30 @@
 {% extends "merchant/base.html" %}{% load icons %}
 {% block title %}Dasbor analisis{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Varian mana yang paling laku, dalam satu layar. Klik ukuran, warna, produk, channel, atau kotak di matriks untuk menyaring seluruh dasbor.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Dasbor analisis</h1><p>Varian mana yang paling laku, dalam satu layar. Saring dengan kotak di bawah, atau klik ukuran, warna, produk, channel, dan kotak di matriks: semua bagian ikut tersaring.</p></div>
   <div class="dp-actions"><a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV varian</a></div></div>
 {% include "merchant/_analysis_tabs.html" %}
 
 <form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
-  hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML" hx-trigger="change" hx-sync="this:replace">
-  <input type="hidden" name="warna" value="{{ a.colour }}"><input type="hidden" name="ukuran" value="{{ a.size }}">
+  hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
+  hx-trigger="input changed delay:400ms from:#an-q, input changed delay:400ms from:#an-buyer, change" hx-sync="this:replace">
   <div class="bb-filter-top">
+    <div class="relative min-w-[220px] flex-1">
+      <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "search" %}</span>
+      <input type="search" id="an-q" name="q" value="{{ q }}" autocomplete="off" placeholder="Cari produk atau SKU…" aria-label="Cari produk atau SKU"
+        class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
+    </div>
+    {% include "merchant/_dash_state.html" %}
+    {% include "merchant/_analysis_views.html" %}
+  </div>
+  <div class="dash-fields">
     <label class="dash-select"><span>Kategori</span><select name="kategori"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.path }}</option>{% endfor %}</select></label>
     <label class="dash-select"><span>Produk</span><select name="produk"><option value="">Semua produk</option>{% for pk, name in products %}<option value="{{ pk }}"{% if produk == pk|stringformat:"s" %} selected{% endif %}>{{ name|truncatechars:70 }}</option>{% endfor %}</select></label>
-    <div class="flex-1"></div>
-    {% include "merchant/_analysis_views.html" %}
+    {% include "merchant/_dash_picks.html" %}
+    <label class="dash-select"><span>Pelanggan</span><input type="search" id="an-buyer" name="pelanggan" value="{{ pelanggan }}" placeholder="Nama pembeli…" autocomplete="off"></label>
+    {% if warehouses|length > 1 %}<label class="dash-select"><span>Dijual dari</span><select name="gudang"><option value="">Semua gudang</option>{% for pk, name in warehouses %}<option value="{{ pk }}"{% if gudang == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
+    {% if has_mitra or jenis %}<label class="dash-select"><span>Penjualan</span><select name="jenis">{% for code, label in dash_kinds %}<option value="{{ code }}"{% if jenis == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="dash-select"><span>Stok</span><select name="stok">{% for code, label in stock_states %}<option value="{{ code }}"{% if a.stock_state == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   </div>
   <div class="bb-filter-rows">
     <div class="bb-filter-row" role="radiogroup" aria-label="Periode">

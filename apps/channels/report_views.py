@@ -534,14 +534,20 @@ def merchant_analysis(request, page):
             "can_digest": can(request.user, store, "analysis.digest"),
             "wa_link": digest.whatsapp_link(store, data)}
     if page == "dashboard":
-        from apps.catalog.models import Category, Product
+        from apps.catalog.models import Category, Product, Warehouse
 
+        from . import dashboard
         from . import size_analysis as sizes
         extra = {"categories": sorted(Category.objects.filter(store=store), key=lambda c: c.path.lower()),
             "products": Product.objects.filter(store=store, is_active=True, merged_into__isnull=True)
                 .order_by("name").values_list("pk", "name"),
             "grains": sizes.GRAINS, "measure_choices": sizes.MEASURES,
-            "kategori": request.GET.get("kategori", ""), "produk": request.GET.get("produk", "")}
+            "kategori": request.GET.get("kategori", ""), "produk": request.GET.get("produk", ""),
+            "warehouses": list(Warehouse.objects.filter(store=store, is_active=True).order_by("name")
+                .values_list("pk", "name")),
+            "gudang": request.GET.get("gudang", ""), "pelanggan": request.GET.get("pelanggan", ""),
+            "jenis": request.GET.get("jenis", ""), "dash_kinds": dashboard.KINDS, "has_mitra": _has_mitra(store),
+            "stock_states": dashboard.STOCK_STATES}
     if page == "restock":
         extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
     return render_partial(request, template, partial, _merchant_context(request, store, a=data, page=page,

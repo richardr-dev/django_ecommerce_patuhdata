@@ -2,8 +2,9 @@
 
 Every block reads the same lines as Ukuran & varian (`size_analysis`): issued invoice lines of every channel, void,
 draft and opening invoices out, units in base units, omzet before PPN and before the invoice discount; returns are
-credit-note lines dated in the period. Filters: period, channel, category, product, and a colour or size picked
-by clicking any bar or matrix cell (cross-filter). Reads only."""
+credit-note lines dated in the period. Filters: period, channel, category, product, a product/SKU search, the
+buyer (name or customer), warehouse sold from, mitra or not, a colour and a size (dropdowns, or clicking any bar or
+matrix cell: cross-filter), and stock status (the variant table only). Reads only."""
 import datetime
 import math
 from collections import defaultdict
@@ -37,14 +38,45 @@ FIELDS = ("invoice__issued_on", "invoice_id", "quantity", "unit_factor", "line_t
     "product__size", "product__color", "invoice__order__channel")
 
 
-def _filters(store, params):
-    out = {"channel": params.get("channel") or "", "q": "",
-        "categories": _category_ids(store, params.get("kategori")) if params.get("kategori") else None}
+KINDS = [("", "Semua"), ("mitra", "Ke mitra"), ("non", "Bukan mitra")]
+STOCK_STATES = [("", "Semua"), ("menipis", "Stok menipis"), ("habis", "Habis"), ("aman", "Stok aman")]
+LOW_DAYS = 14
+
+
+def _int(value):
     try:
-        out["product"] = int(params.get("produk") or 0) or None
-    except ValueError:
-        out["product"] = None
-    return out
+        return int(value or 0) or None
+    except (TypeError, ValueError):
+        return None
+
+
+def _filters(store, params):
+    return {"channel": params.get("channel") or "", "q": (params.get("q") or "").strip(),
+        "categories": _category_ids(store, params.get("kategori")) if params.get("kategori") else None,
+        "product": _int(params.get("produk")), "buyer": (params.get("pelanggan") or "").strip(),
+        "warehouse": _int(params.get("gudang")), "kind": _choice(params.get("jenis"), KINDS, ""),
+        "stock": _choice(params.get("stok"), STOCK_STATES, "")}
+
+
+def _narrow(qs, f, invoice):
+    """The filters that `size_analysis._filtered` does not know, on invoice lines or credit-note lines."""
+    from django.db.models import Q
+    if f["buyer"]:
+        qs = qs.filter(Q(**{f"{invoice}buyer_name__icontains": f["buyer"]})
+            | Q(**{f"{invoice}order__customer__name__icontains": f["buyer"]}))
+    if f["warehouse"]:
+        qs = qs.filter(**{f"{invoice}warehouse_id": f["warehouse"]})
+    if f["kind"]:
+        qs = qs.filter(**{f"{invoice}order__consignment_partner__isnull": f["kind"] == "non"})
+    return qs
+
+
+def _stock_state(row):
+    if row["stock"] is None:
+        return ""
+    if row["stock"] <= 0:
+        return "habis"
+    return "menipis" if row["low"] else "aman"
 
 
 def _read(row):
@@ -79,10 +111,12 @@ def build(store, params, today=None):
     names = dict(Order.CHANNELS)
     weight = "units" if measure == "unit" else "revenue"
 
-    lines = [_read(r) for r in _lines(store, start, end, filters).values_list(*FIELDS)]
-    lines = [x for x in lines if _keep(x, colour, size)]
-    before = [_read(r) for r in _lines(store, start - datetime.timedelta(days=span),
-        start - datetime.timedelta(days=1), filters).values_list(*FIELDS)]
+    every = [_read(r) for r in _narrow(_lines(store, start, end, filters), filters, "invoice__").values_list(*FIELDS)]
+    colour_choices = sorted({x["colour"] for x in every}, key=str.lower)
+    size_choices = sorted({x["size"] for x in every}, key=size_order)
+    lines = [x for x in every if _keep(x, colour, size)]
+    before = [_read(r) for r in _narrow(_lines(store, start - datetime.timedelta(days=span),
+        start - datetime.timedelta(days=1), filters), filters, "invoice__").values_list(*FIELDS)]
     before = [x for x in before if _keep(x, colour, size)]
 
     variants = defaultdict(lambda: {"units": ZERO, "revenue": ZERO, "invoices": set(), "previous": ZERO,
@@ -125,6 +159,11 @@ def build(store, params, today=None):
         returns = returns.filter(product__category_id__in=filters["categories"])
     if filters["product"]:
         returns = returns.filter(product_id=filters["product"])
+    if filters["q"]:
+        from django.db.models import Q
+        returns = returns.filter(Q(product__name__icontains=filters["q"]) | Q(product__sku__icontains=filters["q"])
+            | Q(variant__sku__icontains=filters["q"]))
+    returns = _narrow(returns, filters, "note__invoice__")
     for qty, factor, product_id, variant_id, attrs, v_name, group, p_size, p_colour in returns.values_list(
             "quantity", "unit_factor", "product_id", "variant_id", "variant__attributes", "variant__name",
             "variant__group__name", "product__size", "product__color"):
@@ -155,8 +194,11 @@ def build(store, params, today=None):
             "share": _pct(v[weight], total[weight]), "bar": _pct(v[weight], top_value),
             "change": _delta(v[weight], v["previous"]), "stock": on_hand,
             "cover_days": int(on_hand / daily) if on_hand is not None and on_hand > 0 and daily else None,
-            "low": bool(on_hand is not None and daily and on_hand / daily < 14)})
-    shown = rows[:TOP_VARIANTS]
+            "low": bool(on_hand is not None and daily and on_hand / daily < LOW_DAYS)})
+    for r in rows:
+        r["state"] = _stock_state(r)
+    listed = [r for r in rows if r["state"] == filters["stock"]] if filters["stock"] else rows
+    shown = listed[:TOP_VARIANTS]
     cumulative, top80 = ZERO, 0
     for r in rows:
         if total[weight] and cumulative / total[weight] >= Decimal("0.8"):
@@ -201,13 +243,21 @@ def build(store, params, today=None):
         "avg_price": (total["revenue"] / total["units"]).quantize(Decimal(1), rounding=ROUND_HALF_UP)
             if total["units"] else ZERO,
         "change": _delta(total[weight], previous_total[weight]), "previous": previous_total[weight],
-        "top": rows[0] if rows else None, "top80": top80, "rows": shown, "more": max(0, len(rows) - len(shown)),
-        "all_rows": rows, "breakdowns": breakdowns, "sizes": sizes, "grid": grid,
+        "top": rows[0] if rows else None, "top80": top80, "rows": shown, "more": max(0, len(listed) - len(shown)),
+        "all_rows": listed, "listed": len(listed), "stock_state": filters["stock"],
+        "colour_choices": colour_choices, "size_choices": size_choices,
+        "active": _active(params, filters, colour, size), "breakdowns": breakdowns, "sizes": sizes, "grid": grid,
         "grid_more": max(0, len(matrix) - len(colours)),
         "best_cell": {"colour": best_cell[0], **best_cell[1]} if best_cell and best_cell[1]["value"] else None,
         "trend": trend, "trend_peak": max((t["value"] for t in trend), default=0),
         "best_bucket": best_bucket if best_bucket and best_bucket["value"] else None,
         "slow": [r for r in rows if r["low"]][:5]}
+
+
+def _active(params, f, colour, size):
+    """How many filters narrow the dashboard beyond period, measure and grain (the filter card's "n saringan")."""
+    return sum(bool(v) for v in (f["channel"], f["q"], params.get("kategori"), f["product"], f["buyer"],
+        f["warehouse"], f["kind"], f["stock"], colour, size))
 
 
 def _short(value, measure):

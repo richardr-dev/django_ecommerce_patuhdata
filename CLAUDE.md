@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2380 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2381 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1107,8 +1107,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `_dash_bars.html`, CSS block `dash-*`; tests `VariantDashboardTests` in `tests/test_size_analysis.py`). The first tab
   ("Dasbor") and what the sidebar's Analisis entry opens. One row per sold SKU (variant, else product): tiles, trend,
   Ukuran / Warna / Produk / Channel bars, a warna × ukuran matrix, "Perlu diisi ulang" (under 14 days of stock), and
-  Varian terlaris (top 25, CSV has all). Filters Kategori, Produk, Periode, Channel, unit/omzet, grain; `warna` and
-  `ukuran` are applied after reading the lines. **Cross-filter**: any element with `data-set="field[,field]"` +
+  Varian terlaris (top 25, CSV has all). **Every filter is on the dashboard** (2026-12-11, user: "the customer can just
+  filter from this"): search produk/SKU (`q`), Kategori, Produk, Warna / varian and Ukuran (dropdowns listing only
+  what sold under the other filters: `colour_choices` / `size_choices`, applied after reading the lines), Pelanggan
+  (buyer name or customer, typed), Dijual dari (`gudang` = `Invoice.warehouse`, shown with 2+ warehouses), Penjualan
+  Ke mitra / Bukan mitra (`jenis`, shown when the company has a mitra sale), Stok (`stok` = menipis < 14 days / habis
+  / aman: narrows the variant table and its CSV only, tiles keep every variant), Periode, Channel, unit/omzet, grain;
+  all except Stok also narrow the returns. "n saringan aktif" + Reset (`active`). The filter card is not redrawn by
+  htmx, so the body sends `_dash_picks.html` (Warna, Ukuran) and `_dash_state.html` again with `hx-swap-oob` on an
+  htmx request only. **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
