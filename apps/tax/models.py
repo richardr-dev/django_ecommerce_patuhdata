@@ -438,6 +438,10 @@ class CreditNote(models.Model):
     excess_action = models.CharField(max_length=10, choices=EXCESS_CHOICES, default=EXCESS_CREDIT)
     bank_account = models.ForeignKey("accounting.BankAccount", on_delete=models.PROTECT,
         null=True, blank=True, related_name="+")
+    # Who voided it, when and why (a person's void needs a reason; automatic ones leave it empty).
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="")
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True,
         blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

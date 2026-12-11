@@ -176,3 +176,49 @@ class RigidInvoiceTests(Base):
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, Invoice.STATUS_ISSUED)
         self.assertEqual(self.tie(), "ok")
+
+
+class AuditTrailOfInvoiceTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.owner)
+
+    def test_the_history_says_what_an_edit_changed(self):
+        invoice = self.invoice()
+        later = invoice.due_date.replace(year=invoice.due_date.year + 1)
+        self.client.post(reverse("merchant-invoice-edit", args=[invoice.pk]), {"buyer_name": "Budi",
+            "customer_id": str(self.customer.pk), "issued_on": invoice.issued_on.isoformat(),
+            "due_date": later.isoformat(), "notes": "Kirim lewat JNE", "address": invoice.buyer_address,
+            "product[]": [str(self.kabel.pk)], "description[]": [""], "qty[]": ["2"], "unit_price[]": ["100000"],
+            "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""]})
+        row = AuditLog.objects.get(action="invoice.updated", object_id=str(invoice.pk))
+        self.assertIn("Catatan: - → Kirim lewat JNE", row.details["changes"])
+        self.assertIn("Jatuh tempo:", row.details["changes"])
+        self.assertNotIn("Total", row.details["changes"])
+        self.assertContains(self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk])),
+            "Catatan: - → Kirim lewat JNE")
+
+    def test_numbers_without_a_document_are_reported(self):
+        from apps.accounting.controls import invoice_numbering
+        first, second, third = self.invoice(), self.invoice(), self.invoice()
+        invoice_rules.void_by_person(second, reason="Salah input", actor=self.owner)
+        self.assertEqual(invoice_numbering(self.store, self.today, {}).status, "ok")   # a void keeps its number
+        Invoice.objects.filter(pk=third.pk).update(number=third.number + "X")   # as if it had disappeared
+        check = invoice_numbering(self.store, self.today, {})
+        self.assertEqual(check.status, "warn")
+        self.assertEqual(check.items, [f"Invoice {self.today.year} no. {third.number[-6:]}"])
+        self.assertTrue(first.number)
+
+    def test_a_credit_note_is_voided_with_a_reason(self):
+        from apps.tax import credit_notes
+        from apps.tax.models import CreditNote
+        invoice = self.invoice()
+        note = credit_notes.create_credit_note(invoice, lines=self.lines(invoice), issued_on=self.today)
+        url = reverse("merchant-credit-note-detail", args=[note.pk])
+        self.assertContains(self.client.get(url), 'id="cn-void"')
+        self.client.post(url, {"action": "void"})
+        self.assertEqual(CreditNote.objects.get(pk=note.pk).status, "issued")
+        self.client.post(url, {"action": "void", "reason": "Salah jumlah retur"})
+        note.refresh_from_db()
+        self.assertEqual((note.status, note.void_reason, note.voided_by), ("void", "Salah jumlah retur", self.owner))
+        self.assertEqual(self.on_hand(self.kabel), 98)

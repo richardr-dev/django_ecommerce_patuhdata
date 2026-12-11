@@ -442,6 +442,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         customer = _customer(store, post.get("customer_id"))
         # A manager or finance may sell past the customer's credit limit; everyone else is held to it.
         override = post.get("credit_override") == "1" and can(request.user, store, "sales.credit")
+        before = invoice_rules.snapshot(source) if editing else None   # the history names every field changed
         try:
             invoice = (_update_from_post(source, post, actor=request.user, locks=locks, override=override)
                 if editing else create_from_post(store, post, actor=request.user, override=override))
@@ -461,7 +462,8 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
             AuditLog.objects.create(store=store, actor=request.user,
                 action="invoice.updated" if editing else "invoice.created", object_type="Invoice",
                 object_id=str(invoice.pk), details={"number": invoice.number,
-                    "total": str(invoice.total), "mode": mode})
+                    "total": str(invoice.total), "mode": mode, **({"changes": invoice_rules.describe_changes(
+                        before, invoice_rules.snapshot(invoice))} if editing else {})})
             messages.success(request, f"Invoice {invoice.number} {'diperbarui' if editing else 'dibuat'}.")
             if post.get("next") == "new" and not editing:
                 return redirect("merchant-invoice-new")

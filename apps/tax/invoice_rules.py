@@ -68,8 +68,6 @@ def check_void(invoice, reason):
     reason = (reason or "").strip()
     if invoice.status == Invoice.STATUS_VOID:
         raise InvoiceError("Invoice ini sudah dibatalkan.")
-    if len(reason) < MIN_REASON:
-        raise InvoiceError("Tulis alasan pembatalan (minimal 5 huruf), misalnya \"salah harga, diterbitkan ulang\".")
     paid = money_payments(invoice)
     if paid:
         kinds = "penghapusan piutang" if all(p.method == InvoicePayment.METHOD_WRITEOFF for p in paid) else "pembayaran"
@@ -77,6 +75,8 @@ def check_void(invoice, reason):
             "invoice, baru invoice bisa dibatalkan.")
     if invoice.credit_notes.exclude(status="void").exists():
         raise InvoiceError("Invoice ini punya nota kredit. Batalkan nota kreditnya lebih dulu.")
+    if len(reason) < MIN_REASON:   # asked last: what blocks the void is said first
+        raise InvoiceError("Tulis alasan pembatalan (minimal 5 huruf), misalnya \"salah harga, diterbitkan ulang\".")
     return reason
 
 
@@ -166,3 +166,35 @@ def link_replacement(old, new, *, actor=None):
     Invoice.objects.filter(pk=old.pk).update(replaced_by=new)
     audit_log(new.store, actor, "invoice.reissued", new, replaces=old.number)
     return True
+
+
+SNAPSHOT_FIELDS = [("issued_on", "Tanggal"), ("due_date", "Jatuh tempo"), ("buyer_name", "Pembeli"),
+    ("buyer_npwp", "NPWP"), ("buyer_address", "Alamat"), ("notes", "Catatan"), ("discount", "Diskon"),
+    ("shipping", "Ongkir"), ("total", "Total")]
+
+
+def snapshot(invoice):
+    """What an edit may change, as text: compared before and after so the history says exactly what changed."""
+    from apps.shops.dates import tgl
+    invoice = Invoice.objects.select_related("order", "salesperson", "warehouse").get(pk=invoice.pk)
+
+    def shown(value):
+        if value is None or value == "":
+            return "-"
+        if hasattr(value, "year") and hasattr(value, "day"):
+            return tgl(value, year=True)
+        return str(value)
+    data = {label: shown(getattr(invoice, name)) for name, label in SNAPSHOT_FIELDS}
+    order = invoice.order
+    data.update({"Referensi": shown(order.external_order_id), "No. HP": shown(order.phone if order.phone != "-"
+        else ""), "Kurir": shown(order.courier_code), "Resi": shown(order.tracking_number),
+        "Penjual": shown(invoice.salesperson.name if invoice.salesperson_id else "")})
+    data["Barang"] = "; ".join(f"{item.quantity.normalize():f} x {item.sku or item.description} @ "
+        f"{item.unit_price.normalize():f}" for item in invoice.items.order_by("pk")) or "-"
+    return data
+
+
+def describe_changes(before, after):
+    """'Jatuh tempo: 10 Des 2026 → 20 Des 2026 · Catatan: - → Kirim JNE' (empty when nothing changed)."""
+    return " · ".join(f"{key}: {before.get(key, '-')} → {value}"[:300] for key, value in after.items()
+        if before.get(key) != value)

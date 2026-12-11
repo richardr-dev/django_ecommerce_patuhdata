@@ -952,6 +952,37 @@ def voids_after_payment(store, today, ledger):
     return check
 
 
+def invoice_numbering(store, today, ledger):
+    """Every number the invoice sequence gave out is on an invoice (void ones included): an ERP never loses a
+    number. A gap means an invoice was deleted outside the system. Opening invoices keep their old numbers and
+    are left out; register receipts (POS series) are checked against their own sequence."""
+    import re
+
+    from apps.tax.models import DocumentSequence, Invoice, InvoiceSequence
+    pattern = re.compile(r"^(.+)/(\d{4})/(\d+)$")
+    used = {}   # (series, year) -> numbers
+    for number in Invoice.objects.filter(store=store).exclude(order__order_type="opening").values_list(
+            "number", flat=True):
+        found = pattern.match(number or "")
+        if found:
+            series = "POS" if found.group(1) == "POS" else "INV"
+            used.setdefault((series, int(found.group(2))), set()).add(int(found.group(3)))
+    issued = [("INV", seq.year, seq.last_number) for seq in InvoiceSequence.objects.filter(store=store)]
+    issued += [("POS", seq.year, seq.last_number) for seq in DocumentSequence.objects.filter(store=store, kind="POS")]
+    missing = []
+    for series, year, last in sorted(issued):
+        gaps = sorted(set(range(1, last + 1)) - used.get((series, year), set()))
+        missing += [f"{'POS' if series == 'POS' else 'Invoice'} {year} no. {n:06d}" for n in gaps]
+    title = "Nomor invoice berurutan tanpa celah"
+    if not missing:
+        return Check("invoice_numbering", title, OK, "Setiap nomor invoice yang pernah diberikan ada dokumennya, "
+            "termasuk yang dibatalkan.")
+    check = Check("invoice_numbering", title, WARN, f"{len(missing)} nomor invoice tidak punya dokumen. Invoice "
+        "tidak boleh dihapus, hanya dibatalkan; cari tahu ke mana nomor ini.")
+    check.items = missing[:10]
+    return check
+
+
 def pos_receipts(store, today, ledger):
     """Every register receipt is a paid invoice with a live entry, and card and QRIS money does not
     sit with the acquirer for days."""
@@ -1079,7 +1110,7 @@ CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_ba
     inventory_value, negative_inventory, stock_movements, inventory_by_item, sale_cost_tie, stock_changes_booked, cash_accounts, held_by_providers,
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
     marketplace_income, marketplace_unreleased, marketplace_double, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
-    large_manual_journals, backdated_entries, voids_after_payment, withholding_tie, year_close_tie, grni_tie,
+    large_manual_journals, backdated_entries, voids_after_payment, invoice_numbering, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
     pos_variance_trend, payroll_tie, commission_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]
 

@@ -226,11 +226,11 @@ def merchant_credit_note_detail(request, note_id):
     if request.method == "POST" and request.POST.get("action") == "void":
         _require_roles(request, store, EDIT_ROLES)
         try:
-            credit_notes.void_credit_note(note, actor=request.user)
+            credit_notes.void_credit_note(note, actor=request.user, reason=request.POST.get("reason", ""))
         except credit_notes.CreditNoteError as error:
             messages.error(request, str(error))
         else:
-            _audit(request, store, "credit_note.voided", note)
+            _audit(request, store, "credit_note.voided", note, reason=request.POST.get("reason", "").strip()[:300])
             messages.success(request, "Nota kredit dibatalkan dan jurnalnya dibalik.")
         return redirect("merchant-credit-note-detail", note.pk)
     returns = list(note.return_requests.select_related("order_item"))

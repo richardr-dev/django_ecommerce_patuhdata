@@ -295,7 +295,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   old one's `replaced_by` (`link_replacement`, audit `invoice.reissued`) and both pages say so (the import's own
   replacement wording is kept for `import_fingerprint` invoices). Automatic voids (imports, POS, marketplace
   lifecycle) still call `posting.void_invoice` directly. Not done: a typed buyer name still stays unlinked (decision of
-  2026-12-07).
+  2026-12-07). **Second round** (2026-12-11, "please continue"): every edit logs `invoice.updated` with `changes`
+  ("Jatuh tempo: … → … · Catatan: - → …", `invoice_rules.snapshot` / `describe_changes`), shown with any `reason` in
+  `_audit_card.html`; **`controls.invoice_numbering`** warns when a number the invoice sequence (`InvoiceSequence`, or
+  `DocumentSequence` "POS") gave out has no invoice (void ones count; opening invoices left out); a draft `Invoice`
+  is never deleted any more (marked void, number kept); a credit note voided from its page needs a reason
+  (`void_credit_note(reason=)`, `CreditNote.voided_at/voided_by/void_reason`, migration `tax/0038`, dialog `cn-void`;
+  automatic voids pass none).
 - **Komisi penjual in the books** (2026-12-10, user said "continue" without choosing, so the defaults: per month
   and salesperson, paid from Kas & bank; `tax/commissions.py`, model `SalesCommission` (migration `tax/0036`), panel
   "Komisi dibukukan" `#komisi` on Penjual & komisi (actions `commission_book` / `commission_pay` / `commission_void` /

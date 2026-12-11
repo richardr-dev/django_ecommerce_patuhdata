@@ -448,8 +448,8 @@ class InvoiceViewTests(Base):
         invoice = self.invoice()
         credit_notes.create_credit_note(invoice, lines=self.lines(invoice), issued_on=self.today)
         response = self.client.post(reverse("merchant-invoice-detail", args=[invoice.id]),
-            {"action": "void"}, follow=True)
-        self.assertContains(response, "nota kredit")
+            {"action": "void", "reason": "Salah harga"}, follow=True)
+        self.assertContains(response, "Batalkan nota kreditnya lebih dulu")
         self.assertEqual(Invoice.objects.get(pk=invoice.pk).status, "issued")
 
     def test_pdf_shows_the_credit(self):
@@ -462,7 +462,7 @@ class InvoiceViewTests(Base):
         invoice = self.invoice()
         credit_notes.create_credit_note(invoice, lines=self.lines(invoice), issued_on=self.today)
         response = self.client.post(reverse("merchant-invoice-delete", args=[invoice.id]), follow=True)
-        self.assertContains(response, "nota kredit")
+        self.assertContains(response, "Batalkan nota kreditnya lebih dulu")
 
     def test_taking_back_a_sale_voids_its_credit_notes_first(self):
         from apps.channels.lifecycle import take_back_sale

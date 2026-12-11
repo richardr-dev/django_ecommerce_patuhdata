@@ -51,7 +51,7 @@
         <button type="button" onclick="window.print()">{% icon "printer" %}<span>Cetak</span></button>
         {% if invoice.status != 'void' %}
         <hr>
-        {% if invoice.status == 'draft' %}<form method="post" action="{% url 'merchant-invoice-delete' invoice.id %}" data-confirm="Hapus draft {{ invoice.number }}?">{% csrf_token %}<button type="submit" class="danger">{% icon "alert" %}<span>Hapus draft</span></button></form>
+        {% if invoice.status == 'draft' %}<form method="post" action="{% url 'merchant-invoice-delete' invoice.id %}" data-confirm="Buang draft {{ invoice.number }}? Nomornya tetap tercatat sebagai batal.">{% csrf_token %}<button type="submit" class="danger">{% icon "alert" %}<span>Buang draft</span></button></form>
         {% else %}<button type="button" data-open="void-dialog">{% icon "copy" %}<span>Batalkan &amp; terbitkan ulang</span></button>
         <button type="button" class="danger" data-open="void-dialog" data-void-only>{% icon "alert" %}<span>Batalkan invoice</span></button>{% endif %}
         {% endif %}

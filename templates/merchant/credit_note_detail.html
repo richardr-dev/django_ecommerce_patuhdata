@@ -8,7 +8,7 @@
   <div class="dp-actions">
     {% if note.status != 'void' %}<a class="btn" href="{{ whatsapp }}" target="_blank" rel="noopener" data-no-soft>{% icon "megaphone" %} Kirim lewat WhatsApp</a>{% endif %}
     <button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button>
-    {% if can_edit and note.status != 'void' %}<form method="post" data-confirm="Batalkan nota kredit ini? Jurnalnya dibalik dan barang yang kembali dikeluarkan lagi dari stok.">{% csrf_token %}<input type="hidden" name="action" value="void"><button class="btn btn-danger">Batalkan</button></form>{% endif %}
+    {% if can_edit and note.status != 'void' %}<button type="button" class="btn btn-danger" data-open="cn-void">Batalkan</button>{% endif %}
   </div>
 </div>
 <div class="dp-grid">
@@ -24,9 +24,17 @@
       <tbody>{% for i in items %}<tr><td><strong>{{ i.description }}</strong>{% if i.restock %}<small>Barang kembali ke stok</small>{% elif promo %}<small>Dipakai untuk promosi (biaya 6250)</small>{% endif %}</td><td class="num">{{ i.quantity|floatformat:"-2" }}</td><td class="num">{{ i.unit_price|rp }}</td><td class="num"><strong>{{ i.line_total|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
     <div class="dp-foot"><div class="dp-notes">{% if returns %}<h4>Retur</h4><p>{% for r in returns %}<a href="{% url 'merchant-return-detail' r.pk %}">Retur #{{ r.pk }}</a>{% if r.order_item %} ({{ r.order_item.name }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% elif note.notes %}<h4>Catatan</h4><p>{{ note.notes }}</p>{% endif %}</div>
       <div class="dp-totals"><div><span>Subtotal</span><span>{{ note.subtotal|rp }}</span></div>{% if note.tax %}<div><span>PPN {{ note.tax_rate|floatformat:"-2" }}%</span><span>{{ note.tax|rp }}</span></div>{% endif %}<div class="grand"><span>Total kredit</span><span>{{ note.total|rp }}</span></div></div></div>
-    {% if note.status == 'void' %}<span class="dp-stamp void">DIBATALKAN</span>{% endif %}
+    {% if note.status == 'void' %}<span class="dp-stamp void">DIBATALKAN</span>{% if note.void_reason %}<p class="dp-help" style="margin:6px 0 0">Alasan pembatalan: {{ note.void_reason }}{% if note.voided_at %} · {{ note.voided_at|date:"d M Y H:i" }}{% endif %}</p>{% endif %}{% endif %}
   </article>
   <aside class="dp-stack">{% include "merchant/_journal_card.html" %}  {% include "merchant/_audit_card.html" %}
   </aside>
 </div>
+{% if can_edit and note.status != 'void' %}<dialog id="cn-void" class="pd-dialog" aria-labelledby="cn-void-title">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="void">
+    <header><h2 id="cn-void-title">Batalkan nota kredit {{ note.number }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div><p class="dp-help">Jurnalnya dibalik dan barang yang sudah kembali ke stok dikeluarkan lagi. Nomornya tetap tercatat sebagai batal.</p>
+      <label class="field"><span>Alasan pembatalan</span><input type="text" name="reason" required minlength="5" maxlength="300" placeholder="Contoh: salah jumlah retur"></label></div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn btn-danger">Batalkan nota kredit</button></footer>
+  </form>
+</dialog>{% include "merchant/_dialog_js.html" %}{% endif %}
 {% endblock %}

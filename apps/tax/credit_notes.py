@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from apps.accounting.ledger import (
     CASH,
@@ -215,10 +216,14 @@ def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
 
 
 @transaction.atomic
-def void_credit_note(note, *, actor=None):
+def void_credit_note(note, *, actor=None, reason=None):
+    """Void a note: stock it put back leaves again, its entries are reversed. ``reason`` is required when a person
+    voids it from its page (``None`` = an automatic void by an import or a marketplace return)."""
     note = CreditNote.objects.select_for_update().get(pk=note.pk)
     if note.status == CreditNote.STATUS_VOID:
         return note
+    if reason is not None and len(reason.strip()) < 5:
+        raise CreditNoteError("Tulis alasan pembatalan nota kredit (minimal 5 huruf).")
     try:
         for line in note.items.filter(restock=True).select_related("product", "variant"):
             stock_out(store=note.store, product=line.product, variant=line.variant,
@@ -232,7 +237,8 @@ def void_credit_note(note, *, actor=None):
     except (LedgerError, StockError) as error:
         raise CreditNoteError(str(error)) from error
     note.status = CreditNote.STATUS_VOID
-    note.save(update_fields=["status"])
+    note.voided_at, note.voided_by, note.void_reason = timezone.now(), actor, (reason or "").strip()[:300]
+    note.save(update_fields=["status", "voided_at", "voided_by", "void_reason"])
     CustomerCredit.objects.filter(credit_note=note).update(voided=True)
     refresh_status_after_void(note.invoice)
     return note

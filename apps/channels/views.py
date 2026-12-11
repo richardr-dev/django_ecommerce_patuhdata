@@ -1139,9 +1139,11 @@ def merchant_invoice_delete(request, invoice_id):
         raise Http404
 
     inv_num = inv.number
-    if inv.status == Invoice.STATUS_DRAFT:
-        inv.delete()
-        messages.success(request, f"Draft invoice {inv_num} dihapus.")
+    if inv.status == Invoice.STATUS_DRAFT:   # it holds a number from the sequence: kept as void, never deleted
+        from django.utils import timezone as _tz
+        Invoice.objects.filter(pk=inv.pk).update(status=Invoice.STATUS_VOID, voided_at=_tz.now(),
+            voided_by=request.user, void_reason=(request.POST.get("reason") or "Draft dibuang")[:300])
+        messages.success(request, f"Draft invoice {inv_num} dibuang (nomornya tetap tercatat sebagai batal).")
         return redirect("merchant-sales-invoices")
     return _void_invoice_by_person(request, store, inv)
 
