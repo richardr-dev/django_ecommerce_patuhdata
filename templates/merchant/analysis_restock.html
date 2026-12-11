@@ -1,0 +1,44 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Prakiraan & restock{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Prakiraan &amp; restock</h1><p>Seberapa cepat tiap barang terjual, kapan stoknya habis, dan berapa yang perlu dipesan sekarang supaya tidak kehabisan.</p></div>
+  <div class="dp-actions">{% if full_books %}<a class="btn" href="{% url 'merchant-reorder' %}">Usulan pembelian</a>{% endif %}<a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
+{% include "merchant/_analysis_tabs.html" %}
+<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
+  hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
+  hx-trigger="input changed delay:400ms from:#an-q, change" hx-sync="this:replace">
+  <input type="hidden" name="status" value="{{ a.chosen }}">
+  <div class="bb-filter-top">
+    <div class="relative min-w-[220px] flex-1">
+      <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "search" %}</span>
+      <input type="search" id="an-q" name="q" value="{{ q }}" autocomplete="off" placeholder="Saring barang: nama atau SKU…" aria-label="Saring barang"
+        class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
+    </div>
+  </div>
+  <div class="bb-filter-rows">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Dasar perhitungan">
+      <span class="bb-filter-label">{% icon "calendar" %}Dasar</span>
+      <div class="bb-chips">{% for days, label in bases %}<label><input type="radio" name="dasar" value="{{ days }}" class="peer sr-only"{% if a.base == days %} checked{% endif %}><span class="bb-chip">Penjualan {{ label }} terakhir</span></label>{% endfor %}</div>
+    </div>
+    <div class="bb-filter-row" role="radiogroup" aria-label="Lama pengiriman supplier">
+      <span class="bb-filter-label">{% icon "truck" %}Barang datang</span>
+      <div class="bb-chips">{% for d in leads %}<label><input type="radio" name="lead" value="{{ d }}" class="peer sr-only"{% if a.lead == d %} checked{% endif %}><span class="bb-chip">{{ d }} hari</span></label>{% endfor %}<span class="bb-hint">setelah dipesan</span></div>
+    </div>
+    <div class="bb-filter-row" role="radiogroup" aria-label="Stok untuk berapa hari">
+      <span class="bb-filter-label">{% icon "box" %}Cukup untuk</span>
+      <div class="bb-chips">{% for d in covers %}<label><input type="radio" name="cover" value="{{ d }}" class="peer sr-only"{% if a.cover == d %} checked{% endif %}><span class="bb-chip">{{ d }} hari</span></label>{% endfor %}<span class="bb-hint">setelah barang datang</span></div>
+    </div>
+    {% if channel_choices|length > 1 %}
+    <div class="bb-filter-row" role="radiogroup" aria-label="Channel">
+      <span class="bb-filter-label">{% icon "store" %}Channel</span>
+      <div class="bb-chips">
+        <label><input type="radio" name="channel" value="" class="peer sr-only"{% if not channel %} checked{% endif %}><span class="bb-chip">Semua</span></label>
+        {% for code, label in channel_choices %}<label><input type="radio" name="channel" value="{{ code }}" class="peer sr-only"{% if channel == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</form>
+<div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_restock_body.html" %}</div>
+{% include "merchant/_analysis_script.html" %}
+{% endblock %}

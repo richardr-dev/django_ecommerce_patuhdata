@@ -94,3 +94,37 @@ class InsightTests(Base):
         csv = self.client.get(reverse("merchant-analysis-products") + "?format=csv&range=30d").content.decode("utf-8-sig")
         self.assertIn("A;Kabel;KBL;6", csv)
         self.assertIn("Kipas;KPS;5;200000", csv)
+
+    def test_restock_worked_example(self):
+        """Kabel sold 6 in the last 28 days = 0,21 a day. With 2 left it runs out in 9 days, before goods ordered
+        today arrive (14 days): order 0,21 x (14 + 30) = 9,4 → 10, less the 2 held = 8."""
+        InventoryLevel.objects.filter(product=self.kabel).update(on_hand=2)
+        a = insights.restock(self.store, {}, self.today)
+        kabel = next(r for r in a["rows"] if r["label"] == "Kabel")
+        self.assertEqual((kabel["units"], kabel["stock"], kabel["days"], kabel["state"], kabel["order"]),
+            (6, 2, 9, "segera", 8))
+        self.assertEqual(kabel["runs_out"], self.today + timedelta(days=9))
+        self.assertEqual(kabel["order_value"], D(480_000))      # 8 x 60.000
+        lampu = next(r for r in a["rows"] if r["label"] == "Lampu")
+        self.assertEqual(lampu["state"], "berlebih")             # 97 left at 2 per 28 days
+        self.assertEqual(a["rows"][0]["label"], "Kabel")         # soonest to run out first
+        longer = insights.restock(self.store, {"lead": "7", "cover": "14"}, self.today)
+        self.assertEqual(next(r for r in longer["rows"] if r["label"] == "Kabel")["order"], 3)   # ceil(4,5) - 2
+        self.assertEqual(len(a["weeks"]["weeks"]), 16)
+        self.assertEqual(a["weeks"]["per_week"], D(175_000))     # 700.000 before PPN in 28 days, x 7 / 28
+
+    def test_overview_collects_one_number_from_every_page(self):
+        InventoryLevel.objects.filter(product=self.kabel).update(on_hand=0)
+        a = insights.overview(self.store, {"range": "30d"}, self.today)
+        self.assertEqual((a["net"], a["invoices"], a["active"], a["out"]), (D(700_000), 3, 2, 1))
+        self.assertEqual(a["top_product"]["label"], "Kabel")
+        self.assertEqual((a["pair"]["a"], a["pair"]["b"]), ("Kabel", "Lampu"))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-overview"))
+        self.assertContains(page, "Ringkasan analisis")
+        self.assertContains(page, "1 habis")
+        self.assertContains(page, reverse("merchant-analysis-restock") + "?status=habis")
+        restock = self.client.get(reverse("merchant-analysis-restock") + "?status=habis")
+        self.assertContains(restock, "sudah habis")
+        csv = self.client.get(reverse("merchant-analysis-restock") + "?format=csv").content.decode("utf-8-sig")
+        self.assertIn("Kabel;KBL;Habis;6", csv)

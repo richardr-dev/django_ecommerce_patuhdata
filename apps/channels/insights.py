@@ -345,3 +345,143 @@ def baskets(store, params, today=None):
     rows.sort(key=lambda r: (-r["together"], -r["lift"], r["a"]))
     return {"start": start, "end": end, "label": label, "rows": rows[:50], "pairs": len(rows), "invoices": total,
         "multi": multi, "multi_pct": _pct(multi, total), "products": len(singles)}
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Forecast and restock
+
+BASES = [(28, "4 minggu"), (56, "8 minggu"), (91, "13 minggu")]
+RESTOCK_STATES = [("habis", "Habis"), ("segera", "Segera habis"), ("aman", "Aman"), ("berlebih", "Berlebih")]
+OVERSTOCK_DAYS = 180
+
+
+def _incoming(store):
+    """Units still to arrive on open purchase orders, per sales_detail key."""
+    from django.db.models import F, Sum
+
+    from apps.accounting.models import PurchaseOrderLine
+    from apps.accounting.reordering import OPEN_PO
+    out = {}
+    for product_id, variant_id, units in PurchaseOrderLine.objects.filter(po__store=store,
+            po__status__in=OPEN_PO).values_list("product_id", "variant_id").annotate(
+            n=Sum(F("quantity") - F("received_quantity"))):
+        if units and units > 0:
+            key = ("v", variant_id) if variant_id else ("p", product_id)
+            out[key] = out.get(key, 0) + int(units)
+    return out
+
+
+def _int(value, default, allowed):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return default
+    return value if value in allowed else default
+
+
+def restock(store, params, today=None):
+    """Sales speed per item over the last ``dasar`` days (net of returns), the day its stock (with open purchase
+    orders) runs out, and what to order to cover ``lead`` days of waiting plus ``cover`` days after the goods
+    arrive. Plus a weekly sales forecast for the next 4 weeks from the same base."""
+    today = today or timezone.localdate()
+    base = _int(params.get("dasar"), 28, {b for b, _ in BASES})
+    lead = _int(params.get("lead"), 14, {7, 14, 21, 30, 45, 60})
+    cover = _int(params.get("cover"), 30, {14, 30, 45, 60, 90})
+    channel = params.get("channel") or ""
+    start = today - datetime.timedelta(days=base - 1)
+    half = start + datetime.timedelta(days=base // 2)
+    report = sales_detail.build(store, start, today, group="barang", channel=channel)
+    early = {row.key: row.quantity for row in sales_detail.build(store, start, half - datetime.timedelta(days=1),
+        group="barang", channel=channel)["rows"]}
+    stock, incoming = _stock_by_key(store), _incoming(store)
+    q = (params.get("q") or "").strip().lower()
+    rows = []
+    for row in report["rows"]:
+        if row.key[0] not in ("v", "p") or row.quantity <= 0:
+            continue
+        if q and q not in row.label.lower() and q not in (row.sub or "").lower():
+            continue
+        speed = row.quantity / base
+        on_hand, cost = stock.get(row.key, (None, None))
+        if on_hand is None:
+            continue                                   # untracked item: nothing to run out of
+        coming = incoming.get(row.key, 0)
+        have = on_hand + coming
+        days = int(have / speed) if speed else None
+        need = math.ceil(speed * (lead + cover)) - have
+        first, second = early.get(row.key, ZERO), row.quantity - early.get(row.key, ZERO)
+        trend = _delta(second, first) if first else None
+        state = ("habis" if on_hand <= 0 and not coming else "segera" if days is not None and days < lead
+            else "berlebih" if days is not None and days > OVERSTOCK_DAYS else "aman")
+        rows.append({"label": row.label, "sku": row.sub, "units": row.quantity,
+            "speed": speed.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "week": math.ceil(speed * 7),
+            "stock": on_hand, "incoming": coming, "days": days,
+            "runs_out": today + datetime.timedelta(days=days) if state != "habis" and days is not None
+                and days < 3650 else None,
+            "order": max(0, need), "order_value": max(0, need) * (cost or ZERO), "no_cost": cost is None,
+            "trend": trend, "state": state})
+    order_rank = {"habis": 0, "segera": 1, "aman": 2, "berlebih": 3}
+    rows.sort(key=lambda r: (order_rank[r["state"]], r["days"] if r["days"] is not None else 10 ** 6, -r["units"]))
+    counts = Counter(r["state"] for r in rows)
+    chosen = params.get("status") or ""
+    shown = [r for r in rows if not chosen or r["state"] == chosen]
+    return {"start": start, "end": today, "label": f"{base} hari terakhir", "base": base, "lead": lead,
+        "cover": cover, "rows": shown, "all": len(rows), "chosen": chosen,
+        "states": [{"code": c, "label": t, "count": counts.get(c, 0)} for c, t in RESTOCK_STATES],
+        "to_order": sum(1 for r in rows if r["order"]), "order_value": sum((r["order_value"] for r in rows), ZERO),
+        "weeks": _weekly_forecast(store, today, base, channel)}
+
+
+def _weekly_forecast(store, today, base, channel):
+    """The last 12 weeks of net sales (Monday weeks) and the next 4 at the average of the last ``base`` days."""
+    monday = today - datetime.timedelta(days=today.weekday())
+    first = monday - datetime.timedelta(weeks=11)
+    totals = defaultdict(lambda: ZERO)
+    for day, subtotal, discount in _invoices(store, first, today, channel).values_list("issued_on", "subtotal",
+            "discount"):
+        totals[day - datetime.timedelta(days=day.weekday())] += (subtotal or ZERO) - (discount or ZERO)
+    recent = _invoices(store, today - datetime.timedelta(days=base - 1), today, channel).values_list("subtotal",
+        "discount")
+    per_week = sum(((s or ZERO) - (d or ZERO) for s, d in recent), ZERO) * 7 / base
+    per_week = per_week.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    weeks = [{"start": first + datetime.timedelta(weeks=i), "value": totals[first + datetime.timedelta(weeks=i)],
+        "forecast": False, "partial": first + datetime.timedelta(weeks=i) == monday} for i in range(12)]
+    weeks += [{"start": monday + datetime.timedelta(weeks=i), "value": per_week, "forecast": True, "partial": False}
+        for i in range(1, 5)]
+    peak = max((w["value"] for w in weeks), default=ZERO) or 1
+    for w in weeks:
+        w["height"] = _pct(w["value"], peak) if w["value"] > 0 else 0.0
+        w["label"] = f"{w['start'].day} {MONTHS[w['start'].month - 1]}"
+    return {"weeks": weeks, "per_week": per_week, "next4": per_week * 4, "peak": peak}
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Owner overview: one number from each page
+
+def overview(store, params, today=None):
+    from . import size_analysis
+    today = today or timezone.localdate()
+    params = {**{k: params.get(k) for k in ("range", "date_from", "date_to", "channel")}}
+    prod = products(store, params, today)
+    cust = customers(store, params, today)
+    sizes = size_analysis.analyze(store, params, today)
+    times = timing(store, params, today)
+    stock = restock(store, {"channel": params.get("channel")}, today)
+    pairs = baskets(store, params, today)
+    states = {s["code"]: s["count"] for s in stock["states"]}
+    segments = {s["code"]: s for s in cust["segments"]}
+    invoices = _invoices(store, prod["start"], prod["end"], params.get("channel") or "").count()
+    top_product = prod["rows"][0] if prod["rows"] else None
+    return {"start": prod["start"], "end": prod["end"], "label": prod["label"], "net": prod["net"],
+        "profit": prod["profit"], "margin": prod["margin"], "invoices": invoices,
+        "basket": (prod["net"] / invoices).quantize(Decimal(1), rounding=ROUND_HALF_UP) if invoices else ZERO,
+        "units": prod["units"], "change": sizes["change"] if sizes["measure"] == "unit" else None,
+        "top_product": top_product, "a_items": prod["classes"][0]["items"], "a_share": prod["classes"][0]["share_net"],
+        "dead_value": prod["dead_value"], "dead_count": prod["dead_count"],
+        "top_size": sizes["top"] if sizes["dim"] == "ukuran" else None,
+        "active": cust["active"], "new": cust["new"], "repeat_pct": cust["repeat_pct"],
+        "risk": segments["berisiko"]["count"] + segments["tidur"]["count"], "champions": segments["juara"]["count"],
+        "best_day": times["best_day"], "best_hour": times["best_hour"],
+        "out": states.get("habis", 0), "soon": states.get("segera", 0), "to_order": stock["to_order"],
+        "order_value": stock["order_value"], "next4": stock["weeks"]["next4"],
+        "pair": pairs["rows"][0] if pairs["rows"] else None, "weeks": stock["weeks"]}

@@ -2463,3 +2463,14 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .an-hourticks{display:flex;gap:2px;margin:4px 16px 16px}
 .an-hourticks span{flex:1 1 0;font-size:10.5px;color:#5b7186;text-align:left}
 .an-hours td{min-width:26px}
+/* Analisis: overview cards, forecast bars */
+.an-cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));margin-bottom:20px}
+.an-card{display:flex;flex-direction:column;gap:6px;padding:18px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #d6e6f0;color:#012441;min-height:150px}
+.an-card:hover{box-shadow:inset 0 0 0 1px #0b6fb8}
+.an-card small{font-size:12px;font-weight:600;color:#5b7186;text-transform:uppercase;letter-spacing:.04em}
+.an-card strong{font-size:18px;line-height:1.3}
+.an-card span{font-size:13px;color:#5b7186}
+.an-card em{margin-top:auto;font-style:normal;font-size:13px;font-weight:600;color:#0b6fb8}
+.sa-col > span.is-forecast{background:repeating-linear-gradient(45deg,#7fbde6 0 4px,#e3f1fb 4px 8px);box-shadow:inset 0 0 0 1px #3d95d1}
+.sa-legend .an-fc{background:repeating-linear-gradient(45deg,#7fbde6 0 3px,#e3f1fb 3px 6px)}
+.tile.an-tile-picked{box-shadow:inset 0 0 0 2px #0b6fb8}

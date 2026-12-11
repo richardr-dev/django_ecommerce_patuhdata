@@ -1069,6 +1069,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `create_sales_invoice` sits at 12:00 of its date, so never read `Order.created_at` as an hour), **keranjang/**
   (product pairs on one invoice, min 2 together, invoices over 30 products left out, A→B %, lift). "Analitik penjualan"
   moved into the Analisis group. `sales_detail.invoices` now also leaves draft invoices out and takes `channel=`.
+  **Ringkasan analisis** `/books/analisis/` (`insights.overview`: one figure from each page, cards linking to it,
+  weekly chart with the 4-week forecast) and **Prakiraan & restock** `/books/analisis/restock/` (`insights.restock`,
+  `?dasar=28|56|91&lead=&cover=&status=habis|segera|aman|berlebih`: speed per item net of returns, stock + open
+  purchase-order units, run-out date, order = ceil(speed x (lead + cover)) − stock − on order, valued at cost; trend =
+  second half of the base vs the first; weekly forecast = the base's average, no seasonality; items without a stock
+  record are left out); worked examples in `tests/test_insights.py`. Links to full-package pages (Usulan pembelian,
+  Penjualan rinci) show only with `full_books`.
   A new analysis page: service in `insights.py`, entry in `ANALYSIS_PAGES` / `ANALYSIS_TABS`, a URL, a sidebar link.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns
   when marketplace fees were not imported and when sold products have no cost price: never show a

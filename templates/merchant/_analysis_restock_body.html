@@ -1,0 +1,24 @@
+{% load books %}
+<div class="tiles">
+  {% for s in a.states %}<a href="#" data-set="status" data-value="{{ s.code }}" class="tile{% if forloop.first %} accent{% endif %}{% if a.chosen == s.code %} an-tile-picked{% endif %}"><small>{{ s.label }}</small><strong>{{ s.count }}</strong><span>{% if s.code == "habis" %}barang laku yang stoknya 0{% elif s.code == "segera" %}habis sebelum barang baru datang ({{ a.lead }} hari){% elif s.code == "aman" %}cukup sampai barang baru datang{% else %}stok lebih dari {{ 180 }} hari{% endif %}</span></a>{% endfor %}
+</div>
+<p class="mt-3 text-sm text-slate-600">Perlu dipesan: <b>{{ a.to_order }} barang</b>, senilai sekitar <b>{{ a.order_value|rp }}</b> (harga pokok). Saran = penjualan per hari × ({{ a.lead }} hari menunggu + {{ a.cover }} hari) − stok − barang yang sudah dipesan.{% if a.chosen %} <a href="#" data-set="status" data-value="{{ a.chosen }}" class="font-semibold text-blue-700">Tampilkan semua status</a>{% endif %}</p>
+
+{% include "merchant/_analysis_weeks.html" with w=a.weeks base_label=a.label %}
+
+<section class="panel">
+  <header><div><h2>Barang laku, urut dari yang paling cepat habis</h2><p>Dihitung dari penjualan {{ a.label }} (setelah retur). Barang tanpa catatan stok tidak dihitung.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th>Status</th><th class="num">Terjual</th><th class="num">Per minggu</th><th class="num">Tren</th><th class="num">Stok</th><th class="num">Dipesan</th><th class="num">Habis sekitar</th><th class="num">Saran pesan</th></tr></thead><tbody>
+    {% for r in a.rows %}<tr>
+      <td><b class="text-slate-900">{{ r.label }}</b><small>{{ r.sku }}</small></td>
+      <td><span class="pill pill-{% if r.state == 'habis' %}overdue{% elif r.state == 'segera' %}partial{% elif r.state == 'berlebih' %}draft{% else %}paid{% endif %}">{% if r.state == 'habis' %}Habis{% elif r.state == 'segera' %}Segera habis{% elif r.state == 'berlebih' %}Berlebih{% else %}Aman{% endif %}</span></td>
+      <td class="num">{{ r.units|floatformat:"0g" }}</td>
+      <td class="num">{{ r.week }}</td>
+      <td class="num">{% if r.trend is None %}<span class="text-slate-400">-</span>{% elif r.trend >= 0 %}<span class="sa-up">▲ {{ r.trend|floatformat:"0" }}%</span>{% else %}<span class="sa-down">▼ {{ r.trend|floatformat:"0"|cut:"-" }}%</span>{% endif %}</td>
+      <td class="num">{{ r.stock|floatformat:"0g" }}</td>
+      <td class="num">{% if r.incoming %}{{ r.incoming|floatformat:"0g" }}{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
+      <td class="num">{% if r.runs_out %}{{ r.runs_out|date:"d M Y" }}<small>{{ r.days }} hari lagi</small>{% elif r.state == "habis" %}<span class="neg">sudah habis</span>{% else %}-{% endif %}</td>
+      <td class="num">{% if r.order %}<b>{{ r.order|floatformat:"0g" }}</b>{% if not r.no_cost %}<small>{{ r.order_value|rp }}</small>{% endif %}{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="9" class="!py-8 text-center text-slate-400">Belum ada barang ber-stok yang terjual pada dasar perhitungan ini.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<p class="px-1 text-xs text-slate-500">Tren = penjualan paruh kedua dibanding paruh pertama dasar perhitungan. Perkiraan memakai rata-rata sederhana, tanpa musim atau promo: sesuaikan bila ada kampanye.{% if full_books %} Untuk membuat pesanan pembelian, atur stok minimum di <a href="{% url 'merchant-reorder' %}" class="text-blue-700">Usulan pembelian</a>.{% endif %}</p>

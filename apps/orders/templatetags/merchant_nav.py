@@ -42,11 +42,13 @@ NAV = [
     # page with a daily / weekly / monthly trend.
     ("Analisis", [
         Group("Analisis", "bar-chart", [
+            Link("Ringkasan analisis", "merchant-analysis-overview", match=("=/books/analisis/",)),
             Link("Ukuran & varian terlaris", "merchant-size-analysis"),
             Link("Produk: ABC & margin", "merchant-analysis-products"),
             Link("Pelanggan: RFM & retensi", "merchant-analysis-customers"),
             Link("Jam & hari ramai", "merchant-analysis-timing"),
             Link("Sering dibeli bersamaan", "merchant-analysis-baskets"),
+            Link("Prakiraan & restock", "merchant-analysis-restock"),
             Link("Analitik penjualan", "merchant-sales-analytics"),
         ]),
     ]),
@@ -244,7 +246,7 @@ NAV = [
 # "Menu ringkas" (the default sidebar): the pages a small company uses every week. Everything else is one
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
-    "Analisis": {"Ukuran & varian terlaris", "Produk: ABC & margin", "Pelanggan: RFM & retensi"},
+    "Analisis": {"Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
     "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},

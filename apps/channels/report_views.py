@@ -334,11 +334,13 @@ def merchant_size_analysis(request):
 
 # The Analisis section: one tab strip over every analysis page (templates/merchant/_analysis_tabs.html).
 ANALYSIS_TABS = [
+    ("merchant-analysis-overview", "Ringkasan"),
     ("merchant-size-analysis", "Ukuran & varian"),
     ("merchant-analysis-products", "Produk: ABC & margin"),
     ("merchant-analysis-customers", "Pelanggan: RFM & retensi"),
     ("merchant-analysis-timing", "Jam & hari ramai"),
     ("merchant-analysis-baskets", "Sering dibeli bersamaan"),
+    ("merchant-analysis-restock", "Prakiraan & restock"),
     ("merchant-sales-analytics", "Analitik penjualan"),
 ]
 
@@ -348,7 +350,14 @@ ANALYSIS_PAGES = {
     "customers": ("customers", "merchant/analysis_customers.html", "merchant/_analysis_customers_body.html"),
     "timing": ("timing", "merchant/analysis_timing.html", "merchant/_analysis_timing_body.html"),
     "baskets": ("baskets", "merchant/analysis_baskets.html", "merchant/_analysis_baskets_body.html"),
+    "restock": ("restock", "merchant/analysis_restock.html", "merchant/_analysis_restock_body.html"),
+    "overview": ("overview", "merchant/analysis_overview.html", "merchant/_analysis_overview_body.html"),
 }
+
+
+def insights_states():
+    from .insights import RESTOCK_STATES
+    return RESTOCK_STATES
 
 
 def _analysis_csv(page, data):
@@ -375,6 +384,22 @@ def _analysis_csv(page, data):
         for b in data["listed"]:
             w.writerow([b["name"], b["phone"], labels[b["segment"]], b["last"].isoformat(), b["days"], b["count"],
                 b["value"], b["avg"], b["r"], b["f"], b["m"]])
+    elif page == "restock":
+        w.writerow(["Barang", "SKU", "Status", f"Terjual {data['base']} hari", "Per hari", "Stok", "Dalam pesanan",
+            "Cukup (hari)", "Habis sekitar", "Saran pesan", "Nilai saran (harga pokok)", "Tren (%)"])
+        labels = dict(insights_states())
+        for r in data["rows"]:
+            w.writerow([r["label"], r["sku"], labels[r["state"]], r["units"], r["speed"], r["stock"], r["incoming"],
+                "" if r["days"] is None else r["days"], r["runs_out"].isoformat() if r["runs_out"] else "",
+                r["order"], r["order_value"], "" if r["trend"] is None else f'{r["trend"]:.0f}'])
+    elif page == "overview":
+        w.writerow(["Ukuran", "Nilai"])
+        for label, value in (("Periode", f"{data['start']} - {data['end']}"), ("Penjualan bersih", data["net"]),
+                ("Laba kotor", data["profit"]), ("Invoice", data["invoices"]), ("Rata-rata per invoice", data["basket"]),
+                ("Pembeli aktif", data["active"]), ("Kembali membeli (%)", f'{data["repeat_pct"]:.0f}'),
+                ("Berisiko + tertidur", data["risk"]), ("Barang habis", data["out"]), ("Segera habis", data["soon"]),
+                ("Perkiraan 4 minggu ke depan", data["next4"]), ("Stok tidak laku", data["dead_value"])):
+            w.writerow([label, value])
     elif page == "timing":
         w.writerow(["Hari"] + [f"{h:02d}" for h in range(24)] + ["Jumlah"])
         for row in data["rows"]:
@@ -394,6 +419,7 @@ def merchant_analysis(request, page):
     from django.http import Http404
 
     from apps.accounting.views import render_partial
+    from apps.billing import modules
 
     from . import insights, size_analysis
 
@@ -408,9 +434,12 @@ def merchant_analysis(request, page):
     used = set(Invoice.objects.filter(store=store).values_list("order__channel", flat=True))
     names = dict(Order.CHANNELS)
     default_range = "" if request.GET.get("date_from") else ("90d" if page == "baskets" else "30d")
+    extra = {}
+    if page == "restock":
+        extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
     return render_partial(request, template, partial, _merchant_context(request, store, a=data, page=page,
         presets=size_analysis.PRESETS, range_preset=request.GET.get("range") or default_range,
         date_from=request.GET.get("date_from", ""), date_to=request.GET.get("date_to", ""),
         channel=request.GET.get("channel", ""), q=request.GET.get("q", ""), ukur=request.GET.get("ukur", ""),
         channel_choices=[(c, names.get(c, c)) for c, _ in Order.CHANNELS if c in used],
-        analysis_url=request.path, timing_measures=[("invoice", "Jumlah invoice"), ("omzet", "Omzet")]))
+        analysis_url=request.path, full_books=modules.full_books(store), timing_measures=[("invoice", "Jumlah invoice"), ("omzet", "Omzet")], **extra))
