@@ -1,0 +1,11 @@
+{% load books %}{# One artikel's size run in the side panel, one row per size (size_runs.build → articles). #}
+{% for r in rows %}<div class="run-sizes">
+  <p class="run-sizes-head">{% if rows|length > 1 %}<b>{{ r.colour|default:r.product }}</b> · {% endif %}{{ r.units|floatformat:"0g" }} terjual, stok {{ r.stock|floatformat:"0g" }}{% if r.sell_through is not None %}, sell-through {{ r.sell_through|floatformat:"0" }}%{% endif %}{% if r.few %} · data masih sedikit{% endif %}</p>
+  {% if r.broken %}<p class="run-broken">Ukuran putus: {{ r.broken_text }} habis, padahal {{ r.at_risk|floatformat:"0" }}% penjualan artikel ini dari ukuran itu.</p>{% endif %}
+  <table class="dd-table"><thead><tr><th>Ukuran</th><th class="num">Terjual</th><th>Porsi</th><th class="num">Stok</th><th class="num">Sell-through</th><th class="num">Seri {{ seri }}</th></tr></thead><tbody>
+    {% for z in r.sizes %}<tr><td><b{% if z.out %} class="stock-minus"{% endif %}>{{ z.size }}</b></td><td class="num">{{ z.units|floatformat:"0g" }}</td>
+      <td><span class="dd-bar"><i style="width:{{ z.bar|stringformat:'s' }}%"></i></span> <small>{{ z.share|floatformat:"0" }}%</small></td>
+      <td class="num">{% if z.stock is None %}-{% elif z.out %}<b class="stock-minus">habis</b>{% else %}{{ z.stock }}{% endif %}</td>
+      <td class="num">{% if z.sell_through is None %}-{% else %}{{ z.sell_through|floatformat:"0" }}%{% endif %}</td>
+      <td class="num"><b>{{ z.seri }}</b></td></tr>{% endfor %}
+  </tbody></table></div>{% endfor %}

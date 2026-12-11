@@ -154,5 +154,15 @@
     <div class="dash-forecast"><b>{{ x.restock.weeks.next4|rp }}</b><span>{{ x.restock.weeks.per_week|rp }} per minggu{% if x.restock.weeks.seasonal %}, mengikuti pola tahun lalu{% endif %}</span></div>
   </section>
 </div>{% endif %}
+{% if runs and runs.articles %}<div class="dash-grid">
+  <section class="panel dash-span3" id="kurva-ukuran">
+    <header><div><h2>Kurva ukuran per artikel</h2><p>Artikel = satu produk dalam satu warna. Batang = porsi tiap ukuran dari yang terjual; ukuran merah sudah habis.{% if runs.sell_through is not None %} Sell-through semua artikel {{ runs.sell_through|floatformat:"0" }}%: dari {{ runs.units|add:runs.stock|floatformat:"0g" }} potong (terjual + stok), {{ runs.units|floatformat:"0g" }} terjual.{% endif %}</p></div>
+      <label class="dash-inline"><span>Pesan per</span><select name="seri" form="an-form">{% for n in runs.series %}<option value="{{ n }}"{% if runs.seri == n %} selected{% endif %}>Seri {{ n }} potong</option>{% endfor %}</select></label></header>
+    {% if runs.broken %}<div class="run-alert"><b>{{ runs.broken|length }} artikel ukuran putus.</b> Ukuran yang masih laku sudah habis padahal ukuran lain masih ada: pembeli ukuran itu pergi.
+      <ul>{% for r in runs.broken_shown %}<li><a href="#" data-detail="{{ r.detail }}" data-value="{{ r.detail_value }}">{{ r.label }}</a>: habis {{ r.broken_text }} <small>({{ r.at_risk|floatformat:"0" }}% penjualannya)</small></li>{% endfor %}</ul></div>{% endif %}
+    {% include "merchant/_dash_runs_table.html" with rows=runs.shown seri=runs.seri %}
+    {% if runs.count > runs.shown|length %}<a href="#" class="dash-more" data-detail="list" data-value="artikel">Lihat semua {{ runs.count }} artikel →</a>{% endif %}
+  </section>
+</div>{% endif %}
 </section>
 {% endif %}{% endwith %}

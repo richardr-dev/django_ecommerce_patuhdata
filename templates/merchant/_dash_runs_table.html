@@ -1,0 +1,11 @@
+{% load books %}{# Kurva ukuran per artikel (size_runs.build): rows = articles, seri = pieces per pack. #}
+<div class="scroll-x"><table class="tbl run-table"><thead><tr><th>Artikel</th><th class="num">Terjual</th><th class="num">Stok</th><th class="num" title="Terjual ÷ (terjual + stok sekarang)">Sell-through</th><th>Kurva ukuran</th><th>Seri {{ seri }}</th></tr></thead><tbody>
+  {% for r in rows %}<tr>
+    <td data-no-row><a href="#" class="sa-key" data-detail="{{ r.detail }}" data-value="{{ r.detail_value }}">{{ r.label }}</a>{% if r.broken %}<span class="run-broken">Ukuran putus: {{ r.broken_text }}</span>{% endif %}</td>
+    <td class="num"><b>{{ r.units|floatformat:"0g" }}</b></td>
+    <td class="num">{{ r.stock|floatformat:"0g" }}</td>
+    <td class="num">{% if r.sell_through is None %}-{% else %}{{ r.sell_through|floatformat:"0" }}%{% endif %}</td>
+    <td><div class="run-curve" role="img" aria-label="Kurva ukuran {{ r.label }}">{% for z in r.sizes %}<span data-tip="Ukuran {{ z.size }} · {{ z.units|floatformat:'0g' }} terjual ({{ z.share|floatformat:'0' }}%) · stok {% if z.stock is None %}-{% else %}{{ z.stock }}{% endif %}{% if z.sell_through is not None %} · sell-through {{ z.sell_through|floatformat:'0' }}%{% endif %}"{% if z.out %} class="is-out"{% endif %}><em><i style="height:{{ z.bar|stringformat:'s' }}%"></i></em><small>{{ z.size }}</small></span>{% endfor %}</div></td>
+    <td>{% if r.seri_text %}<span class="run-seri">{{ r.seri_text }}</span>{% if r.few %}<small class="block text-slate-500">data masih sedikit</small>{% endif %}{% else %}-{% endif %}</td>
+  </tr>{% endfor %}
+</tbody></table></div>

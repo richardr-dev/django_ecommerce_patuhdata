@@ -340,3 +340,43 @@ class RetailVariantTests(Base):
         self.assertIn("Matriks gilingan × ukuran", page)
         self.assertNotIn("Warna terlaris", page)
         self.assertNotIn("Tanpa varian", page)
+
+
+class SizeRunTests(SizeAnalysisTests):
+    """Kurva ukuran & ukuran putus, worked example. On top of the sales above, the last 17 Hitam 42 sell today, so
+    Hitam sold 40 x1, 41 x5, 42 x20 = 26 in 30 days and 42 is gone while 40 and 41 are still on the shelf.
+    Seri 12 by share: 42 = 76,9% → 9,23, 41 = 19,2% → 2,31, 40 = 3,8% → 0,46; whole parts 9 + 2 + 0 = 11, the one
+    piece left goes to the biggest remainder (40: 0,46), so 40:1 · 41:2 · 42:9. 42 is ukuran putus with 77% of the
+    artikel's sales at risk."""
+
+    def test_size_curve_seri_and_broken_size_run(self):
+        from apps.channels import size_runs
+        self.sell([(("Hitam", "42"), 17)])
+        data = size_runs.build(self.store, {"range": "30d"}, self.today)
+        hitam = next(a for a in data["articles"] if a["colour"] == "Hitam")
+        self.assertEqual((hitam["label"], hitam["units"]), ("Sepatu · Hitam", 26))
+        self.assertEqual([z["size"] for z in hitam["sizes"]], ["40", "41", "42"])
+        self.assertEqual(hitam["seri_text"], "40:1 · 41:2 · 42:9")
+        self.assertEqual(hitam["broken_text"], "42")
+        self.assertAlmostEqual(hitam["at_risk"], 76.92, places=1)
+        forty_two = hitam["sizes"][2]
+        self.assertEqual((forty_two["stock"], forty_two["sell_through"]), (0, 100.0))
+        self.assertEqual([a["label"] for a in data["broken"]], ["Sepatu · Hitam"])
+        putih = next(a for a in data["articles"] if a["colour"] == "Putih")
+        self.assertEqual((putih["units"], putih["broken"], putih["seri_text"]), (2, [], "41:12"))
+        self.assertTrue(putih["few"])                                   # 2 sold: too little to trust
+        self.assertEqual(size_runs.build(self.store, {"range": "30d", "seri": "6"}, self.today)["articles"][0][
+            "seri_text"], "41:1 · 42:5")                                  # 6 x 3,8% = 0,23: 40 gets none
+        self.assertEqual(size_runs.seri({"S": 1, "M": 1, "L": 1}, 12), {"S": 4, "M": 4, "L": 4})
+        self.client.force_login(self.owner)
+        url = reverse("merchant-analysis-dashboard") + "?range=30d"
+        page = self.client.get(url).content.decode()
+        self.assertIn("Kurva ukuran per artikel", page)
+        self.assertIn("1 artikel ukuran putus", page)
+        drawer = self.client.get(url + f"&detail=produk,warna&dv={self.sepatu.pk}|Hitam").content.decode()
+        self.assertIn("Kurva ukuran & stok per ukuran", drawer)
+        self.assertNotIn("Ukuran untuk warna", drawer)                 # the size run already shows it
+        listing = self.client.get(url + "&detail=list&dv=artikel").content.decode()
+        self.assertIn("Kurva ukuran semua artikel", listing)
+        kaos_only = self.client.get(url + f"&produk={self.kaos.pk}").content.decode()
+        self.assertNotIn("Kurva ukuran per artikel", kaos_only)      # nothing sold in sizes: no panel

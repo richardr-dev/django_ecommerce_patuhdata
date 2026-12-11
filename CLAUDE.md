@@ -1185,6 +1185,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   variant is named from the parts it has (`dashboard.variant_name`: "Bubuk / 250 g", never "Tanpa varian / …") and
   opens by its id (`data-detail="varian"`, filter `varian=<id>`, hidden field in the form, pill "Varian …");
   `colour_of` / `size_of` split an older "Hitam / 41" name only when the variant has no attributes.
+  **Kurva ukuran & ukuran putus** (2026-12-11, user: "universal, but mainly fashion, especially shoes";
+  `channels/size_runs.py`, panel `#kurva-ukuran` in the Dasbor's Stok section, `_dash_runs_table.html`, side panel
+  `_dash_run_sizes.html`; `SizeRunTests` in `tests/test_size_analysis.py` with the worked example). Per **artikel** =
+  product × colour (no colour: the product), under every Dasbor filter, from the same invoice lines, stock = free
+  units now (`stock − reserved`) of each active size: units per size and their share (the size curve), sell-through
+  = sold ÷ (sold + stock), and a **seri** (`?seri=6|12|24`, select in the panel header, default 12) splitting N pieces
+  over the sizes by share with largest remainder (`size_runs.seri`); under `MIN_UNITS` (6) sold it says "data masih
+  sedikit". **Ukuran putus**: a size with no free stock that sold in the period while the artikel still holds other
+  sizes; listed biggest risk first (share of the artikel's sales × units). Clicking an artikel opens its side panel
+  (`produk,warna`) with one row per size; "Lihat semua n artikel" is `detail=list&dv=artikel`. Shown only when
+  something sold has a size (`has_size`). Books nothing.
   **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.

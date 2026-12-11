@@ -1,10 +1,13 @@
 {% load books %}{# The Dasbor's side panel (report_views._dashboard_detail): one item, or a card's full list. #}
 <header class="dd-head">
-  <div><span class="pg-kicker">{% if mode == "list" %}Daftar lengkap{% else %}{{ kind }}{% endif %} · {{ a.label }}</span>
+  <div><span class="pg-kicker">{% if mode == "list" or mode == "runs" %}Daftar lengkap{% else %}{{ kind }}{% endif %} · {% if mode == "runs" %}{{ runs.label }}{% else %}{{ a.label }}{% endif %}</span>
     <h2>{{ title }}</h2></div>
   <button type="button" class="dd-close" data-dd-close aria-label="Tutup">×</button>
 </header>
-{% if mode == "list" %}
+{% if mode == "runs" %}
+  <p class="dd-note">{{ runs.count }} artikel (produk per warna) yang dijual per ukuran. Seri {{ runs.seri }} = berapa potong tiap ukuran bila memesan {{ runs.seri }} potong, mengikuti penjualan. Klik satu artikel untuk rinciannya.</p>
+  {% include "merchant/_dash_runs_table.html" with rows=runs.articles seri=runs.seri %}
+{% elif mode == "list" %}
   <p class="dd-note">{{ rows|length }} baris, diurutkan dari {{ a.measure_word }}. Klik satu baris untuk melihat rinciannya.</p>
   <ol class="dash-list dash-ranked dd-list">{% for r in rows %}
     {% if dim == "variant" %}<li><a href="#" class="dash-row" {% if r.is_variant %}data-detail="varian" data-value="{{ r.variant_id }}"{% else %}data-detail="produk" data-value="{{ r.product_id }}"{% endif %}>
@@ -26,11 +29,14 @@
   <p class="dd-note">Penjualan per {{ a.grain_label|lower|cut:"an" }}{% if a.best_bucket %}, tertinggi {{ a.best_bucket.label }}{% endif %}.</p>
 
   {% if has_variants %}{% if "ukuran" in fields and "warna" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Warna di ukuran "|add:title b=a.breakdowns.colour %}{% endif %}
-  {% if "warna" in fields and "ukuran" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Ukuran untuk warna "|add:title b=a.size_split %}{% endif %}
-  {% if "warna" not in fields and "ukuran" not in fields and "varian" not in fields %}<section class="dd-block"><h3>Warna × ukuran <small>unit terjual</small></h3>
+  {% if "warna" in fields and "ukuran" not in fields and not runs.articles %}{% include "merchant/_dash_detail_block.html" with h="Ukuran untuk warna "|add:title b=a.size_split %}{% endif %}
+  {% if a.grid and "warna" not in fields and "ukuran" not in fields and "varian" not in fields %}<section class="dd-block"><h3>{{ a.rows_label }} × {{ a.cols_label|lower }} <small>unit terjual</small></h3>
     <div class="scroll-x"><table class="sa-heat dash-heat dd-heat"><thead><tr><th scope="col"></th>{% for z in a.sizes %}<th scope="col">{{ z }}</th>{% endfor %}<th scope="col" class="num">Jumlah</th></tr></thead><tbody>
       {% for g in a.grid %}<tr><th scope="row">{{ g.colour }}</th>{% for c in g.cells %}<td class="l{{ c.level }}">{{ c.short }}</td>{% endfor %}<td class="num"><b>{% if a.measure == "unit" %}{{ g.total|floatformat:"0g" }}{% else %}{{ g.total|rp }}{% endif %}</b></td></tr>{% endfor %}
     </tbody></table></div></section>{% endif %}{% endif %}
+  {% if runs and runs.articles %}<section class="dd-block"><h3>Kurva ukuran & stok per ukuran <small>seri {{ runs.seri }}</small></h3>
+    {% include "merchant/_dash_run_sizes.html" with rows=runs.articles seri=runs.seri %}
+    <p class="dd-note">Porsi = bagian tiap ukuran dari yang terjual; ukuran merah sudah habis. Seri {{ runs.seri }} = berapa potong tiap ukuran bila memesan {{ runs.seri }} potong.</p></section>{% endif %}
   {% if buyer %}<div class="dd-buyer">{% if buyer.last %}Terakhir membeli <b>{{ buyer.last|date:"d M Y" }}</b> · {% endif %}{{ buyer.invoices }} transaksi pada periode ini.
     <span>{% if buyer.customer_id %}<a href="{% url 'merchant-customer-detail' buyer.customer_id %}">Buka data pelanggan →</a>{% endif %}<a href="{{ invoices_url }}">Lihat invoice →</a></span></div>{% endif %}
 

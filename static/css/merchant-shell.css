@@ -2713,3 +2713,23 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .dash-all-link { display: block; margin: 0 20px 16px; padding-top: 10px; border-top: 1px solid #eef3f7; font-size: 13px; font-weight: 600; color: #0b6fb8; }
 @media (max-width: 640px) { .dash-drawer { width: 100vw; border-left: 0; } .dd-mini li { grid-template-columns: minmax(0, 1fr) 60px auto 30px; } }
 .dash-axes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Kurva ukuran per artikel (size_runs): a mini column per size, its height the size's share of sales. */
+.dash-span3 { grid-column: 1 / -1; }
+.run-table td { vertical-align: middle; }
+.run-curve { display: flex; align-items: flex-end; gap: 6px; }
+.run-curve span { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 26px; }
+.run-curve em { display: flex; align-items: flex-end; width: 18px; height: 34px; background: #eaf7fe; border-radius: 4px 4px 0 0; }
+.run-curve i { display: block; width: 100%; min-height: 2px; background: #0b6fb8; border-radius: 4px 4px 0 0; }
+.run-curve small { font-size: 10.5px; color: #5b7186; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-curve .is-out small { color: #c92a2a; font-weight: 700; }
+.run-curve .is-out em { box-shadow: inset 0 0 0 1px #f3b3b3; }
+.run-seri { font-size: 12.5px; font-variant-numeric: tabular-nums; color: #012441; white-space: nowrap; }
+.run-broken { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: #c92a2a; }
+.run-alert { margin: 0 20px 12px; padding: 10px 14px; border-radius: 10px; background: #fff4e5; color: #7a3e00; font-size: 13px; }
+.run-alert ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
+.run-alert a { color: #012441; font-weight: 600; }
+.run-sizes + .run-sizes { margin-top: 14px; }
+.run-sizes-head { margin: 0 0 4px; font-size: 12.5px; color: #5b7186; }
+.run-sizes .dd-bar { display: inline-block; width: 70px; vertical-align: middle; }
+.run-sizes .run-broken { margin: 0 0 6px; }

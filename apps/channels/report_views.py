@@ -405,6 +405,10 @@ def _dashboard_detail(request, store):
             raise Http404
         return render(request, "merchant/_dash_detail.html", {"mode": "list", "a": data, "dim": values[0],
             "set": "atribut", "title": f"Semua {card['name'].lower()}", "rows": card["b"]["all"]})
+    if fields == ["list"] and values[0] == "artikel":            # every artikel's size run (Kurva ukuran)
+        from . import size_runs
+        return render(request, "merchant/_dash_detail.html", {"mode": "runs", "runs": size_runs.build(store, params,
+            today), "title": "Kurva ukuran semua artikel"})
     if fields == ["list"] and values[0] in DETAIL_LISTS:
         dim = values[0]
         data = insights.variant_dashboard(store, params, today)
@@ -438,9 +442,13 @@ def _dashboard_detail(request, store):
         "channel": "Channel", "kategori": "Kategori", "provinsi": "Provinsi", "varian": "Varian"}
     kind = "Varian" if set(fields) == {"warna", "ukuran"} else kinds[fields[0]]
     buyer = data["breakdowns"]["buyer"]["all"][0] if "pelanggan" in fields and data["breakdowns"]["buyer"]["all"] else None
+    runs = None
+    if "produk" in fields and data.get("has_size"):                  # a product's size run, per colour
+        from . import size_runs
+        runs = size_runs.build(store, params, today)
     return render(request, "merchant/_dash_detail.html", {"mode": "item", "a": data, "fields": fields,
         "detail_set": ",".join(fields), "detail_value": "|".join(values[:len(fields)]), "kind": kind,
-        "title": " / ".join(parts), "buyer": buyer,
+        "title": " / ".join(parts), "buyer": buyer, "runs": runs,
         "has_variants": any(r["is_variant"] for r in data["all_rows"]),
         "invoices_url": reverse("merchant-sales-invoices") + "?q=" + quote(values[0]) if "pelanggan" in fields else ""})
 
@@ -584,7 +592,7 @@ def merchant_analysis(request, page):
     from apps.accounting.views import render_partial
     from apps.billing import modules
 
-    from . import insights, size_analysis
+    from . import insights, size_analysis, size_runs
 
     if page not in ANALYSIS_PAGES:
         raise Http404
@@ -625,6 +633,7 @@ def merchant_analysis(request, page):
             "jenis": request.GET.get("jenis", ""), "dash_kinds": dashboard.KINDS, "has_mitra": _has_mitra(store),
             "stock_states": dashboard.STOCK_STATES,
             "x": insights.dashboard_panels(store, request.GET, timezone.localdate()) if data["variants"] else None,
+            "runs": size_runs.build(store, request.GET, timezone.localdate()) if data.get("has_size") else None,
             "details": [(t, [(reverse(n), label) for n, label in pages]) for t, pages in ANALYSIS_TABS[1:]]}
     if page == "restock":
         extra = {"bases": insights.BASES, "leads": [7, 14, 21, 30, 45, 60], "covers": [14, 30, 45, 60, 90]}
