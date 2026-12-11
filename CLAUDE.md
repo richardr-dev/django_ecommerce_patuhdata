@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2381 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2382 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1115,7 +1115,18 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   / aman: narrows the variant table and its CSV only, tiles keep every variant), Periode, Channel, unit/omzet, grain;
   all except Stok also narrow the returns. "n saringan aktif" + Reset (`active`). The filter card is not redrawn by
   htmx, so the body sends `_dash_picks.html` (Warna, Ukuran) and `_dash_state.html` again with `hx-swap-oob` on an
-  htmx request only. **Cross-filter**: any element with `data-set="field[,field]"` +
+  htmx request only. **Laba kotor and provinsi** (2026-12-11, user: "improve the product to become go-to SaaS"): each
+  line's HPP is the cost booked with the sale (`OrderItem.unit_cost` of its order, same product and size;
+  `dashboard._with_cost`, order ids in chunks of 2000), so every row, bar, cell and tile has `cost` / `profit` /
+  `margin`; "Laba kotor" is a third measure (`dashboard.MEASURES`, `WEIGHTS`) that ranks by profit; "Untung atau rugi
+  per varian" lists variants sold below cost; units sold without a cost price are counted (`no_cost`) and warned.
+  Before the marketplace cut, courier and ads (those are on Laba per channel). Provinsi pembeli = the order's
+  province, else the marketplace buyer's (`_province`: one spelling, "DKI Jakarta"; empty = "Tanpa provinsi"),
+  filtered in Python like warna / ukuran, with its own bars. **The Produk dropdown lists only products sold under
+  the other filters** (`_product_choices`), never the whole catalogue (a client with thousands of SKUs got a huge
+  page); Produk, Warna, Ukuran and Provinsi are all in `_dash_picks.html`. The table shows the SKU under the product
+  name and the average price as the Omzet cell's tooltip (CSV keeps both, plus HPP, Laba kotor, Margin, Unit tanpa
+  harga pokok), so it fits 1440px. **Cross-filter**: any element with `data-set="field[,field]"` +
   `data-value="a[|b]"` in an analysis body sets those filters (hidden input, select or radio; clicking the same value
   again clears it), handled once in `_analysis_script.html`.
 - **Analytics margin comes from `channels/reporting.py:sales_report`** (the one margin source). It warns

@@ -19,7 +19,6 @@
   </div>
   <div class="dash-fields">
     <label class="dash-select"><span>Kategori</span><select name="kategori"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.path }}</option>{% endfor %}</select></label>
-    <label class="dash-select"><span>Produk</span><select name="produk"><option value="">Semua produk</option>{% for pk, name in products %}<option value="{{ pk }}"{% if produk == pk|stringformat:"s" %} selected{% endif %}>{{ name|truncatechars:70 }}</option>{% endfor %}</select></label>
     {% include "merchant/_dash_picks.html" %}
     <label class="dash-select"><span>Pelanggan</span><input type="search" id="an-buyer" name="pelanggan" value="{{ pelanggan }}" placeholder="Nama pembeli…" autocomplete="off"></label>
     {% if warehouses|length > 1 %}<label class="dash-select"><span>Dijual dari</span><select name="gudang"><option value="">Semua gudang</option>{% for pk, name in warehouses %}<option value="{{ pk }}"{% if gudang == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endif %}

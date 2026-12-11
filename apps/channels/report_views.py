@@ -433,10 +433,12 @@ def _analysis_csv(page, data):
                 ("Perkiraan 4 minggu ke depan", data["next4"]), ("Stok tidak laku", data["dead_value"])):
             w.writerow([label, value])
     elif page == "dashboard":
-        w.writerow(["Peringkat", "Produk", "Warna / varian", "Ukuran", "SKU", "Unit", "Omzet", "Porsi (%)",
-            "Harga rata-rata", "Invoice", "Retur", "Perubahan (%)", "Stok", "Stok cukup (hari)"])
+        w.writerow(["Peringkat", "Produk", "Warna / varian", "Ukuran", "SKU", "Unit", "Omzet", "HPP", "Laba kotor",
+            "Margin (%)", "Unit tanpa harga pokok", "Porsi (%)", "Harga rata-rata", "Invoice", "Retur", "Perubahan (%)",
+            "Stok", "Stok cukup (hari)"])
         for r in data["all_rows"]:
             w.writerow([r["rank"], r["product"], r["colour"], r["size"], r["sku"], r["units"], r["revenue"],
+                r["cost"], r["profit"], "" if r["margin"] is None else f'{r["margin"]:.1f}', r["no_cost"],
                 f'{r["share"]:.1f}', r["avg_price"], r["invoices"], r["returned"],
                 "" if r["change"] is None else f'{r["change"]:.1f}', "" if r["stock"] is None else r["stock"],
                 "" if r["cover_days"] is None else r["cover_days"]])
@@ -534,14 +536,12 @@ def merchant_analysis(request, page):
             "can_digest": can(request.user, store, "analysis.digest"),
             "wa_link": digest.whatsapp_link(store, data)}
     if page == "dashboard":
-        from apps.catalog.models import Category, Product, Warehouse
+        from apps.catalog.models import Category, Warehouse
 
         from . import dashboard
         from . import size_analysis as sizes
         extra = {"categories": sorted(Category.objects.filter(store=store), key=lambda c: c.path.lower()),
-            "products": Product.objects.filter(store=store, is_active=True, merged_into__isnull=True)
-                .order_by("name").values_list("pk", "name"),
-            "grains": sizes.GRAINS, "measure_choices": sizes.MEASURES,
+            "grains": sizes.GRAINS, "measure_choices": dashboard.MEASURES,
             "kategori": request.GET.get("kategori", ""), "produk": request.GET.get("produk", ""),
             "warehouses": list(Warehouse.objects.filter(store=store, is_active=True).order_by("name")
                 .values_list("pk", "name")),

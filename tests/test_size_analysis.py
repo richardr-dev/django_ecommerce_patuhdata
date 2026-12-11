@@ -183,3 +183,31 @@ class VariantDashboardTests(SizeAnalysisTests):
         for name in ('name="q"', 'name="pelanggan"', 'name="warna"', 'name="ukuran"', 'name="stok"'):
             self.assertIn(name, page)
         self.assertNotIn("hx-swap-oob", page)
+
+    def test_gross_profit_per_variant_province_and_products_that_sold(self):
+        """Sepatu costs 150.000 and sells at 300.000, the Kaos 40.000 at 80.000: Hitam / 41 earns 5 x 150.000; the
+        period earns 11 x 150.000 + 40.000 = 1.690.000 on 3.380.000 (50%)."""
+        d = self.build()
+        first = d["rows"][0]
+        self.assertEqual((first["cost"], first["profit"], first["margin"]), (D(750_000), D(750_000), 50.0))
+        self.assertEqual((d["cost"], d["profit"], d["margin"], d["no_cost"]), (D(1_690_000), D(1_690_000), 50.0, 0))
+        laba = self.build(ukur="laba")
+        self.assertEqual((laba["value"], laba["measure_label"], laba["rows"][0]["sku"]),
+            (D(1_690_000), "Laba kotor", "SPT-H-41"))
+        self.assertEqual(laba["losing"], [])
+        self.assertEqual(d["product_choices"], [(self.kaos.pk, "Kaos"), (self.sepatu.pk, "Sepatu")])
+        self.assertEqual(d["province_choices"], ["Tanpa provinsi"])
+        self.assertEqual(self.build(provinsi="Jawa Barat")["units"], 0)
+        self.assertEqual(self.build(provinsi="Tanpa provinsi")["units"], 12)
+        cheap = self.sell([(("Hitam", "42"), 1)])                       # sold at 300.000 but its cost was 400.000
+        cheap.order.items.update(unit_cost=D(400_000))
+        loss = self.build(warna="Hitam", ukuran="42")
+        self.assertEqual((loss["profit"], [r["sku"] for r in loss["losing"]]), (D(350_000), []))  # 3 x 150k − 100k
+        cheap.order.items.update(unit_cost=None)
+        self.assertEqual(self.build(warna="Hitam", ukuran="42")["no_cost"], 1)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d&ukur=laba").content.decode()
+        for text in ("Laba kotor", "Untung atau rugi per varian", "Provinsi pembeli", 'name="provinsi"'):
+            self.assertIn(text, page)
+        csv = self.client.get(reverse("merchant-analysis-dashboard") + "?range=30d&format=csv").content.decode()
+        self.assertIn("Laba kotor", csv)
