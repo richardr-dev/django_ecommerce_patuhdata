@@ -83,6 +83,7 @@
             {% elif inv.status == 'overdue' %}bg-rose-50 text-rose-700 ring-rose-600/15
             {% elif inv.status == 'void' or inv.status == 'draft' %}bg-slate-100 text-slate-500 ring-slate-300/40
             {% else %}bg-blue-50 text-blue-700 ring-blue-600/15{% endif %}"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-70"></span>{% if inv.fully_returned %}Diretur{% else %}{{ inv.get_status_display }}{% endif %}</span>
+          {% elif order.status == 'cancelled' or order.status == 'payment_failed' or order.status == 'returned' %}{# tax.services.NOT_INVOICED #}<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">Pesanan {{ order.get_status_display|lower }}</span>
           {% else %}<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">Belum diterbitkan</span>{% endif %}
         </td>
         <td class="whitespace-nowrap py-3.5 pr-5 text-right">
@@ -92,7 +93,7 @@
             {% if inv.status != "void" and inv.status != "draft" %}<a href="{% url 'merchant-invoice-detail' inv.id %}?retur=1" title="Retur / tukar" aria-label="Retur atau tukar {{ inv.number }}" data-no-soft class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "undo" %}</a>{% endif %}
             <a href="{% url 'merchant-invoice-duplicate' inv.id %}" title="Duplikat" aria-label="Duplikat {{ inv.number }}" class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "copy" %}</a>
           </span>
-          {% else %}
+          {% elif order.status != 'cancelled' and order.status != 'payment_failed' and order.status != 'returned' %}
           <form method="post" action="{% url 'merchant-invoice-issue' order.id %}" class="inline">{% csrf_token %}
             <button type="submit" class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100">Terbitkan</button>
           </form>

@@ -22,6 +22,11 @@ INDIVIDUAL_EXEMPTION = Decimal(500_000_000)
 UMKM_TURNOVER_LIMIT = Decimal(4_800_000_000)
 
 
+# An order in one of these states was never a sale: it gets no invoice (a cancelled marketplace order sat in
+# "Belum diterbitkan" and "Terbitkan semua" would have booked it as a sale).
+NOT_INVOICED = ("cancelled", "payment_failed", "returned")
+
+
 class InvoiceError(ValueError):
     pass
 
@@ -170,6 +175,8 @@ def issue_invoice_for_order(order, issued_on=None, notes="", number_series=None,
     existing = Invoice.objects.filter(order=order).first()
     if existing:
         return existing, False
+    if order.status in NOT_INVOICED:
+        raise InvoiceError(f"Pesanan {order.get_status_display().lower()} bukan penjualan, jadi tidak dibuatkan invoice.")
 
     store = order.store
     profile = tax_profile(store)

@@ -574,9 +574,9 @@ def merchant_sales_invoices(request):
             raise Http404     # issues invoices for every site's orders
         if request.POST.get("action") == "bulk_issue":
             from apps.orders.models import Order as _Ord
-            from apps.tax.services import issue_invoice_for_order
+            from apps.tax.services import NOT_INVOICED, issue_invoice_for_order
             count = 0
-            for _o in _Ord.objects.filter(store=store, invoice__isnull=True):
+            for _o in _Ord.objects.filter(store=store, invoice__isnull=True).exclude(status__in=NOT_INVOICED):
                 try:
                     _, created = issue_invoice_for_order(_o)
                     if created:

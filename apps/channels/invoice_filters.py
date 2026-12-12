@@ -28,6 +28,7 @@ from django.utils.dateparse import parse_date
 
 from apps.orders.models import Order, OrderItem
 from apps.tax.models import Invoice
+from apps.tax.services import NOT_INVOICED
 
 PRESETS = [("today", "Hari ini"), ("7d", "7 hari"), ("30d", "30 hari"), ("month", "Bulan ini"),
     ("lastmonth", "Bulan lalu"), ("year", "Tahun ini")]
@@ -40,7 +41,7 @@ TABS = [
     ("overdue", "Jatuh tempo", Q(invoice__status=Invoice.STATUS_OVERDUE)),
     ("paid", "Lunas", Q(invoice__status=Invoice.STATUS_PAID)),
     ("void", "Dibatalkan", Q(invoice__status=Invoice.STATUS_VOID)),
-    ("none", "Belum diterbitkan", Q(invoice__isnull=True)),
+    ("none", "Belum diterbitkan", Q(invoice__isnull=True) & ~Q(status__in=NOT_INVOICED)),
 ]
 # Every query parameter this filter owns, so a link or a form can carry or clear them.
 KEYS = ("q", "channel", "jenis", "mitra", "inv", "status", "range", "date_from", "date_to", "month", "min_total",

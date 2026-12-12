@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2385 tests, 2026-12-11; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2432 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -840,6 +840,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   company's payment (sale entry, payout) into the other's books. `reconciliation.own_external_id` gives the second
   company's payment the key `<id>~<store id>`; `payouts._match` looks for both. Test
   `SameOrderNumberInTwoCompaniesTests`. Any new lookup of a payment by `external_id` must try both keys.
+- **A cancelled order gets no invoice** (2026-12-12): `tax.services.NOT_INVOICED` (cancelled, payment_failed,
+  returned); `issue_invoice_for_order` refuses them, the invoice list's "Belum diterbitkan" tab and "Terbitkan
+  semua" leave them out, and the row shows "Pesanan dibatalkan" without a Terbitkan button (a cancelled Shopee
+  order sat there and one press would have booked it as a sale). `CancelledOrderGetsNoInvoiceTests`.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

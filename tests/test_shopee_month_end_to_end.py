@@ -171,3 +171,23 @@ class SameOrderNumberInTwoCompaniesTests(TestCase):
         self.assertEqual(self.balance(self.bca.account.code), D(898_750))
         self.assertEqual(first_channel.store, first)
         self.assertEqual(Invoice.objects.get(store=first).order.payment_transactions.get().external_id, "S1")
+
+
+class CancelledOrderGetsNoInvoiceTests(TestCase):
+    """A cancelled Shopee order sat in "Belum diterbitkan" with a Terbitkan button, and "Terbitkan semua" would have
+    booked it as a sale."""
+
+    def test_a_cancelled_order_is_not_offered_or_issued(self):
+        ShopeeMonthTests.setUp(self)
+        self.client.post(reverse("merchant-import"), {"platform": "shopee", "states": ["completed", "cancelled"],
+            "file": _xlsx(SHOPEE, [order_row("S1", "SPT-41", 1, 500_000, name="Sepatu"),
+                order_row("S3", "SPT-42", 1, 500_000, status="Batal", name="Sepatu")])})
+        cancelled = self.store.orders.get(status="cancelled")
+        page = self.client.get(reverse("merchant-sales-invoices"))
+        self.assertNotContains(page, "belum punya invoice")
+        self.assertContains(page, "Pesanan dibatalkan")
+        self.assertNotContains(page, reverse("merchant-invoice-issue", args=[cancelled.id]))
+        self.client.post(reverse("merchant-sales-invoices"), {"action": "bulk_issue"})
+        self.client.post(reverse("merchant-invoice-issue", args=[cancelled.id]))
+        self.assertFalse(Invoice.objects.filter(order=cancelled).exists())
+        self.assertEqual(Invoice.objects.filter(store=self.store).count(), 1)
