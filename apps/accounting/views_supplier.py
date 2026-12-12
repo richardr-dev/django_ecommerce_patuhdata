@@ -41,6 +41,10 @@ def merchant_debit_notes(request):
 def merchant_debit_note_new(request):
     store = _staff_store(request)
     _require_roles(request, store, EDIT_ROLES)
+    if not (request.GET.get("bill") or request.POST.get("bill")):
+        # Reached from a menu without a bill (Ringkasan pembelian): a note is always made from one bill.
+        messages.info(request, "Pilih tagihan supplier yang barangnya diretur, lalu tekan \"Retur ke supplier\".")
+        return redirect("merchant-bills")
     try:
         bill = get_object_or_404(Bill.objects.select_related("supplier"), pk=_uuid.UUID(str(request.GET.get("bill") or request.POST.get("bill"))), store=store)
     except (ValueError, TypeError):

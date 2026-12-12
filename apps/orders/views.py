@@ -2246,7 +2246,7 @@ def _stock_reasons():
 @login_required(login_url="/login/")
 def merchant_order_detail(request, order_id):
     store = _staff_store(request)
-    _require_roles(request, store, {"admin", "manager", "ops", "customer_service", "viewer"})
+    _require_roles(request, store, {"admin", "manager", "ops", "customer_service", "viewer"} | roles("sales.view"))
     order = get_object_or_404(
         Order.objects.prefetch_related("items__product", "items__variant",
                                        "status_events").select_related("pickup_outlet"),
@@ -3055,7 +3055,7 @@ def merchant_apply_template(request):
 @login_required(login_url="/login/")
 def merchant_customer_detail(request, customer_id):
     store = _staff_store(request)
-    _require_roles(request, store, {"admin", "manager", "ops", "customer_service", "viewer"})
+    _require_roles(request, store, roles("customers.view"))
     customer = get_object_or_404(Customer, id=customer_id, store=store)
 
     # FK-linked orders first; fall back to phone or channel_buyer matching

@@ -235,3 +235,10 @@ class VariantDebitNoteTests(Base):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-debit-note-new") + f"?bill={self.bill.pk}")
         self.assertContains(page, "SKU KAOS-M")
+
+
+class DebitNoteEntryTests(Base):
+    def test_the_menu_link_without_a_bill_goes_to_the_bill_list(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("merchant-debit-note-new"))   # Ringkasan pembelian links it bare
+        self.assertRedirects(response, reverse("merchant-bills"), fetch_redirect_response=False)

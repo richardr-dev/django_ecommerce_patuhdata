@@ -41,6 +41,10 @@ logger = logging.getLogger(__name__)
 OrdersCsvForm = OrdersImportForm
 
 CHANNEL_ROLES = roles("channels.manage")
+# The invoice list admits sales.view, so every page an invoice opens on (detail, PDF, print, CSV, Excel) does too;
+# acting on one (payment, write-off, early-pay) follows sales.edit, the invoice form's permission.
+INVOICE_READ_ROLES = CHANNEL_ROLES | roles("sales.view")
+INVOICE_EDIT_ROLES = CHANNEL_ROLES | roles("sales.edit")
 SHOPEE_SALT = "shopee-connect"
 TIKTOK_SALT = "tiktok-connect"
 
@@ -836,7 +840,7 @@ def merchant_invoice_detail(request, invoice_id):
     from apps.tax.services import record_payment
 
     store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
+    _require_roles(request, store, INVOICE_READ_ROLES)
 
     # Invoice lookup by UUID
     try:
@@ -846,7 +850,7 @@ def merchant_invoice_detail(request, invoice_id):
         raise Http404
 
     if request.method == "POST":
-        _require_roles(request, store, CHANNEL_ROLES)
+        _require_roles(request, store, INVOICE_EDIT_ROLES)
         action = request.POST.get("action", "")
 
         if action == "pay":
@@ -1189,7 +1193,7 @@ def merchant_invoices_csv(request):
     from apps.orders.models import Order
 
     store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
+    _require_roles(request, store, INVOICE_READ_ROLES)
 
     from .invoice_filters import apply_filters, apply_tab
     qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
@@ -1475,7 +1479,7 @@ def merchant_invoice_pdf(request, invoice_id):
     from apps.tax.models import Invoice
 
     store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
+    _require_roles(request, store, INVOICE_READ_ROLES)
     invoice = get_object_or_404(Invoice, id=_uuid.UUID(str(invoice_id)), store=store)
     invoice.items_list = list(invoice.items.all())
 
@@ -1498,7 +1502,7 @@ def merchant_invoices_pdf(request):
     from weasyprint import HTML
 
     store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
+    _require_roles(request, store, INVOICE_READ_ROLES)
 
     invoices = list(_resolve_invoice_qs(request, store))
     if not invoices:
@@ -1540,7 +1544,7 @@ def merchant_invoices_combined(request):
     from apps.tax.combined import CombinedInvoiceError, combine
 
     store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
+    _require_roles(request, store, INVOICE_READ_ROLES)
     if not request.GET.get("ids", "").strip():
         messages.warning(request, "Pilih invoice yang ingin digabung.")
         return redirect("merchant-sales-invoices")
@@ -1575,7 +1579,7 @@ def merchant_invoices_xlsx(request):
     from openpyxl.utils import get_column_letter
 
     store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
+    _require_roles(request, store, INVOICE_READ_ROLES)
 
     invoices = list(_resolve_invoice_qs(request, store))
     if not invoices:

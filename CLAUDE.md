@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2440 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2443 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -838,7 +838,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   atomic block besides TestCase's own raises TransactionManagementError, as in production. It found "Tutup pesanan"
   on a sales order with reserved stock crashing on the page (`sales_orders.close_order` had no transaction;
   `CloseOrderOnThePageTests`). A crawl of every back-office page of three demo companies (1.731 pages, as owner) found
-  no error page.
+  no error page. The same crawl as each staff role found lists whose rows answered 404: the invoice page, its PDF, print-all,
+  CSV and Excel admitted only admin/manager/ops/viewer while the invoice list admits `sales.view` (so finance saving
+  an invoice landed on a 404 and could not record its payment); now `channels/views.INVOICE_READ_ROLES` (read) and
+  `INVOICE_EDIT_ROLES` (`sales.edit`, actions), order detail adds `sales.view`, customer detail is `customers.view`
+  (`tests/test_role_pages.py`). Ringkasan pembelian's bare "Nota debit" link now lands on the bill list.
 - **A payment key belongs to one company** (2026-12-12, found driving the Shopee import into a second company):
   `PaymentTransaction` is unique on (provider, external_id, kind) across companies, and `confirm_payment` used
   `update_or_create`, so the same marketplace order number imported into a second company moved the first
