@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2449 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2451 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1876,8 +1876,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   are unchanged in kind; "Batalkan pemakaian" (`unapply`) reverses it and removes the row. "Supplier mengembalikan"
   (`refund`): bank / 1350 `("supplier_advance_refund", id)`. Void only while unused, unrefunded and not bank-matched.
   `controls.supplier_advance_tie` compares 1350 with `open_total`. Links from the supplier page (notice of what is left)
-  and the PO page. Not built: foreign-currency advances, PPN on a DP (faktur uang muka is the supplier's), a supplier
-  opening advances from Saldo awal.
+  and the PO page. Not built: foreign-currency advances, PPN on a DP (faktur uang muka is the supplier's).
+  **From the old books** (2026-12-13, `MigratedDetailsTests` in `tests/test_trial_balance_import.py` with the worked
+  example): Accurate's "Uang muka pembelian" maps to 1350 (no longer prepaid 1550) and the migration page has "Rincian
+  Uang muka pembelian" (`trial_balance.add_opening_supplier_advances`, paste `supplier; jumlah; keterangan`, all or
+  none, unknown supplier added, any case): each row is an advance with `method="opening"` on the Saldo awal date,
+  no entry of its own (the opening entry holds it; the backlog skips it), used and refunded like any; voiding one
+  books nothing (enter the right row again). `trial_balance.DETAIL_FORMS` holds each balance's form wording.
   **Supplier credit from a debit note** (2026-12-12, `CreditFromDebitNoteTests`, migration `accounting/0050`): a nota
   debit on a bill already (part) paid is no longer refused; the part above what was owed is `DebitNote.credit_amount`
   (the note posts 2300 for the rest and 1350 for it) and a `SupplierAdvance` with `debit_note` (`credit_from_note`, no

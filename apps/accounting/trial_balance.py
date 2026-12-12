@@ -151,7 +151,8 @@ KEYWORDS = [   # (words in the old name or type, target code); first match wins
     (("ppn masukan", "pajak masukan"), "1500"),
     (("pph 22 dipungut", "pph22 marketplace"), "1525"),
     (("pph dibayar", "pph 23 dibayar", "pajak dibayar di muka", "pph pasal 23 dibayar"), "1520"),
-    (("dibayar di muka", "dibayar dimuka", "uang muka pembelian", "sewa dibayar"), "1550"),
+    (("uang muka pembelian", "uang muka ke supplier", "uang muka supplier", "uang muka vendor"), "1350"),
+    (("dibayar di muka", "dibayar dimuka", "sewa dibayar"), "1550"),
     (("cadangan kerugian piutang", "penyisihan piutang"), "1255"),
     (("piutang usaha", "piutang dagang", "akun piutang"), RECEIVABLE),
     (("piutang",), "1290"),
@@ -408,9 +409,10 @@ def compare(imported):
     return out, sum((abs(diff) for *_rest, diff in out), ZERO)
 
 
-# ── Details behind two migrated balances: customer deposits (2400) and PPh not yet deposited (2150) ──
+# ── Details behind three migrated balances: customer deposits (2400), PPh not yet deposited (2150) and down
+# payments to suppliers (1350) ──
 
-CUSTOMER_CREDIT, PPH_PAYABLE = "2400", "2150"
+CUSTOMER_CREDIT, PPH_PAYABLE, SUPPLIER_ADVANCES = "2400", "2150", "1350"
 PPH_WORDS = [("4(2)", "pph4_2_sewa"), ("42", "pph4_2_sewa"), ("sewa", "pph4_2_sewa"), ("konstruksi", "pph4_2_konstruksi"),
              ("23", "pph23_jasa"), ("21", "pph21")]
 
@@ -494,21 +496,71 @@ def add_opening_withholdings(store, text, *, actor=None):
     return made
 
 
+@transaction.atomic
+def add_opening_supplier_advances(store, text, *, actor=None):
+    """Down payments the old books had made to suppliers and not yet used (Uang muka pembelian):
+    ``supplier; jumlah; keterangan`` per row. Each becomes an open advance of that supplier on the Saldo awal date,
+    taken off its next bill with "Pakai uang muka" or paid back; the money is already in the Saldo awal (1350), so
+    nothing is booked (``method="opening"``). Every row or none; an unknown supplier is added by name."""
+    from .models import Supplier, SupplierAdvance
+    from .opening_paste import parse_amount
+    from .supplier_advances import next_number
+    day = _opening_date(store)
+    rows = []
+    for number, raw in enumerate((text or "").splitlines(), start=1):
+        if not raw.strip():
+            continue
+        cells = _cells(raw) + [""] * 3
+        name, amount, note = cells[0], parse_amount(cells[1]), cells[2]
+        if number == 1 and name.lower() in {"supplier", "nama supplier", "pemasok", "vendor"}:
+            continue
+        if not name or amount is None or amount <= 0:
+            raise TrialBalanceError(f"Baris {number}: isi nama supplier dan jumlah uang muka.")
+        rows.append((name, amount, note))
+    if not rows:
+        raise TrialBalanceError("Tempel minimal satu baris: supplier; jumlah; keterangan.")
+    made = []
+    for name, amount, note in rows:
+        supplier = (Supplier.objects.filter(store=store, name__iexact=name.strip()).order_by("pk").first()
+            or Supplier.objects.create(store=store, name=name.strip()[:200]))
+        made.append(SupplierAdvance.objects.create(store=store, supplier=supplier, number=next_number(store, day),
+            paid_on=day, amount=amount, method="opening", reference="Saldo awal",
+            note=(note or "Saldo awal uang muka pembelian")[:200], created_by=actor))
+    return made
+
+
+DETAIL_FORMS = {   # wording and paste columns of each balance's form on the migration page
+    CUSTOMER_CREDIT: {"label": "Uang muka pelanggan", "action": "credits", "unit": "pelanggan",
+        "intro": "Uang muka per pelanggan, agar bisa dipakai di invoice berikutnya atau dikembalikan.",
+        "columns": "pelanggan; jumlah", "example": "Toko Maju; 4.000.000"},
+    PPH_PAYABLE: {"label": "Utang PPh", "action": "withholdings", "unit": "jenis",
+        "intro": "PPh yang belum disetor per jenis, agar disetor lewat PPh dipotong.",
+        "columns": "jenis (21 / 23 / 4(2) / lainnya); jumlah; pihak; NPWP", "example": "21; 1.000.000; Karyawan November; "},
+    SUPPLIER_ADVANCES: {"label": "Uang muka pembelian", "action": "supplier_advances", "unit": "uang muka",
+        "intro": "Uang muka yang sudah dibayar ke supplier dan belum dipakai, agar dipotong dari tagihan berikutnya "
+            "(Pakai uang muka) atau dikembalikan supplier.",
+        "columns": "supplier; jumlah; keterangan", "example": "PT Kain Nusantara; 15.000.000; DP PO-0912"},
+}
+
+
 def details(store):
-    """The two migrated balances that need their rows, as ``[{"code", "label", "book", "itemised"}]`` for each one
-    the books hold: Uang muka pelanggan against the customers' credit, Utang PPh against PPh not yet deposited."""
+    """The migrated balances that need their rows, as ``[{"code", "label", "book", "itemised", …form wording}]`` for
+    each one the books hold: Uang muka pelanggan against the customers' credit, Utang PPh against PPh not yet
+    deposited, Uang muka pembelian against the suppliers' open advances."""
     from apps.tax.models import CustomerCredit
 
     from .ledger import account_balances
     from .models import Withholding
+    from .supplier_advances import open_total
     balances = {a.code: a.balance for a in account_balances(store)}
     out = []
     if balances.get(CUSTOMER_CREDIT):
         credit = CustomerCredit.objects.filter(store=store, voided=False).aggregate(t=Sum("amount", default=0),
             v=Sum("vat", default=0))
-        out.append({"code": CUSTOMER_CREDIT, "label": "Uang muka pelanggan", "book": balances[CUSTOMER_CREDIT],
-            "itemised": credit["t"] - credit["v"]})
+        out.append({"code": CUSTOMER_CREDIT, "book": balances[CUSTOMER_CREDIT], "itemised": credit["t"] - credit["v"]})
     if balances.get(PPH_PAYABLE):
         owed = Withholding.objects.filter(store=store, deposit__isnull=True).aggregate(t=Sum("amount", default=0))["t"]
-        out.append({"code": PPH_PAYABLE, "label": "Utang PPh", "book": balances[PPH_PAYABLE], "itemised": owed})
-    return out
+        out.append({"code": PPH_PAYABLE, "book": balances[PPH_PAYABLE], "itemised": owed})
+    if balances.get(SUPPLIER_ADVANCES):
+        out.append({"code": SUPPLIER_ADVANCES, "book": balances[SUPPLIER_ADVANCES], "itemised": open_total(store)})
+    return [{**row, **DETAIL_FORMS[row["code"]]} for row in out]

@@ -154,3 +154,68 @@ class MigratedDetailsTests(TrialBalanceImportTests):
         bank.record_cash_transaction(self.store, kind=CashTransaction.SPEND, bank_account=cash,
             date=datetime.date(2027, 1, 3), lines=[("2170", "Gaji Desember", D(2000000))], description="Gaji")
         self.assertEqual(self.status("payroll"), "ok")
+
+    def test_down_payments_to_suppliers_come_over_and_are_used_on_their_bills(self):
+        """Accurate's Uang muka pembelian 15.000.000 = PT Kain 10.000.000 + CV Benang 5.000.000. It lands on 1350
+        (not on prepaid 1550), each DP becomes an open advance of its supplier without a journal, the check is
+        clean, PT Kain's next bill of 12.000.000 takes the 10.000.000 off, and voiding CV Benang's mistyped row
+        books nothing (the Saldo awal stays, so the check warns until the right row is entered)."""
+        from apps.accounting import payables, supplier_advances
+        from apps.accounting.models import JournalEntry, Supplier, SupplierAdvance
+        rows = [["1-1001", "Kas Kecil", "Kas & Bank", "", 20000000],
+                ["1-1500", "Uang Muka Pembelian", "Aktiva Lancar Lainnya", "", 15000000],
+                ["3-1000", "Modal Disetor", "Ekuitas", "", -35000000]]
+        imported = tb.upload(self.store, xlsx([HEAD, *rows]), date=DAY)
+        from apps.accounting.models import Account
+        target = imported.rows.get(code="1-1500").target
+        self.assertEqual(Account.objects.get(pk=int(target[1:])).code, "1350")
+        tb.post(imported)
+        self.assertEqual(self.balances()["1350"], D(15000000))
+        self.assertEqual(self.status("supplier_advance"), "warn")
+        self.assertEqual([(d["label"], d["itemised"]) for d in tb.details(self.store)],
+            [("Uang muka pembelian", D(0))])
+        entries = JournalEntry.objects.filter(store=self.store).count()
+        client = Client()
+        client.force_login(self.owner)
+        page = client.get(reverse("merchant-opening-trial-balance"))
+        self.assertContains(page, "Rincian Uang muka pembelian")
+        self.assertContains(page, 'value="supplier_advances"')
+        response = client.post(reverse("merchant-opening-trial-balance"), {"action": "supplier_advances",
+            "rows": "Supplier; Jumlah; Keterangan\nPT Kain; 10.000.000; DP PO-0912\nCV Benang; 5.000.000"}, follow=True)
+        self.assertContains(response, "2 uang muka pembelian dicatat")
+        made = list(SupplierAdvance.objects.filter(store=self.store).order_by("number"))
+        self.assertEqual(JournalEntry.objects.filter(store=self.store).count(), entries)   # nothing booked
+        self.assertEqual([(a.supplier.name, a.amount, a.paid_on, a.method) for a in made],
+            [("PT Kain", D(10000000), DAY, "opening"), ("CV Benang", D(5000000), DAY, "opening")])
+        self.assertEqual(self.status("supplier_advance"), "ok")
+        self.assertContains(client.get(reverse("merchant-supplier-advance", args=[made[0].pk])),
+            "dari saldo awal (pembukuan lama)")
+        self.assertEqual(supplier_advances.post_unposted_advances(), 0)   # the backlog never books them either
+
+        kain = Supplier.objects.get(store=self.store, name="PT Kain")
+        bill = payables.create_bill(self.store, supplier=kain, bill_date=datetime.date(2027, 1, 4), category="6300",
+            lines=[{"description": "Jasa jahit", "qty": 1, "unit_price": D(12000000)}])
+        supplier_advances.apply(bill, made[0], D(10000000), on=datetime.date(2027, 1, 4))
+        bill.refresh_from_db()
+        self.assertEqual(bill.amount_due, D(2000000))
+        self.assertEqual(self.balances().get("1350", D(0)), D(5000000))
+        self.assertEqual(self.status("supplier_advance"), "ok")
+
+        supplier_advances.void(made[1], reason="Salah ketik jumlah")
+        self.assertEqual(JournalEntry.objects.filter(store=self.store, source_type="supplier_advance").count(), 0)
+        self.assertEqual(self.balances()["1350"], D(5000000))
+        self.assertEqual(self.status("supplier_advance"), "warn")
+        tb.add_opening_supplier_advances(self.store, "cv benang; 5.000.000")      # same supplier, any case
+        self.assertEqual(Supplier.objects.filter(store=self.store, name__iexact="cv benang").count(), 1)
+        self.assertEqual(self.status("supplier_advance"), "ok")
+        self.assertEqual(SupplierAdvance.objects.filter(store=self.store, voided_at__isnull=True).count(), 2)
+
+    def test_supplier_advances_need_the_saldo_awal_first_and_readable_rows(self):
+        with self.assertRaisesMessage(tb.TrialBalanceError, "Posting saldo awal dulu"):
+            tb.add_opening_supplier_advances(self.store, "PT Kain; 1.000.000")
+        tb.post(tb.upload(self.store, xlsx([HEAD, ["1-1001", "Kas", "Kas & Bank", "", 1000000],
+            ["3-1000", "Modal", "Ekuitas", "", -1000000]]), date=DAY))
+        with self.assertRaisesMessage(tb.TrialBalanceError, "Baris 2"):
+            tb.add_opening_supplier_advances(self.store, "PT Kain; 1.000.000\nCV Benang; abc")
+        from apps.accounting.models import SupplierAdvance
+        self.assertFalse(SupplierAdvance.objects.exists())   # every row or none

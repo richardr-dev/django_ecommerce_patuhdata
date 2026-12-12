@@ -209,6 +209,10 @@ def merchant_opening_trial_balance(request):
             elif action == "withholdings":
                 made = tb.add_opening_withholdings(store, request.POST.get("rows", ""), actor=request.user)
                 messages.success(request, f"{len(made)} PPh belum disetor dicatat; setor lewat PPh dipotong.")
+            elif action == "supplier_advances":
+                made = tb.add_opening_supplier_advances(store, request.POST.get("rows", ""), actor=request.user)
+                messages.success(request, f"{len(made)} uang muka pembelian dicatat; pakai di tagihan supplier "
+                    "berikutnya.")
             elif action in {"map", "post"} and imported:
                 tb.set_targets(imported, {int(key[2:]): value for key, value in request.POST.items()
                     if key.startswith("t_") and key[2:].isdigit()})

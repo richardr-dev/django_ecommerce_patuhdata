@@ -40,6 +40,9 @@ class AdvanceError(ValueError):
     pass
 
 
+OPENING = "opening"   # method of an advance carried over from the old books (trial_balance.add_opening_supplier_advances)
+
+
 def next_number(store, paid_on):
     prefix = f"UMP/{paid_on:%Y}/"
     last = SupplierAdvance.objects.filter(store=store, number__startswith=prefix).order_by("-number").first()
@@ -51,8 +54,8 @@ def _bank_code(bank_account):
 
 
 def post_advance(advance, *, strict=False, actor=None):
-    if advance.debit_note_id:
-        return None   # a supplier credit from a debit note: the note's entry booked it
+    if advance.debit_note_id or advance.method == OPENING:
+        return None   # a credit from a debit note (its entry booked it) or a Saldo awal row (the opening entry did)
     return post_entry(advance.store, date=advance.paid_on, strict=strict, actor=actor,
         source=("supplier_advance", advance.pk), memo=f"Uang muka {advance.number} ke {advance.supplier.name}",
         amounts={SUPPLIER_ADVANCE: advance.amount, _bank_code(advance.bank_account): -advance.amount})
@@ -216,11 +219,12 @@ def void(advance, *, reason, actor=None):
     if _matched("supplier_advance", advance.pk):
         raise AdvanceError("Pembayaran ini sudah dicocokkan dengan mutasi bank. Batalkan pencocokannya dulu di "
             "Rekonsiliasi bank.")
-    try:
-        reverse_source(advance.store, "supplier_advance", advance.pk, strict=True, actor=actor,
-            memo=f"Pembatalan uang muka {advance.number} ke {advance.supplier.name}")
-    except LedgerError as error:
-        raise AdvanceError(str(error)) from error
+    if advance.method != OPENING:   # a Saldo awal row booked nothing of its own: voiding it only takes the row away
+        try:
+            reverse_source(advance.store, "supplier_advance", advance.pk, strict=True, actor=actor,
+                memo=f"Pembatalan uang muka {advance.number} ke {advance.supplier.name}")
+        except LedgerError as error:
+            raise AdvanceError(str(error)) from error
     advance.voided_at, advance.voided_by, advance.void_reason = timezone.now(), actor, reason.strip()[:200]
     advance.save(update_fields=["voided_at", "voided_by", "void_reason"])
     return advance
@@ -248,7 +252,7 @@ def open_total(store, supplier=None):
 def post_unposted_advances():
     posted = 0
     for advance in unposted(SupplierAdvance.objects.filter(voided_at__isnull=True, debit_note__isnull=True)
-            .select_related("supplier", "bank_account__account", "store"), "supplier_advance"):
+            .exclude(method=OPENING).select_related("supplier", "bank_account__account", "store"), "supplier_advance"):
         posted += bool(post_advance(advance))
     for row in unposted(SupplierAdvanceRefund.objects.select_related("advance__supplier", "advance__store",
             "bank_account__account"), "supplier_advance_refund"):
