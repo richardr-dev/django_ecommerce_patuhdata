@@ -611,6 +611,7 @@ def _revalue(store, number, product, cost, actor, variant=None):
         raise ValueError(f"Baris {number}: harga pokok tidak bisa diubah lewat impor: {error}") from error
 
 
+@transaction.atomic
 def import_products(store, parsed, *, actor=None, key="sku", report=None):
     """Add or update products, matched by SKU (``key="sku"``) or by name, with a fixed number of queries per
     batch rather than per row, then the size rows (``sku_induk``, ``apply_variants``). Refuses the whole file when

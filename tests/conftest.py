@@ -26,3 +26,39 @@ def _storefront_on(settings):
 def _home_is_storefront(settings):
     """Storefront tests open "/"; the login-first home has its own tests (test_login_first.py)."""
     settings.HOME_IS_LOGIN = False
+
+
+# --- A row lock outside a transaction fails the test, as it fails in production -------------------------------
+# Pages and workers run in autocommit, where ``select_for_update`` raises TransactionManagementError. Django's
+# TestCase wraps every test in transactions of its own, which hid this twice (the invoice number on a marketplace
+# import, "Tutup pesanan" on a sales order). Here a lock query that runs with no atomic block besides TestCase's
+# raises the same error, so the service that forgot ``transaction.atomic`` is found by any test that reaches it.
+from django.db import transaction as _transaction
+from django.db.models.sql import compiler as _compiler
+from django.test import testcases as _testcases
+
+_TEST_ATOMICS = []  # TestCase's own atomic blocks (kept alive so their ids are never reused)
+_enter_atomics = _testcases.TestCase._enter_atomics.__func__
+
+
+def _record_test_atomics(cls):
+    atomics = _enter_atomics(cls)
+    _TEST_ATOMICS.extend(atomics.values())
+    return atomics
+
+
+_testcases.TestCase._enter_atomics = classmethod(_record_test_atomics)
+_as_sql = _compiler.SQLCompiler.as_sql
+
+
+def _as_sql_checking_locks(self, *args, **kwargs):
+    if self.query.select_for_update:
+        test_ids = {id(block) for block in _TEST_ATOMICS}
+        if not [b for b in getattr(self.connection, "atomic_blocks", []) if id(b) not in test_ids]:
+            raise _transaction.TransactionManagementError(
+                "select_for_update outside a transaction: the page or worker runs in autocommit, so the service "
+                "taking this lock needs transaction.atomic (tests/conftest.py).")
+    return _as_sql(self, *args, **kwargs)
+
+
+_compiler.SQLCompiler.as_sql = _as_sql_checking_locks

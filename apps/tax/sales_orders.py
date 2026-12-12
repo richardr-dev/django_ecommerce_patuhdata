@@ -209,6 +209,7 @@ def refresh_status(order):
     return status
 
 
+@transaction.atomic
 def close_order(order, *, actor=None):
     """Stop waiting for the rest: the backorder is dropped, what was delivered stays."""
     if order.status in {SalesOrder.STATUS_CLOSED, SalesOrder.STATUS_CANCELLED}:

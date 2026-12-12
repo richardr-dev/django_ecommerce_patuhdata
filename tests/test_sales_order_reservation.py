@@ -5,6 +5,7 @@ those 10 before taking them: 90 on the shelf, 20 still held. Closing the order f
 holds the 100 there are; 60 more arrive and "Cadangkan stok" holds 50 of them."""
 from decimal import Decimal
 
+from django.test import TransactionTestCase
 from django.urls import reverse
 from test_sales_docs import Base
 
@@ -75,3 +76,23 @@ class ReservationTests(Base):
         self.client.post(url, {"action": "reserve"})
         self.assertEqual(self.client.get(url).context["rows"][0]["held"], 110)
         self.assertContains(self.client.get(url), "Cadangkan stok")
+
+
+class CloseOrderOnThePageTests(TransactionTestCase):
+    """Closing an order releases its holds with row locks; the page runs in autocommit, so the service needs its
+    own transaction (Django's TestCase hides a missing one)."""
+
+    def setUp(self):
+        Base.setUp(self)
+        record_opening_balances(self.store)
+
+    def test_tutup_pesanan_with_reserved_stock_works_from_the_page(self):
+        order = sales_orders.create_sales_order(self.store, lines=[{"product": self.kabel, "qty": 30,
+            "unit_price": D(100_000)}], buyer_name="Budi", customer=self.customer)
+        self.assertEqual(InventoryLevel.objects.get(product=self.kabel).reserved, 30)
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("merchant-sales-order-detail", args=[order.pk]), {"action": "close"})
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.status, "cancelled")                 # nothing was delivered
+        self.assertEqual(InventoryLevel.objects.get(product=self.kabel).reserved, 0)
