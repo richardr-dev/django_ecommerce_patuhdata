@@ -11,6 +11,7 @@ from . import (
     profit_views,
     recon_views,
     report_views,
+    sync_views,
     views,
 )
 
@@ -43,6 +44,7 @@ urlpatterns = [
     path("books/marketplace/template.csv", views.channel_orders_template,
         name="merchant-channel-template"),
     path("books/marketplace/sku/", mapping_views.merchant_sku_map, name="merchant-sku-map"),
+    path("books/marketplace/sinkron-produk/", sync_views.merchant_product_sync, name="merchant-product-sync"),
     path("books/marketplace/penghasilan/", income_views.merchant_income_import,
         name="merchant-income-import"),
     path("books/paket/", mapping_views.merchant_bundles, name="merchant-bundles"),

@@ -614,11 +614,17 @@ def match_listings(channel):
 def push_stock_updates(limit=200):
     """Tell API-connected channels about stock that changed since it was last pushed. Units promised to a flash
     sale running on another of the company's shops (``flash_sales.held_for_campaigns``) are kept off."""
-    from .flash_sales import held_for_campaigns, pushed_stock
-    pushed, campaigns = 0, {}
     listings = ChannelListing.objects.filter(channel__is_active=True,
         channel__connection="api").select_related("channel", "product", "variant").order_by(
         F("last_pushed_at").asc(nulls_first=True))[:limit]
+    return push_listings(listings)
+
+
+def push_listings(listings):
+    """Push each listing's stock when it differs from what the channel was last told; a refusal is kept on the
+    listing (``sync_error``) and the rest go on. Returns how many were pushed."""
+    from .flash_sales import held_for_campaigns, pushed_stock
+    pushed, campaigns = 0, {}
     for listing in listings:
         if listing.channel_id not in campaigns:
             campaigns[listing.channel_id] = held_for_campaigns(listing.channel)

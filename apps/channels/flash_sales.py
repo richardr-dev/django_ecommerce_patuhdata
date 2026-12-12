@@ -381,7 +381,10 @@ def held_for_campaigns(channel, now=None):
 
 
 def pushed_stock(listing, held):
-    """What ``push_stock_updates`` tells the shop: free stock less the units held for other shops' campaigns."""
+    """What ``push_stock_updates`` tells the shop: free stock less the units held for other shops' campaigns. An
+    item switched off in the catalog is 0, so the marketplace stops selling it."""
+    if not listing.product.is_active or (listing.variant_id and not listing.variant.is_active):
+        return 0
     return max(listing.available_stock - held.get((listing.product_id, listing.variant_id), 0), 0)
 
 

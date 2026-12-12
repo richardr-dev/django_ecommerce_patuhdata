@@ -185,6 +185,7 @@ NAV = [
             Link("Bulan marketplace", "merchant-marketplace-month"),
             Link("Toko marketplace", "merchant-channels"),
             Link("Impor pesanan", "merchant-import"),
+            Link("Sinkron produk", "merchant-product-sync"),
             Link("Penghasilan & biaya", "merchant-income-import"),
             Link("Rekonsiliasi marketplace", "merchant-marketplace-recon"),
             Link("Laba per pesanan", "merchant-order-profit"),

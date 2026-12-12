@@ -1,0 +1,69 @@
+{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Sinkron produk{% endblock %}{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Sinkron produk</h1>
+  <p>Setiap SKU katalog di toko marketplace: sudah ditemukan di marketplace atau belum, stok yang seharusnya tampil sekarang, dan stok yang terakhir dikirim. Toko yang terhubung API menerima stok otomatis; toko lain lewat file stok.</p></div>
+  {% if channel %}<div class="dp-actions">
+    <a class="btn" href="?toko={{ channel.pk }}&amp;format=csv" data-no-soft>Unduh file stok</a>
+    {% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="toko" value="{{ channel.pk }}"><input type="hidden" name="action" value="refresh"><button class="btn">Perbarui daftar SKU</button></form>
+    {% if summary.api %}<form method="post">{% csrf_token %}<input type="hidden" name="toko" value="{{ channel.pk }}"><input type="hidden" name="action" value="push"><button class="btn-primary">Kirim stok sekarang</button></form>{% endif %}{% endif %}
+  </div>{% endif %}</div>
+
+{% if not channel %}
+<div class="empty-box"><strong>Belum ada toko marketplace</strong>Tambahkan toko Shopee, TikTok Shop, Tokopedia, atau Lazada dulu.<br><a class="btn-primary" href="{% url 'merchant-channels' %}" style="margin-top:12px">Tambah toko marketplace</a></div>
+{% else %}
+<form class="bb-filter" method="get" id="ps-form">
+  <div class="bb-filter-top">
+    <label class="field" style="margin:0;min-width:220px"><span class="sr-only">Toko</span><select name="toko" aria-label="Toko" onchange="this.form.requestSubmit()">{% for c in shops %}<option value="{{ c.pk }}"{% if c.pk == channel.pk %} selected{% endif %}>{{ c.name }} · {{ c.get_platform_display }}{% if not c.is_active %} (nonaktif){% endif %}</option>{% endfor %}</select></label>
+    <label class="field" style="margin:0;flex:1 1 260px"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ q }}" placeholder="Cari SKU atau nama produk" aria-label="Cari SKU"></label>
+    <button class="btn">Cari</button>
+  </div>
+  <div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
+    <label><input class="peer sr-only" type="radio" name="status" value=""{% if not status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua ({{ summary.total }})</span></label>
+    {% for key, text in statuses.items %}{% for k, n in summary.counts.items %}{% if k == key and n %}<label><input class="peer sr-only" type="radio" name="status" value="{{ key }}"{% if status == key %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ text }} ({{ n }})</span></label>{% endif %}{% endfor %}{% endfor %}
+  </div></div></div>
+</form>
+
+<div class="tiles" style="margin-top:16px">
+  <div class="tile accent"><small>SKU di toko ini</small><strong>{{ summary.total }}</strong><span>{% if summary.api %}terhubung API {{ connector.label }}{% else %}lewat file (belum terhubung API){% endif %}</span></div>
+  {% if summary.api %}
+  <div class="tile"><small>Sinkron</small><strong>{{ summary.counts.sinkron }}</strong><span>{% if summary.last_push %}terakhir dikirim {{ summary.last_push|date:"d M Y H:i" }}{% else %}belum pernah dikirim{% endif %}</span></div>
+  <div class="tile {% if summary.counts.gagal or summary.counts.belum_cocok %}warn{% endif %}"><small>Perlu dicek</small><strong>{{ summary.counts.gagal|add:summary.counts.belum_cocok }}</strong><span>{{ summary.counts.gagal }} gagal · {{ summary.counts.belum_cocok }} belum ditemukan di marketplace</span></div>
+  <div class="tile"><small>Stok berubah</small><strong>{{ summary.counts.menunggu }}</strong><span>terkirim otomatis dalam beberapa menit, atau tekan Kirim stok sekarang</span></div>
+  {% else %}
+  <div class="tile"><small>Stok untuk diunggah</small><strong>{{ summary.counts.file }}</strong><span>unduh file stok, salin kolom Stok ke file update massal Seller Center</span></div>
+  {% endif %}
+  <div class="tile {% if summary.unmapped %}warn{% endif %}"><small>SKU marketplace belum dikenal</small><strong>{{ summary.unmapped }}</strong><span>dari pesanan yang diimpor</span></div>
+</div>
+
+{% if summary.not_listed %}<div class="notice warn ps-fix"><span>{{ summary.not_listed }} SKU aktif di katalog belum ada di daftar {{ channel.name }}, jadi stoknya belum ikut. </span>{% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="toko" value="{{ channel.pk }}"><input type="hidden" name="action" value="refresh"><button class="btn">Tambahkan sekarang</button></form>{% endif %}</div>{% endif %}
+{% if summary.api and summary.counts.belum_cocok %}<p class="notice warn">{{ summary.counts.belum_cocok }} SKU belum ditemukan di {{ connector.label }}, jadi stoknya belum bisa dikirim. Pastikan SKU di {{ connector.label }} sama persis dengan SKU katalog, lalu tekan <a href="{% url 'merchant-channel-detail' channel.pk %}#api">Ambil produk {{ connector.label }}</a> di halaman toko.</p>{% endif %}
+{% if not summary.api and connector %}<p class="notice"><span>{{ channel.name }} bisa dihubungkan lewat API {{ connector.label }} supaya stok terkirim otomatis setiap ada perubahan. <a href="{% url 'merchant-channel-detail' channel.pk %}#api">Hubungkan di halaman toko</a>.</span></p>{% endif %}
+
+<section class="panel">
+  <header><div><h2>SKU {{ channel.name }}</h2><p>Stok yang tampil = stok bebas (stok gudang − reservasi − stok minus){% if summary.api %} dikurangi kuota flash sale yang sedang berjalan di toko lain{% endif %}. Produk yang dinonaktifkan di katalog dikirim sebagai 0.</p></div></header>
+  {% if rows %}
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU</th><th>Produk</th><th class="num">Harga</th><th class="num">Stok sekarang</th>{% if summary.api %}<th class="num">Terakhir dikirim</th>{% endif %}<th>Status</th></tr></thead><tbody>
+  {% for r in rows %}{% with l=r.listing %}<tr>
+    <td class="pl-sku"><b>{{ l.sku }}</b></td>
+    <td><a href="{% url 'merchant-entity-edit' 'products' l.product_id %}">{{ r.name }}</a>{% if r.held %}<br><small>{{ r.held }} ditahan untuk flash sale toko lain</small>{% endif %}</td>
+    <td class="num">{% if r.price is not None %}{{ r.price|rp }}{% else %}-{% endif %}</td>
+    <td class="num {% if r.stock == 0 %}pl-muted{% endif %}">{{ r.stock }}</td>
+    {% if summary.api %}<td class="num">{% if l.last_pushed_stock is None %}-{% else %}{{ l.last_pushed_stock }}<br><small>{{ l.last_pushed_at|date:"d M H:i" }}</small>{% endif %}</td>{% endif %}
+    <td><span class="pill {% if r.status == 'gagal' or r.status == 'belum_cocok' %}pill-overdue{% elif r.status == 'menunggu' %}pill-open{% elif r.status == 'sinkron' %}pill-paid{% elif r.status == 'nonaktif' %}pill-draft{% else %}pill-info{% endif %}">{{ r.label }}</span>{% if l.sync_error %}<br><small class="stock-minus">{{ l.sync_error }}</small>{% endif %}</td>
+  </tr>{% endwith %}{% endfor %}
+  </tbody></table></div>
+  {% if pages > 1 %}<nav class="pager" aria-label="Halaman">{% if page > 1 %}<a class="btn" href="?toko={{ channel.pk }}&amp;status={{ status }}&amp;q={{ q|urlencode }}&amp;hal={{ page|add:-1 }}">‹ Sebelumnya</a>{% endif %}<span>Halaman {{ page }} dari {{ pages }} · {{ found }} SKU</span>{% if page < pages %}<a class="btn" href="?toko={{ channel.pk }}&amp;status={{ status }}&amp;q={{ q|urlencode }}&amp;hal={{ page|add:1 }}">Berikutnya ›</a>{% endif %}</nav>{% endif %}
+  {% else %}
+  <div class="empty"><p>{% if summary.total %}Tidak ada SKU dengan saringan ini.{% else %}Belum ada SKU di toko ini. Tekan "Perbarui daftar SKU" untuk menambahkan semua SKU katalog yang aktif.{% endif %}</p></div>
+  {% endif %}
+</section>
+
+{% if unmapped %}<section class="panel">
+  <header><div><h2>SKU marketplace yang belum dikenal</h2><p>Muncul di pesanan {{ channel.name }} tetapi tidak cocok dengan SKU katalog mana pun. Cocokkan sekali di Pemetaan SKU; pesanan berikutnya langsung dikenali.</p></div>
+    {% if can_map %}<div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-sku-map' %}">Buka Pemetaan SKU</a></div>{% endif %}</header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU marketplace</th><th>Nama di marketplace</th><th class="num">Muncul</th><th>Terakhir</th></tr></thead><tbody>
+  {% for u in unmapped %}<tr><td class="pl-sku"><b>{{ u.sku|default:"(tanpa SKU)" }}</b></td><td>{{ u.name }}</td><td class="num">{{ u.times_seen }}×</td><td>{{ u.last_seen|date:"d M Y" }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>{% endif %}
+{% endif %}
+<style>.ps-fix{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}.pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 20px 16px;font-size:13px;color:var(--ds-muted,#5b7186)}</style>
+{% endblock %}

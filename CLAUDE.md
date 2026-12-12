@@ -587,6 +587,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     the upload is queued per file; worker step `order_imports` in `process_outbox` imports `CHUNK` (50) at a time into
     one `ImportBatch` (`import_orders(batch=, summary=)`), a running job idle `STALE_AFTER` (180 s) is taken over, and
     re-uploading the file finishes a stopped one (orders import once).
+- **Sinkron produk** (2026-12-12, user: "and also sync products"; `channels/product_sync.py`, `sync_views.py`, page
+  Marketplace › Sinkron produk `/books/marketplace/sinkron-produk/` `merchant-product-sync` (`?toko=`, `status`, `q`,
+  `hal`, `format=csv`), `channels.manage` to change, viewers read; audit `channel.listings_refreshed` /
+  `channel.stock_pushed` / `channel.stock_file`; tests `tests/test_product_sync.py`). Per shop, one row per
+  `ChannelListing`: stock to show now (`flash_sales.pushed_stock`: free stock less other shops' running campaign
+  quota; **an item switched off in the catalog is 0**, also for the worker's push) vs last pushed, status `gagal` /
+  `belum_cocok` / `menunggu` / `sinkron` / `file` (no API) / `nonaktif`. "Perbarui daftar SKU" (`refresh`: adds active
+  SKUs through `match_listings`, follows a SKU renamed in the catalog keeping the marketplace ids; listings used to be
+  made only when the shop was created, so the page warns with `not_listed`); "Kirim stok sekarang" for a connected
+  shop (`push_now` → `services.push_listings`, the worker's loop); "Unduh file stok" (SKU; Nama; Harga; Stok) for
+  Seller Center's mass update; unresolved `UnmappedSku` of the shop link Pemetaan SKU.
 - **Impor produk dari Shopee / TikTok Shop** (`catalog/marketplace_products.py`, `marketplace_product_views.py`, page
   `/books/products/import/marketplace/` `merchant-product-import-marketplace`, Impor data card `marketplace_products`,
   permission `catalog.edit`, audit `products.marketplace_imported`): the Seller Center product file (header row found
