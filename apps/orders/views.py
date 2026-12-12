@@ -2501,6 +2501,7 @@ def merchant_entity_list(request, section):
         can_create=section not in NO_CREATE_SECTIONS, can_edit=section not in READ_ONLY_SECTIONS))
 
 
+@login_required(login_url="/login/")
 def merchant_product_labels(request):
     """Label barcode for the ticked products (``catalog/product_labels.py``), a print page of its own."""
     from apps.catalog import product_labels
