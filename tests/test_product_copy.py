@@ -98,3 +98,46 @@ class ProductCopyTests(TestCase):
                     json.dumps(value or {}) if isinstance(value, dict) or name == "attributes" and not value
                     else value)
         return data
+
+
+class ProductDeleteTests(TestCase):
+    def setUp(self):
+        from apps.catalog.models import InventoryLevel, Warehouse
+        self.owner = User.objects.create_user("del-owner")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma-del")
+        self.client = Client()
+        self.client.force_login(self.owner)
+        gudang = Warehouse.objects.create(store=self.store, name="G", code="G1")
+        self.typo = Product.objects.create(store=self.store, name="Kaos Salah", slug="kaos-salah", sku="KAOS-01",
+            price=D(80_000))
+        ProductVariant.objects.create(product=self.typo, name="S", sku="KAOS-01-S", price=D(80_000))
+        InventoryLevel.objects.create(warehouse=gudang, product=self.typo, on_hand=0)
+        self.sold = Product.objects.create(store=self.store, name="Kaos Laku", slug="kaos-laku", sku="LAKU",
+            price=D(80_000))
+        from apps.orders.models import Order, OrderItem
+        order = Order.objects.create(store=self.store, customer_name="B", phone="1", shipping_address="-",
+            subtotal=D(80_000), total=D(80_000), status="completed", idempotency_key="del-1")
+        OrderItem.objects.create(order=order, product=self.sold, name="Kaos", sku="LAKU", unit_price=D(80_000),
+            quantity=1, line_total=D(80_000))
+
+    def test_a_product_without_history_is_deleted_and_frees_its_sku(self):
+        page = self.client.get(f"/books/setup/products/{self.typo.pk}/")
+        self.assertEqual(page.context["delete_blockers"], [])
+        self.assertContains(page, 'id="pf-delete-form"')
+        response = self.client.post(f"/books/products/{self.typo.pk}/hapus/", follow=True)
+        self.assertContains(response, "dihapus")
+        self.assertFalse(Product.objects.filter(pk=self.typo.pk).exists())
+        self.assertFalse(ProductVariant.objects.filter(sku="KAOS-01-S").exists())
+        from apps.shops.models import AuditLog
+        self.assertTrue(AuditLog.objects.filter(store=self.store, action="products.deleted").exists())
+
+    def test_a_product_with_history_or_stock_is_refused(self):
+        page = self.client.get(f"/books/setup/products/{self.sold.pk}/")
+        self.assertEqual(page.context["delete_blockers"], ["penjualan"])
+        self.assertNotContains(page, 'id="pf-delete-form"')
+        response = self.client.post(f"/books/products/{self.sold.pk}/hapus/", follow=True)
+        self.assertContains(response, "tidak bisa dihapus")
+        self.assertTrue(Product.objects.filter(pk=self.sold.pk).exists())
+        ProductVariant.objects.filter(sku="KAOS-01-S").update(stock=3)
+        from apps.catalog.product_delete import blockers
+        self.assertIn("stok yang masih ada", blockers(self.typo))

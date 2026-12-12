@@ -112,6 +112,11 @@
       <summary><span><b>Riwayat perubahan</b> <small>{{ audit|length }}</small></span><small>Siapa mengubah apa: nama, harga, harga pokok, status dan varian, dari halaman ini dan dari daftar produk.</small></summary>
       <ol class="timeline pf-body pf-one">{% for e in audit %}<li><strong>{{ e.what }}</strong><small>{{ e.when|date:"d M Y H:i" }} · {{ e.who }}</small>{% if e.details.changes %}<small>{{ e.details.changes }}</small>{% elif e.what == "Produk diubah" %}<small>Tidak ada perubahan pada nama, harga, harga pokok, status atau varian.</small>{% endif %}</li>{% endfor %}</ol>
     </details>{% endif %}
+    {% if editing and can_delete_products %}<section class="panel pf-sec pf-danger"><header><h2>Hapus produk</h2></header>
+      <div class="pf-body pf-one">{% if delete_blockers %}<p class="pf-help">Produk ini sudah punya riwayat ({{ delete_blockers|join:", " }}), jadi tidak bisa dihapus. Hilangkan centang <b>Aktif</b> untuk menonaktifkannya: riwayatnya tetap utuh.</p>{% else %}
+        <p class="pf-help">Belum pernah dijual, dibeli atau dimutasi. Menghapus membebaskan SKU-nya{% if form.has_variants %} dan SKU semua variannya{% endif %}.</p>
+        <p><button class="btn btn-danger" form="pf-delete-form">Hapus produk</button></p>{% endif %}</div>
+    </section>{% endif %}
   </div>
 
   <aside class="pf-rail" aria-label="Ringkasan produk">
@@ -168,6 +173,7 @@
   </aside>
 </div>
 </form>
+{% if editing and can_delete_products and not delete_blockers %}<form id="pf-delete-form" method="post" action="{% url 'merchant-product-delete' product.id %}" data-confirm="Hapus produk {{ product.name }}? Tindakan ini tidak bisa dibatalkan." data-confirm-ok="Hapus" hidden>{% csrf_token %}</form>{% endif %}
 </div>
 
 {% if editing %}<div data-pf-pane="mitra" hidden>

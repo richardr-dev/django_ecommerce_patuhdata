@@ -1703,6 +1703,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   each active size) gets an EAN-13 from GS1's in-store range: `20` + a 10-digit counter after the highest such number
   the company uses + check digit, never one a product, size or `ProductUnit` already has; a barcode already set is
   never replaced.
+  **Hapus produk** (2026-12-12, `catalog/product_delete.py`, POST `/books/products/<id>/hapus/`
+  `merchant-product-delete`, `catalog.edit`, audit `products.deleted` with the SKUs; section at the foot of the product
+  page; `ProductDeleteTests` in `tests/test_product_copy.py`): only a product without history is deleted (frees its
+  SKUs). `blockers` runs Django's delete `Collector`: anything outside `DISPOSABLE` (the product's own sizes, photos,
+  prices, aliases, listings, empty stock rows) that the delete would remove, blank or is protected by (a sale, a stock
+  movement, a lot, a review…) blocks it and is named (`NAMES`), as does stock still held; a new relation blocks by
+  default. Otherwise: switch it off.
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

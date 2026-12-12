@@ -2502,6 +2502,23 @@ def merchant_entity_list(request, section):
 
 
 @login_required(login_url="/login/")
+@require_POST
+def merchant_product_delete(request, product_id):
+    """Hapus produk: only one without history (``catalog/product_delete.py``); otherwise it says why."""
+    from apps.catalog import product_delete
+    store = _staff_store(request)
+    _require_roles(request, store, roles("catalog.edit"))
+    product = get_object_or_404(Product, pk=product_id, store=store)
+    try:
+        label = product_delete.delete(store, product, actor=request.user)
+    except product_delete.DeleteRefused as error:
+        messages.error(request, str(error))
+        return redirect("merchant-entity-edit", section="products", object_id=product_id)
+    messages.success(request, f"Produk {label} dihapus. SKU-nya bisa dipakai lagi.")
+    return redirect("merchant-entity-list", section="products")
+
+
+@login_required(login_url="/login/")
 def merchant_product_labels(request):
     """Label barcode for the ticked products (``catalog/product_labels.py``), a print page of its own."""
     from apps.catalog import product_labels
@@ -2828,6 +2845,10 @@ def merchant_entity_edit(request, section, object_id=None):
         extra["activity"] = product_summary(instance)
         from apps.shops.audit import trail
         extra["audit"] = trail(store, instance)
+        from apps.catalog.product_delete import blockers
+        extra["delete_blockers"] = blockers(instance)
+        from apps.shops import permissions as shop_permissions
+        extra["can_delete_products"] = shop_permissions.can(request.user, store, "catalog.edit")
     if section == "products" and instance is None:
         import json
         extra["copy_of"] = copy_of
