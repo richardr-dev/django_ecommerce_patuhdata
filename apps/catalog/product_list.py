@@ -222,7 +222,9 @@ def bulk(store, ids, action, *, category="", price_mode="", price_amount="", pri
                 raise BulkError("Kategori tidak ditemukan.")
         else:
             raise BulkError("Pilih kategori tujuan.")
+    from .product_history import log_change, snapshot
     with transaction.atomic():
+        before = {pk: snapshot(pk) for pk in ids}     # each product's own history says what this change did
         if action == "aktifkan":
             changed = products.filter(is_active=False).update(is_active=True)
         elif action == "nonaktifkan":
@@ -235,17 +237,24 @@ def bulk(store, ids, action, *, category="", price_mode="", price_amount="", pri
             category=str(target) if action == "kategori" else "",
             price=f"{PRICE_MODES[price_mode]} {price_amount} ({ROUNDINGS.get(price_round, '')})"
                 if action == "harga" else "", products=len(ids), changed=changed)
+        for pk, old in before.items():
+            log_change(store, actor, pk, old, action="product.bulk_changed")
     return changed
 
 
+EXPORT_HEAD = ["sku_induk", "sku", "nama", "warna", "ukuran", "kategori", "barcode", "harga jual", "harga pokok",
+    "status", "stok tersedia (info)", f"terjual {SOLD_DAYS} hari (info)"]
+
+
 def csv_response(rows, store):
-    """One row per SKU of the filtered list (a product without sizes, or each of its sizes)."""
+    """One row per SKU of the filtered list (a product without sizes, or each of its sizes), with the titles Impor
+    produk reads: the file can be changed in Excel (harga, harga pokok, nama, kategori, barcode, status) and uploaded
+    again. Stock and sales are for reading only: their titles are not import columns, so an upload never moves stock."""
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="produk-{timezone.localdate():%Y%m%d}.csv"'
-    response.write("﻿")
+    response.write("\ufeff")
     w = csv.writer(response, delimiter=";")
-    w.writerow(["SKU", "Nama produk", "Varian", "Ukuran", "Kategori", "Barcode", "Harga jual", "Harga pokok", "Stok",
-        f"Terjual {SOLD_DAYS} hari", "Status"])
+    w.writerow(EXPORT_HEAD)
 
     def n(value):
         return "" if value is None else f"{Decimal(value):.0f}"
@@ -253,11 +262,11 @@ def csv_response(rows, store):
         category = product.category.path if product.category_id else ""
         variants = list(product.variants.all())
         if not variants:
-            w.writerow([product.sku, product.name, "", "", category, product.barcode, n(product.price),
-                n(product.cost_price), product.stock_all, product.sold, "Aktif" if product.is_active else "Nonaktif"])
+            w.writerow(["", product.sku, product.name, "", "", category, product.barcode, n(product.price),
+                n(product.cost_price), "Aktif" if product.is_active else "Nonaktif", product.stock_all, product.sold])
         for v in variants:
             colour = (v.group.name if v.group_id else "") or (v.attributes or {}).get("Varian", "")
-            w.writerow([v.sku, product.name, colour, v.size, category, v.barcode, n(v.effective_price),
-                n(v.cost_price if v.cost_price is not None else product.cost_price), v.stock - v.reserved, "",
-                "Aktif" if v.is_active and product.is_active else "Nonaktif"])
+            w.writerow([product.sku, v.sku, product.name, colour, v.size, category, v.barcode, n(v.effective_price),
+                n(v.cost_price if v.cost_price is not None else product.cost_price),
+                "Aktif" if v.is_active and product.is_active else "Nonaktif", v.stock - v.reserved, ""])
     return response

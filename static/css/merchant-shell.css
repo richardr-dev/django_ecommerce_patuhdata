@@ -2280,7 +2280,8 @@ a.sg-tile:hover { border-color: #0b6fb8; }
   .pf-layout.pf-wide > .pf-main > * { grid-column: 1; align-self: start; }
   .pf-layout.pf-wide > .pf-main > .pf-variants,
   .pf-layout.pf-wide > .pf-main > .pf-variants ~ * { grid-column: 1 / -1; }
-  .pf-layout.pf-wide > .pf-rail { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  /* Not sticky here: a sticky rail floated over the full-width Varian table and history while scrolling. */
+  .pf-layout.pf-wide > .pf-rail { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: static; }
 }
 .pv-table .pv-c-sku input { min-width: 150px; }
 .pv-table .pv-c-barcode input { min-width: 130px; }

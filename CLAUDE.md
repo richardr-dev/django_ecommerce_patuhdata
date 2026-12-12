@@ -1685,6 +1685,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   active size) with name, size, Code 128 of the barcode else the SKU (`orders/barcodes.py`), price (hideable); jumlah 1 /
   2 / 5 / 10 per SKU or "Sebanyak stok" (free stock; SKUs without stock skipped and counted), max 1.000 per print;
   sizes thermal 50 × 30, 40 × 30 (one label per page, `@page` sized) and A4 3 × 8 (70 × 37 mm). Reads only.
+  **Riwayat perubahan produk** (2026-12-12, user: "what else is missing"; `catalog/product_history.py`, tests
+  `test_a_save_of_the_product_page_records_what_changed`, `test_each_product_keeps_a_history_of_what_changed`): the
+  product page's save logs `products.updated` with `changes` (nama, kategori, merek, status, and SKU / barcode / harga /
+  harga pokok, or one line per size "Varian SKU: nama · harga · pokok"), old → new, from `snapshot(pk)` read from the
+  database before and after; every bulk change logs `product.bulk_changed` on each product touched; the page shows them
+  folded as "Riwayat perubahan". **Unduh CSV is the import file** (`product_list.EXPORT_HEAD`: sku_induk, sku, nama,
+  warna, ukuran, kategori, barcode, harga jual, harga pokok, status, then "stok tersedia (info)" and "terjual 30 hari
+  (info)", which are not import columns, so an upload never moves stock; `test_the_csv_goes_back_in_unchanged_*`).
+  **Impor produk no longer edits a cost silently**: a new harga pokok for a product or size still holding stock once
+  the books run goes through `stock_adjustments.revalue_cost` (`setup_views._revalue`, a size following the product's
+  cost too), refused with the row number when it cannot (reserved, mitra, minus, approval); the message names the PS
+  documents (`test_an_import_revalues_a_new_cost_like_the_page`). A `status` column (Aktif / Nonaktif) is read; without
+  it an imported row is still switched on. The product page's rail is not sticky with variants (it covered the table).
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

@@ -67,6 +67,8 @@ HEADER_ALIASES = {
     "color": ("color", "colour", "warna"),
     "size": ("size", "ukuran"),
     "material": ("material", "bahan"),
+    # Aktif / Nonaktif (the product list's CSV writes it); without the column an imported row is switched on.
+    "is_active": ("status", "is_active", "aktif"),
 }
 HEADER_ALIASES.update({
     "condition": ("condition", "kondisi", "kondisi produk"),
@@ -212,6 +214,11 @@ def parse_import_rows(rows, *, key="sku"):
                     raise ValueError(f"Baris {number}: isi {col} “{row[col]}” tidak dikenali "
                         f"(pilihan: {', '.join(sorted({w for w in words if w != '-'}))}).")
                 extra[col] = words[text] or None   # None: set back to "none" (kept apart from a blank cell)
+        status = (row.get("is_active") or "").strip().lower()
+        if status:
+            if status not in YES | NO | {"aktif", "nonaktif", "non-aktif", "tidak aktif", "active", "inactive"}:
+                raise ValueError(f"Baris {number}: status “{status}” harus Aktif atau Nonaktif.")
+            extra["is_active"] = status in YES | {"aktif", "active"}
         insured = (row.get("insurance_required") or "").strip().lower()
         if insured:
             if insured not in YES | NO:
@@ -324,7 +331,7 @@ def _plan_products(store, parsed, *, key="sku"):
                     ("bpom_number", "BPOM"), ("halal_number", "halal"), ("sni_number", "SNI"),
                     ("dangerous_goods", "barang berbahaya"), ("insurance_required", "asuransi"), ("showcase", "etalase"),
                     ("video_url", "video"), ("size_chart_url", "tabel ukuran"), ("shopee_category", "kategori Shopee"),
-                    ("tokopedia_category", "kategori Tokopedia")) if field in values and values[field] != getattr(product, field)]
+                    ("tokopedia_category", "kategori Tokopedia"), ("is_active", "status")) if field in values and values[field] != getattr(product, field)]
                 if any(name in values and values[name] != getattr(product, name)
                         for name in ("length_cm", "width_cm", "height_cm")):
                     planned.changes.append("dimensi")
@@ -342,7 +349,7 @@ def _plan_products(store, parsed, *, key="sku"):
 
 # Fields a size row gives its size, never the product (a new product made from size rows takes the rest).
 SIZE_FIELDS = ("price", "cost_price", "barcode", "weight_grams")
-SIZE_ONLY = ("color", "size", "barcode", "cost_price")
+SIZE_ONLY = ("color", "size", "barcode", "cost_price", "is_active")
 
 
 def _parent_problem(product):
@@ -554,6 +561,10 @@ def apply_variants(store, products, variants, plans, *, warehouse, categories, a
                     variant.sku = row["sku"]
                     variant.save()
                 changed = [name for name in SIZE_FIELDS if name in values and getattr(variant, name) != values[name]]
+                if "cost_price" in changed:
+                    report.setdefault("revalued", [])
+                    report["revalued"] += _revalue(store, row["number"], Product.objects.get(pk=product.pk),
+                        values["cost_price"], actor, variant=variant)
                 for name in changed:
                     setattr(variant, name, values[name])
                 if changed:
@@ -582,6 +593,22 @@ def import_summary(plans):
     return {"create": sum(p.action == "create" for p in plans), "update": sum(p.action == "update" for p in plans),
         "unchanged": sum(p.action == "update" and not p.changes for p in plans),
         "error": sum(p.action == "error" for p in plans)}
+
+
+def _revalue(store, number, product, cost, actor, variant=None):
+    """Penyesuaian "koreksi" for a harga pokok an import changes (``stock_adjustments.revalue_cost``): the product
+    itself, or each active size that follows the product's cost; refused with the row number."""
+    from apps.accounting.stock_adjustments import AdjustmentError, revalue_cost
+    try:
+        if variant is not None:
+            return revalue_cost(store, product=product, variant=variant, new_cost=cost, actor=actor)
+        sizes = [v for v in product.variants.filter(is_active=True) if v.cost_price is None]
+        if product.variants.filter(is_active=True).exists():
+            return [doc for v in sizes for doc in revalue_cost(store, product=product, variant=v, new_cost=cost,
+                actor=actor)]
+        return revalue_cost(store, product=product, new_cost=cost, actor=actor)
+    except AdjustmentError as error:
+        raise ValueError(f"Baris {number}: harga pokok tidak bisa diubah lewat impor: {error}") from error
 
 
 def import_products(store, parsed, *, actor=None, key="sku", report=None):
@@ -615,20 +642,23 @@ def import_products(store, parsed, *, actor=None, key="sku", report=None):
     categories = ensure_paths(store, [row["category"] for row in all_rows])
 
     taken_slugs = set(Product.objects.filter(store=store).values_list("slug", flat=True))
-    to_create, to_update, product_of = [], [], {}
+    to_create, to_update, product_of, new_costs = [], [], {}, []
     for row, planned in zip(parsed, plans, strict=True):
         values = dict(row["values"])
         if row["category"]:
             values["category"] = categories.get(row["category"])
         product = planned.product
         if product is not None:
+            if values.get("cost_price") is not None and values["cost_price"] != product.cost_price:
+                new_costs.append((row["number"], product.pk, values["cost_price"]))
             for name, value in values.items():
                 setattr(product, name, value)
             if row["attributes"]:
                 product.attributes = {**(product.attributes or {}), **row["attributes"]}
             if row["sku"]:
                 product.sku = row["sku"]
-            product.is_active = True
+            if "is_active" not in values:
+                product.is_active = True
             to_update.append(product)
             product_of[row["number"]] = product
             continue
@@ -637,8 +667,8 @@ def import_products(store, parsed, *, actor=None, key="sku", report=None):
         while candidate in taken_slugs:
             candidate, suffix = f"{base_slug}-{suffix}", suffix + 1
         taken_slugs.add(candidate)
-        product = Product(store=store, sku=row["sku"], slug=candidate, is_active=True, attributes=row["attributes"],
-            **values)
+        values.setdefault("is_active", True)
+        product = Product(store=store, sku=row["sku"], slug=candidate, attributes=row["attributes"], **values)
         to_create.append(product)
     # Only the columns the file filled: fewer columns keep the batches large (SQLite caps the parameters).
     used = {name for row in parsed for name in row["values"]} | {"sku", "is_active"}
@@ -646,6 +676,12 @@ def import_products(store, parsed, *, actor=None, key="sku", report=None):
         used.add("category")
     if any(row["attributes"] for row in parsed):
         used.add("attributes")
+    # A new harga pokok for an item still holding stock once the books run is re-valued by a Penyesuaian stok,
+    # like the product page (never a silent edit of the moving average), before the new figure is saved.
+    report = report if report is not None else {}
+    report.setdefault("revalued", [])
+    for number, product_id, cost in new_costs:
+        report["revalued"] += _revalue(store, number, Product.objects.get(pk=product_id), cost, actor)
     if to_update:
         Product.objects.bulk_update(to_update, sorted(used), batch_size=BULK_BATCH_SIZE)
     Product.objects.bulk_create(to_create, batch_size=BULK_BATCH_SIZE)
@@ -800,12 +836,18 @@ def merchant_product_import(request):
             report = {}
             with transaction.atomic():
                 created, updated = import_products(store, parsed, actor=request.user, key=key, report=report)
+                revalued = [doc.number for doc in report.pop("revalued", [])]
+                if revalued:
+                    report["revalued"] = ", ".join(revalued)
                 AuditLog.objects.create(store=store, actor=request.user, action="products.csv_imported",
                     object_type="Product", object_id="bulk", details={"created": created,
                         "updated": updated, "rows": len(rows), "key": key, **report})
             sizes = (f" Varian (SKU per warna × ukuran): {report['variants_created']} baru, "
                 f"{report['variants_updated']} diperbarui." if report.get("variants_created")
                 or report.get("variants_updated") else "")
+            if revalued:
+                sizes += (" Harga pokok barang yang masih ada stoknya dinilai ulang lewat Penyesuaian stok "
+                    + ", ".join(revalued) + " (koreksi).")
             messages.success(request, f"Impor selesai: {created} produk dibuat, {updated} diperbarui.{sizes}")
             return redirect("merchant-entity-list", section="products")
         except (UnicodeDecodeError, csv.Error, ValueError) as error:

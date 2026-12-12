@@ -15,7 +15,7 @@ from apps.catalog.models import (
     Warehouse,
 )
 from apps.orders.models import Order, OrderItem
-from apps.shops.models import Store, StoreStaff
+from apps.shops.models import AuditLog, Store, StoreStaff
 
 D = Decimal
 URL = "/books/setup/products/"
@@ -89,7 +89,6 @@ class ProductListTests(TestCase):
         theirs = Product.objects.create(store=other, name="Theirs", slug="t", sku="T", price=1)
         self.client.post(URL, {"bulk": "nonaktifkan", "ids": [theirs.pk]})
         self.assertTrue(Product.objects.get(pk=theirs.pk).is_active)            # another company's product
-        from apps.shops.models import AuditLog
         self.assertTrue(AuditLog.objects.filter(store=self.store, action="products.bulk_changed").exists())
 
     def test_a_viewer_cannot_change_in_bulk(self):
@@ -106,9 +105,27 @@ class ProductListTests(TestCase):
     def test_the_csv_has_one_row_per_sku_of_the_filtered_list(self):
         body = self.client.get(URL + f"?kategori={self.sepatu.pk}&format=csv").content.decode("utf-8-sig")
         lines = body.splitlines()
-        self.assertTrue(lines[0].startswith("SKU;Nama produk;Varian;Ukuran;Kategori"))
-        self.assertEqual(sorted(line.split(";")[0] for line in lines[1:]), ["RUN-41", "RUN-42", "TOPI"])
-        self.assertIn("RUN-42;Runner Hitam;Hitam;42;Sepatu › Sneakers;;320000;150000;0;", body)
+        self.assertTrue(lines[0].startswith("sku_induk;sku;nama;warna;ukuran;kategori;barcode;harga jual"))
+        self.assertEqual(sorted(line.split(";")[1] for line in lines[1:]), ["RUN-41", "RUN-42", "TOPI"])
+        self.assertIn("RUN;RUN-42;Runner Hitam;Hitam;42;Sepatu › Sneakers;;320000;150000;Aktif;0;", body)
+
+    def test_the_csv_goes_back_in_unchanged_and_carries_price_edits(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        body = self.client.get(URL + "?format=csv").content.decode("utf-8-sig")
+        reply = self.client.post("/books/products/import/", {"file": SimpleUploadedFile("p.csv", body.encode()),
+            "key": "sku"}, follow=True)
+        self.assertContains(reply, "Impor selesai")
+        self.topi.refresh_from_db()
+        self.assertFalse(self.topi.is_active)                                   # Nonaktif stays off
+        self.assertEqual(InventoryLevel.objects.get(product=self.topi).on_hand, 12)   # stock never moves
+        self.assertEqual(ProductVariant.objects.get(sku="RUN-42").price, D(320_000))
+        self.assertEqual(self.runner.variants.count(), 2)
+        edited = body.replace(";KAOS;Kaos Polos;", ";KAOS;Kaos Polos Premium;").replace(";320000;", ";345000;")
+        self.client.post("/books/products/import/", {"file": SimpleUploadedFile("p.csv", edited.encode()),
+            "key": "sku"})
+        self.kaos.refresh_from_db()
+        self.assertEqual(self.kaos.name, "Kaos Polos Premium")
+        self.assertEqual(ProductVariant.objects.get(sku="RUN-42").price, D(345_000))
 
     def test_bulk_price_change_rounds_and_refuses_a_price_at_zero(self):
         ids = [self.runner.pk, self.kaos.pk]
@@ -159,3 +176,16 @@ class ProductListTests(TestCase):
             slug="x-pl-lbl"), name="Lain", slug="lain", sku="LAIN", price=D(1))
         self.assertEqual(self.client.get(f"/books/products/label/?ids={theirs.pk}").context["labels"], [])
         self.assertContains(self.client.get(URL), "Cetak label barcode")
+
+    def test_each_product_keeps_a_history_of_what_changed(self):
+        self.client.post(URL, {"bulk": "harga", "price_mode": "persen", "price_amount": "10", "price_round": "1000",
+            "ids": [self.kaos.pk]})
+        self.client.post(URL, {"bulk": "nonaktifkan", "ids": [self.kaos.pk, self.runner.pk]})
+        rows = list(AuditLog.objects.filter(object_type="Product", object_id=str(self.kaos.pk)).order_by("created_at"))
+        self.assertEqual([r.details["changes"] for r in rows],
+            ["Harga jual: 80.000 → 88.000", "Status: Aktif → Nonaktif"])
+        runner = AuditLog.objects.get(object_type="Product", object_id=str(self.runner.pk))
+        self.assertEqual(runner.details["changes"], "Status: Aktif → Nonaktif")
+        page = self.client.get(f"/books/setup/products/{self.kaos.pk}/")
+        self.assertContains(page, "Riwayat perubahan")
+        self.assertContains(page, "Harga jual: 80.000 → 88.000")

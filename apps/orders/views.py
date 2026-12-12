@@ -2823,6 +2823,8 @@ def merchant_entity_edit(request, section, object_id=None):
         extra["stock_owed"] = sum(d.open for d in open_deficits(store, instance))
         from apps.catalog.product_activity import summary as product_summary
         extra["activity"] = product_summary(instance)
+        from apps.shops.audit import trail
+        extra["audit"] = trail(store, instance)
     if section == "products" and instance is None:
         import json
         extra["copy_of"] = copy_of
@@ -2932,6 +2934,8 @@ def _save_entity(request, store, section, entity, form, instance, variants):
             object_id=str(saved.id), details={"label": str(saved), "new_stock": saved.on_hand})
         return saved, 0
     if entity is Product and instance is not None:
+        from apps.catalog import product_history
+        before = product_history.snapshot(instance.pk)   # from the database: the bound form already holds the post
         revalued = _revalue_changed_costs(request, store, instance, form, variants)
     else:
         revalued = []
@@ -2962,9 +2966,12 @@ def _save_entity(request, store, section, entity, form, instance, variants):
                         notes="Stok awal di halaman produk", actor=request.user)
                 except stock_adjustments.AdjustmentError as error:
                     raise ValidationError(f"Stok awal: {error}") from error
+    details = {"label": str(saved)}
+    if entity is Product and instance is not None:
+        details["changes"] = product_history.describe(before, product_history.snapshot(saved.pk))
     AuditLog.objects.create(store=store, actor=request.user,
         action=f"{section}.{'updated' if instance else 'created'}", object_type=entity.__name__,
-        object_id=str(saved.id), details={"label": str(saved)})
+        object_id=str(saved.id), details=details)
     return saved, kept
 
 

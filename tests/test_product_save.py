@@ -167,6 +167,18 @@ class CostChangeTests(TestCase):
         from apps.accounting.ledger import account_balances
         return {a.code: a.balance for a in account_balances(self.store)}.get(code, Decimal(0))
 
+    def test_an_import_revalues_a_new_cost_like_the_page(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        upload = SimpleUploadedFile("p.csv", b"sku;harga pokok\nTMB;90000\n")
+        reply = self.client.post("/books/products/import/", {"file": upload, "key": "sku"}, follow=True)
+        self.assertContains(reply, "dinilai ulang lewat Penyesuaian stok")
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.cost_price, Decimal(90_000))
+        self.assertTrue(self.product.is_active)
+        self.assertEqual(self.balance("1400"), Decimal(1_080_000))
+        self.assertEqual(self.balance("6960"), Decimal(-120_000))
+        self.assertEqual(InventoryLevel.objects.get(product=self.product).on_hand, 12)
+
     def test_the_worked_example(self):
         from apps.accounting import controls
         from apps.accounting.inventory import reconciliation

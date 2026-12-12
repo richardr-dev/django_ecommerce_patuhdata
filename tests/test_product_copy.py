@@ -1,4 +1,5 @@
 """Salin produk: a new product page filled from an existing one; SKU, barcode, photos and stock left out."""
+import json
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -20,7 +21,7 @@ class ProductCopyTests(TestCase):
         self.runner = Product.objects.create(store=self.store, name="Runner Hitam", slug="runner", sku="RUN",
             price=D(300_000), cost_price=D(150_000), brand="Ruuma", category=self.category, barcode="8991",
             weight_grams=800, attributes={"Bahan": "Mesh"})
-        ProductVariant.objects.create(product=self.runner, name="Hitam / 41", sku="RUN-41", stock=5,
+        ProductVariant.objects.create(product=self.runner, name="Hitam / 41 / Karet", sku="RUN-41", stock=5,
             price=D(300_000), cost_price=D(150_000), attributes={"Varian": "Hitam", "Ukuran": "41", "Sol": "Karet"})
         ProductVariant.objects.create(product=self.runner, name="Hitam / 42", sku="RUN-42", stock=3,
             price=D(320_000), attributes={"Varian": "Hitam", "Ukuran": "42"})
@@ -45,22 +46,9 @@ class ProductCopyTests(TestCase):
     def test_saving_the_copy_makes_a_new_product_with_its_own_skus(self):
         page = self.client.get(f"/books/setup/products/new/?salin={self.runner.pk}")
         self.assertContains(self.client.get(f"/books/setup/products/{self.runner.pk}/"), "Salin produk")
-        form, rows = page.context["form"], page.context["variants"].forms
-        data = {}
-        for name in form.fields:
-            value = form[name].value()
-            if value is None or value is False or name == "photos":
-                continue
-            data[name] = "on" if value is True else value
-        data.update({"name": "Runner Putih", "sku": "RUNP", "variants-TOTAL_FORMS": str(len(rows)),
-            "variants-INITIAL_FORMS": "0", "variants-MIN_NUM_FORMS": "0", "variants-MAX_NUM_FORMS": "1000"})
-        for i, row in enumerate(rows):
-            for name in row.fields:
-                value = row[name].value()
-                if value is None or value is False:
-                    continue
-                data[f"variants-{i}-{name}"] = "on" if value is True else (
-                    "{}" if name == "attributes" and not value else value)
+        data = self.post_data(page)
+        data.update({"name": "Runner Putih", "sku": "RUNP"})
+        for i, row in enumerate(page.context["variants"].forms):
             data[f"variants-{i}-variant_name"] = "Putih"
             data[f"variants-{i}-sku"] = f"RUNP-{row['size'].value()}"
         response = self.client.post("/books/setup/products/new/", data)
@@ -71,3 +59,42 @@ class ProductCopyTests(TestCase):
         sizes = {v.sku: (v.price, v.stock, (v.attributes or {}).get("Sol")) for v in copy.variants.all()}
         self.assertEqual(sizes, {"RUNP-41": (D(300_000), 0, "Karet"), "RUNP-42": (D(320_000), 0, None)})
         self.assertEqual(ProductVariant.objects.get(sku="RUN-41").stock, 5)     # the original is untouched
+
+    def test_a_save_of_the_product_page_records_what_changed(self):
+        url = f"/books/setup/products/{self.runner.pk}/"
+        data = self.post_data(self.client.get(url))
+        data["name"] = "Runner Hitam Pro"
+        row = next(k for k, v in data.items() if v == "RUN-42" and k.endswith("-sku"))
+        data[row.replace("-sku", "-price")] = "335000"
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302, getattr(response, "context", {}) and [
+            response.context["form"].errors, response.context["variants"].errors])
+        from apps.shops.models import AuditLog
+        entry = AuditLog.objects.get(object_type="Product", object_id=str(self.runner.pk), action="products.updated")
+        self.assertIn("Nama: Runner Hitam → Runner Hitam Pro", entry.details["changes"])
+        self.assertIn("Varian RUN-42: Hitam / 42 · harga 320.000 · pokok 150.000 → Hitam / 42 · harga 335.000",
+            entry.details["changes"])
+        self.assertNotIn("RUN-41", entry.details["changes"])
+        self.assertContains(self.client.get(url), "Runner Hitam → Runner Hitam Pro")
+
+    def post_data(self, page):
+        """The page's own fields as the browser would post them."""
+        form, formset = page.context["form"], page.context["variants"]
+        rows = formset.forms
+        data = {}
+        for name in form.fields:
+            value = form[name].value()
+            if value is None or value is False or name in ("photos", "digital_file"):
+                continue
+            data[name] = "on" if value is True else value
+        data.update({"variants-TOTAL_FORMS": str(len(rows)), "variants-INITIAL_FORMS": str(formset.initial_form_count()),
+            "variants-MIN_NUM_FORMS": "0", "variants-MAX_NUM_FORMS": "1000"})
+        for i, row in enumerate(rows):
+            for name in row.fields:
+                value = row[name].value()
+                if value is None or value is False:
+                    continue
+                data[f"variants-{i}-{name}"] = "on" if value is True else (
+                    json.dumps(value or {}) if isinstance(value, dict) or name == "attributes" and not value
+                    else value)
+        return data

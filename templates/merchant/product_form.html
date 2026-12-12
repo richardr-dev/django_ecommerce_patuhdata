@@ -108,6 +108,10 @@
         {% include "merchant/_pf_field.html" with f=form.preorder_days %}
       </div>
     </details>
+    {% if audit %}<details class="panel pf-sec pf-fold pf-history">
+      <summary><span><b>Riwayat perubahan</b> <small>{{ audit|length }}</small></span><small>Siapa mengubah apa: nama, harga, harga pokok, status dan varian, dari halaman ini dan dari daftar produk.</small></summary>
+      <ol class="timeline pf-body pf-one">{% for e in audit %}<li><strong>{{ e.what }}</strong><small>{{ e.when|date:"d M Y H:i" }} · {{ e.who }}</small>{% if e.details.changes %}<small>{{ e.details.changes }}</small>{% elif e.what == "Produk diubah" %}<small>Tidak ada perubahan pada nama, harga, harga pokok, status atau varian.</small>{% endif %}</li>{% endfor %}</ol>
+    </details>{% endif %}
   </div>
 
   <aside class="pf-rail" aria-label="Ringkasan produk">
