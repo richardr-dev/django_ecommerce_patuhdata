@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django.db import transaction
@@ -23,7 +24,12 @@ def create_refund_request(*, order, amount, reason, actor, note="", method="gate
         status="succeeded", reconciled=True).order_by("created_at").first()
     if not payment:
         raise RefundError("Tidak ada pembayaran terverifikasi yang dapat direfund.")
-    amount = Decimal(amount)
+    if not isinstance(amount, Decimal):
+        from apps.accounting.bank import parse_amount
+        text = str(amount or "").strip()
+        amount = parse_amount(text) if re.fullmatch(r"[\d.,\s]+", text) else None
+        if amount is None:
+            raise RefundError("Jumlah refund tidak terbaca. Tulis angka saja, mis. 150.000.")
     committed = Refund.objects.filter(order=order, status__in={"pending", "succeeded"}).aggregate(
         total=Sum("amount"))["total"] or Decimal(0)
     if amount <= 0 or committed + amount > payment.amount:

@@ -52,7 +52,10 @@ def _can_edit(request, store):
 
 
 def _date(value, default=None):
-    return parse_date(value or "") or default
+    try:
+        return parse_date(value or "") or default
+    except ValueError:  # 2026-13-45: the right shape, not a day; read like any other unreadable date
+        return default
 
 
 def _amount(value):

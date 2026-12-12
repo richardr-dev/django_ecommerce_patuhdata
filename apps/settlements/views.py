@@ -36,6 +36,13 @@ PAGE_SIZE = 20
 
 # ── Partner management ────────────────────────────────────────────────────────
 
+
+
+def _term_days(raw):
+    """Termin pembayaran typed on the Tambah mitra form: whole days, 30 when empty or unreadable ("30 hari" reads 30)."""
+    digits = "".join(ch for ch in str(raw or "") if ch.isdigit())[:4]
+    return int(digits) if digits else 30
+
 @login_required(login_url="/login/")
 def settlement_partners(request):
     store = _staff_store(request)
@@ -52,7 +59,7 @@ def settlement_partners(request):
                 defaults={
                     "contact_name": request.POST.get("contact_name", ""),
                     "contact_phone": request.POST.get("contact_phone", ""),
-                    "payment_term_days": int(request.POST.get("payment_term_days") or 30),
+                    "payment_term_days": _term_days(request.POST.get("payment_term_days")),
                 },
             )
             messages.success(request, f"Mitra '{name}' ditambahkan.")

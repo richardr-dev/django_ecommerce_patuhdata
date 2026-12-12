@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2443 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2448 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -842,7 +842,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   CSV and Excel admitted only admin/manager/ops/viewer while the invoice list admits `sales.view` (so finance saving
   an invoice landed on a 404 and could not record its payment); now `channels/views.INVOICE_READ_ROLES` (read) and
   `INVOICE_EDIT_ROLES` (`sales.edit`, actions), order detail adds `sales.view`, customer detail is `customers.view`
-  (`tests/test_role_pages.py`). Ringkasan pembelian's bare "Nota debit" link now lands on the bill list.
+  (`tests/test_role_pages.py`). Ringkasan pembelian's bare "Nota debit" link now lands on the bill list. Submitting every
+  POST form with junk (letters in amounts, 2026-13-45, 20-digit numbers) found error pages, now messages
+  (`tests/test_typed_input.py`): the invoice form's `_date` and `sales_views._date` treat a well-shaped impossible date
+  as unreadable; `post_entry` refuses a line of 10^12 or more (`ledger.MAX_LINE`, "Jumlah terlalu besar") so Saldo awal
+  and every poster answer with a message; approval thresholds and budget cells refuse 10^14; a refund amount is read by
+  `bank.parse_amount` (`RefundError` when unreadable); "Termin" on Tambah mitra reads "45 hari"; the trial-balance upload
+  catches its date error. Left as is: text in a pick-list or hidden id field (a browser cannot send it).
 - **A payment key belongs to one company** (2026-12-12, found driving the Shopee import into a second company):
   `PaymentTransaction` is unique on (provider, external_id, kind) across companies, and `confirm_payment` used
   `update_or_create`, so the same marketplace order number imported into a second company moved the first

@@ -198,6 +198,9 @@ def live_entry(store, source_type, source_id):
         source_id=str(source_id), superseded=False).first()
 
 
+MAX_LINE = Decimal(10) ** 12  # JournalLine.debit / credit: max_digits=14, decimal_places=2
+
+
 def post_entry(store, *, date, memo, amounts, source, strict=False, actor=None, cost_center=None,
         **links):
     """Post a balanced entry for a business document, once.
@@ -211,6 +214,10 @@ def post_entry(store, *, date, memo, amounts, source, strict=False, actor=None, 
     if existing:
         return existing
     amounts = {code: money(value) for code, value in amounts.items() if money(value)}
+    if any(abs(value) >= MAX_LINE for value in amounts.values()):
+        # A journal line holds 12 digits before the comma; a bigger figure is a typo, and the database would refuse
+        # it with an error page instead of a message.
+        raise LedgerError("Jumlah terlalu besar (di atas 999 miliar). Periksa angka yang diketik.")
     if sum(amounts.values()) != 0:
         raise LedgerError(f"Unbalanced entry: {memo}")
     if not amounts:

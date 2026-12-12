@@ -220,7 +220,7 @@ def merchant_opening_trial_balance(request):
                     messages.success(request, "Saldo awal dari neraca saldo diposting. Cocokkan tiap akun di bawah.")
                 else:
                     messages.success(request, "Tujuan akun disimpan.")
-        except tb.TrialBalanceError as error:
+        except (tb.TrialBalanceError, service.OpeningInvoiceError) as error:
             messages.error(request, str(error))
         return redirect("merchant-opening-trial-balance")
     result = tb.check(imported) if imported and not imported.posted_at else None

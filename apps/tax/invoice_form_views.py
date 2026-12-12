@@ -75,7 +75,10 @@ def _date(text, label):
     text = str(text or "").strip()
     if not text:
         return None
-    value = parse_date(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else None
+    try:
+        value = parse_date(text) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else None
+    except ValueError:  # 2026-13-45: the right shape, not a day
+        value = None
     match = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", text)
     if value is None and match:
         import datetime

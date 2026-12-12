@@ -824,6 +824,8 @@ def merchant_budget_edit(request):
                 raw = (request.POST.get(f"b_{account.code}_{month}") or "").strip().replace(".", "").replace(",", ".")
                 try:
                     values.append(Decimal(raw) if raw else Decimal(0))
+                    if abs(values[-1]) >= Decimal(10) ** 14:
+                        raise InvalidOperation
                 except InvalidOperation:
                     messages.error(request, f"Angka tidak valid di {account.name}, bulan {month}.")
                     return redirect(request.get_full_path())
@@ -940,6 +942,8 @@ def merchant_approvals(request):
             raw = (request.POST.get(f"min_{kind}") or "0").replace(".", "").replace(",", ".")
             try:
                 threshold = max(Decimal(raw), Decimal(0))
+                if threshold >= Decimal(10) ** 14:
+                    raise InvalidOperation
             except InvalidOperation:
                 threshold = Decimal(0)
             ApprovalPolicy.objects.update_or_create(store=store, kind=kind,
