@@ -255,3 +255,57 @@ class LatestCampaignTests(Base):
     def test_it_is_in_the_short_menu(self):
         from apps.orders.templatetags import merchant_nav
         self.assertIn("Flash sale & kampanye", merchant_nav.CORE["Marketplace"])
+
+
+class CampaignFileTests(Base):
+    """The campaign's items read from a Seller Center file or the seller's own sheet (2026-12-12): the file fills
+    the paste box for checking, nothing is saved until "Simpan & periksa"."""
+
+    def upload(self, sale, rows, name="kampanye.xlsx"):
+        import io
+
+        import openpyxl
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        book = openpyxl.Workbook()
+        for row in rows:
+            book.active.append(row)
+        data = io.BytesIO()
+        book.save(data)
+        return self.client.post(f"/books/marketplace/flash-sale/{sale.pk}/", {"action": "upload",
+            "file": SimpleUploadedFile(name, data.getvalue())})
+
+    def test_a_seller_center_file_fills_the_box_without_saving(self):
+        sale = self.campaign(items="")
+        page = self.upload(sale, [
+            ["Petunjuk: isi harga dan stok kampanye"],
+            ["Nama Produk", "SKU Induk", "SKU Variasi", "Harga Saat Ini", "Harga Flash Sale", "Stok Saat Ini",
+             "Stok Flash Sale", "Batas Pembelian"],
+            ["Kaos", "KAOS", "KAOS-M", 80000, 65000, 15, 10, 2],
+            ["Kabel", "KBL", "", 100000, 85000, 100, 40, 1],
+            ["Lampu", "LMP", "", 40000, "", 20, "", 1],              # not in the campaign: no price
+        ])
+        self.assertContains(page, "2 barang dibaca")
+        self.assertContains(page, "1 baris tanpa SKU atau harga dilewati")
+        self.assertContains(page, "KAOS-M; 65000; 10\nKBL; 85000; 40")   # quota is the campaign stock, never the limit
+        self.assertEqual(sale.items.count(), 0)                         # nothing saved yet
+        self.client.post(f"/books/marketplace/flash-sale/{sale.pk}/", {"action": "items",
+            "items": "KAOS-M; 65000; 10\nKBL; 85000; 40"})
+        self.assertEqual(sale.items.count(), 2)
+
+    def test_an_english_file_and_a_file_without_titles(self):
+        import io
+
+        from apps.channels.parsers.campaign import parse_campaign_items
+        from apps.channels.parsing import ChannelImportError
+        csv = io.BytesIO(b"Seller SKU,Original Price,Deal Price,Purchase limit per buyer,Promotion stock\n"
+            b"KBL,100000,85000,1,40\n")
+        csv.name = "tiktok.csv"
+        self.assertEqual(parse_campaign_items(csv), (["KBL; 85000; 40"], 0))
+        nothing = io.BytesIO(b"a,b\n1,2\n")
+        nothing.name = "x.csv"
+        with self.assertRaisesMessage(ChannelImportError, "Kolom SKU dan harga kampanye"):
+            parse_campaign_items(nothing)
+        sale = self.campaign()
+        page = self.upload(sale, [["a", "b"], [1, 2]])
+        self.assertContains(page, "Kolom SKU dan harga kampanye")
+        self.assertEqual(sale.items.count(), 2)                         # the saved list is kept

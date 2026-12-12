@@ -44,6 +44,24 @@ def _save_from_post(request, store, sale=None):
         note=request.POST.get("note", ""), actor=request.user, sale=sale)
 
 
+def _items_from_file(request):
+    """The uploaded campaign file as the paste box's lines, for the person to check before saving."""
+    from .parsers.campaign import parse_campaign_items
+    from .parsing import ChannelImportError
+    upload = request.FILES.get("file")
+    if upload is None:
+        raise flash_sales.FlashSaleError("Pilih file kampanye (.xlsx atau .csv) dulu.")
+    if upload.size > 5 * 1024 * 1024:
+        raise flash_sales.FlashSaleError("File kampanye paling besar 5 MB.")
+    try:
+        lines, skipped = parse_campaign_items(upload)
+    except ChannelImportError as error:
+        raise flash_sales.FlashSaleError(str(error)) from None
+    note = f"{len(lines)} barang dibaca dari {upload.name}" + (f" ({skipped} baris tanpa SKU atau harga dilewati)"
+        if skipped else "") + ". Periksa di kotak Barang kampanye, lengkapi kuota yang kosong, lalu Simpan & periksa."
+    return "\n".join(lines), note
+
+
 @login_required(login_url="/login/")
 def merchant_flash_sales(request):
     store = _staff_store(request)
@@ -91,20 +109,24 @@ def merchant_flash_sale(request, sale_id):
                 audit_log(store, request.user, "flash_sale.items_set", sale, items=count)
                 messages.success(request, f"{count} barang kampanye disimpan dan diperiksa.")
                 return redirect(back + "#periksa")
-            if action == "cancel":
+            if action == "upload":
+                posted_items, note = _items_from_file(request)
+                messages.success(request, note)
+            elif action == "cancel":
                 flash_sales.cancel(sale)
                 audit_log(store, request.user, "flash_sale.cancelled", sale, name=sale.name)
                 messages.success(request, "Kampanye dibatalkan. Kuotanya tidak lagi ditahan dari toko lain.")
                 return redirect(back)
-            _save_from_post(request, store, sale)
-            audit_log(store, request.user, "flash_sale.changed", sale, name=sale.name)
-            messages.success(request, "Kampanye disimpan.")
-            return redirect(back)
+            else:
+                _save_from_post(request, store, sale)
+                audit_log(store, request.user, "flash_sale.changed", sale, name=sale.name)
+                messages.success(request, "Kampanye disimpan.")
+                return redirect(back)
         except flash_sales.FlashSaleError as error:
             messages.error(request, str(error))
             if action == "items":
                 posted_items = request.POST.get("items", "")
-            else:
+            elif action != "upload":
                 return redirect(back)
     state = flash_sales.status(sale)
     checked = flash_sales.check(sale)

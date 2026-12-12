@@ -66,6 +66,11 @@
 
 {% if can_edit %}
 <section class="panel fs-items" id="barang"><header><div><h2>Barang kampanye</h2><p>Satu barang per baris: <b>SKU; harga flash sale; kuota</b>. Dari Excel boleh ditempel langsung. Menyimpan mengganti seluruh daftar.</p></div></header>
+<form method="post" enctype="multipart/form-data" class="dp-card-body fs-upload">{% csrf_token %}<input type="hidden" name="action" value="upload">
+  <label class="field"><span>Atau ambil dari file kampanye (.xlsx / .csv dari Seller Center, atau sheet sendiri dengan kolom SKU, harga flash sale, stok kampanye)</span>
+  <input type="file" name="file" accept=".xlsx,.csv" required></label>
+  <button class="btn">Baca file</button>
+</form>
 <form method="post" class="dp-card-body" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="items">
   <textarea name="items" rows="{% if check.rows|length > 6 %}12{% else %}6{% endif %}" aria-label="Barang kampanye" placeholder="KBL-01; 80.000; 50">{{ items_text }}</textarea>
   <div class="dp-actions" style="margin-top:12px"><button class="btn-primary">Simpan & periksa</button></div>

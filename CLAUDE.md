@@ -797,7 +797,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   happened to the latest"): "Flash sale & kampanye" is in `CORE["Marketplace"]`, and the Dasbor's Penjualan section
   has a card `#flash-sale` from `flash_sales.latest` (campaigns running now with results so far, else the one that
   ended last, plus the next one with its price check; cancelled never; `LatestCampaignTests`). Separate from the storefront's own "Produk flash sale" (`catalog.FlashSaleProduct`, Promosi). Not built:
-  pushing campaign prices or quotas to the marketplace API, reading Shopee's campaign file.
+  pushing campaign prices or quotas to the marketplace API. **Campaign file** (2026-12-12, `parsers/campaign.py`
+  `parse_campaign_items`, pure; "Baca file" on the campaign page, action `upload`, max 5 MB; `CampaignFileTests`): a
+  Seller Center campaign sheet or the seller's own (.xlsx/.csv, titles found in the first 15 rows, Indonesian/English:
+  SKU variasi before SKU induk, harga flash sale / deal price, stok kampanye / promotion stock; "Batas pembelian",
+  "Stok saat ini" and "Harga normal" never taken) fills the paste box for checking; nothing is saved until "Simpan &
+  periksa"; rows without SKU or price are skipped and counted. **Not yet checked against a real campaign file.**
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its
