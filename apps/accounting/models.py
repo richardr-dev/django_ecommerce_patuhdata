@@ -280,9 +280,10 @@ class Bill(models.Model):
 
     @property
     def amount_credited(self):
-        """What debit notes (goods or charges sent back to the supplier) took off this bill."""
+        """What debit notes (goods or charges sent back to the supplier) took off this bill; the part of a note above
+        what was still owed became a supplier credit (``DebitNote.credit_amount``) and is not counted here."""
         from decimal import Decimal
-        return sum((n.total for n in self.debit_notes.all() if n.status == "issued"), Decimal(0))
+        return sum((n.total - n.credit_amount for n in self.debit_notes.all() if n.status == "issued"), Decimal(0))
 
     @property
     def amount_due(self):
@@ -885,6 +886,9 @@ class DebitNote(models.Model):
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
     tax = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=14, decimal_places=2)
+    # Returned goods worth more than the bill still owed (it was paid): that part is a supplier credit, a
+    # ``SupplierAdvance`` with ``debit_note`` set, booked to Uang muka pembelian (1350) instead of Utang usaha.
+    credit_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     voided_at = models.DateTimeField(null=True, blank=True)
@@ -915,6 +919,9 @@ class SupplierAdvance(models.Model):
     supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="advances")
     purchase_order = models.ForeignKey("PurchaseOrder", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="advances")
+    # A credit left by a debit note on a paid bill: no money left the bank, the note's own entry booked it.
+    debit_note = models.OneToOneField("DebitNote", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="supplier_credit")
     number = models.CharField(max_length=40)
     paid_on = models.DateField()
     amount = models.DecimalField(max_digits=14, decimal_places=2)

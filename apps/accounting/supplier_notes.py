@@ -7,13 +7,23 @@ and the returned units leave the shelf (``purchase_return`` movement); a size (`
 size's shelf, its warehouses in priority order, and a void puts it back on that size. For a non-goods bill the credit
 goes to the bill's expense account and no stock moves. A non-PKP never credited PPN, so the whole
 amount comes off the cost. The note lowers ``Bill.amount_due``; it cannot exceed what is unpaid, and
-money already paid back by the supplier is an ordinary cash entry, not a note."""
+on a bill already paid the part above what is owed becomes a supplier credit (``supplier_advances.credit_from_note``,
+Uang muka pembelian 1350), used on the supplier's next bill or paid back by the supplier."""
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Sum
 
-from .ledger import INPUT_VAT, PAYABLE, LedgerError, money, post_entry, register_backlog, unposted
+from .ledger import (
+    INPUT_VAT,
+    PAYABLE,
+    SUPPLIER_ADVANCE,
+    LedgerError,
+    money,
+    post_entry,
+    register_backlog,
+    unposted,
+)
 from .models import Bill, BillItem, DebitNote, DebitNoteItem
 from .payables import PayableError, _can_credit_input_vat, pay_bill
 
@@ -43,7 +53,8 @@ def post_debit_note(note, *, strict=False, actor=None):
     vat = note.tax if _can_credit_input_vat(bill.store) else Decimal(0)
     return post_entry(bill.store, date=note.note_date, strict=strict, actor=actor, source=("debit_note", note.pk),
         cost_center=bill.cost_center, memo=f"Nota debit {note.number} {bill.supplier.name} {bill.number}".strip(),
-        amounts={PAYABLE: note.total, bill.category: -(note.total - vat), INPUT_VAT: -vat})
+        amounts={PAYABLE: note.total - note.credit_amount, SUPPLIER_ADVANCE: note.credit_amount,
+            bill.category: -(note.total - vat), INPUT_VAT: -vat})
 
 
 @transaction.atomic
@@ -78,12 +89,13 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
     tax = money(subtotal * bill.tax / bill.subtotal) if bill.subtotal and bill.tax else Decimal(0)
     tax = Decimal(tax).quantize(Decimal(1), ROUND_HALF_UP)
     total = subtotal + tax
-    if total > bill.amount_due:
-        raise NoteError(f"Nota debit Rp{total:,.0f} melebihi sisa tagihan Rp{bill.amount_due:,.0f}. Uang yang sudah "
-            "dibayar dikembalikan supplier dicatat sebagai penerimaan kas.".replace(",", "."))
+    credit = max(total - max(bill.amount_due, Decimal(0)), Decimal(0))   # paid already: the rest is a supplier credit
     note = DebitNote.objects.create(store=bill.store, supplier=bill.supplier, bill=bill, reason=reason.strip()[:200],
         number=next_number(bill.store, note_date), note_date=note_date, subtotal=subtotal, tax=tax, total=total,
-        created_by=actor)
+        credit_amount=credit, created_by=actor)
+    if credit:
+        from .supplier_advances import credit_from_note
+        credit_from_note(note, actor=actor)
     DebitNoteItem.objects.bulk_create(DebitNoteItem(note=note, bill_item=item, description=item.description, quantity=qty,
         unit_price=item.unit_price, line_total=qty * item.unit_price) for item, qty in picks)
     try:
@@ -121,6 +133,14 @@ def void_debit_note(note, *, reason, actor=None):
     bill = Bill.objects.select_for_update().get(pk=note.bill_id)
     if bill.status == Bill.STATUS_VOID:
         raise NoteError("Tagihannya sudah dibatalkan; nota debitnya ikut tidak berlaku.")
+    credit = getattr(note, "supplier_credit", None)
+    if credit is not None and not credit.is_void:
+        if credit.applications.exists() or credit.refunds.exists():
+            raise NoteError(f"Kredit supplier {credit.number} dari nota ini sudah dipakai atau dikembalikan. Batalkan "
+                "pemakaiannya dulu.")
+        credit.voided_at, credit.voided_by = timezone.now(), actor
+        credit.void_reason = f"Nota debit {note.number} dibatalkan"[:200]
+        credit.save(update_fields=["voided_at", "voided_by", "void_reason"])
     try:
         for line in note.items.select_related("bill_item__product", "bill_item__variant"):
             item = line.bill_item

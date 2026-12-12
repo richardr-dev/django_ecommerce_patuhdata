@@ -51,6 +51,8 @@ def _bank_code(bank_account):
 
 
 def post_advance(advance, *, strict=False, actor=None):
+    if advance.debit_note_id:
+        return None   # a supplier credit from a debit note: the note's entry booked it
     return post_entry(advance.store, date=advance.paid_on, strict=strict, actor=actor,
         source=("supplier_advance", advance.pk), memo=f"Uang muka {advance.number} ke {advance.supplier.name}",
         amounts={SUPPLIER_ADVANCE: advance.amount, _bank_code(advance.bank_account): -advance.amount})
@@ -99,6 +101,14 @@ def pay(store, *, supplier, amount, paid_on, bank_account=None, purchase_order=N
     except LedgerError as error:
         raise AdvanceError(str(error)) from error
     return advance
+
+
+def credit_from_note(note, *, actor=None):
+    """The part of ``note`` above what its (paid) bill still owed, kept as a credit with the supplier."""
+    return SupplierAdvance.objects.create(store=note.store, supplier=note.supplier, debit_note=note,
+        number=next_number(note.store, note.note_date), paid_on=note.note_date, amount=note.credit_amount,
+        method="debit_note", reference=note.number, note=f"Kredit dari nota debit {note.number}"[:200],
+        created_by=actor)
 
 
 def _status(bill):
@@ -197,6 +207,8 @@ def void(advance, *, reason, actor=None):
         raise AdvanceError("Uang muka ini sudah dibatalkan.")
     if len((reason or "").strip()) < 5:
         raise AdvanceError("Tulis alasan pembatalan (minimal 5 huruf).")
+    if advance.debit_note_id:
+        raise AdvanceError("Kredit ini berasal dari nota debit; batalkan nota debitnya.")
     if advance.applications.exists():
         raise AdvanceError("Uang muka ini sudah dipakai untuk tagihan. Batalkan pemakaiannya dulu di halaman tagihan.")
     if advance.refunds.exists():
@@ -235,7 +247,7 @@ def open_total(store, supplier=None):
 @register_backlog
 def post_unposted_advances():
     posted = 0
-    for advance in unposted(SupplierAdvance.objects.filter(voided_at__isnull=True)
+    for advance in unposted(SupplierAdvance.objects.filter(voided_at__isnull=True, debit_note__isnull=True)
             .select_related("supplier", "bank_account__account", "store"), "supplier_advance"):
         posted += bool(post_advance(advance))
     for row in unposted(SupplierAdvanceRefund.objects.select_related("advance__supplier", "advance__store",

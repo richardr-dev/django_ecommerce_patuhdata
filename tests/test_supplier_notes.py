@@ -90,13 +90,16 @@ class DebitNoteTests(Base):
         with self.assertRaises(supplier_notes.NoteError):
             supplier_notes.create_debit_note(later, quantities={later.items.get().pk: 1}, reason="x", note_date=self.today)
 
-    def test_a_note_cannot_exceed_what_is_unpaid(self):
+    def test_a_note_above_what_is_unpaid_leaves_a_supplier_credit(self):
         from apps.accounting.payables import pay_bill
         pay_bill(self.bill, amount=Decimal(1_000_000), paid_on=self.today, actor=self.owner)
-        with self.assertRaises(supplier_notes.NoteError) as raised:
-            supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 10}, reason="x", note_date=self.today)
-        self.assertIn("penerimaan kas", str(raised.exception))
-        self.assertEqual(self.on_hand(self.kabel), 110)                               # nothing was taken
+        note = supplier_notes.create_debit_note(self.bill, quantities={self.item.pk: 10}, reason="x",
+            note_date=self.today)
+        self.assertEqual((note.total, note.credit_amount), (Decimal(1_110_000), Decimal(1_000_000)))
+        self.assertEqual(note.supplier_credit.remaining, Decimal(1_000_000))         # used on a next bill or refunded
+        self.bill.refresh_from_db()
+        self.assertEqual((self.bill.amount_due, self.bill.status), (0, Bill.STATUS_PAID))
+        self.assertEqual(self.on_hand(self.kabel), 100)                               # all 10 went back
 
     def test_a_returned_in_full_bill_is_settled_and_a_non_pkp_loses_no_vat_entry(self):
         TaxProfile.objects.filter(store=self.store).update(is_pkp=False)

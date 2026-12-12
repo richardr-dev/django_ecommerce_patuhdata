@@ -21,7 +21,7 @@
     {% if bill.status != 'void' and amount_due > 0 %}
     <button type="button" class="btn-primary" data-open="pay-dialog">{% icon "cash" %} Bayar tagihan</button>
     {% endif %}
-    {% if bill.status != 'void' and bill.status != 'draft' and amount_due > 0 and not bill.is_opening and not bill.currency %}<a class="btn" href="{% url 'merchant-debit-note-new' %}?bill={{ bill.id }}">{% icon "truck" %} Retur ke supplier</a>{% endif %}
+    {% if bill.status != 'void' and bill.status != 'draft' and not bill.is_opening and not bill.currency %}<a class="btn" href="{% url 'merchant-debit-note-new' %}?bill={{ bill.id }}">{% icon "truck" %} Retur ke supplier</a>{% endif %}
     {% if bill.status != 'void' and to_receive %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="receive">
       <button type="submit" class="btn">{% icon "box" %} Terima barang ({{ to_receive }})</button>

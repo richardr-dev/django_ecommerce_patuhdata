@@ -121,7 +121,7 @@ def _create(request, store):
 def merchant_supplier_advance(request, advance_id):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
-    advance = get_object_or_404(SupplierAdvance.objects.select_related("supplier", "purchase_order", "bank_account"),
+    advance = get_object_or_404(SupplierAdvance.objects.select_related("supplier", "purchase_order", "bank_account", "debit_note"),
         pk=advance_id, store=store)
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
@@ -149,7 +149,8 @@ def merchant_supplier_advance(request, advance_id):
         except (supplier_advances.AdvanceError, ValueError, ArithmeticError) as error:
             messages.error(request, f"Gagal: {error}")
         return redirect("merchant-supplier-advance", advance_id=advance.pk)
-    advance = SupplierAdvance.objects.select_related("supplier", "purchase_order", "bank_account").get(pk=advance.pk)
+    advance = SupplierAdvance.objects.select_related("supplier", "purchase_order", "bank_account", "debit_note").get(
+        pk=advance.pk)
     uses = list(advance.applications.select_related("bill"))
     refunds = list(advance.refunds.select_related("bank_account"))
     journal = entries_for(store, [("supplier_advance", advance.pk)]

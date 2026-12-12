@@ -2,7 +2,7 @@
 {% block title %}Retur ke supplier{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-bill-detail' bill.pk %}">Tagihan {{ bill.number|default:"supplier" }}</a></span><h1>Retur ke supplier</h1>
-  <p>{{ bill.supplier.name }} · sisa utang {{ bill.amount_due|rp }}. Nota debit tidak boleh melebihi sisa utang. Barang yang sudah dibayar dan dikembalikan uangnya oleh supplier dicatat sebagai penerimaan kas.</p></div></div>
+  <p>{{ bill.supplier.name }} · sisa utang {{ bill.amount_due|rp }}. Bagian yang melebihi sisa utang (tagihan sudah dibayar) menjadi kredit dari supplier: dipakai untuk tagihan berikutnya atau dikembalikan supplier lewat Uang muka pembelian.</p></div></div>
 <form method="post" data-unsaved class="dp-grid">{% csrf_token %}<input type="hidden" name="bill" value="{{ bill.pk }}"><input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
     <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Yang dikembalikan</h2><p>Barang hanya bisa dikembalikan sebanyak yang sudah diterima.</p></div></div></header>

@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2437 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2439 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1858,7 +1858,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`refund`): bank / 1350 `("supplier_advance_refund", id)`. Void only while unused, unrefunded and not bank-matched.
   `controls.supplier_advance_tie` compares 1350 with `open_total`. Links from the supplier page (notice of what is left)
   and the PO page. Not built: foreign-currency advances, PPN on a DP (faktur uang muka is the supplier's), a supplier
-  credit from a debit note on a paid bill, opening advances from Saldo awal.
+  opening advances from Saldo awal.
+  **Supplier credit from a debit note** (2026-12-12, `CreditFromDebitNoteTests`, migration `accounting/0050`): a nota
+  debit on a bill already (part) paid is no longer refused; the part above what was owed is `DebitNote.credit_amount`
+  (the note posts 2300 for the rest and 1350 for it) and a `SupplierAdvance` with `debit_note` (`credit_from_note`, no
+  entry of its own, not voidable by itself), used on the next bill or refunded like any advance; `Bill.amount_credited`
+  leaves it out so a bill never goes below zero; voiding the note voids the credit, refused once it was used or refunded.
 - **Odoo-style inventory additions (built 2026-11-23)**:
   - **Aturan stok minimum / Usulan pembelian** (`accounting/reordering.py`, model `ReorderRule`, page Pembelian ›
     Usulan pembelian at `/books/accounting/usulan-pembelian/`, `views_reorder.py`; tests `tests/test_reordering.py` with
@@ -2339,8 +2344,7 @@ interface, Celery/Redis, microservices, the `core/ master_data/ ...` folder layo
   variants excluded, a manual stock edit does not cover a deficit.
 - Valuation: one cost per product per store. No per-warehouse pool, no cost layers, no landed cost
   (freight, duty). A returned item leaves at the bill's price without recomputing the average.
-- Debit note: only up to what is unpaid on the bill (money already paid is a cash entry, no supplier
-  credit balance). **Sizes too** (2026-12-10, `VariantDebitNoteTests` in `tests/test_supplier_notes.py` with the worked
+- Debit note: above what is unpaid, the rest is a supplier credit (Uang muka pembelian, 2026-12-12). **Sizes too** (2026-12-10, `VariantDebitNoteTests` in `tests/test_supplier_notes.py` with the worked
   example): a bill line with `variant` leaves that size's shelf (its warehouse rows in priority order) and a void puts
   it back on that size; the form names the size and its SKU. **Void built 2026-12-06** (`supplier_notes.void_debit_note`, button
   "Batalkan nota debit" with a reason on the note page, permission `books.edit`, audit `debit_note.voided`, migration

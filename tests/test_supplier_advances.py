@@ -182,3 +182,59 @@ class PageTests(AdvanceBase):
         dp = SupplierAdvance.objects.get()
         self.assertEqual((dp.amount, dp.created_by), (Decimal(5_000_000), self.owner))
         self.assertEqual(self.delta(SUPPLIER_ADVANCE), Decimal(5_000_000))
+
+
+class CreditFromDebitNoteTests(AdvanceBase):
+    """Goods returned on a bill already paid: the part above what is owed is a credit with the supplier."""
+
+    def test_return_on_a_paid_bill_becomes_a_credit_used_on_the_next_bill(self):
+        from apps.accounting import supplier_notes
+        from apps.accounting.ledger import INVENTORY
+        from apps.accounting.payables import receive_bill
+        bill = self.bill(qty=10)                                                  # 1.000.000 + PPN 110.000
+        receive_bill(bill, actor=self.owner)
+        pay_bill(bill, amount=Decimal(1_110_000), paid_on=self.today, actor=self.owner, bank_account=self.main)
+        item = bill.items.get()
+        note = supplier_notes.create_debit_note(bill, quantities={item.pk: 4}, reason="cacat", note_date=self.today,
+            actor=self.owner)
+        self.assertEqual((note.total, note.credit_amount), (Decimal(444_000), Decimal(444_000)))
+        bill.refresh_from_db()
+        self.assertEqual((bill.amount_due, bill.status), (0, Bill.STATUS_PAID))       # never negative
+        credit = note.supplier_credit
+        self.assertEqual((credit.amount, credit.remaining, credit.supplier), (Decimal(444_000), Decimal(444_000),
+            self.supplier))
+        self.assertEqual(self.delta(PAYABLE), 0)
+        self.assertEqual(self.delta(SUPPLIER_ADVANCE), Decimal(444_000))              # the supplier owes us
+        self.assertEqual(self.delta(INVENTORY), Decimal(600_000))                     # 10 in, 4 back at 100.000
+        check = next(c for c in controls.run_checks(self.store, self.today) if c.key == "supplier_advance")
+        self.assertEqual(check.status, controls.OK)
+        with self.assertRaises(supplier_advances.AdvanceError):
+            supplier_advances.void(credit, reason="tidak jadi")                       # void the note instead
+
+        nxt = self.bill(qty=5)                                                    # 555.000
+        supplier_advances.apply(nxt, credit, Decimal(444_000), on=self.today)
+        nxt.refresh_from_db()
+        self.assertEqual(nxt.amount_due, Decimal(111_000))
+        with self.assertRaises(supplier_notes.NoteError):
+            supplier_notes.void_debit_note(note, reason="salah")                      # its credit was used
+        self.assertEqual(self.delta(SUPPLIER_ADVANCE), 0)
+
+    def test_part_owed_part_credit_and_void_puts_it_back(self):
+        from apps.accounting import supplier_notes
+        from apps.accounting.payables import receive_bill
+        bill = self.bill(qty=10)
+        receive_bill(bill, actor=self.owner)
+        pay_bill(bill, amount=Decimal(1_000_000), paid_on=self.today, actor=self.owner, bank_account=self.main)
+        note = supplier_notes.create_debit_note(bill, quantities={bill.items.get().pk: 2}, reason="cacat",
+            note_date=self.today)
+        self.assertEqual((note.total, note.credit_amount), (Decimal(222_000), Decimal(112_000)))  # 110.000 was owed
+        bill.refresh_from_db()
+        self.assertEqual(bill.amount_due, 0)
+        supplier_notes.void_debit_note(note, reason="salah ketik jumlah")
+        note.supplier_credit.refresh_from_db()
+        self.assertTrue(note.supplier_credit.is_void)
+        bill.refresh_from_db()
+        self.assertEqual(bill.amount_due, Decimal(110_000))
+        self.assertEqual(self.delta(SUPPLIER_ADVANCE), 0)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("merchant-bill-detail", args=[bill.pk])), "Retur ke supplier")

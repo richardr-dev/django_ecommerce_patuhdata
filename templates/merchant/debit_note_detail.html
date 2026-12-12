@@ -9,6 +9,7 @@
   <section class="panel"><header><h2>Yang dikembalikan</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Barang / biaya</th><th class="num">Jumlah</th><th class="num">Harga</th><th class="num">Nilai</th></tr></thead><tbody>
     {% for i in items %}<tr><td>{{ i.description }}</td><td class="num">{{ i.quantity|floatformat:"-2" }}</td><td class="num">{{ i.unit_price|rp }}</td><td class="num"><b>{{ i.line_total|rp }}</b></td></tr>{% endfor %}
     <tr><td colspan="3">PPN masukan</td><td class="num">{{ note.tax|rp }}</td></tr><tr><td colspan="3"><b>Total</b></td><td class="num"><b>{{ note.total|rp }}</b></td></tr></tbody></table></div></section>
+  {% if note.credit_amount %}<div class="notice"><span>Tagihan sudah dibayar, jadi <b>{{ note.credit_amount|rp }}</b> menjadi kredit dari {{ note.supplier.name }}{% if note.supplier_credit %}: <a href="{% url 'merchant-supplier-advance' note.supplier_credit.pk %}">{{ note.supplier_credit.number }}</a>, dipakai untuk tagihan berikutnya atau dikembalikan supplier{% endif %}.</span></div>{% endif %}
   {% include "merchant/_journal_card.html" %}
 </div><aside class="dp-rail"><div class="bb-summary"><small>Mengurangi utang</small><strong style="display:block;font-size:30px">{{ note.total|rp }}</strong></div></aside></div>
 {% if note.status == "issued" and can_edit %}<dialog class="pd-dialog" id="dn-void"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="void">
