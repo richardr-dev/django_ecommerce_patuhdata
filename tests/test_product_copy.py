@@ -1,0 +1,73 @@
+"""Salin produk: a new product page filled from an existing one; SKU, barcode, photos and stock left out."""
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.test import Client, TestCase
+
+from apps.catalog.models import Category, Product, ProductVariant
+from apps.shops.models import Store
+
+D = Decimal
+
+
+class ProductCopyTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("copy-owner")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma-copy")
+        self.client = Client()
+        self.client.force_login(self.owner)
+        self.category = Category.objects.create(store=self.store, name="Sepatu", slug="sepatu")
+        self.runner = Product.objects.create(store=self.store, name="Runner Hitam", slug="runner", sku="RUN",
+            price=D(300_000), cost_price=D(150_000), brand="Ruuma", category=self.category, barcode="8991",
+            weight_grams=800, attributes={"Bahan": "Mesh"})
+        ProductVariant.objects.create(product=self.runner, name="Hitam / 41", sku="RUN-41", stock=5,
+            price=D(300_000), cost_price=D(150_000), attributes={"Varian": "Hitam", "Ukuran": "41", "Sol": "Karet"})
+        ProductVariant.objects.create(product=self.runner, name="Hitam / 42", sku="RUN-42", stock=3,
+            price=D(320_000), attributes={"Varian": "Hitam", "Ukuran": "42"})
+        ProductVariant.objects.create(product=self.runner, name="Hitam / 43", sku="RUN-43", is_active=False,
+            price=D(320_000), attributes={"Varian": "Hitam", "Ukuran": "43"})
+
+    def test_the_new_page_is_filled_without_sku_barcode_or_stock(self):
+        page = self.client.get(f"/books/setup/products/new/?salin={self.runner.pk}")
+        self.assertEqual(page.status_code, 200)
+        form, rows = page.context["form"], page.context["variants"].forms
+        self.assertEqual(form["name"].value(), "Runner Hitam (salinan)")
+        self.assertEqual(form["brand"].value(), "Ruuma")
+        self.assertEqual(str(form["category"].value()), str(self.category.pk))
+        self.assertFalse(form["sku"].value())
+        self.assertFalse(form["barcode"].value())
+        self.assertIn("Bahan: Mesh", form["attributes_text"].value())
+        self.assertEqual([(r["variant_name"].value(), r["size"].value(), r["sku"].value()) for r in rows],
+            [("Hitam", "41", None), ("Hitam", "42", None)])                   # switched-off size left out
+        self.assertEqual(rows[1]["cost_price"].value(), 150000)              # followed the product's cost
+        self.assertContains(page, "Disalin dari")
+
+    def test_saving_the_copy_makes_a_new_product_with_its_own_skus(self):
+        page = self.client.get(f"/books/setup/products/new/?salin={self.runner.pk}")
+        self.assertContains(self.client.get(f"/books/setup/products/{self.runner.pk}/"), "Salin produk")
+        form, rows = page.context["form"], page.context["variants"].forms
+        data = {}
+        for name in form.fields:
+            value = form[name].value()
+            if value is None or value is False or name == "photos":
+                continue
+            data[name] = "on" if value is True else value
+        data.update({"name": "Runner Putih", "sku": "RUNP", "variants-TOTAL_FORMS": str(len(rows)),
+            "variants-INITIAL_FORMS": "0", "variants-MIN_NUM_FORMS": "0", "variants-MAX_NUM_FORMS": "1000"})
+        for i, row in enumerate(rows):
+            for name in row.fields:
+                value = row[name].value()
+                if value is None or value is False:
+                    continue
+                data[f"variants-{i}-{name}"] = "on" if value is True else (
+                    "{}" if name == "attributes" and not value else value)
+            data[f"variants-{i}-variant_name"] = "Putih"
+            data[f"variants-{i}-sku"] = f"RUNP-{row['size'].value()}"
+        response = self.client.post("/books/setup/products/new/", data)
+        self.assertEqual(response.status_code, 302, getattr(response, "context", {}) and [
+            response.context["form"].errors, response.context["variants"].errors])
+        copy = Product.objects.get(store=self.store, name="Runner Putih")
+        self.assertEqual((copy.brand, copy.category_id, copy.cost_price), ("Ruuma", self.category.pk, D(150_000)))
+        sizes = {v.sku: (v.price, v.stock, (v.attributes or {}).get("Sol")) for v in copy.variants.all()}
+        self.assertEqual(sizes, {"RUNP-41": (D(300_000), 0, "Karet"), "RUNP-42": (D(320_000), 0, None)})
+        self.assertEqual(ProductVariant.objects.get(sku="RUN-41").stock, 5)     # the original is untouched

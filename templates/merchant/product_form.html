@@ -7,10 +7,12 @@
     <h1>{% if editing %}{{ product.name }}{% else %}Produk baru{% endif %}</h1>
     <p>{% if editing %}ID Produk <b>#{{ product.id }}</b> · {% if form.has_variants %}{{ product.variants.count }} varian, masing-masing dengan SKU sendiri{% else %}SKU {{ product.sku }}{% endif %}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
+    {% if editing %}<a class="btn" href="{% url 'merchant-entity-new' 'products' %}?salin={{ product.id }}" title="Halaman produk baru berisi data produk ini; SKU, barcode, foto dan stok tidak ikut">Salin produk</a>{% endif %}
     {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah produk lain</button>{% endif %}
     <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
 </div>
 
+{% if copy_of %}<div class="notice info"><span>Disalin dari <a href="{% url 'merchant-entity-edit' 'products' copy_of.id %}">{{ copy_of.name }}</a>. Isi SKU{% if variants.forms %} setiap varian{% endif %}, ubah nama dan yang berbeda, lalu simpan. Foto, barcode dan stok tidak ikut disalin.</span></div>{% endif %}
 {% if product.merged_into_id %}<div class="notice info"><span>SKU ini sudah digabung jadi varian <b>{{ product.merged_into.sku }} · {{ product.merged_into.name }}</b> dari <a href="{% url 'merchant-entity-edit' 'products' product.merged_into.product_id %}">{{ product.merged_into.product.name }}</a>. Produk ini disimpan untuk riwayatnya; jual lewat variannya.</span></div>{% endif %}
 {% if merge_hint %}<div class="notice info"><span>Punya SKU lain untuk ukuran yang berbeda? <a href="{% url 'merchant-variant-merge' %}?q={{ merge_hint|urlencode }}">Gabungkan jadi satu produk dengan ukuran</a>.</span></div>{% endif %}
 
@@ -119,6 +121,16 @@
         {% include "merchant/_pf_field.html" with f=form.compare_at_price %}
       </div>
     </section>
+
+    {% if activity %}{% with a=activity %}<section class="panel pf-sec pf-activity" aria-labelledby="pf-act"><header><h2 id="pf-act">Penjualan &amp; stok</h2></header>
+      <dl class="pf-act-grid">
+        <div><dt>Terjual {{ a.days }} hari</dt><dd><b>{{ a.units }}</b> unit{% if a.orders %}<small>{{ a.orders }} pesanan · {{ a.value|rp }}</small>{% endif %}</dd></div>
+        <div><dt>Terakhir terjual</dt><dd>{% if a.last %}{{ a.last|date:"d M Y" }}{% else %}<span class="pl-muted">Belum pernah</span>{% endif %}</dd></div>
+        <div><dt>Stok bebas</dt><dd><b class="{% if a.free < 0 %}stock-minus{% endif %}">{{ a.free }}</b>{% if a.cover is not None %}<small>cukup ± {{ a.cover }} hari</small>{% elif a.units == 0 and a.free > 0 %}<small>tidak ada penjualan {{ a.days }} hari</small>{% endif %}</dd></div>
+        <div><dt>Nilai stok</dt><dd>{{ a.stock_value|rp }}{% if a.uncosted %}<small class="stock-minus">{{ a.uncosted }} tanpa harga pokok</small>{% endif %}</dd></div>
+      </dl>
+      <footer class="pf-act-links"><a href="{% url 'merchant-stock-card' %}?sku={{ a.sku|urlencode }}">Kartu stok</a><a href="{% url 'merchant-stock-log' %}?q={{ a.query|urlencode }}">Riwayat stok</a><a href="{% url 'merchant-sales-invoices' %}?q={{ a.query|urlencode }}">Invoice</a></footer>
+    </section>{% endwith %}{% endif %}
 
     {% if form.warehouse or form.initial_stock or form.stock %}<section class="panel pf-sec" data-pf-stock><header><h2>Stok</h2></header>
       <div class="pf-body pf-one">

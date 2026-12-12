@@ -41,6 +41,11 @@
     <b data-pl-count>0 produk ditandai</b>
     <label class="field"><span class="sr-only">Tindakan</span><select name="bulk" aria-label="Tindakan" data-pl-action>{% for key, text in bulk_actions.items %}<option value="{{ key }}">{{ text }}</option>{% endfor %}</select></label>
     <label class="field" data-pl-category hidden><span class="sr-only">Kategori tujuan</span><select name="category" aria-label="Kategori tujuan"><option value="">Pilih kategori…</option><option value="-">Tanpa kategori</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c.path }}</option>{% endfor %}</select></label>
+    <span class="pl-bulk-price" data-pl-price hidden>
+      <label class="field"><span class="sr-only">Cara</span><select name="price_mode" aria-label="Cara mengubah harga">{% for key, text in price_modes.items %}<option value="{{ key }}">{{ text }}</option>{% endfor %}</select></label>
+      <label class="field pl-amount"><span class="sr-only">Besar perubahan</span><input name="price_amount" inputmode="decimal" placeholder="mis. 10 atau -5000" aria-label="Besar perubahan harga"></label>
+      <label class="field"><span class="sr-only">Pembulatan</span><select name="price_round" aria-label="Pembulatan">{% for key, text in roundings.items %}<option value="{{ key }}"{% if key == '100' %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+    </span>
     <button class="btn-primary">Terapkan</button><button type="button" class="btn" data-pl-clear>Batal</button>
   </form>{% endif %}
   <div class="scroll-x"><table class="tbl pl-table" id="pl-table">
@@ -131,7 +136,11 @@
     if (e.target === every) checks.forEach(function (c) { c.checked = every.checked; });
     if (e.target === every || e.target.hasAttribute("data-pl-check")) refresh();
   });
-  action.addEventListener("change", function () { target.hidden = action.value !== "kategori"; });
+  var price = bulk.querySelector("[data-pl-price]");
+  action.addEventListener("change", function () {
+    target.hidden = action.value !== "kategori";
+    price.hidden = action.value !== "harga";
+  });
   bulk.querySelector("[data-pl-clear]").addEventListener("click", function () {
     checks.forEach(function (c) { c.checked = false; }); refresh();
   });

@@ -1667,6 +1667,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   filter breaks on PostgreSQL, so it is annotated first); bulk Aktifkan / Nonaktifkan / Pindah kategori on ticked
   rows (`catalog.edit`, max 200, all or nothing, audit `products.bulk_changed`); "Unduh CSV" one row per SKU of the
   filtered list. `test_catalog_scale` keeps the page under 35 queries.
+  **Ubah harga sekaligus, Penjualan & stok, Salin produk** (2026-12-12, user: "please continue on the product";
+  tests `test_bulk_price_change_*` / `test_the_product_page_shows_sales_and_stock` in
+  `tests/test_product_list_search.py`, `tests/test_product_copy.py`): bulk action `harga` (`product_list.change_prices`:
+  naik/turun %, naik/turun Rp or set, rounded half up to Rp1 / 100 / 1.000; each active size gets its own price, the
+  product = the lowest size price; refused whole when any price ends ≤ 0; books nothing; audit in
+  `products.bulk_changed`). The product page's rail panel "Penjualan & stok" (`catalog/product_activity.summary`: units,
+  value and orders of the last 30 days from order lines (cancelled/pending/opening out), last sale, free stock, stock
+  value at cost, days of cover; links Kartu stok, Riwayat stok, Invoice). "Salin produk" on the product page opens
+  `/books/setup/products/new/?salin=<id>` (`catalog/product_copy.py`): every product field and each active size row
+  (warna, ukuran, own attributes, prices, weight) copied; SKU, barcode, model number, photos, digital file and stock
+  never; the name gets "(salinan)"; nothing is saved until the page is.
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

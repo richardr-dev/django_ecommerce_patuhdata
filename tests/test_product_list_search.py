@@ -6,7 +6,14 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import Client, TestCase
 
-from apps.catalog.models import Category, InventoryLevel, Product, ProductVariant, SkuAlias, Warehouse
+from apps.catalog.models import (
+    Category,
+    InventoryLevel,
+    Product,
+    ProductVariant,
+    SkuAlias,
+    Warehouse,
+)
 from apps.orders.models import Order, OrderItem
 from apps.shops.models import Store, StoreStaff
 
@@ -102,3 +109,36 @@ class ProductListTests(TestCase):
         self.assertTrue(lines[0].startswith("SKU;Nama produk;Varian;Ukuran;Kategori"))
         self.assertEqual(sorted(line.split(";")[0] for line in lines[1:]), ["RUN-41", "RUN-42", "TOPI"])
         self.assertIn("RUN-42;Runner Hitam;Hitam;42;Sepatu › Sneakers;;320000;150000;0;", body)
+
+    def test_bulk_price_change_rounds_and_refuses_a_price_at_zero(self):
+        ids = [self.runner.pk, self.kaos.pk]
+        self.client.post(URL, {"bulk": "harga", "price_mode": "persen", "price_amount": "10", "price_round": "1000",
+            "ids": ids})
+        prices = dict(ProductVariant.objects.filter(product=self.runner).values_list("sku", "price"))
+        self.assertEqual(prices, {"RUN-41": D(330_000), "RUN-42": D(352_000)})
+        self.runner.refresh_from_db()
+        self.kaos.refresh_from_db()
+        self.assertEqual(self.runner.price, D(330_000))                         # lowest size price
+        self.assertEqual(self.kaos.price, D(88_000))
+        self.client.post(URL, {"bulk": "harga", "price_mode": "rupiah", "price_amount": "-2.500", "price_round": "100",
+            "ids": [self.kaos.pk]})
+        self.kaos.refresh_from_db()
+        self.assertEqual(self.kaos.price, D(85_500))
+        # Rp100.000 off takes Kaos below zero: nothing changes, Runner neither.
+        self.client.post(URL, {"bulk": "harga", "price_mode": "rupiah", "price_amount": "-100.000", "ids": ids})
+        self.kaos.refresh_from_db()
+        self.assertEqual(self.kaos.price, D(85_500))
+        self.assertEqual(ProductVariant.objects.get(sku="RUN-41").price, D(330_000))
+        self.client.post(URL, {"bulk": "harga", "price_mode": "set", "price_amount": "Rp 99.000", "ids": [self.kaos.pk]})
+        self.kaos.refresh_from_db()
+        self.assertEqual(self.kaos.price, D(99_000))
+
+    def test_the_product_page_shows_sales_and_stock(self):
+        page = self.client.get(f"/books/setup/products/{self.kaos.pk}/")
+        self.assertEqual(page.status_code, 200)
+        activity = page.context["activity"]
+        self.assertEqual((activity["units"], activity["orders"], activity["value"]), (7, 1, D(560_000)))
+        self.assertEqual(activity["stock"], 0)
+        self.assertContains(page, "Penjualan &amp; stok")
+        runner = self.client.get(f"/books/setup/products/{self.runner.pk}/").context["activity"]
+        self.assertEqual((runner["stock"], runner["stock_value"], runner["query"]), (5, D(750_000), "Runner Hitam"))

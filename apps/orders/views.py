@@ -2510,7 +2510,9 @@ def _product_list(request, store, section, title):
         _require_roles(request, store, roles("catalog.edit"))
         try:
             changed = product_list.bulk(store, request.POST.getlist("ids"), request.POST.get("bulk", ""),
-                category=request.POST.get("category", ""), actor=request.user)
+                category=request.POST.get("category", ""), price_mode=request.POST.get("price_mode", ""),
+                price_amount=request.POST.get("price_amount", ""), price_round=request.POST.get("price_round", "1"),
+                actor=request.user)
         except product_list.BulkError as error:
             messages.error(request, str(error))
         else:
@@ -2533,6 +2535,7 @@ def _product_list(request, store, section, title):
         categories=Category.objects.filter(store=store).select_related("parent__parent").order_by("name"),
         stock_filters=product_list.STOCK_FILTERS, data_filters=product_list.DATA_FILTERS,
         sorts=product_list.SORTS, bulk_actions=product_list.BULK_ACTIONS, can_edit=may_edit,
+        price_modes=product_list.PRICE_MODES, roundings=product_list.ROUNDINGS,
         csv_query=request.GET.urlencode()))
 
 
@@ -2745,11 +2748,21 @@ def merchant_entity_edit(request, section, object_id=None):
     instance = get_object_or_404(_entity_queryset(entity, store), id=object_id) if object_id else None
     initial = ({name: request.GET[name] for name in ("category", "warehouse") if request.GET.get(name, "").isdigit()}
         if entity is Product and not instance else None)
+    copy_of = None
+    if entity is Product and not instance and request.method != "POST" and request.GET.get("salin", "").isdigit():
+        # "Salin produk": the new page starts filled from that product (SKU, barcode, photos and stock left out).
+        from apps.catalog import product_copy
+        copy_of = _entity_queryset(entity, store).filter(pk=int(request.GET["salin"])).first()
+        if copy_of is not None:
+            initial = {**product_copy.form_initial(copy_of, form_class), **(initial or {})}
     form = form_class(request.POST or None, request.FILES or None, instance=instance, store=store, initial=initial)
     # A post without the variant block (an older client or script) leaves the variants alone.
     variant_data = request.POST if "variants-TOTAL_FORMS" in request.POST else None
     variants = (ProductVariantFormSet(variant_data, instance=instance or Product(store=store),
         store=store, prefix="variants") if entity is Product else None)
+    if copy_of is not None:
+        rows = product_copy.variant_rows(copy_of)
+        variants.initial_extra, variants.extra = rows, len(rows)
     form_ok = request.method == "POST" and form.is_valid()
     if variants is not None and variants.is_bound:
         variants.product_sku = form.cleaned_data.get("sku") if form_ok else None
@@ -2792,8 +2805,11 @@ def merchant_entity_edit(request, section, object_id=None):
         extra["ungrouped_sizes"] = list(instance.variants.filter(group__isnull=True).order_by("name"))
         from .deficits import open_deficits
         extra["stock_owed"] = sum(d.open for d in open_deficits(store, instance))
+        from apps.catalog.product_activity import summary as product_summary
+        extra["activity"] = product_summary(instance)
     if section == "products" and instance is None:
         import json
+        extra["copy_of"] = copy_of
         extra["new_varian_rows"] = _typed_varian_rows(request.POST) if request.method == "POST" else []
         extra["new_varian_keys_json"] = json.dumps(_typed_varian_keys(request.POST) if request.method == "POST" else [])
     if section == "products":

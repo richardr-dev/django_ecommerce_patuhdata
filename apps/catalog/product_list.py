@@ -22,7 +22,10 @@ STOCK_FILTERS = {"ada": "Ada stok", "habis": "Habis", "minus": "Minus"}
 DATA_FILTERS = {"tanpa_hpp": "Belum ada harga pokok", "tanpa_foto": "Tanpa foto", "tanpa_kategori": "Tanpa kategori"}
 SORTS = {"": "Terbaru", "nama": "Nama A–Z", "harga_rendah": "Harga terendah", "harga_tinggi": "Harga tertinggi",
     "stok_rendah": "Stok paling sedikit", "terlaris": f"Terlaris {SOLD_DAYS} hari"}
-BULK_ACTIONS = {"aktifkan": "Aktifkan", "nonaktifkan": "Nonaktifkan", "kategori": "Pindah kategori"}
+BULK_ACTIONS = {"aktifkan": "Aktifkan", "nonaktifkan": "Nonaktifkan", "kategori": "Pindah kategori",
+    "harga": "Ubah harga jual"}
+PRICE_MODES = {"persen": "Naik / turun %", "rupiah": "Naik / turun Rp", "set": "Jadikan harga"}
+ROUNDINGS = {"1": "Tanpa pembulatan", "100": "Bulatkan ke Rp100", "1000": "Bulatkan ke Rp1.000"}
 MAX_BULK = 200
 
 
@@ -130,9 +133,74 @@ def counts(store):
         tanpa_foto=Count("pk", filter=on & Q(no_photo=True)))
 
 
-def bulk(store, ids, action, *, category="", actor=None):
-    """Change the ticked products at once: switch on, switch off, or move to a category ("-" = none). All or
-    nothing; returns how many changed. A product switched off keeps its stock, prices and history."""
+def new_price(old, mode, amount, step):
+    """``old`` changed by ``mode``: ``persen`` (+10 / -15), ``rupiah`` (+5000 / -2000) or ``set``; rounded half up
+    to ``step`` rupiah (1, 100 or 1000). None when the result is not above 0."""
+    from decimal import ROUND_HALF_UP
+    old = Decimal(old or 0)
+    value = (old * (1 + amount / 100) if mode == "persen" else old + amount if mode == "rupiah" else amount)
+    value = (value / step).quantize(Decimal(1), rounding=ROUND_HALF_UP) * step
+    return value if value > 0 else None
+
+
+def _read_amount(text, mode):
+    from decimal import InvalidOperation
+
+    from apps.orders.forms import typed_amount
+    raw = str(text or "").strip()
+    negative = raw.startswith("-")
+    try:
+        value = Decimal(typed_amount(raw.lstrip("+-").strip().rstrip("%").strip()))
+    except (InvalidOperation, ValueError):
+        value = None
+    if value is None or value == 0:
+        raise BulkError("Isi besar perubahan harga, mis. 10 untuk naik 10%, -5000 untuk turun Rp5.000.")
+    if mode == "set" and negative:
+        raise BulkError("Harga baru harus lebih dari 0.")
+    if mode == "persen" and negative and value >= 100:
+        raise BulkError("Harga tidak bisa turun 100% atau lebih.")
+    return -value if negative else value
+
+
+def change_prices(products, mode, amount_text, step_text):
+    """New selling prices for the ticked products: each active size's own price (a size that followed the product
+    gets its own), and the product's (with sizes: the lowest size price, as the product page keeps it). The books
+    are untouched: a selling price is never booked. Refused whole when any price would end at 0 or below."""
+    if mode not in PRICE_MODES:
+        raise BulkError("Pilih cara mengubah harga.")
+    step = Decimal(step_text if step_text in ROUNDINGS else "1")
+    amount = _read_amount(amount_text, mode)
+    changed = 0
+    for product in products.prefetch_related("variants"):
+        sizes = [v for v in product.variants.all() if v.is_active]
+        if sizes:
+            for variant in sizes:
+                price = new_price(variant.effective_price, mode, amount, step)
+                if price is None:
+                    raise BulkError(f"Harga {variant.sku} akan menjadi 0 atau kurang. Tidak ada harga yang diubah.")
+                if price != variant.price:
+                    variant.price = price
+                    variant.save(update_fields=["price"])
+                    changed += 1
+            lowest = min(v.price for v in sizes)
+            if lowest != product.price:
+                product.price = lowest
+                product.save(update_fields=["price"])
+        else:
+            price = new_price(product.price, mode, amount, step)
+            if price is None:
+                raise BulkError(f"Harga {product.sku} akan menjadi 0 atau kurang. Tidak ada harga yang diubah.")
+            if price != product.price:
+                product.price = price
+                product.save(update_fields=["price"])
+                changed += 1
+    return changed
+
+
+def bulk(store, ids, action, *, category="", price_mode="", price_amount="", price_round="1", actor=None):
+    """Change the ticked products at once: switch on, switch off, move to a category ("-" = none) or change the
+    selling price. All or nothing; returns how many changed (for prices: how many SKUs). A product switched off
+    keeps its stock, prices and history."""
     from apps.shops.audit import log as audit_log
     if action not in BULK_ACTIONS:
         raise BulkError("Pilih tindakan untuk produk yang ditandai.")
@@ -159,10 +227,14 @@ def bulk(store, ids, action, *, category="", actor=None):
             changed = products.filter(is_active=False).update(is_active=True)
         elif action == "nonaktifkan":
             changed = products.filter(is_active=True).update(is_active=False)
+        elif action == "harga":
+            changed = change_prices(products, price_mode, price_amount, price_round)
         else:
             changed = products.exclude(category=target).update(category=target)
         audit_log(store, actor, "products.bulk_changed", store, change=BULK_ACTIONS[action],
-            category=str(target) if action == "kategori" else "", products=len(ids), changed=changed)
+            category=str(target) if action == "kategori" else "",
+            price=f"{PRICE_MODES[price_mode]} {price_amount} ({ROUNDINGS.get(price_round, '')})"
+                if action == "harga" else "", products=len(ids), changed=changed)
     return changed
 
 
