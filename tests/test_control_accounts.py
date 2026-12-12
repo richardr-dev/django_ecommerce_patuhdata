@@ -45,7 +45,7 @@ class ControlAccountTests(Base):
     def test_the_chart_is_there_from_the_first_day(self):
         accounts = chart_of_accounts(self.store)
         self.assertEqual((accounts[RECEIVABLE].name, accounts[PAYABLE].name), ("Piutang usaha", "Utang usaha"))
-        self.assertEqual(set(CONTROL_ACCOUNTS), {RECEIVABLE, PAYABLE})
+        self.assertEqual(set(CONTROL_ACCOUNTS), {RECEIVABLE, PAYABLE, "1350"})  # + Uang muka pembelian
 
     def test_the_worked_example(self):
         pay_bill(self.bill, amount=D(500_000), paid_on=self.today)

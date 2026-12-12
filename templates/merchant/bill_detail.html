@@ -126,6 +126,7 @@
         </div>
         {% if bill.status != 'void' and amount_due > 0 %}
         <button type="button" class="btn-primary btn-block" style="margin-top:14px" data-open="pay-dialog">{% icon "cash" %} Bayar tagihan</button>
+        {% if open_advances %}<button type="button" class="btn btn-block" style="margin-top:8px" data-open="advance-dialog">Pakai uang muka ({{ advance_left|rp }})</button>{% endif %}
         {% endif %}
       </div>
     </section>
@@ -137,7 +138,8 @@
         {% for pmt in payments %}
         <li class="ok"><strong><span>Dibayar</span><span>{{ pmt.amount|rp }}</span></strong>
           {% if pmt.foreign_amount is not None %}<small>{{ bill.currency }} {{ pmt.foreign_amount|floatformat:2 }} kurs {{ pmt.rate|floatformat:"-2" }} · {% if pmt.fx_difference > 0 %}rugi kurs {{ pmt.fx_difference|rp }}{% elif pmt.fx_difference < 0 %}laba kurs {{ pmt.fx_difference|abs|rp }}{% else %}tanpa selisih kurs{% endif %}</small>{% endif %}
-          <small>{{ pmt.paid_on|date:"d M Y" }} · {{ pmt.get_method_display }}{% if pmt.reference %} · {{ pmt.reference }}{% endif %}</small></li>
+          <small>{{ pmt.paid_on|date:"d M Y" }} · {% if pmt.advance_id %}dari uang muka <a href="{% url 'merchant-supplier-advance' pmt.advance_id %}">{{ pmt.advance.number }}</a>{% else %}{{ pmt.get_method_display }}{% if pmt.reference %} · {{ pmt.reference }}{% endif %}{% endif %}</small>
+          {% if pmt.advance_id and can_edit %}<form method="post" data-confirm="Batalkan pemakaian uang muka {{ pmt.advance.number }} untuk tagihan ini? Sisa tagihan naik lagi {{ pmt.amount|rp }} dan uang mukanya bisa dipakai lagi." data-confirm-ok="Batalkan pemakaian">{% csrf_token %}<input type="hidden" name="action" value="unapply_advance"><input type="hidden" name="payment" value="{{ pmt.pk }}"><input type="hidden" name="reason" value="Batal pakai uang muka dari halaman tagihan"><button style="background:none;border:0;padding:0;color:#0b6fb8;font-size:12px;cursor:pointer">Batalkan pemakaian</button></form>{% endif %}</li>
         {% endfor %}
         {% if bill.status == 'void' %}<li><strong>Tagihan dibatalkan</strong><small>Pencatatannya dibalik.</small></li>{% endif %}
       </ul>
@@ -180,6 +182,24 @@
     <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Simpan pembayaran</button></footer>
   </form>
 </dialog>
+
+{% if open_advances %}
+<dialog id="advance-dialog" class="pd-dialog" aria-labelledby="adv-title">
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="apply_advance"><input type="hidden" name="idem" value="{{ idem_key }}-adv">
+    <header><h2 id="adv-title">Pakai uang muka</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <label class="field"><span>Uang muka</span><select name="advance" required>{% for a in open_advances %}<option value="{{ a.pk }}">{{ a.number }} · {{ a.paid_on|date:"d M Y" }} · sisa {{ a.remaining|rp }}{% if a.purchase_order %} · {{ a.purchase_order.number }}{% endif %}</option>{% endfor %}</select></label>
+      <div class="field-row">
+        <label class="field"><span>Jumlah dipakai</span><input name="amount" data-rupiah value="{{ advance_suggest|floatformat:0 }}" required></label>
+        <label class="field"><span>Tanggal</span><input type="date" name="on" value="{{ today }}" required></label>
+      </div>
+      <p class="dp-help">Tidak ada uang yang keluar: utang ke {{ bill.supplier.name }} berkurang dan uang muka yang dibayar sebelumnya terpakai (Utang usaha / Uang muka pembelian).</p>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Pakai uang muka</button></footer>
+  </form>
+</dialog>
+{% endif %}
 
 <script>
 document.querySelectorAll("[data-open]").forEach(function (el) {

@@ -326,6 +326,7 @@ def merchant_supplier_detail(request, supplier_id):
             supplier.save()
             messages.success(request, "Supplier diperbarui.")
         return redirect("merchant-supplier-detail", supplier_id=supplier.id)
+    from .supplier_advances import open_total as advance_total
     bills = list(Bill.objects.filter(store=store, supplier=supplier).prefetch_related("payments"))
     total_owed = sum((b.amount_due for b in bills if b.status in ("open", "partial", "overdue")), Decimal(0))
     live = [b for b in bills if b.status != Bill.STATUS_VOID]
@@ -334,7 +335,8 @@ def merchant_supplier_detail(request, supplier_id):
     return render(request, "merchant/supplier_detail.html", _merchant_context(request, store,
         supplier=supplier, bills=bills, total_owed=total_owed, overdue=overdue,
         total_billed=sum((b.total for b in live), Decimal(0)),
-        total_paid=sum((b.amount_paid for b in live), Decimal(0))))
+        total_paid=sum((b.amount_paid for b in live), Decimal(0)),
+        advance_left=advance_total(store, supplier)))
 
 
 # ---------------------------------------------------------------------------
@@ -554,6 +556,8 @@ def merchant_bill_detail(request, bill_id):
                     messages.success(request, "Pembayaran dicatat.")
                 except (PayableError, InvalidOperation, ValueError) as exc:
                     messages.error(request, f"Gagal: {exc}")
+        elif action in ("apply_advance", "unapply_advance"):
+            _bill_advance_action(request, store, bill, action)
         elif action == "receive":
             try:
                 received = receive_bill(bill, actor=request.user)
@@ -578,7 +582,7 @@ def merchant_bill_detail(request, bill_id):
 
     from .ledger import PAYABLE, control_tie, entries_for
     items = bill.items.select_related("product", "variant")
-    payments = bill.payments.all()
+    payments = bill.payments.select_related("advance")
     amount_paid = bill.amount_paid
     amount_due = bill.amount_due
     today = timezone.localdate().isoformat()
@@ -587,6 +591,9 @@ def merchant_bill_detail(request, bill_id):
         + [(kind, r.pk) for r in bill.revaluations.all() for kind in ("fx_revalue", "fx_revalue_reversal")])
     ledger_tie = control_tie(journal, PAYABLE, Decimal(0) if bill.status == "void" else amount_due,
         credit_normal=True, label="Utang usaha")
+    from .supplier_advances import open_for
+    open_advances = open_for(bill.supplier) if bill.status != "void" and amount_due > 0 and not bill.currency else []
+    advance_left = sum((a.remaining for a in open_advances), Decimal(0))
     goods = [item for item in items if item.product_id]
     to_receive = sum((int(item.quantity) - item.received_quantity for item in goods
         if int(item.quantity) > item.received_quantity), 0)
@@ -596,9 +603,59 @@ def merchant_bill_detail(request, bill_id):
         amount_paid=amount_paid, amount_due=amount_due, today=today,
         paid_pct=min(100, int(amount_paid * 100 / bill.total)) if bill.total else 0,
         has_goods=bool(goods), to_receive=to_receive,
-        payment_methods=BillPayment.METHOD_CHOICES, banks=_banks(store), pph_kinds=PAYMENT_WITHHOLDING_KINDS,
-        fx_open=_fx_open(bill),
+        payment_methods=[m for m in BillPayment.METHOD_CHOICES if m[0] != "advance"], banks=_banks(store), pph_kinds=PAYMENT_WITHHOLDING_KINDS,
+        fx_open=_fx_open(bill), open_advances=open_advances, advance_left=advance_left,
+        advance_suggest=min(open_advances[0].remaining, amount_due) if open_advances else 0,
+        can_edit=_has_role(request, store, EDIT_ROLES) or store.owner_id == request.user.id,
         idem_key=idempotency.new_key()))
+
+
+def _bill_advance_action(request, store, bill, action):
+    """Pakai uang muka on a bill, or undo it."""
+    from . import supplier_advances
+    from .bank import parse_amount
+    from .models import SupplierAdvance
+    if action == "unapply_advance":
+        payment = bill.payments.filter(pk=request.POST.get("payment") or 0, advance__isnull=False).first()
+        if payment is None:
+            messages.error(request, "Pemakaian uang muka itu tidak ditemukan.")
+            return
+        number, amount = payment.advance.number, payment.amount
+        try:
+            supplier_advances.unapply(payment, reason=request.POST.get("reason", ""), actor=request.user)
+        except supplier_advances.AdvanceError as error:
+            messages.error(request, f"Gagal: {error}")
+            return
+        audit_log(store, request.user, "bill.advance_unapplied", bill, advance=number, amount=amount)
+        messages.success(request, f"Pemakaian uang muka {number} dibatalkan; sisa tagihan dibuka lagi.")
+        return
+    import datetime
+    with idempotency.once(store, "bill_advance", request.POST.get("idem")) as run:
+        if run.repeat:
+            messages.info(request, "Pemakaian uang muka ini sudah dicatat.")
+            return
+        advance = SupplierAdvance.objects.filter(store=store, pk=_uuid_or_none(request.POST.get("advance"))).first()
+        if advance is None:
+            messages.error(request, "Pilih uang muka.")
+            return
+        try:
+            on = datetime.date.fromisoformat(request.POST.get("on") or timezone.localdate().isoformat())
+            payment = supplier_advances.apply(bill, advance, parse_amount(request.POST.get("amount") or "0"),
+                on=on, actor=request.user)
+        except (supplier_advances.AdvanceError, ValueError) as error:
+            messages.error(request, f"Gagal: {error}")
+            return
+        run.finish(payment.pk)
+        audit_log(store, request.user, "bill.advance_applied", bill, advance=advance.number, amount=payment.amount)
+        messages.success(request, f"Uang muka {advance.number} dipakai untuk tagihan ini.")
+
+
+def _uuid_or_none(value):
+    import uuid as _uuid
+    try:
+        return _uuid.UUID(str(value))
+    except (ValueError, TypeError):
+        return None
 
 
 # ---------------------------------------------------------------------------

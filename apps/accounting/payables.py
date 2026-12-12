@@ -63,7 +63,11 @@ def post_bill(bill, *, strict=False, actor=None):
 def post_bill_payment(payment, *, strict=False, actor=None):
     bill = payment.bill
     bank_code = payment.bank_account.account.code if payment.bank_account_id else CASH
-    if payment.foreign_amount is not None:
+    if payment.advance_id:
+        from .ledger import SUPPLIER_ADVANCE
+        amounts = {PAYABLE: payment.amount, SUPPLIER_ADVANCE: -payment.amount}
+        memo = f"Tagihan {bill.supplier.name} {bill.number} dibayar dari uang muka {payment.advance.number}"
+    elif payment.foreign_amount is not None:
         from . import fx
         amounts = fx.payment_amounts(payment, bank_code)
         memo = (f"Bayar tagihan {bill.supplier.name} {bill.number} {bill.currency} {payment.foreign_amount:,.2f} "
@@ -196,6 +200,8 @@ def pay_bill(bill, *, amount=None, paid_on, method="transfer", reference="", act
     if bill.currency:
         return _pay_foreign(bill, foreign_amount=foreign_amount, rate=rate, paid_on=paid_on, method=method,
             reference=reference, actor=actor, bank_account=bank_account, withholding=withholding)
+    if method == "advance":
+        raise PayableError("Pakai uang muka lewat \"Pakai uang muka\" di halaman tagihan.")
     if amount is None or amount <= 0:
         raise PayableError("Jumlah pembayaran harus lebih dari nol.")
     if amount > bill.amount_due:

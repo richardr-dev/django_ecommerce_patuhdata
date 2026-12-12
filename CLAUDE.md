@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2432 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2437 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1844,6 +1844,21 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   request moves stock out at *send* (in transit, counted by `inventory.reconciliation`) and in at *receive*;
   missing units are a loss in transit at cost. None of these edit or delete a posted document: correct with
   a new document.
+- **Uang muka pembelian** (2026-12-12, user: "continue whats left and missing"; `accounting/supplier_advances.py`,
+  models `SupplierAdvance` / `SupplierAdvanceRefund`, `BillPayment.advance` + method `advance` (migration
+  `accounting/0049`), account **1350 Uang muka pembelian** (a control account: manual journals refused), page
+  Pembelian › Uang muka pembelian `/books/accounting/uang-muka-pembelian/` (+ `<id>/`), `views_advances.py`,
+  `books.edit`, idem scopes `supplier_advance` / `supplier_advance_refund` / `bill_advance`, audit
+  `supplier_advance.paid/refunded/voided`, `bill.advance_applied/unapplied`; tests `tests/test_supplier_advances.py` with
+  the worked example). A DP to a supplier before its bill (optionally on a PO), numbered `UMP/<year>/0001`:
+  `("supplier_advance", id)` 1350 / bank, strict; above the `bill_payment` approval threshold it waits (same kind,
+  payload `advance`, `approvals._bill_payment` dispatches to `views_advances.pay_from_payload`). "Pakai uang muka" on
+  the bill page (`apply`): a `BillPayment` without money, `("bill_payment", id)` 2300 / 1350, so bill status and aging
+  are unchanged in kind; "Batalkan pemakaian" (`unapply`) reverses it and removes the row. "Supplier mengembalikan"
+  (`refund`): bank / 1350 `("supplier_advance_refund", id)`. Void only while unused, unrefunded and not bank-matched.
+  `controls.supplier_advance_tie` compares 1350 with `open_total`. Links from the supplier page (notice of what is left)
+  and the PO page. Not built: foreign-currency advances, PPN on a DP (faktur uang muka is the supplier's), a supplier
+  credit from a debit note on a paid bill, opening advances from Saldo awal.
 - **Odoo-style inventory additions (built 2026-11-23)**:
   - **Aturan stok minimum / Usulan pembelian** (`accounting/reordering.py`, model `ReorderRule`, page Pembelian ›
     Usulan pembelian at `/books/accounting/usulan-pembelian/`, `views_reorder.py`; tests `tests/test_reordering.py` with
@@ -2097,7 +2112,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
 ### Account codes
 
 1100–1199 cash and bank (one per `BankAccount`), 2175 utang komisi penjualan, 6220 komisi penjualan (penjual), 1200 gateway, 7300/8300 laba/rugi selisih kurs, 1250 piutang usaha,
-1300 marketplace, 1400 persediaan, 1450 persediaan di mitra, 1500 PPN masukan, 1520 PPh dibayar di muka, 1525 PPh 22 dipungut marketplace, 1600/1690 aset
+1300 marketplace, 1350 uang muka pembelian, 1400 persediaan, 1450 persediaan di mitra, 1500 PPN masukan, 1520 PPh dibayar di muka, 1525 PPh 22 dipungut marketplace, 1600/1690 aset
 tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh badan (PPh 29), 1530 PPh 25 dibayar di muka, 1540 klaim lebih bayar PPh badan, 9100 beban pajak penghasilan, 2310 utang biaya (akrual), 2200 belum teridentifikasi, 2300 utang usaha,
 2400 kredit pelanggan, 2500 pinjaman, 3100 modal, 3200 prive, 4100 penjualan, 4200 ongkir,
 4800 retur, 4900 potongan, 4950 pembulatan kasir, 5100 HPP, 6100 biaya gateway, 6155 MDR EDC/QRIS,

@@ -6,4 +6,10 @@ class AccountingConfig(AppConfig):
     name = "apps.accounting"
 
     def ready(self):
-        from . import landed_costs, marketplace_adjustments, payables, stock_adjustments  # noqa: F401  register their ledger backlog
+        from . import (  # noqa: F401  register their ledger backlog
+            landed_costs,
+            marketplace_adjustments,
+            payables,
+            stock_adjustments,
+            supplier_advances,
+        )

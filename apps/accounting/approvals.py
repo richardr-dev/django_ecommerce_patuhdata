@@ -53,6 +53,10 @@ def can_decide(store, user, request):
 # ── What each kind does once approved ─────────────────────────────────────────
 
 def _bill_payment(store, p, actor):
+    if p.get("advance"):  # a down payment to a supplier shares the bill-payment threshold
+        from .views_advances import pay_from_payload
+        pay_from_payload(store, {**p, "approved": True}, actor)
+        return
     from .models import BankAccount, Bill
     from .payables import pay_bill
     bill = Bill.objects.get(pk=p["bill_id"], store=store)

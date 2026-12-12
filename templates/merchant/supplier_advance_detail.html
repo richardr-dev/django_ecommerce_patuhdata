@@ -1,0 +1,45 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}{{ advance.number }}{% endblock %}
+{% block content %}
+<div class="dp-crumb"><a href="{% url 'merchant-supplier-advances' %}">Uang muka pembelian</a> / {{ advance.number }}</div>
+<div class="pg-head"><div><h1 class="dp-title">{{ advance.number }} {% if advance.is_void %}<span class="pill pill-void">Dibatalkan</span>{% elif advance.remaining <= 0 %}<span class="pill pill-paid">Habis</span>{% endif %}</h1>
+  <p><a href="{% url 'merchant-supplier-detail' advance.supplier_id %}">{{ advance.supplier.name }}</a> · {{ advance.paid_on|date:"d F Y" }} · dari {{ advance.bank_account.name|default:"Kas utama" }}{% if advance.purchase_order %} · pesanan <a href="{% url 'merchant-purchase-order' advance.purchase_order_id %}">{{ advance.purchase_order.number }}</a>{% endif %}{% if advance.reference %} · ref {{ advance.reference }}{% endif %}{% if advance.note %} · {{ advance.note }}{% endif %}</p></div>
+  {% if can_edit and not advance.is_void %}<div class="dp-actions">
+    {% if advance.remaining > 0 %}<a class="btn" href="{% url 'merchant-bills' %}?q={{ advance.supplier.name|urlencode }}">Pakai di tagihan</a><button type="button" class="btn" data-open="adv-refund">Supplier mengembalikan</button>{% endif %}
+    {% if not uses and not refunds %}<button type="button" class="btn btn-danger" data-open="adv-void">Batalkan</button>{% endif %}
+  </div>{% endif %}</div>
+{% if advance.is_void %}<div class="notice"><span><b>Uang muka ini dibatalkan</b>{% if advance.voided_at %} pada {{ advance.voided_at|date:"d F Y H:i" }}{% endif %}{% if advance.voided_by %} oleh {{ advance.voided_by.get_full_name|default:advance.voided_by.username }}{% endif %}: {{ advance.void_reason }}. Jurnalnya dibalik; uangnya kembali ke rekening.</span></div>{% endif %}
+<div class="dp-grid"><div class="space-y-5">
+  <section class="panel"><header><h2>Dipakai untuk tagihan</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Tanggal</th><th class="num">Jumlah</th></tr></thead><tbody>
+    {% for p in uses %}<tr><td><a class="rowlink" href="{% url 'merchant-bill-detail' p.bill_id %}">{{ p.bill.number|default:"tagihan" }}</a></td><td>{{ p.paid_on|date:"d M Y" }}</td><td class="num">{{ p.amount|rp }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="text-slate-400">Belum dipakai. Buka tagihan {{ advance.supplier.name }} lalu pilih "Pakai uang muka".</td></tr>{% endfor %}
+  </tbody></table></div></section>
+  {% if refunds %}<section class="panel"><header><h2>Dikembalikan supplier</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Masuk ke</th><th>Catatan</th><th class="num">Jumlah</th></tr></thead><tbody>
+    {% for r in refunds %}<tr><td>{{ r.received_on|date:"d M Y" }}</td><td>{{ r.bank_account.name|default:"Kas utama" }}</td><td>{{ r.note|default:"-" }}</td><td class="num">{{ r.amount|rp }}</td></tr>{% endfor %}
+  </tbody></table></div></section>{% endif %}
+  {% include "merchant/_journal_card.html" %}
+</div><aside class="dp-stack">
+  <section class="dp-card"><header><h2>Sisa uang muka</h2></header><div class="dp-card-body">
+    <div class="dp-amount{% if advance.remaining <= 0 %} ok{% endif %}">{{ advance.remaining|rp }}</div>
+    <div class="kv"><div><span>Dibayar</span><span>{{ advance.amount|rp }}</span></div><div><span>Dipakai di tagihan</span><span>{{ advance.used|rp }}</span></div><div><span>Dikembalikan</span><span>{{ advance.refunded|rp }}</span></div></div>
+  </div></section>
+  {% include "merchant/_audit_card.html" %}
+</aside></div>
+{% if can_edit and not advance.is_void %}
+<dialog class="pd-dialog" id="adv-refund"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="refund"><input type="hidden" name="idem" value="{{ idem_key }}">
+  <header><h2>Uang muka dikembalikan supplier</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <div class="field-row"><label class="field"><span>Jumlah diterima</span><input name="amount" data-rupiah value="{{ advance.remaining|floatformat:0 }}" required></label>
+    <label class="field"><span>Tanggal</span><input type="date" name="received_on" value="{{ today }}" max="{{ today }}" required></label></div>
+  <label class="field"><span>Masuk ke</span><select name="bank_account">{% for b in banks %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label>
+  <label class="field"><span>Catatan <em>(opsional)</em></span><input name="note" maxlength="200"></label>
+  <p class="dp-help">Paling banyak sisa uang muka ({{ advance.remaining|rp }}). Rekening bertambah, uang muka berkurang.</p>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan pengembalian</button></footer>
+</form></dialog>
+<dialog class="pd-dialog" id="adv-void"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="void">
+  <header><h2>Batalkan {{ advance.number }}?</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <p>Untuk uang muka yang salah dicatat. Jurnalnya dibalik: uang kembali ke {{ advance.bank_account.name|default:"Kas utama" }}. Uang muka tetap tersimpan sebagai dibatalkan.</p>
+  <label class="field"><span>Alasan pembatalan</span><input name="reason" required minlength="5" maxlength="200" placeholder="mis. Jumlah salah ketik"></label>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn btn-danger">Batalkan uang muka</button></footer>
+</form></dialog>
+{% include "merchant/_dialog_js.html" %}{% endif %}
+{% endblock %}

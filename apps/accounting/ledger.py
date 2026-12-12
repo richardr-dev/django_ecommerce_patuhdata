@@ -40,7 +40,8 @@ YEAR_CLOSE = "year_close"  # source type of the closing entry that moves a year'
 SALES, SHIPPING, REFUNDS, DISCOUNTS = "4100", "4200", "4800", "4900"
 COGS, FEES = "5100", "6100"
 DEPRECIATION, OTHER_INCOME, ASSET_GAIN, BANK_CHARGES = "6950", "7100", "7200", "8100"
-PREPAID, ALLOWANCE, ACCRUED = "1550", "1255", "2310"  # Biaya dibayar di muka, Cadangan kerugian piutang, Utang biaya
+PREPAID, ALLOWANCE, ACCRUED = "1550", "1255", "2310"
+SUPPLIER_ADVANCE = "1350"  # Uang muka pembelian: down payments to suppliers before their bills  # Biaya dibayar di muka, Cadangan kerugian piutang, Utang biaya
 BAD_DEBT, INTEREST = "6970", "8200"  # Beban piutang tak tertagih, Beban bunga
 FX_GAIN, FX_LOSS = "7300", "8300"  # Laba / rugi selisih kurs (foreign-currency bills, ``fx.py``)
 STOCK_DIFFERENCE = "6960"  # Selisih persediaan: what a stok opname found missing (debit) or extra (credit)
@@ -80,6 +81,7 @@ CHART = [
     (INTERCO_RECEIVABLE, "Piutang antar perusahaan", "asset"),
     (ALLOWANCE, "Cadangan kerugian piutang", "asset"),
     (OTHER_RECEIVABLE, "Piutang lainnya", "asset"),
+    (SUPPLIER_ADVANCE, "Uang muka pembelian", "asset"),
     (PREPAID, "Biaya dibayar di muka", "asset"),
     (INVENTORY, "Persediaan barang", "asset"),
     (LANDED, "Biaya perolehan persediaan (belum dialokasikan)", "asset"),
@@ -266,6 +268,9 @@ CONTROL_ACCOUNTS = {
         "dengan buku besar.",
     PAYABLE: "Utang usaha (2300) hanya bergerak lewat dokumennya: tagihan supplier, Bayar tagihan, nota debit, "
         "atau Saldo awal › Utang per tagihan. Dengan begitu utang per supplier selalu sama dengan buku besar.",
+    SUPPLIER_ADVANCE: "Uang muka pembelian (1350) hanya bergerak lewat Pembelian › Uang muka pembelian: bayar uang "
+        "muka, pakai di tagihan, atau pengembalian dari supplier. Dengan begitu sisa uang muka per supplier selalu "
+        "sama dengan buku besar.",
 }
 
 

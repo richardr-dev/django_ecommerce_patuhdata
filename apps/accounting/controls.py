@@ -798,6 +798,16 @@ def grni_tie(store, today, ledger):
     return check
 
 
+def supplier_advance_tie(store, today, ledger):
+    """Uang muka pembelian (1350) equals what is left of the down payments to suppliers."""
+    from .supplier_advances import open_total
+    return _tie("supplier_advance", "Uang muka pembelian sama dengan sisa uang muka per supplier",
+        ledger.get("1350", ZERO), open_total(store), "Sisa uang muka", url=reverse("merchant-supplier-advances"),
+        action="Buka uang muka pembelian",
+        ok="Saldo 1350 sama dengan sisa uang muka yang belum dipakai atau dikembalikan.",
+        off="Saldo 1350 berbeda dari sisa uang muka per supplier (ada jurnal ke akun 1350 di luar halaman uang muka).")
+
+
 def landed_cost_tie(store, today, ledger):
     """Biaya perolehan belum dialokasikan (1460) equals the freight/duty bills not yet spread over receipts."""
     from .landed_costs import waiting
@@ -1111,7 +1121,7 @@ CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_ba
     customer_credit, unidentified, paid_orders_without_invoice, unmapped_skus, sold_without_cost,
     marketplace_income, marketplace_unreleased, marketplace_double, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, invoice_numbering, withholding_tie, year_close_tie, grni_tie,
-    delivered_tie, landed_cost_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
+    delivered_tie, landed_cost_tie, supplier_advance_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
     pos_variance_trend, payroll_tie, commission_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]
 
 

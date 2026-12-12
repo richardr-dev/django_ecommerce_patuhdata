@@ -91,6 +91,7 @@ NAV = [
             Link("Penerimaan barang", "merchant-goods-receipts", match=("/books/accounting/penerimaan/",)),
             Link("Tagihan supplier", "merchant-bills", match=("/books/accounting/bills/",)),
             Link("Beli tunai", "merchant-cash-purchase"),
+            Link("Uang muka pembelian", "merchant-supplier-advances", match=("/books/accounting/uang-muka-pembelian/",)),
             Link("Nota debit", "merchant-debit-notes", match=("/books/accounting/nota-debit/",)),
             Link("Biaya perolehan", "merchant-landed-costs", match=("/books/accounting/biaya-perolehan/",)),
             Link("Supplier", "merchant-suppliers", match=("/books/accounting/suppliers/",)),
@@ -292,6 +293,7 @@ CREATE = [
         ("Penerimaan barang", "merchant-goods-receipt-new", "box", (), "", "stock.receive"),
         ("Beli tunai", "merchant-cash-purchase", "cash", (), "", "purchase.cash"),
         ("Tagihan supplier", "merchant-bill-new", "truck", (), "", "books.edit"),
+        ("Uang muka pembelian", "merchant-supplier-advances", "cash", (), "buka=adv-dialog", "books.edit"),
         ("Nota debit", "merchant-debit-notes", "undo", (), "", "books.edit"),  # picks the bill first
         ("Supplier", "merchant-suppliers", "handshake", (), "buka=add-supplier", "books.edit"),
     ]),

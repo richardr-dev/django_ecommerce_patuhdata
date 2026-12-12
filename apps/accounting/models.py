@@ -317,8 +317,13 @@ class BillPayment(models.Model):
         ("transfer", "Transfer Bank"),
         ("cash", "Tunai"),
         ("other", "Lainnya"),
+        ("advance", "Uang muka"),
     ]
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="payments")
+    # Settled from a down payment made earlier (``supplier_advances.apply``): no money moves, Uang muka
+    # pembelian (1350) is credited instead of a bank.
+    advance = models.ForeignKey("SupplierAdvance", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="applications")
     paid_on = models.DateField()
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     method = models.CharField(max_length=20, choices=METHOD_CHOICES, default="transfer")
@@ -898,6 +903,72 @@ class DebitNoteItem(models.Model):
     quantity = models.DecimalField(max_digits=10, decimal_places=2)
     unit_price = models.DecimalField(max_digits=14, decimal_places=2)
     line_total = models.DecimalField(max_digits=14, decimal_places=2)
+
+
+class SupplierAdvance(models.Model):
+    """Uang muka pembelian: money paid to a supplier before its bill (a DP on an order, an import paid ahead).
+    Booked Uang muka pembelian (1350) / bank; later taken off the supplier's bills (``BillPayment.advance``,
+    Utang usaha / 1350) or paid back by the supplier (``SupplierAdvanceRefund``, bank / 1350). Never edited:
+    an unused one paid by mistake is voided (entry reversed), kept with who and why."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="supplier_advances")
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="advances")
+    purchase_order = models.ForeignKey("PurchaseOrder", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="advances")
+    number = models.CharField(max_length=40)
+    paid_on = models.DateField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    bank_account = models.ForeignKey("BankAccount", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    method = models.CharField(max_length=20, default="transfer")
+    reference = models.CharField(max_length=120, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-paid_on", "-created_at"]
+        constraints = [models.UniqueConstraint(fields=["store", "number"], name="unique_supplier_advance_number"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="supplier_advance_positive")]
+
+    def __str__(self):
+        return f"Uang muka {self.number} {self.supplier.name}"
+
+    @property
+    def is_void(self):
+        return self.voided_at is not None
+
+    @property
+    def used(self):
+        from decimal import Decimal
+        return sum((p.amount for p in self.applications.all()), Decimal(0))
+
+    @property
+    def refunded(self):
+        from decimal import Decimal
+        return sum((r.amount for r in self.refunds.all()), Decimal(0))
+
+    @property
+    def remaining(self):
+        from decimal import Decimal
+        return Decimal(0) if self.is_void else self.amount - self.used - self.refunded
+
+
+class SupplierAdvanceRefund(models.Model):
+    """Part of an unused down payment the supplier sent back: bank / Uang muka pembelian."""
+    advance = models.ForeignKey(SupplierAdvance, on_delete=models.PROTECT, related_name="refunds")
+    received_on = models.DateField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    bank_account = models.ForeignKey("BankAccount", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    note = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["received_on", "id"]
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="supplier_advance_refund_positive")]
 
 
 class StockCount(models.Model):

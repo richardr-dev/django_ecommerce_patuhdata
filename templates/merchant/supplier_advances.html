@@ -1,0 +1,47 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Uang muka pembelian{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Uang muka pembelian</h1>
+  <p>Uang yang dibayar ke supplier sebelum tagihannya datang (DP pesanan, impor dibayar di depan). Nanti dipakai untuk membayar tagihan supplier itu, atau dikembalikan supplier.</p></div>
+  {% if can_edit %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="adv-dialog">{% icon "cash" %} Bayar uang muka</button></div>{% endif %}</div>
+<div class="tiles">
+  <div class="tile accent"><small>Sisa uang muka</small><strong>{{ open_total|rp }}</strong><span>{{ open_count }} uang muka · {{ open_suppliers }} supplier</span></div>
+</div>
+<section class="panel">
+  <form method="get" class="bb-filter"><div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
+    {% for code, label in filters %}<label><input class="peer sr-only" type="radio" name="status" value="{{ code }}"{% if status == code %} checked{% endif %} onchange="this.form.submit()"><span class="bb-chip">{{ label }}</span></label>{% endfor %}
+  </div></div></div>{% if supplier_id %}<input type="hidden" name="supplier" value="{{ supplier_id }}">{% endif %}</form>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Supplier</th><th>Tanggal</th><th>Pesanan</th><th class="num">Dibayar</th><th class="num">Terpakai</th><th class="num">Dikembalikan</th><th class="num">Sisa</th></tr></thead><tbody>
+  {% for a in rows %}<tr><td><a class="rowlink" href="{% url 'merchant-supplier-advance' a.pk %}"><b>{{ a.number }}</b></a>{% if a.is_void %} <span class="pill pill-void">Dibatalkan</span>{% elif a.remaining <= 0 %} <span class="pill pill-paid">Habis</span>{% endif %}{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
+    <td>{{ a.supplier.name }}</td><td>{{ a.paid_on|date:"d M Y" }}</td><td>{% if a.purchase_order %}<a href="{% url 'merchant-purchase-order' a.purchase_order_id %}" data-no-row>{{ a.purchase_order.number }}</a>{% else %}-{% endif %}</td>
+    <td class="num">{{ a.amount|rp }}</td><td class="num">{{ a.used|rp }}</td><td class="num">{{ a.refunded|rp }}</td><td class="num"><b>{{ a.remaining|rp }}</b></td></tr>
+  {% empty %}<tr><td colspan="8" class="!py-10 text-center text-slate-400">Belum ada uang muka pembelian.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% if can_edit %}
+<dialog id="adv-dialog" class="pd-dialog" aria-labelledby="adv-title"><form method="post">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <header><h2 id="adv-title">Bayar uang muka ke supplier</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <label class="field"><span>Supplier</span><select name="supplier" id="adv-supplier" required><option value="">Pilih supplier</option>{% for s in suppliers %}<option value="{{ s.pk }}"{% if pick_supplier == s.pk|stringformat:"s" %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+  <label class="field"><span>Untuk pesanan pembelian <em>(opsional)</em></span><select name="po" id="adv-po"><option value="">Tanpa pesanan</option>{% for o in orders %}<option value="{{ o.pk }}" data-supplier="{{ o.supplier_id }}"{% if pick_po == o.pk|stringformat:"s" %} selected{% endif %}>{{ o.number }} · {{ o.supplier.name }}</option>{% endfor %}</select></label>
+  <div class="field-row"><label class="field"><span>Jumlah</span><input name="amount" data-rupiah required></label>
+    <label class="field"><span>Tanggal bayar</span><input type="date" name="paid_on" value="{{ today }}" max="{{ today }}" required></label></div>
+  <div class="field-row"><label class="field"><span>Dibayar dari</span><select name="bank_account">{% for b in banks %}<option value="{{ b.pk }}">{{ b.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Metode</span><select name="method"><option value="transfer">Transfer bank</option><option value="cash">Tunai</option><option value="other">Lainnya</option></select></label></div>
+  <label class="field"><span>No. referensi <em>(opsional)</em></span><input name="reference" maxlength="120" placeholder="No. transfer"></label>
+  <label class="field"><span>Catatan <em>(opsional)</em></span><input name="note" maxlength="200" placeholder="mis. DP 50% kain batik"></label>
+  <p class="dp-help">Uang keluar dari rekening dan dicatat sebagai Uang muka pembelian (aset), belum biaya. Saat tagihan supplier datang, pakai uang muka ini di halaman tagihannya.</p>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan uang muka</button></footer>
+</form></dialog>
+<script>
+(function () {
+  var s = document.getElementById("adv-supplier"), po = document.getElementById("adv-po");
+  if (!s || !po) return;
+  function sync() { Array.prototype.forEach.call(po.options, function (o) { if (o.value) o.hidden = !!s.value && o.dataset.supplier !== s.value; });
+    if (po.selectedOptions[0] && po.selectedOptions[0].hidden) po.value = ""; }
+  s.addEventListener("change", sync);
+  po.addEventListener("change", function () { var o = po.selectedOptions[0]; if (o && o.dataset.supplier) { s.value = o.dataset.supplier; sync(); } });
+  sync();
+})();
+</script>
+{% include "merchant/_dialog_js.html" %}{% endif %}
+{% endblock %}

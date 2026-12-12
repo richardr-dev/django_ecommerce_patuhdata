@@ -16,6 +16,7 @@
   </div>
   <div class="dp-actions">
     {% if total_owed %}<a class="btn" href="{% url 'merchant-supplier-pay' supplier.pk %}">{% icon "cash" %} Bayar beberapa tagihan</a>{% endif %}
+    <a class="btn" href="{% url 'merchant-supplier-advances' %}?supplier={{ supplier.pk }}&buka=adv-dialog">Bayar uang muka</a>
     <a class="btn-primary" href="{% url 'merchant-bill-new' %}">{% icon "plus" %} Tagihan baru</a>
   </div>
 </div>
@@ -26,6 +27,7 @@
   <div class="dp-card dp-card-body"><p class="dp-help" style="margin:0">Total pembelian</p><div class="dp-amount" style="font-size:22px">{{ total_billed|rp }}</div></div>
   <div class="dp-card dp-card-body"><p class="dp-help" style="margin:0">Sudah dibayar</p><div class="dp-amount" style="font-size:22px">{{ total_paid|rp }}</div></div>
 </div>
+{% if advance_left %}<div class="notice" style="margin-bottom:16px"><span>Ada <b>uang muka {{ advance_left|rp }}</b> yang belum dipakai. Pakai lewat "Pakai uang muka" di halaman tagihannya, atau <a href="{% url 'merchant-supplier-advances' %}?supplier={{ supplier.pk }}&status=terbuka">lihat uang muka</a>.</span></div>{% endif %}
 
 <div class="dp-grid">
   <section class="dp-card" style="overflow:hidden">
