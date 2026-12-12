@@ -834,6 +834,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`select_for_update`) and the page's import runs in autocommit; before, the import swallowed the error and the
   invoices waited for the worker (`InvoiceIssuedOutsideATransactionTests`, a `TransactionTestCase`: Django's
   `TestCase` hides this). A new service that locks rows must open its own transaction.
+- **A payment key belongs to one company** (2026-12-12, found driving the Shopee import into a second company):
+  `PaymentTransaction` is unique on (provider, external_id, kind) across companies, and `confirm_payment` used
+  `update_or_create`, so the same marketplace order number imported into a second company moved the first
+  company's payment (sale entry, payout) into the other's books. `reconciliation.own_external_id` gives the second
+  company's payment the key `<id>~<store id>`; `payouts._match` looks for both. Test
+  `SameOrderNumberInTwoCompaniesTests`. Any new lookup of a payment by `external_id` must try both keys.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

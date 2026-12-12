@@ -39,9 +39,9 @@ def order_row(order, sku, qty, price, *, status="Selesai", returned=0, name="Bar
 
 
 class ShopeeMonthTests(TestCase):
-    def setUp(self):
-        self.owner = User.objects.create_user("shp-month")
-        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma-shp")
+    def setUp(self, suffix=""):
+        self.owner = User.objects.create_user(f"shp-month{suffix}")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug=f"ruuma-shp{suffix}")
         self.client = Client()
         self.client.force_login(self.owner)
         self.gudang = Warehouse.objects.create(store=self.store, name="Gudang", code="G1")
@@ -135,3 +135,39 @@ class InvoiceIssuedOutsideATransactionTests(TransactionTestCase):
         invoice = Invoice.objects.get(store=self.store)
         self.assertEqual(invoice.total, D(1_000_000))
         self.assertTrue(invoice.number)
+
+
+class SameOrderNumberInTwoCompaniesTests(TestCase):
+    balance = ShopeeMonthTests.balance
+
+    """Payment keys are unique per provider, not per company. The same Shopee file uploaded into a second company
+    used to move the first company's payment (and its sale entry and payout) into the second one's books."""
+
+    def test_each_company_keeps_its_own_payment_sale_and_payout(self):
+        ShopeeMonthTests.setUp(self)
+        first, first_channel = self.store, self.channel
+        file_rows = [order_row("S1", "SPT-41", 2, 500_000, name="Sepatu")]
+        self.client.post(reverse("merchant-import"), {"platform": "shopee", "states": ["completed"],
+            "file": _xlsx(SHOPEE, file_rows)})
+        post_everything()
+        first_sale = self.balance("4100")
+        self.assertEqual(first_sale, D(1_000_000))
+        ShopeeMonthTests.setUp(self, "-2")   # a second company, same shop file
+        self.assertNotEqual(self.store, first)
+        self.client.post(reverse("merchant-import") + f"?store={self.store.pk}", {"platform": "shopee",
+            "states": ["completed"], "file": _xlsx(SHOPEE, file_rows)})
+        post_everything()
+        self.assertEqual(self.balance("4100"), D(1_000_000))
+        self.assertEqual({a.code: a.balance for a in account_balances(first)}.get("4100"), first_sale)
+        first_payment = Invoice.objects.get(store=first).order.payment_transactions.get(kind="payment")
+        second_payment = Invoice.objects.get(store=self.store).order.payment_transactions.get(kind="payment")
+        self.assertNotEqual(first_payment.pk, second_payment.pk)
+        self.assertEqual(second_payment.external_id, f"S1~{self.store.pk}")
+        # The second company's income file still finds its own payment.
+        page = self.client.post(reverse("merchant-income-import") + f"?store={self.store.pk}", {
+            "channel": self.channel.pk, "bank_account": self.bca.pk, "file": SimpleUploadedFile("income.xlsx",
+                income_file([{"id": "S1", "net": 898_750, "price": 1_000_000, "admin": 100_000}]).getvalue())})
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(self.balance(self.bca.account.code), D(898_750))
+        self.assertEqual(first_channel.store, first)
+        self.assertEqual(Invoice.objects.get(store=first).order.payment_transactions.get().external_id, "S1")

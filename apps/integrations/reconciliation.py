@@ -8,6 +8,16 @@ from apps.orders.services import transition_order
 from .models import OutboxEvent
 
 
+def own_external_id(order, provider, external_id, kind="payment"):
+    """The transaction key is unique per provider, not per company. A marketplace order number can turn up in two
+    companies (the same shop's file uploaded into a second brand, a company installed again): the second company's
+    payment gets the key ``<id>~<store id>`` instead of taking over the first company's row, which used to move that
+    payment (with its journal entry and payout) into the other company's books."""
+    taken = PaymentTransaction.objects.filter(provider=provider, external_id=external_id, kind=kind).exclude(
+        order__store_id=order.store_id).exists()
+    return f"{external_id}~{order.store_id}"[:160] if taken else external_id
+
+
 @transaction.atomic
 def confirm_payment(order, *, provider, external_id, amount, currency, payload,
         provider_payment_id="", note):
@@ -23,6 +33,7 @@ def confirm_payment(order, *, provider, external_id, amount, currency, payload,
     state_mismatch = order.status not in {"pending", "paid"}
     if state_mismatch and not mismatch:
         mismatch = f"Order status {order.status} cannot accept payment"
+    external_id = own_external_id(order, provider, external_id)
     PaymentTransaction.objects.update_or_create(provider=provider, external_id=external_id,
         kind="payment", defaults={"order": order,
             "status": "failed" if mismatch and not state_mismatch else "succeeded",

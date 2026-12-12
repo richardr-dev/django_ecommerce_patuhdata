@@ -68,7 +68,7 @@ def _match(store, provider, line, claimed):
     if not reference:
         raise PayoutImportError(f"Baris {line['number']}: order_reference kosong.")
     payment = PaymentTransaction.objects.filter(order__store=store, provider=provider,
-        kind="payment", status="succeeded").filter(Q(external_id=reference) |
+        kind="payment", status="succeeded").filter(Q(external_id=reference) | Q(external_id=f"{reference}~{store.pk}") |
         Q(order__payment_reference=reference)).select_related("order").first()
     if not payment:
         raise PayoutImportError(f"Baris {line['number']}: pesanan {reference} tidak ditemukan "
