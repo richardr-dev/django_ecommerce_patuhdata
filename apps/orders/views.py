@@ -45,7 +45,6 @@ from apps.catalog.models import (
     ProductVariant,
     Warehouse,
     annotate_available_stock,
-    annotate_stock_shown,
 )
 from apps.catalog.reviews import REVIEWABLE_STATUSES, order_review_items, save_order_review
 from apps.catalog.views import paginate
@@ -2482,40 +2481,17 @@ def merchant_entity_list(request, section):
     if section not in BACKOFFICE:
         raise Http404
     entity, _, title, columns = BACKOFFICE[section]
-    rows = _entity_queryset(entity, store).order_by("-id")
     if entity is Product:
-        rows = annotate_stock_shown(rows).annotate(variant_count=models.Subquery(
-            ProductVariant.objects.filter(product=models.OuterRef("pk"), is_active=True)
-            .values("product").annotate(total=Count("id")).values("total"),
-            output_field=models.IntegerField())).select_related("category__parent__parent").prefetch_related(
-            "images", models.Prefetch("variants", queryset=ProductVariant.objects.select_related("group")
-                .order_by("-is_active", "group__position", "group_id", "id")))
-        state = request.GET.get("status", "")
-        if state == "aktif":
-            rows = rows.filter(is_active=True)
-        elif state == "nonaktif":
-            rows = rows.filter(is_active=False)
+        return _product_list(request, store, section, title)
+    rows = _entity_queryset(entity, store).order_by("-id")
     query = request.GET.get("q", "").strip()
     if query:
-        if entity is Product:
-            product_q = (models.Q(name__icontains=query) | models.Q(sku__icontains=query) |
-                models.Q(barcode__iexact=query) | models.Exists(ProductVariant.objects.filter(
-                    models.Q(sku__icontains=query) | models.Q(name__icontains=query) | models.Q(barcode__iexact=query),
-                    product=models.OuterRef("pk"))))
-            if query.isdigit():
-                product_q |= models.Q(id=int(query))
-            rows = rows.filter(product_q)
-        elif entity is Coupon: rows = rows.filter(code__icontains=query)
+        if entity is Coupon: rows = rows.filter(code__icontains=query)
         elif entity is NewsletterSubscriber: rows = rows.filter(email__icontains=query)
         elif entity is StorePage: rows = rows.filter(title__icontains=query)
         elif entity is ProductReview: rows = rows.filter(models.Q(product__name__icontains=query) | models.Q(body__icontains=query))
         elif hasattr(entity, "name"): rows = rows.filter(name__icontains=query)
     page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
-    if entity is Product:
-        return render(request, "merchant/product_list.html", _merchant_context(request, store,
-            section=section, title=title, products=_product_rows(list(page.object_list), query),
-            page_obj=page, page_range=page_range, page_query=page_query, query=query,
-            status=request.GET.get("status", ""), can_edit=True))
     table_rows = [{"object": row, "values": [_list_cell(getattr(row, column), column) for column in columns]}
         for row in page.object_list]
     return render(request, "merchant/entity_list.html", _merchant_context(request, store,
@@ -2523,6 +2499,41 @@ def merchant_entity_list(request, section):
         table_rows=table_rows, page_obj=page,
         page_range=page_range, page_query=page_query,
         can_create=section not in NO_CREATE_SECTIONS, can_edit=section not in READ_ONLY_SECTIONS))
+
+
+def _product_list(request, store, section, title):
+    """Produk: search, filters, sort, tiles, bulk changes and CSV (``catalog/product_list.py``)."""
+    from apps.catalog import product_list
+    from apps.shops import permissions
+    may_edit = permissions.can(request.user, store, "catalog.edit")
+    if request.method == "POST":
+        _require_roles(request, store, roles("catalog.edit"))
+        try:
+            changed = product_list.bulk(store, request.POST.getlist("ids"), request.POST.get("bulk", ""),
+                category=request.POST.get("category", ""), actor=request.user)
+        except product_list.BulkError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"{changed} produk diubah." if changed else "Tidak ada yang berubah.")
+        back = request.POST.get("next", "")
+        return redirect(back if back.startswith("/books/") else reverse("merchant-entity-list", args=[section]))
+    rows = product_list.annotate(Product.objects.filter(store=store)).select_related(
+        "category__parent__parent").prefetch_related("images", models.Prefetch("variants",
+            queryset=ProductVariant.objects.select_related("group").order_by("-is_active", "group__position",
+                "group_id", "id")))
+    rows, chosen = product_list.apply(rows, store, request.GET)
+    if request.GET.get("format") == "csv":
+        return product_list.csv_response(rows, store)
+    page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
+    filtered = any(chosen[key] for key in ("q", "status", "kategori", "stok", "data"))
+    return render(request, "merchant/product_list.html", _merchant_context(request, store,
+        section=section, title=title, products=_product_rows(list(page.object_list), chosen["q"]),
+        page_obj=page, page_range=page_range, page_query=page_query, query=chosen["q"], chosen=chosen,
+        status=chosen["status"], filtered=filtered, counts=product_list.counts(store),
+        categories=Category.objects.filter(store=store).select_related("parent__parent").order_by("name"),
+        stock_filters=product_list.STOCK_FILTERS, data_filters=product_list.DATA_FILTERS,
+        sorts=product_list.SORTS, bulk_actions=product_list.BULK_ACTIONS, can_edit=may_edit,
+        csv_query=request.GET.urlencode()))
 
 
 def _product_rows(products, query=""):

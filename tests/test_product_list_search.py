@@ -1,0 +1,104 @@
+"""Product list & search (2026-12-12, user: "product list & search"): search by every word (name, brand, SKU, size
+SKU, barcode, SKU alias), filters by category (with its sub-categories), stock (ada / habis / minus) and missing
+data (harga pokok, foto, kategori), sort (terlaris, stok paling sedikit…), tiles, bulk changes and the CSV."""
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.test import Client, TestCase
+
+from apps.catalog.models import Category, InventoryLevel, Product, ProductVariant, SkuAlias, Warehouse
+from apps.orders.models import Order, OrderItem
+from apps.shops.models import Store, StoreStaff
+
+D = Decimal
+URL = "/books/setup/products/"
+
+
+class ProductListTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("pl-owner")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma-pl")
+        self.client = Client()
+        self.client.force_login(self.owner)
+        gudang = Warehouse.objects.create(store=self.store, name="G", code="G1")
+        self.sepatu = Category.objects.create(store=self.store, name="Sepatu", slug="sepatu")
+        self.sneakers = Category.objects.create(store=self.store, name="Sneakers", slug="sneakers", parent=self.sepatu)
+        self.runner = Product.objects.create(store=self.store, name="Runner Hitam", slug="runner", sku="RUN",
+            price=D(300_000), cost_price=D(150_000), brand="Ruuma", category=self.sneakers)
+        ProductVariant.objects.create(product=self.runner, name="Hitam / 41", sku="RUN-41", stock=5, price=D(300_000),
+            attributes={"Varian": "Hitam", "Ukuran": "41"})
+        ProductVariant.objects.create(product=self.runner, name="Hitam / 42", sku="RUN-42", stock=0, price=D(320_000),
+            attributes={"Varian": "Hitam", "Ukuran": "42"})
+        self.kaos = Product.objects.create(store=self.store, name="Kaos Polos", slug="kaos", sku="KAOS",
+            price=D(80_000), barcode="899100")                                 # no cost price, no category
+        InventoryLevel.objects.create(warehouse=gudang, product=self.kaos, on_hand=0)
+        self.topi = Product.objects.create(store=self.store, name="Topi", slug="topi", sku="TOPI", price=D(50_000),
+            cost_price=D(20_000), category=self.sepatu, is_active=False)
+        InventoryLevel.objects.create(warehouse=gudang, product=self.topi, on_hand=12)
+        SkuAlias.objects.create(store=self.store, alias="SHP-KAOS-01", product=self.kaos)
+        order = Order.objects.create(store=self.store, customer_name="B", phone="1", shipping_address="-",
+            subtotal=D(80_000), total=D(80_000), status="completed", idempotency_key="pl-1")
+        OrderItem.objects.create(order=order, product=self.kaos, name="Kaos", sku="KAOS", unit_price=D(80_000),
+            quantity=7, line_total=D(560_000))
+
+    def names(self, query=""):
+        page = self.client.get(URL + query)
+        self.assertEqual(page.status_code, 200)
+        return [row["product"].name for row in page.context["products"]]
+
+    def test_search_takes_every_word_and_aliases(self):
+        self.assertEqual(self.names("?q=runner hitam"), ["Runner Hitam"])
+        self.assertEqual(self.names("?q=runner putih"), [])
+        self.assertEqual(self.names("?q=RUN-42"), ["Runner Hitam"])              # a size's SKU
+        self.assertEqual(self.names("?q=899100"), ["Kaos Polos"])                # barcode
+        self.assertEqual(self.names("?q=shp-kaos"), ["Kaos Polos"])              # marketplace alias
+        self.assertEqual(self.names("?q=ruuma"), ["Runner Hitam"])               # brand
+
+    def test_filters_and_sort(self):
+        self.assertEqual(self.names(f"?kategori={self.sepatu.pk}&urut=nama"), ["Runner Hitam", "Topi"])  # with sub
+        self.assertEqual(self.names("?kategori=-"), ["Kaos Polos"])
+        self.assertEqual(self.names("?stok=habis"), ["Kaos Polos"])
+        self.assertEqual(set(self.names("?stok=ada")), {"Runner Hitam", "Topi"})  # 5 units of size 41 count
+        self.assertEqual(self.names("?data=tanpa_hpp"), ["Kaos Polos"])
+        self.assertEqual(set(self.names("?data=tanpa_foto")), {"Runner Hitam", "Kaos Polos", "Topi"})
+        self.assertEqual(self.names("?status=nonaktif"), ["Topi"])
+        self.assertEqual(self.names("?urut=terlaris")[0], "Kaos Polos")
+        self.assertEqual(self.names("?urut=harga_tinggi"), ["Runner Hitam", "Kaos Polos", "Topi"])
+        self.assertEqual(self.names("?urut=stok_rendah")[0], "Kaos Polos")
+        page = self.client.get(URL)
+        self.assertEqual({k: page.context["counts"][k] for k in ("active", "habis", "tanpa_hpp", "inactive")},
+            {"active": 2, "habis": 1, "tanpa_hpp": 1, "inactive": 1})
+        self.assertContains(page, "terjual 7 / 30 hari")
+
+    def test_bulk_changes_are_all_or_nothing(self):
+        ids = [self.kaos.pk, self.topi.pk]
+        self.client.post(URL, {"bulk": "kategori", "category": self.sneakers.pk, "ids": ids})
+        self.assertEqual(set(Product.objects.filter(pk__in=ids).values_list("category", flat=True)), {self.sneakers.pk})
+        self.client.post(URL, {"bulk": "aktifkan", "ids": ids})
+        self.assertTrue(Product.objects.get(pk=self.topi.pk).is_active)
+        self.client.post(URL, {"bulk": "nonaktifkan", "ids": [self.kaos.pk, 999999]})       # one unknown: nothing
+        self.assertTrue(Product.objects.get(pk=self.kaos.pk).is_active)
+        other = Store.objects.create(owner=User.objects.create_user("x"), name="X", slug="x-pl")
+        theirs = Product.objects.create(store=other, name="Theirs", slug="t", sku="T", price=1)
+        self.client.post(URL, {"bulk": "nonaktifkan", "ids": [theirs.pk]})
+        self.assertTrue(Product.objects.get(pk=theirs.pk).is_active)            # another company's product
+        from apps.shops.models import AuditLog
+        self.assertTrue(AuditLog.objects.filter(store=self.store, action="products.bulk_changed").exists())
+
+    def test_a_viewer_cannot_change_in_bulk(self):
+        viewer = User.objects.create_user("pl-viewer")
+        StoreStaff.objects.create(store=self.store, user=viewer, role="viewer")
+        client = Client()
+        client.force_login(viewer)
+        page = client.get(URL)
+        self.assertNotContains(page, 'id="pl-bulk"')
+        response = client.post(URL, {"bulk": "nonaktifkan", "ids": [self.kaos.pk]})
+        self.assertIn(response.status_code, (403, 404))
+        self.assertTrue(Product.objects.get(pk=self.kaos.pk).is_active)
+
+    def test_the_csv_has_one_row_per_sku_of_the_filtered_list(self):
+        body = self.client.get(URL + f"?kategori={self.sepatu.pk}&format=csv").content.decode("utf-8-sig")
+        lines = body.splitlines()
+        self.assertTrue(lines[0].startswith("SKU;Nama produk;Varian;Ukuran;Kategori"))
+        self.assertEqual(sorted(line.split(";")[0] for line in lines[1:]), ["RUN-41", "RUN-42", "TOPI"])
+        self.assertIn("RUN-42;Runner Hitam;Hitam;42;Sepatu › Sneakers;;320000;150000;0;", body)

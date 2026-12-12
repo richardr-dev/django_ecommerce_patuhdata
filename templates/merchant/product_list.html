@@ -3,38 +3,64 @@
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">Atur stok</a><a class="btn" href="{% url 'merchant-product-import' %}">Impor CSV</a>
     {% if merchant_role != 'viewer' %}<a class="btn-primary" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Tambah produk</a>{% endif %}</div></div>
 
-<form class="bb-filter pl-filter" method="get">
+<div class="tiles pl-tiles">
+  <a class="tile accent" href="?status=aktif"><small>Produk aktif</small><strong>{{ counts.active }}</strong><span>{{ counts.inactive }} nonaktif</span></a>
+  <a class="tile{% if counts.habis %} warn{% endif %}" href="?status=aktif&amp;stok=habis"><small>Habis</small><strong>{{ counts.habis }}</strong><span>produk aktif tanpa stok</span></a>
+  <a class="tile{% if counts.minus %} warn{% endif %}" href="?stok=minus"><small>Stok minus</small><strong>{{ counts.minus }}</strong><span>terjual melebihi stok, menunggu barang</span></a>
+  <a class="tile{% if counts.tanpa_hpp %} warn{% endif %}" href="?status=aktif&amp;data=tanpa_hpp"><small>Belum ada harga pokok</small><strong>{{ counts.tanpa_hpp }}</strong><span>laba &amp; HPP belum bisa dihitung</span></a>
+</div>
+
+<form class="bb-filter pl-filter" method="get" id="pl-filter">
   <div class="bb-filter-top">
-    <label class="field pl-search"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ query }}" placeholder="Cari nama, SKU, SKU varian, atau barcode…"></label>
+    <label class="field pl-search"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ query }}" placeholder="Cari nama, merek, SKU, SKU varian, barcode, atau SKU alias…"></label>
+    <label class="field pl-select"><span class="sr-only">Kategori</span><select name="kategori" aria-label="Kategori" onchange="this.form.requestSubmit()"><option value="">Semua kategori</option><option value="-"{% if chosen.kategori == '-' %} selected{% endif %}>Tanpa kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if chosen.kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.path }}</option>{% endfor %}</select></label>
+    <label class="field pl-select"><span class="sr-only">Urutkan</span><select name="urut" aria-label="Urutkan" onchange="this.form.requestSubmit()">{% for key, text in sorts.items %}<option value="{{ key }}"{% if chosen.urut == key %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
     <button class="btn-primary">Cari</button>
   </div>
-  <div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
-    <label><input class="peer sr-only" type="radio" name="status" value=""{% if not status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
-    <label><input class="peer sr-only" type="radio" name="status" value="aktif"{% if status == 'aktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Aktif</span></label>
-    <label><input class="peer sr-only" type="radio" name="status" value="nonaktif"{% if status == 'nonaktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Nonaktif</span></label>
-  </div></div></div>
+  <div class="bb-filter-rows">
+    <div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
+      <label><input class="peer sr-only" type="radio" name="status" value=""{% if not status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
+      <label><input class="peer sr-only" type="radio" name="status" value="aktif"{% if status == 'aktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Aktif</span></label>
+      <label><input class="peer sr-only" type="radio" name="status" value="nonaktif"{% if status == 'nonaktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Nonaktif</span></label>
+    </div></div>
+    <div class="bb-filter-row"><span class="bb-filter-label">Stok</span><div class="bb-chips">
+      <label><input class="peer sr-only" type="radio" name="stok" value=""{% if not chosen.stok %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
+      {% for key, text in stock_filters.items %}<label><input class="peer sr-only" type="radio" name="stok" value="{{ key }}"{% if chosen.stok == key %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ text }}</span></label>{% endfor %}
+    </div></div>
+    <div class="bb-filter-row"><span class="bb-filter-label">Perlu dilengkapi</span><div class="bb-chips">
+      <label><input class="peer sr-only" type="radio" name="data" value=""{% if not chosen.data %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
+      {% for key, text in data_filters.items %}<label><input class="peer sr-only" type="radio" name="data" value="{{ key }}"{% if chosen.data == key %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ text }}</span></label>{% endfor %}
+    </div></div>
+  </div>
 </form>
 
 <section class="panel pl-panel">
-  <div class="pl-bar"><span>{{ page_obj.paginator.count }} produk{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}</span>
-    <button type="button" class="btn pl-all" data-pl-all>Buka semua varian</button></div>
+  <div class="pl-bar"><span>{{ page_obj.paginator.count }} produk{% if filtered %} cocok{% endif %}{% if page_obj.paginator.num_pages > 1 %} · halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}{% endif %}{% if filtered %} · <a href="?">Hapus saringan</a>{% endif %}</span>
+    <span class="pl-bar-actions"><a class="btn" href="?{% if csv_query %}{{ csv_query }}&amp;{% endif %}format=csv" data-no-soft>Unduh CSV</a><button type="button" class="btn pl-all" data-pl-all>Buka semua varian</button></span></div>
+  {% if can_edit %}<form method="post" class="pl-bulk" id="pl-bulk" hidden>{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <b data-pl-count>0 produk ditandai</b>
+    <label class="field"><span class="sr-only">Tindakan</span><select name="bulk" aria-label="Tindakan" data-pl-action>{% for key, text in bulk_actions.items %}<option value="{{ key }}">{{ text }}</option>{% endfor %}</select></label>
+    <label class="field" data-pl-category hidden><span class="sr-only">Kategori tujuan</span><select name="category" aria-label="Kategori tujuan"><option value="">Pilih kategori…</option><option value="-">Tanpa kategori</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c.path }}</option>{% endfor %}</select></label>
+    <button class="btn-primary">Terapkan</button><button type="button" class="btn" data-pl-clear>Batal</button>
+  </form>{% endif %}
   <div class="scroll-x"><table class="tbl pl-table" id="pl-table">
-    <thead><tr><th class="pl-col-x"><span class="sr-only">Varian</span></th><th>Produk</th><th class="pl-col-cat">Kategori</th><th class="num">Harga jual</th><th class="num">Stok</th><th>Status</th><th></th></tr></thead>
+    <thead><tr>{% if can_edit %}<th class="pl-col-check"><input type="checkbox" data-pl-check-all aria-label="Tandai semua produk di halaman ini"></th>{% endif %}<th class="pl-col-x"><span class="sr-only">Varian</span></th><th>Produk</th><th class="pl-col-cat">Kategori</th><th class="num">Harga jual</th><th class="num">Stok</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for row in products %}{% with p=row.product %}
       <tr class="pl-row{% if row.open %} is-open{% endif %}">
+        {% if can_edit %}<td class="pl-col-check" data-no-row><input type="checkbox" name="ids" value="{{ p.pk }}" form="pl-bulk" data-pl-check aria-label="Tandai {{ p.name }}"></td>{% endif %}
         <td class="pl-col-x" data-no-row>{% if row.groups %}<button type="button" class="pl-toggle" data-pl-toggle="{{ p.pk }}" aria-expanded="{% if row.open %}true{% else %}false{% endif %}" aria-controls="pl-v{{ p.pk }}" aria-label="Lihat varian {{ p.name }}"><span aria-hidden="true">›</span></button>{% endif %}</td>
         <td><a class="pl-name" href="{% url 'merchant-entity-edit' 'products' p.pk %}">
           <span class="pl-pic">{% if row.photo %}<img src="{{ row.photo }}" alt="" loading="lazy">{% else %}{{ p.name|slice:":1"|upper }}{% endif %}</span>
           <span><b>{{ p.name }}</b>
-            <small>{% if row.groups %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} varian{% else %}SKU {{ p.sku }}{% endif %}</small></span></a></td>
+            <small>{% if row.groups %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} varian{% else %}SKU {{ p.sku }}{% endif %}{% if p.sold %} · terjual {{ p.sold }} / 30 hari{% endif %}</small></span></a></td>
         <td class="pl-col-cat">{{ row.category|default:"—" }}</td>
         <td class="num">{% if row.low != row.high %}{{ row.low|rp }} – {{ row.high|rp }}{% else %}{{ row.low|rp }}{% endif %}</td>
         <td class="num">{% if p.is_digital %}<span class="pl-muted">Digital</span>{% elif row.stock < 0 %}<b class="stock-minus">{{ row.stock }}</b>{% elif row.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ row.stock }}{% endif %}</td>
         <td>{% if p.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td>
-        <td class="num" data-no-row>{% if merchant_role != 'viewer' %}<a class="btn" href="{% url 'merchant-entity-edit' 'products' p.pk %}">Ubah</a>{% endif %}</td>
+        <td class="num" data-no-row>{% if can_edit %}<a class="btn" href="{% url 'merchant-entity-edit' 'products' p.pk %}">Ubah</a>{% endif %}</td>
       </tr>
-      {% if row.groups %}<tr class="pl-variants" id="pl-v{{ p.pk }}" data-pl-for="{{ p.pk }}"{% if not row.open %} hidden{% endif %}><td colspan="7" data-no-row>
+      {% if row.groups %}<tr class="pl-variants" id="pl-v{{ p.pk }}" data-pl-for="{{ p.pk }}"{% if not row.open %} hidden{% endif %}><td colspan="{% if can_edit %}8{% else %}7{% endif %}" data-no-row>
         <div class="pl-groups">{% for group in row.groups %}
           <section class="pl-group">
             <div class="pl-group-head">{% if group.image %}<img src="{{ group.image }}" alt="" loading="lazy">{% endif %}<b>{{ group.name|default:"Tanpa warna" }}</b>
@@ -53,7 +79,7 @@
         <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }} →</a>
       </td></tr>{% endif %}
     {% endwith %}{% empty %}
-      <tr><td colspan="7" class="pl-empty">{% if query or status %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
+      <tr><td colspan="{% if can_edit %}8{% else %}7{% endif %}" class="pl-empty">{% if filtered %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
     {% endfor %}
     </tbody></table></div>
 </section>
@@ -89,6 +115,27 @@
     label();
   });
   label();
+
+  // Bulk changes: ticking products shows the bar above the table; "Pindah kategori" asks for the target.
+  var bulk = document.getElementById("pl-bulk");
+  if (!bulk) return;
+  var checks = table.querySelectorAll("[data-pl-check]"), every = table.querySelector("[data-pl-check-all]");
+  var action = bulk.querySelector("[data-pl-action]"), target = bulk.querySelector("[data-pl-category]");
+  function refresh() {
+    var n = Array.prototype.filter.call(checks, function (c) { return c.checked; }).length;
+    bulk.hidden = !n;
+    bulk.querySelector("[data-pl-count]").textContent = n + " produk ditandai";
+    if (every) { every.checked = n && n === checks.length; every.indeterminate = n > 0 && n < checks.length; }
+  }
+  table.addEventListener("change", function (e) {
+    if (e.target === every) checks.forEach(function (c) { c.checked = every.checked; });
+    if (e.target === every || e.target.hasAttribute("data-pl-check")) refresh();
+  });
+  action.addEventListener("change", function () { target.hidden = action.value !== "kategori"; });
+  bulk.querySelector("[data-pl-clear]").addEventListener("click", function () {
+    checks.forEach(function (c) { c.checked = false; }); refresh();
+  });
+  refresh();
 })();
 </script>
 {% endblock %}

@@ -1647,6 +1647,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   warna (`VariantGroup`, photo), each with Ukuran / SKU / Harga / Stok / Status. A search (name, SKU, variant SKU or
   name, barcode) opens the matching product with that size marked; chips Semua / Aktif / Nonaktif (`?status=`). Open
   minus is fetched once per page (no query per row); the script binds to the table, never `document`.
+  **Search, filters, bulk** (2026-12-12, user: "product list & search"; `catalog/product_list.py`, view
+  `orders/views._product_list`; tests `tests/test_product_list_search.py`): every word must match name, merek, SKU,
+  barcode, a size's SKU / name / barcode or a `SkuAlias`; Kategori (with its sub-categories, "-" = tanpa), Stok
+  (`ada` / `habis` / `minus`), Perlu dilengkapi (`tanpa_hpp` / `tanpa_foto` / `tanpa_kategori`), Urutkan (terbaru,
+  nama, harga, stok paling sedikit, terlaris 30 hari); stock filters read `annotate` (`stock_all` = active sizes'
+  stock − reserved, else `stock_shown`); tiles from one aggregate query (`counts`; an `Exists` inside an aggregate
+  filter breaks on PostgreSQL, so it is annotated first); bulk Aktifkan / Nonaktifkan / Pindah kategori on ticked
+  rows (`catalog.edit`, max 200, all or nothing, audit `products.bulk_changed`); "Unduh CSV" one row per SKU of the
+  filtered list. `test_catalog_scale` keeps the page under 35 queries.
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the
