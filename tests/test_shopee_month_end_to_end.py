@@ -18,7 +18,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 
 from apps.accounting import bank, controls, inventory
@@ -119,3 +119,19 @@ class ShopeeMonthTests(TestCase):
         for key in ("trial_balance", "unposted", "invoice_journal", "invoice_status", "receivable", "providers",
                 "income", "inventory", "stock_movements", "inventory_by_item", "sale_cost_tie"):
             self.assertIn(results[key].status, ("ok", "info"), f"{key}: {results[key].summary}")
+
+
+class InvoiceIssuedOutsideATransactionTests(TransactionTestCase):
+    """The page's import runs in autocommit (no request-wide transaction). Issuing the invoice locks the number
+    sequence, which used to fail there ("select_for_update cannot be used outside of a transaction"); the import
+    swallowed it and the invoices waited for the worker. Django's TestCase hid it by wrapping every test."""
+
+    def test_the_order_file_issues_its_invoices_at_once(self):
+        ShopeeMonthTests.setUp(self)
+        page = self.client.post(reverse("merchant-import"), {"platform": "shopee",
+            "states": ["completed", "cancelled", "returned"], "file": _xlsx(SHOPEE, [
+                order_row("T1", "SPT-41", 2, 500_000, name="Sepatu")])}, follow=True)
+        self.assertEqual(page.status_code, 200)
+        invoice = Invoice.objects.get(store=self.store)
+        self.assertEqual(invoice.total, D(1_000_000))
+        self.assertTrue(invoice.number)

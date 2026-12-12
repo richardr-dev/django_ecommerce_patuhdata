@@ -829,6 +829,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   or running only, items without a cost left alone; audit `flash_sale.raised_to_break_even` with old → new; the
   marketplace price is still changed by the person); "Unduh CSV" (`?format=csv`, `_campaign_csv`: SKU; Harga kampanye;
   Kuota first, as a Seller Center sheet asks, then the check and, once started, the results).
+- **Issuing an invoice is one transaction** (2026-12-12, found driving the Shopee import in the browser):
+  `issue_invoice_for_order` takes the number inside its own `atomic` block, because the sequence row is locked
+  (`select_for_update`) and the page's import runs in autocommit; before, the import swallowed the error and the
+  invoices waited for the worker (`InvoiceIssuedOutsideATransactionTests`, a `TransactionTestCase`: Django's
+  `TestCase` hides this). A new service that locks rows must open its own transaction.
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its

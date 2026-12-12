@@ -175,13 +175,6 @@ def issue_invoice_for_order(order, issued_on=None, notes="", number_series=None,
     profile = tax_profile(store)
     if issued_on is None:
         issued_on = timezone.localdate()
-    if number:
-        pass  # an invoice carried over from the old books keeps the number the buyer knows
-    elif number_series:
-        from .numbering import next_number
-        number = next_number(store, number_series, issued_on)
-    else:
-        number = _next_invoice_number(store, issued_on, profile)
     tax_base = max(Decimal(0), order.subtotal - order.discount)
 
     # Determine status from order status
@@ -189,7 +182,16 @@ def issue_invoice_for_order(order, issued_on=None, notes="", number_series=None,
     inv_status = Invoice.STATUS_PAID if order.status in paid_statuses else Invoice.STATUS_ISSUED
 
     try:
+        # The number and the invoice are one step: the sequence row is locked, so this needs its own
+        # transaction when the caller (a marketplace import, the order page) is not inside one.
         with transaction.atomic():
+            if number:
+                pass  # an invoice carried over from the old books keeps the number the buyer knows
+            elif number_series:
+                from .numbering import next_number
+                number = next_number(store, number_series, issued_on)
+            else:
+                number = _next_invoice_number(store, issued_on, profile)
             invoice = Invoice.objects.create(
                 store=store, order=order, number=number,
                 issued_on=issued_on, status=inv_status,
