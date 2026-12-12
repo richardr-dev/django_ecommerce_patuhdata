@@ -2532,7 +2532,10 @@ def _product_list(request, store, section, title):
         except product_list.BulkError as error:
             messages.error(request, str(error))
         else:
-            messages.success(request, f"{changed} produk diubah." if changed else "Tidak ada yang berubah.")
+            done = {"barcode": f"{changed} SKU mendapat barcode baru (EAN-13, awalan 20). Cetak labelnya dengan "
+                "Cetak label barcode.", "harga": f"Harga jual {changed} SKU diubah."}.get(request.POST.get("bulk"),
+                f"{changed} produk diubah.")
+            messages.success(request, done if changed else "Tidak ada yang berubah.")
         back = request.POST.get("next", "")
         return redirect(back if back.startswith("/books/") else reverse("merchant-entity-list", args=[section]))
     rows = product_list.annotate(Product.objects.filter(store=store)).select_related(

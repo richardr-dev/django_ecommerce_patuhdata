@@ -189,3 +189,19 @@ class ProductListTests(TestCase):
         page = self.client.get(f"/books/setup/products/{self.kaos.pk}/")
         self.assertContains(page, "Riwayat perubahan")
         self.assertContains(page, "Harga jual: 80.000 → 88.000")
+
+    def test_empty_barcodes_get_an_ean13_of_their_own(self):
+        from apps.catalog.barcode_numbers import check_digit, is_valid_ean13
+        self.assertEqual(check_digit("400638133393"), "1")                      # 4006381333931
+        ProductVariant.objects.filter(sku="RUN-41").update(barcode="2000000000046")   # one of ours already
+        response = self.client.post(URL, {"bulk": "barcode", "ids": [self.runner.pk, self.kaos.pk, self.topi.pk]},
+            follow=True)
+        self.assertContains(response, "2 SKU mendapat barcode baru")
+        self.kaos.refresh_from_db()
+        self.assertEqual(self.kaos.barcode, "899100")                          # a barcode already set stays
+        run42 = ProductVariant.objects.get(sku="RUN-42").barcode
+        self.topi.refresh_from_db()
+        self.assertEqual(sorted([run42, self.topi.barcode]), ["2000000000053", "2000000000060"])
+        self.assertTrue(all(is_valid_ean13(code) for code in (run42, self.topi.barcode)))
+        labels = self.client.get(f"/books/products/label/?ids={self.topi.pk}").context["labels"]
+        self.assertEqual(labels[0].code, self.topi.barcode)

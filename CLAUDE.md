@@ -1698,6 +1698,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   cost too), refused with the row number when it cannot (reserved, mitra, minus, approval); the message names the PS
   documents (`test_an_import_revalues_a_new_cost_like_the_page`). A `status` column (Aktif / Nonaktif) is read; without
   it an imported row is still switched on. The product page's rail is not sticky with variants (it covered the table).
+  **Buat barcode otomatis** (2026-12-12, `catalog/barcode_numbers.py`, bulk action `barcode` on the product list; test
+  `test_empty_barcodes_get_an_ean13_of_their_own`): every ticked SKU without a barcode (a product without sizes, or
+  each active size) gets an EAN-13 from GS1's in-store range: `20` + a 10-digit counter after the highest such number
+  the company uses + check digit, never one a product, size or `ProductUnit` already has; a barcode already set is
+  never replaced.
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

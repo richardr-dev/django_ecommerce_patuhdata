@@ -22,7 +22,7 @@ def snapshot(product_id):
         for v in variants:
             data[f"Varian {v.sku}"] = (f"{v.name} · harga {_money(v.effective_price)} · pokok "
                 f"{_money(v.cost_price if v.cost_price is not None else product.cost_price)}"
-                f"{'' if v.is_active else ' · nonaktif'}")
+                f"{' · barcode ' + v.barcode if v.barcode else ''}{'' if v.is_active else ' · nonaktif'}")
     else:
         data.update({"SKU": product.sku, "Barcode": product.barcode or "-", "Harga jual": _money(product.price),
             "Harga pokok": _money(product.cost_price)})

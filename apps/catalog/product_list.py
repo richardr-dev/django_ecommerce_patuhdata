@@ -23,7 +23,7 @@ DATA_FILTERS = {"tanpa_hpp": "Belum ada harga pokok", "tanpa_foto": "Tanpa foto"
 SORTS = {"": "Terbaru", "nama": "Nama A–Z", "harga_rendah": "Harga terendah", "harga_tinggi": "Harga tertinggi",
     "stok_rendah": "Stok paling sedikit", "terlaris": f"Terlaris {SOLD_DAYS} hari"}
 BULK_ACTIONS = {"aktifkan": "Aktifkan", "nonaktifkan": "Nonaktifkan", "kategori": "Pindah kategori",
-    "harga": "Ubah harga jual"}
+    "harga": "Ubah harga jual", "barcode": "Buat barcode (yang kosong)"}
 PRICE_MODES = {"persen": "Naik / turun %", "rupiah": "Naik / turun Rp", "set": "Jadikan harga"}
 ROUNDINGS = {"1": "Tanpa pembulatan", "100": "Bulatkan ke Rp100", "1000": "Bulatkan ke Rp1.000"}
 MAX_BULK = 200
@@ -231,6 +231,9 @@ def bulk(store, ids, action, *, category="", price_mode="", price_amount="", pri
             changed = products.filter(is_active=True).update(is_active=False)
         elif action == "harga":
             changed = change_prices(products, price_mode, price_amount, price_round)
+        elif action == "barcode":
+            from .barcode_numbers import assign
+            changed = assign(store, products)
         else:
             changed = products.exclude(category=target).update(category=target)
         audit_log(store, actor, "products.bulk_changed", store, change=BULK_ACTIONS[action],
