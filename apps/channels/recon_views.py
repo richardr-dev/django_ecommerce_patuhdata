@@ -1,10 +1,11 @@
 """Rekonsiliasi marketplace and Saldo penjual (wallet history import). Logic in channels/recon.py and wallet.py."""
+import csv
 from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +17,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.permissions import can, roles
 
-from . import recon, wallet
+from . import order_recon, recon, wallet
 from .hub_views import _month
 from .models import SalesChannel
 from .parsers._sheet import rows_of
@@ -51,6 +52,56 @@ def merchant_marketplace_recon(request):
     return render(request, "merchant/marketplace_recon.html", _merchant_context(request, store,
         month=f"{year}-{month:02d}", all_shops=recon.shops(store), chosen=channel, late_days=recon.LATE_DAYS,
         can_edit=can(request.user, store, "channels.income"), **data))
+
+
+PER_PAGE = 100
+
+
+@login_required(login_url="/login/")
+def merchant_order_recon(request, channel_id):
+    """Rekonsiliasi per pesanan of one shop (``order_recon.py``): every order paid, and paid right?"""
+    from apps.tax.services import month_bounds
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    channel = _channel(store, channel_id)
+    year, month = _month(request)
+    start, end = month_bounds(year, month)
+    data = order_recon.build(channel, start, end, basis=request.GET.get("dasar", "jual"))
+    status, q = request.GET.get("status", ""), request.GET.get("q", "")
+    rows = order_recon.search(data["rows"], q, status)
+    if request.GET.get("format") == "csv":
+        return _order_recon_csv(channel, data, rows)
+    try:
+        page = max(int(request.GET.get("hal", "1")), 1)
+    except ValueError:
+        page = 1
+    pages = max((len(rows) + PER_PAGE - 1) // PER_PAGE, 1)
+    page = min(page, pages)
+    problems = data["counts"]["batal"] + data["counts"]["kurang"] + data["counts"]["telat"]
+    return render(request, "merchant/order_recon.html", _merchant_context(request, store, channel=channel,
+        month=f"{year}-{month:02d}", status=status, q=q, shown=rows[(page - 1) * PER_PAGE:page * PER_PAGE],
+        found=len(rows), page=page, pages=pages, problems=problems, statuses=order_recon.STATUSES,
+        bases=order_recon.BASES, tolerance_min=order_recon.TOLERANCE_MIN, tolerance_pct=order_recon.TOLERANCE_PCT,
+        late_days=recon.LATE_DAYS, all_shops=recon.shops(store), **data))
+
+
+def _order_recon_csv(channel, data, rows):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (f'attachment; filename="rekonsiliasi-pesanan-{channel.platform}-'
+        f'{data["start"]:%Y%m}.csv"')
+    response.write("\ufeff")
+    w = csv.writer(response, delimiter=";")
+    w.writerow(["No. pesanan", "Tanggal pesanan", "Status", "Dibayar pembeli", "Ongkir pembeli", "Retur",
+        "Perkiraan potongan", "Perkiraan PPh 22", "Seharusnya cair", "Dana cair (+ iklan)", "Selisih", "Biaya",
+        "Iklan", "PPh 22", "Tanggal cair", "Ref. pencairan", "Hari"])
+
+    def n(value):
+        return "" if value is None else f"{value:.0f}"
+    for r in rows:
+        w.writerow([r.number, f"{r.placed:%d/%m/%Y}", r.label, n(r.paid), n(r.shipping), n(r.returns),
+            n(r.expected_cut), n(r.expected_pph), n(r.expected), n(r.released), n(r.gap), n(r.fees), n(r.ads),
+            n(r.pph22), f"{r.released_on:%d/%m/%Y}" if r.released_on else "", r.reference, r.days])
+    return response
 
 
 def _channel(store, channel_id):

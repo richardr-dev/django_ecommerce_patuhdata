@@ -1,0 +1,57 @@
+{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Rekonsiliasi per pesanan · {{ channel.name }}{% endblock %}{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi marketplace</a> › <span>Per pesanan</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">{{ channel.get_platform_display }}</span><h1>Rekonsiliasi per pesanan · {{ channel.name }}</h1>
+  <p>Setiap pesanan dicocokkan: apakah sudah cair, dan apakah yang cair sesuai dengan potongan {{ channel.get_platform_display }} di Kalkulator harga. Pesanan yang potongannya lebih besar bisa diklaim di Seller Center.</p></div>
+  <div class="dp-actions"><a class="btn" href="?{% if request.GET.urlencode %}{{ request.GET.urlencode }}&{% endif %}format=csv">Unduh CSV</a></div></div>
+
+<form class="bb-filter" method="get" id="or-form">
+  <div class="bb-track"><nav class="tabs">
+    <a href="?month={{ month }}&dasar={{ basis }}" class="{% if not status %}on{% endif %}">Semua ({{ totals.orders }})</a>
+    <a href="?month={{ month }}&dasar={{ basis }}&status=masalah" class="{% if status == 'masalah' %}on{% endif %}">Perlu dicek ({{ problems }})</a>
+    {% for key, text in statuses.items %}{% for k, n in counts.items %}{% if k == key and n %}<a href="?month={{ month }}&dasar={{ basis }}&status={{ key }}" class="{% if status == key %}on{% endif %}">{{ text }} ({{ n }})</a>{% endif %}{% endfor %}{% endfor %}
+  </nav></div>
+  <div class="bb-filter-top">
+    <label class="field" style="margin:0;flex:1 1 280px"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ q }}" placeholder="Cari no. pesanan atau ref. pencairan" aria-label="Cari no. pesanan"></label>
+    <label class="field" style="margin:0"><span class="sr-only">Toko</span><select aria-label="Toko" onchange="location.href=this.value">{% for c in all_shops %}<option value="{% url 'merchant-order-recon' c.pk %}?month={{ month }}&dasar={{ basis }}"{% if c.pk == channel.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+    <label class="field" style="margin:0"><span class="sr-only">Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Bulan"></label>
+    <label class="field" style="margin:0"><span class="sr-only">Dasar</span><select name="dasar" onchange="this.form.submit()" aria-label="Dasar periode">{% for key, text in bases %}<option value="{{ key }}"{% if basis == key %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <button class="btn">Cari</button>
+  </div>
+</form>
+
+<div class="tiles">
+  <div class="tile accent"><small>Pesanan</small><strong>{{ totals.orders }}</strong><span>dibayar pembeli {{ totals.paid|rp }}</span></div>
+  <div class="tile"><small>Sudah cair</small><strong>{{ totals.released|rp }}</strong><span>termasuk iklan yang dipotong dari dana cair</span></div>
+  <div class="tile {% if counts.telat %}warn{% endif %}"><small>Belum cair</small><strong>{{ totals.unreleased|rp }}</strong><span>{{ counts.belum|add:counts.telat }} pesanan{% if counts.telat %} · {{ counts.telat }} lewat {{ late_days }} hari ({{ totals.late|rp }}){% endif %}</span></div>
+  <div class="tile {% if counts.kurang or counts.batal %}warn{% endif %}"><small>Bisa diklaim / dicek</small><strong>{{ totals.short|rp }}</strong><span>{{ counts.kurang }} potongan lebih besar{% if counts.batal %} · {{ counts.batal }} cair untuk pesanan batal ({{ totals.on_cancelled|rp }}){% endif %}</span></div>
+</div>
+
+{% if rates.source == 'default' %}<p class="notice"><span>Potongan {{ channel.get_platform_display }} masih memakai <b>perkiraan awal</b>, jadi "seharusnya cair" belum tepat. Samakan dengan Seller Center, atau pakai tarif nyata 90 hari terakhir, di <a href="{% url 'merchant-margin-calculator' %}?mp={{ channel.platform }}">Kalkulator harga</a>.</span></p>{% endif %}
+
+<section class="panel">
+  <header><div><h2>{% if status == 'masalah' %}Pesanan yang perlu dicek{% elif status %}{% for k, t in statuses.items %}{% if k == status %}{{ t }}{% endif %}{% endfor %}{% else %}Semua pesanan{% endif %}</h2>
+    <p>Seharusnya cair = dibayar pembeli − retur − potongan {{ rates.fee_pct|floatformat:"-2" }}%{% if rates.fixed_fee %} − {{ rates.fixed_fee|rp }} per pesanan{% endif %} dari nilai barang − ongkir pembeli − PPh 22 {{ rates.pph_pct|floatformat:"-2" }}%. Selisih di bawah {{ tolerance_min|rp }} atau {{ tolerance_pct }}% nilai barang dianggap cocok.</p></div></header>
+  {% if shown %}
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Tanggal</th><th>Status</th><th class="num">Dibayar pembeli</th><th class="num">Retur</th><th class="num">Seharusnya cair</th><th class="num">Dana cair</th><th class="num">Selisih</th><th>Cair</th></tr></thead><tbody>
+  {% for r in shown %}<tr>
+    <td><a href="{% url 'merchant-order-detail' r.order.pk %}"><b>{{ r.number }}</b></a></td>
+    <td>{{ r.placed|date:"d M Y" }}</td>
+    <td><span class="pill {% if r.status == 'batal' or r.status == 'kurang' or r.status == 'telat' %}pill-overdue{% elif r.status == 'belum' %}pill-open{% elif r.status == 'lebih' %}pill-info{% else %}pill-paid{% endif %}">{{ r.label }}</span></td>
+    <td class="num">{{ r.paid|rp }}{% if r.shipping %}<br><small>ongkir {{ r.shipping|rp }}</small>{% endif %}</td>
+    <td class="num">{% if r.returns %}({{ r.returns|rp }}){% else %}-{% endif %}</td>
+    <td class="num" data-tip="Potongan {{ r.expected_cut|rp }} · PPh 22 {{ r.expected_pph|rp }}">{{ r.expected|rp }}</td>
+    <td class="num">{% if r.released is None %}-{% else %}<span data-tip="Biaya {{ r.fees|rp }}{% if r.ads %} · iklan {{ r.ads|rp }}{% endif %} · PPh 22 {{ r.pph22|rp }}">{{ r.released|rp }}</span>{% endif %}</td>
+    <td class="num {% if r.status == 'kurang' or r.status == 'batal' %}stock-minus{% endif %}">{% if r.gap is None %}-{% else %}{{ r.gap|signed_rp }}{% endif %}</td>
+    <td>{% if r.released_on %}{{ r.released_on|date:"d M Y" }}<br><small>{{ r.days }} hari{% if r.reference %} · {{ r.reference }}{% endif %}</small>{% else %}<small>{{ r.days }} hari menunggu</small>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+  {% if pages > 1 %}<nav class="pager" aria-label="Halaman">{% if page > 1 %}<a class="btn" href="?month={{ month }}&dasar={{ basis }}&status={{ status }}&q={{ q|urlencode }}&hal={{ page|add:-1 }}">‹ Sebelumnya</a>{% endif %}<span>Halaman {{ page }} dari {{ pages }} · {{ found }} pesanan</span>{% if page < pages %}<a class="btn" href="?month={{ month }}&dasar={{ basis }}&status={{ status }}&q={{ q|urlencode }}&hal={{ page|add:1 }}">Berikutnya ›</a>{% endif %}</nav>{% endif %}
+  {% if counts.kurang %}<p class="notice warn" style="margin:12px 20px 16px">Untuk pesanan "Potongan lebih besar", buka rincian penghasilannya di Seller Center. Bila ada biaya yang tidak semestinya, ajukan klaim; bila memang tarifnya naik, perbarui Kalkulator harga.</p>{% endif %}
+  {% else %}
+  <div class="empty"><p>{% if totals.orders %}Tidak ada pesanan dengan saringan ini.{% else %}Belum ada pesanan {{ channel.name }} {% if basis == 'cair' %}yang cair{% else %}terjual{% endif %} di bulan ini. Impor pesanan dan laporan penghasilannya dulu.{% endif %}</p>
+    {% if not totals.orders %}<p><a class="btn" href="{% url 'merchant-import' %}">Impor pesanan</a> <a class="btn" href="{% url 'merchant-income-import' %}">Impor penghasilan</a></p>{% endif %}</div>
+  {% endif %}
+</section>
+<style>#or-form{margin-bottom:16px}.pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 20px 16px;font-size:13px;color:var(--ds-muted,#5b7186)}</style>
+{% endblock %}

@@ -644,6 +644,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`TikTokAdapter.fetch_wallet`: `/finance/202309/withdrawals`, successful WITHDRAW rows only, id `tw-<id>`; its
   settled orders reach the balance through the income sync). `wallet.api_ready` / `api_label` go through
   `connectors.for_channel`.
+  **Rekonsiliasi per pesanan** (2026-12-12, user: "continue the development for … reconciliation";
+  `channels/order_recon.py:build`, page `/books/marketplace/rekonsiliasi/<channel>/pesanan/` `merchant-order-recon`
+  (`?month=`, `dasar=jual|cair`, `status=masalah|<status>`, `q`, `hal`, `format=csv`), "Cocokkan per pesanan" on each
+  shop card; tests `tests/test_order_recon.py` with the worked example). One row per order of the shop sold (by order
+  time) or released in the month: dibayar pembeli, retur (credit notes), seharusnya cair = paid − returns − the
+  Kalkulator harga table's `fee_pct` on the goods value − fixed fee − the buyer's ongkir − PPh 22, dana cair =
+  `net_released` + ads taken out of it, selisih. Status worst first: `batal` (released for a cancelled / fully returned
+  / voided order), `kurang` (gap below −max(Rp1.000, 3% of goods)), `telat` (unreleased ≥ `LATE_DAYS`), `belum`,
+  `lebih`, `cocok`. Reads only; the estimate guides a claim in Seller Center.
   **Beranda** (`recon.todo_items`, added to "Perlu tindakan" for anyone with `channels.income`, Starter too): marketplace
   orders not released after `LATE_DAYS`, and (full books only, since matching needs Kas & bank) withdrawals not on
   the bank statement after `LATE_TRANSFER` days, both linking Rekonsiliasi marketplace.

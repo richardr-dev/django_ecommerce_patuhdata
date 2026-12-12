@@ -27,6 +27,8 @@ urlpatterns = [
     path("books/marketplace/import/status/", views.merchant_import_statuses, name="merchant-import-statuses"),
     path("books/marketplace/rekonsiliasi/", recon_views.merchant_marketplace_recon,
         name="merchant-marketplace-recon"),
+    path("books/marketplace/rekonsiliasi/<int:channel_id>/pesanan/", recon_views.merchant_order_recon,
+        name="merchant-order-recon"),
     path("books/marketplace/rekonsiliasi/<int:channel_id>/saldo/", recon_views.merchant_wallet_import,
         name="merchant-wallet-import"),
     path("books/marketplace/rekonsiliasi/<int:channel_id>/saldo/buat/", recon_views.merchant_wallet_setup,
