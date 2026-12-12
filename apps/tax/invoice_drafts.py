@@ -10,10 +10,10 @@ from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from django.db import transaction
 from django.utils import timezone
 from django.utils.datastructures import MultiValueDict
-from django.utils.dateparse import parse_date
 
 from apps.accounting.bank import parse_amount
 from apps.accounting.ledger import LedgerError
+from apps.shops.dates import parse_date
 
 from .models import InvoiceDraft
 from .services import InvoiceError

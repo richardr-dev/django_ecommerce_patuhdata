@@ -7,11 +7,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from apps.accounting import idempotency
 from apps.accounting.models import BankAccount
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops.dates import parse_date
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 

@@ -6,11 +6,11 @@ from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from apps.accounting import reports as period_tools
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops.dates import parse_date
 from apps.shops.permissions import roles
 
 from . import order_profit

@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2448 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2449 tests, 2026-12-12; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -848,7 +848,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   as unreadable; `post_entry` refuses a line of 10^12 or more (`ledger.MAX_LINE`, "Jumlah terlalu besar") so Saldo awal
   and every poster answer with a message; approval thresholds and budget cells refuse 10^14; a refund amount is read by
   `bank.parse_amount` (`RefundError` when unreadable); "Termin" on Tambah mitra reads "45 hari"; the trial-balance upload
-  catches its date error. Left as is: text in a pick-list or hidden id field (a browser cannot send it).
+  catches its date error. Left as is: text in a pick-list or hidden id field (a browser cannot send it). Junk in the
+  **address** (`?start=2026-13-45`, `?year=99999999999999999999`, `?invoice=abc`; `AddressJunkTests`) opens the page with
+  the default: `apps.shops.dates.parse_date` is Django's that returns None for an impossible day (import it instead
+  of `django.utils.dateparse.parse_date`), a year outside 2000-2100 is unreadable, segment day filters are capped,
+  and an id that is no UUID/number is 404 or ignored.
 - **A payment key belongs to one company** (2026-12-12, found driving the Shopee import into a second company):
   `PaymentTransaction` is unique on (provider, external_id, kind) across companies, and `confirm_payment` used
   `update_or_create`, so the same marketplace order number imported into a second company moved the first

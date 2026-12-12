@@ -7,11 +7,11 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from apps.accounting import reports as period_tools
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions
+from apps.shops.dates import parse_date
 
 from . import commissions, sales_detail, salespeople
 from .sales_detail import MONTHS
@@ -212,6 +212,8 @@ def merchant_sales_detail(request):
     start, end, label, preset = _period(request)
     group = request.GET.get("per", "pelanggan")
     person = request.GET.get("penjual", "")
+    if person not in ("", "-") and not person.isdigit():
+        person = ""  # a hand-edited ?penjual=abc: show everyone, as with no choice
     report = sales_detail.build(store, start, end, group=group, salesperson=person or None)
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv; charset=utf-8")

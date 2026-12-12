@@ -5,12 +5,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.dateparse import parse_date
 
 from apps.accounting import idempotency
 from apps.catalog.views import paginate
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops.dates import parse_date
 from apps.shops.permissions import roles
 
 from .models import ConsignmentPartner, PartnerProductPrice, Settlement, SettlementPayment
@@ -468,7 +468,10 @@ def mitra_invoice_new(request, partner_id):
             lines.append({"product": product, "qty": qty, "unit_price": unit_price, "line_total": unit_price * qty})
             subtotal += unit_price * qty
         discount = number(post.get("discount"))
-        invoice_date = parse_date(post.get("invoice_date", "")) or date.today()
+        raw_date = (post.get("invoice_date") or "").strip()
+        invoice_date = parse_date(raw_date) or date.today()
+        if raw_date and parse_date(raw_date) is None:
+            raise ValueError
     except (ValueError, InvalidOperation):
         messages.error(request, "Periksa jumlah, harga, diskon, dan tanggal: ada yang tidak valid.")
         return page(post, typed)

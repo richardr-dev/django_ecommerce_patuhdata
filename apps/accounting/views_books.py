@@ -791,6 +791,8 @@ def merchant_budget(request):
         year = int(request.GET.get("year") or today.year)
         first = int(request.GET.get("from") or today.month)
         last = int(request.GET.get("to") or first)
+        if not 2000 <= year <= 2100:  # a typed 99999999 is no year (datetime refuses it)
+            raise ValueError
     except ValueError:
         year, first, last = today.year, today.month, today.month
     center = _center(store, request.GET.get("center"))
@@ -812,6 +814,8 @@ def merchant_budget_edit(request):
     today = timezone.localdate()
     try:
         year = int(request.GET.get("year") or request.POST.get("year") or today.year)
+        if not 2000 <= year <= 2100:  # a typed 99999999 is no year (datetime refuses it)
+            raise ValueError
     except ValueError:
         year = today.year
     center = _center(store, request.GET.get("center") or request.POST.get("center"))
@@ -1101,11 +1105,14 @@ def merchant_year_close(request):
     scope = "quarter" if request.GET.get("scope") == "quarter" else "month"
     quarter = ((month - 1) // 3 + 1)
     if scope == "quarter":
+        month_year = year
         try:
             year, quarter = int(request.GET.get("year", year)), int(request.GET.get("q", quarter))
             quarter = quarter if quarter in (1, 2, 3, 4) else 1
+            if not 2000 <= year <= 2100:
+                raise ValueError
         except ValueError:
-            pass
+            year, quarter = month_year, (month - 1) // 3 + 1
         steps, first, last = closing.quarter_checklist(store, year, quarter, today)
     else:
         steps, first, last = closing.month_checklist(store, year, month, today)
@@ -1144,6 +1151,8 @@ def merchant_audit_pack(request):
     store = _store(request, REPORT_ROLES)
     try:
         year = int(request.GET.get("year", ""))
+        if not 2000 <= year <= 2100:
+            raise ValueError
     except ValueError:
         year = timezone.localdate().year - 1
     wb = exports.audit_workbook(store, year, with_activity=request.GET.get("log", "1") == "1")
@@ -1161,6 +1170,8 @@ def merchant_emkm_pack(request):
     store = _store(request, REPORT_ROLES)
     try:
         year = int(request.GET.get("year", ""))
+        if not 2000 <= year <= 2100:
+            raise ValueError
     except ValueError:
         year = timezone.localdate().year - 1
     pack = emkm.pack(store, year)
@@ -1186,6 +1197,8 @@ def merchant_full_statements(request):
     store = _store(request, REPORT_ROLES)
     try:
         year = int(request.GET.get("year", ""))
+        if not 2000 <= year <= 2100:
+            raise ValueError
     except ValueError:
         year = timezone.localdate().year - 1
     framework = request.GET.get("kerangka", "sakep")

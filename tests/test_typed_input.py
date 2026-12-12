@@ -47,3 +47,41 @@ class TypedInputTests(Base):
         response = self.client.post(reverse("merchant-customer-credit"), {"action": "refund", "date": "2026-13-45",
             "amount": "1000", "idem": "c1"})
         self.assertLess(response.status_code, 500)
+
+
+class AddressJunkTests(Base):
+    """A hand-edited or bookmarked address with junk in its filters opens the page with the default, never an
+    error page (found by sending junk in every query parameter the pages link or filter with, 2026-12-12)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.owner)
+
+    def test_impossible_dates_huge_years_and_bad_ids_in_the_address(self):
+        customer = self.customer
+        urls = [
+            ("/books/sales/laporan/", "?start=2026-13-45&end=2026-02-30"),
+            ("merchant-channel-recap", "?start=2026-13-45&end=2026-13-45"),
+            ("merchant-sales-export", "?start=2026-13-45"),
+            ("merchant-order-profit", "?start=2026-13-45&end=2026-13-45"),
+            ("merchant-salespeople", "?start=2026-13-45&end=2026-13-45"),
+            ("merchant-sales-detail", "?start=2026-13-45&penjual=abc"),
+            ("merchant-invoice-audit", "?end=2026-13-45"),
+            ("merchant-receivables", "?as_of=2026-13-45"),
+            ("merchant-finance", "?start=2026-13-45"),
+            ("merchant-channel-stock", "?date_from=abc&date_to=2026-13-45"),
+            ("merchant-budget", "?year=99999999999999999999&from=1"),
+            ("/books/tax/spt-tahunan/", "?year=99999999999999999999"),
+            ("/books/tax/pph/1721-a1/", "?year=99999999999999999999"),
+            ("merchant-sales-report", "?year=99999999999999999999"),
+            ("merchant-customers", "?active_days=99999999999999999999&inactive_days=99999999999999999999"),
+            ("merchant-credit-note-new", "?invoice=abc"),
+        ]
+        for name, query in urls:
+            with self.subTest(name):
+                response = self.client.get((name if name.startswith("/") else reverse(name)) + query)
+                self.assertLess(response.status_code, 500)
+        response = self.client.get(reverse("merchant-customer-statement", args=[customer.pk])
+            + "?dari=2026-13-45&sampai=2026-13-45")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(reverse("merchant-credit-note-new") + "?invoice=abc").status_code, 404)

@@ -24,9 +24,9 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from django.db.models import Exists, OuterRef, Q
-from django.utils.dateparse import parse_date
 
 from apps.orders.models import Order, OrderItem
+from apps.shops.dates import parse_date
 from apps.tax.models import Invoice
 from apps.tax.services import NOT_INVOICED
 

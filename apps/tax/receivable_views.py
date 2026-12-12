@@ -3,9 +3,9 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops.dates import parse_date
 from apps.shops.models import Customer
 from apps.shops.permissions import can, roles
 

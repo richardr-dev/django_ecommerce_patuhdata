@@ -8,11 +8,10 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops.dates import tgl
+from apps.shops.dates import parse_date, tgl
 from apps.shops.permissions import can, roles
 from apps.tax.models import Invoice
 

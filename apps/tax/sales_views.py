@@ -12,7 +12,6 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 
 from apps.accounting import bank as bank_service
 from apps.accounting import idempotency
@@ -20,6 +19,7 @@ from apps.accounting.ledger import LedgerError, entries_for
 from apps.catalog.models import Product
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import trail as audit_trail
+from apps.shops.dates import parse_date
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 
@@ -49,6 +49,15 @@ def _store(request, roles=VIEW_ROLES):
 def _can_edit(request, store):
     return store.owner_id == request.user.id or store.staff_members.filter(
         user=request.user, role__in=EDIT_ROLES).exists()
+
+
+def _uuid_or_404(value):
+    """A document id from the address; anything that is not a UUID is simply not found (not an error page)."""
+    import uuid
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError, AttributeError):
+        raise Http404 from None
 
 
 def _date(value, default=None):
@@ -175,7 +184,7 @@ def merchant_credit_notes(request):
 def merchant_credit_note_new(request):
     store = _store(request, EDIT_ROLES)
     invoice = get_object_or_404(Invoice.objects.select_related("order__customer"),
-        pk=request.GET.get("invoice") or request.POST.get("invoice"), store=store)
+        pk=_uuid_or_404(request.GET.get("invoice") or request.POST.get("invoice")), store=store)
     rows = credit_notes.creditable(invoice)
     banks = _banks(store)
     if request.method == "POST":

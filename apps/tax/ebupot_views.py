@@ -72,6 +72,8 @@ def merchant_a1_list(request):
     today = timezone.localdate()
     try:
         year = int(request.GET.get("year") or (today.year if today.month == 12 else today.year - 1))
+        if not 2000 <= year <= 2100:  # a typed 99999999 is no year (datetime refuses it)
+            raise ValueError
     except ValueError:
         year = today.year - 1
     rows = [ebupot.a1(store, employee, year) for employee in ebupot.a1_employees(store, year)]

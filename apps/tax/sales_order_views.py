@@ -6,7 +6,6 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from apps.accounting.ledger import LedgerError, entries_for
@@ -14,6 +13,7 @@ from apps.orders.stock import on_shelf
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
+from apps.shops.dates import parse_date
 from apps.shops.permissions import roles
 
 from . import sales_orders

@@ -2,11 +2,11 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from apps.accounting import idempotency
 from apps.orders.views import _require_roles, _staff_store
+from apps.shops.dates import parse_date
 from apps.shops.permissions import roles
 
 from .exchanges import ExchangeError, exchange_line

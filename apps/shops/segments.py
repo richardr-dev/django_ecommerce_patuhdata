@@ -92,6 +92,8 @@ def parse(params):
         segment["channel"] = ",".join(dict.fromkeys(c.strip() for c in channels))
     for key in ("min_orders", "min_spend", "active_days", "inactive_days"):
         value = _int(params.get(key))
+        if value and key.endswith("_days"):
+            value = min(value, 36500)  # a hundred years: more would overflow the date arithmetic
         if value:
             segment[key] = value
     for key in ("has_email", "marketing"):

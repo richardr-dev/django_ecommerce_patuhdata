@@ -1247,6 +1247,8 @@ def merchant_sales_report(request):
     year_filter = request.GET.get("year", "")
     try:
         year = int(year_filter)
+        if not 2000 <= year <= 2100:
+            raise ValueError
     except (ValueError, TypeError):
         from django.utils import timezone
         year = timezone.localdate().year
@@ -1326,10 +1328,10 @@ def merchant_channel_stock(request):
     from decimal import Decimal
 
     from django.db.models import Count, Sum
-    from django.utils.dateparse import parse_date as _pd
 
     from apps.catalog.models import Product
     from apps.orders.models import Order, OrderItem
+    from apps.shops.dates import parse_date as _pd
 
     store = _staff_store(request)
     _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
@@ -1345,11 +1347,11 @@ def merchant_channel_stock(request):
     from django.utils import timezone
     today = timezone.localdate()
     try:
-        date_from = _pd(date_from_raw) if date_from_raw else today.replace(day=1)
+        date_from = (_pd(date_from_raw) if date_from_raw else None) or today.replace(day=1)
     except (ValueError, AttributeError):
         date_from = today.replace(day=1)
     try:
-        date_to = _pd(date_to_raw) if date_to_raw else today
+        date_to = (_pd(date_to_raw) if date_to_raw else None) or today
     except (ValueError, AttributeError):
         date_to = today
 

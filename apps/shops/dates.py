@@ -5,10 +5,24 @@ WhatsApp message has no request locale to fall back on."""
 from datetime import datetime
 
 from django.utils import timezone
+from django.utils.dateparse import parse_date as _django_parse_date
 
 SHORT = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
 LONG = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober",
     "November", "Desember")
+
+
+def parse_date(value):
+    """Django's ``parse_date`` that reads an impossible day as unreadable.
+
+    Django raises ValueError for text of the right shape that is no day (2026-13-45, 2026-02-30), so a typed or
+    bookmarked ``?start=2026-13-45`` was an error page. Here it is None, like any other text that is not a date."""
+    if not isinstance(value, str):
+        return value if hasattr(value, "isoformat") and not isinstance(value, datetime) else None
+    try:
+        return _django_parse_date(value.strip())
+    except ValueError:
+        return None
 
 
 def tgl(value, *, time=False, year=True, long=False):

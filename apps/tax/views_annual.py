@@ -29,6 +29,8 @@ def merchant_spt_tahunan(request):
     today = timezone.localdate()
     try:
         year = int(request.GET.get("year") or request.POST.get("year") or today.year - 1)
+        if not 2000 <= year <= 2100:  # a typed 99999999 is no year (datetime refuses it)
+            raise ValueError
     except ValueError:
         year = today.year - 1
     if request.method == "POST":
