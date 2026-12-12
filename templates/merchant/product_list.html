@@ -46,7 +46,7 @@
       <label class="field pl-amount"><span class="sr-only">Besar perubahan</span><input name="price_amount" inputmode="decimal" placeholder="mis. 10 atau -5000" aria-label="Besar perubahan harga"></label>
       <label class="field"><span class="sr-only">Pembulatan</span><select name="price_round" aria-label="Pembulatan">{% for key, text in roundings.items %}<option value="{{ key }}"{% if key == '100' %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
     </span>
-    <button class="btn-primary">Terapkan</button><button type="button" class="btn" data-pl-clear>Batal</button>
+    <button class="btn-primary">Terapkan</button><button class="btn" formaction="{% url 'merchant-product-labels' %}" formmethod="get" formtarget="_blank" data-no-loading>Cetak label barcode</button><button type="button" class="btn" data-pl-clear>Batal</button>
   </form>{% endif %}
   <div class="scroll-x"><table class="tbl pl-table" id="pl-table">
     <thead><tr>{% if can_edit %}<th class="pl-col-check"><input type="checkbox" data-pl-check-all aria-label="Tandai semua produk di halaman ini"></th>{% endif %}<th class="pl-col-x"><span class="sr-only">Varian</span></th><th>Produk</th><th class="pl-col-cat">Kategori</th><th class="num">Harga jual</th><th class="num">Stok</th><th>Status</th><th></th></tr></thead>

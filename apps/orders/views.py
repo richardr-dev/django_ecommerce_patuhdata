@@ -2501,6 +2501,21 @@ def merchant_entity_list(request, section):
         can_create=section not in NO_CREATE_SECTIONS, can_edit=section not in READ_ONLY_SECTIONS))
 
 
+def merchant_product_labels(request):
+    """Label barcode for the ticked products (``catalog/product_labels.py``), a print page of its own."""
+    from apps.catalog import product_labels
+    store = _staff_store(request)
+    size = request.GET.get("ukuran") if request.GET.get("ukuran") in product_labels.SIZES else "50x30"
+    count = request.GET.get("jumlah", "1")
+    count = count if count in product_labels.COUNTS or (count.isdigit() and 0 < int(count)) else "1"
+    labels, skipped, cut = product_labels.build(store, request.GET.getlist("ids"), count=count)
+    copies = [label for label in labels for _ in range(label.copies)]
+    return render(request, "merchant/product_labels.html", {"store": store, "labels": labels, "copies": copies,
+        "skipped": skipped, "cut": cut, "size": size, "count": count, "show_price": request.GET.get("harga") != "0",
+        "ids": [pk for pk in request.GET.getlist("ids") if pk.isdigit()], "sizes": product_labels.SIZES,
+        "counts": product_labels.COUNTS, "max_labels": product_labels.MAX_LABELS})
+
+
 def _product_list(request, store, section, title):
     """Produk: search, filters, sort, tiles, bulk changes and CSV (``catalog/product_list.py``)."""
     from apps.catalog import product_list

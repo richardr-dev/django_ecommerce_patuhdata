@@ -142,3 +142,20 @@ class ProductListTests(TestCase):
         self.assertContains(page, "Penjualan &amp; stok")
         runner = self.client.get(f"/books/setup/products/{self.runner.pk}/").context["activity"]
         self.assertEqual((runner["stock"], runner["stock_value"], runner["query"]), (5, D(750_000), "Runner Hitam"))
+
+    def test_barcode_labels_one_per_sku_or_as_many_as_the_stock(self):
+        page = self.client.get(f"/books/products/label/?ids={self.runner.pk}&ids={self.kaos.pk}&ids={self.topi.pk}")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual([(lb.sku, lb.code, lb.copies) for lb in page.context["labels"]],
+            [("KAOS", "899100", 1), ("RUN-41", "RUN-41", 1), ("RUN-42", "RUN-42", 1), ("TOPI", "TOPI", 1)])
+        self.assertContains(page, '<svg class="barcode"', count=4)
+        self.assertContains(page, "Rp320.000")
+        by_stock = self.client.get(f"/books/products/label/?ids={self.runner.pk}&ids={self.kaos.pk}"
+            f"&ids={self.topi.pk}&jumlah=stok&harga=0&ukuran=a4")
+        self.assertEqual([(lb.sku, lb.copies) for lb in by_stock.context["labels"]], [("RUN-41", 5), ("TOPI", 12)])
+        self.assertEqual((len(by_stock.context["copies"]), by_stock.context["skipped"]), (17, 2))
+        self.assertNotContains(by_stock, "Rp300.000")
+        theirs = Product.objects.create(store=Store.objects.create(owner=User.objects.create_user("x-pl"), name="X",
+            slug="x-pl-lbl"), name="Lain", slug="lain", sku="LAIN", price=D(1))
+        self.assertEqual(self.client.get(f"/books/products/label/?ids={theirs.pk}").context["labels"], [])
+        self.assertContains(self.client.get(URL), "Cetak label barcode")

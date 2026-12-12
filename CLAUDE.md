@@ -1678,6 +1678,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `/books/setup/products/new/?salin=<id>` (`catalog/product_copy.py`): every product field and each active size row
   (warna, ukuran, own attributes, prices, weight) copied; SKU, barcode, model number, photos, digital file and stock
   never; the name gets "(salinan)"; nothing is saved until the page is.
+  **Label barcode** (2026-12-12, `catalog/product_labels.build`, page `/books/products/label/?ids=…`
+  `merchant-product-labels`, standalone print page `merchant/product_labels.html`; button "Cetak label barcode" in the
+  product list's bulk bar (GET, new tab) and "Cetak label" on the product page; test
+  `test_barcode_labels_one_per_sku_or_as_many_as_the_stock`): one label per SKU (a product without sizes, or each
+  active size) with name, size, Code 128 of the barcode else the SKU (`orders/barcodes.py`), price (hideable); jumlah 1 /
+  2 / 5 / 10 per SKU or "Sebanyak stok" (free stock; SKUs without stock skipped and counted), max 1.000 per print;
+  sizes thermal 50 × 30, 40 × 30 (one label per page, `@page` sized) and A4 3 × 8 (70 × 37 mm). Reads only.
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

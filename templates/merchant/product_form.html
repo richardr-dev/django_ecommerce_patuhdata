@@ -8,6 +8,7 @@
     <p>{% if editing %}ID Produk <b>#{{ product.id }}</b> · {% if form.has_variants %}{{ product.variants.count }} varian, masing-masing dengan SKU sendiri{% else %}SKU {{ product.sku }}{% endif %}{% if product.category %} · {{ product.category }}{% endif %}. Harga, harga pokok dan stok di sini dipakai invoice, kasir dan pembukuan.{% else %}Wajib: nama, SKU dan harga jual. Isi juga harga pokok supaya HPP dan laba terhitung.{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali</a>
     {% if editing %}<a class="btn" href="{% url 'merchant-entity-new' 'products' %}?salin={{ product.id }}" title="Halaman produk baru berisi data produk ini; SKU, barcode, foto dan stok tidak ikut">Salin produk</a>{% endif %}
+    {% if editing %}<a class="btn" href="{% url 'merchant-product-labels' %}?ids={{ product.id }}" target="_blank" rel="noopener" data-no-soft>Cetak label</a>{% endif %}
     {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn">Simpan &amp; tambah produk lain</button>{% endif %}
     <button id="product-save-btn" form="product-form" class="btn-primary">Simpan produk</button></div>
 </div>

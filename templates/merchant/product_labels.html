@@ -1,0 +1,62 @@
+{% load books labels %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Label barcode · {{ store.name }}</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eaf7fe;color:#012441;font:13px/1.4 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+  .bar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #d6e6f0;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
+  .bar h1{font-size:17px;margin:0 16px 0 0;align-self:center}
+  .bar label{display:grid;gap:3px;font-size:12px;color:#5b7186}
+  .bar select,.bar input{height:36px;border:1px solid #9fbfd6;border-radius:8px;padding:0 10px;font:inherit;color:#012441;background:#fff}
+  .bar input[type=number]{width:90px}
+  .bar .check{display:flex;align-items:center;gap:6px;height:36px;color:#012441;font-size:13px}
+  .bar .check input{height:auto}
+  .btn{height:36px;border-radius:8px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;padding:0 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+  .btn.primary{background:#0b6fb8;color:#fff}
+  .note{margin:12px 20px 0;color:#5b7186}
+  .note b{color:#012441}
+  .warn{color:#9a4b00}
+  .sheet{display:flex;flex-wrap:wrap;gap:10px;padding:20px}
+  .lbl{background:#fff;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:1.6mm 2.2mm;border:1px dashed #b9cfdf;border-radius:4px}
+  .lbl .name{font-weight:700;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .lbl .detail{color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lbl .barcode{display:block;width:100%}
+  .lbl .foot{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+  .lbl .code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lbl .price{font-weight:800;white-space:nowrap}
+  .s-50x30 .lbl{width:50mm;height:30mm;font-size:7.5pt}.s-50x30 .barcode{height:10mm}.s-50x30 .price{font-size:10pt}
+  .s-40x30 .lbl{width:40mm;height:30mm;font-size:6.8pt}.s-40x30 .barcode{height:10mm}.s-40x30 .price{font-size:9pt}
+  .s-a4 .lbl{width:70mm;height:37mm;font-size:9pt;padding:3mm 4mm}.s-a4 .barcode{height:12mm}.s-a4 .price{font-size:12pt}
+  .empty{margin:40px auto;max-width:520px;background:#fff;border-radius:14px;padding:24px;text-align:center;color:#5b7186}
+  @media print{
+    body{background:#fff}.bar,.note,.empty{display:none}
+    .sheet{padding:0;gap:0}.lbl{border:0;border-radius:0}
+    .s-50x30 .lbl,.s-40x30 .lbl{break-after:page}
+    .s-a4 .sheet{display:grid;grid-template-columns:repeat(3,70mm);grid-auto-rows:37mm}
+  }
+  {% if size == "a4" %}@page{size:A4;margin:0}{% elif size == "40x30" %}@page{size:40mm 30mm;margin:0}{% else %}@page{size:50mm 30mm;margin:0}{% endif %}
+</style></head>
+<body class="s-{{ size }}">
+<form class="bar" method="get">
+  <h1>Label barcode</h1>
+  {% for pk in ids %}<input type="hidden" name="ids" value="{{ pk }}">{% endfor %}
+  <label>Ukuran label<select name="ukuran" onchange="this.form.submit()">{% for key, text in sizes.items %}<option value="{{ key }}"{% if key == size %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+  <label>Jumlah<select name="jumlah" onchange="this.form.submit()">{% for key, text in counts.items %}<option value="{{ key }}"{% if key == count %} selected{% endif %}>{{ text }}</option>{% endfor %}{% if count not in counts %}<option value="{{ count }}" selected>{{ count }} label per SKU</option>{% endif %}<option value="2">2 label per SKU</option><option value="5">5 label per SKU</option><option value="10">10 label per SKU</option></select></label>
+  <label class="check"><input type="checkbox" name="harga" value="0"{% if not show_price %} checked{% endif %} onchange="this.form.submit()"> Sembunyikan harga</label>
+  <span style="flex:1"></span>
+  <a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali ke produk</a>
+  <button type="button" class="btn primary" onclick="window.print()"{% if not copies %} disabled{% endif %}>Cetak {{ copies|length }} label</button>
+</form>
+{% if copies %}
+<p class="note"><b>{{ labels|length }} SKU</b>, {{ copies|length }} label. Barcode memakai barcode barang, atau SKU bila barcode kosong (bisa dipindai di invoice, Beli tunai dan kasir). Di jendela cetak pilih ukuran kertas yang sama dan skala 100%.{% if skipped %} <span class="warn">{{ skipped }} SKU tanpa stok tidak dicetak.</span>{% endif %}{% if cut %} <span class="warn">Dibatasi {{ max_labels }} label sekali cetak.</span>{% endif %}</p>
+<div class="sheet">
+{% for label in copies %}<div class="lbl">
+  <div><div class="name">{{ label.name }}</div>{% if label.detail %}<div class="detail">{{ label.detail }}</div>{% endif %}</div>
+  {{ label.code|code128 }}
+  <div class="foot"><span class="code">{{ label.code }}</span>{% if show_price %}<span class="price">{{ label.price|rp }}</span>{% endif %}</div>
+</div>{% endfor %}
+</div>
+{% else %}
+<div class="empty">{% if ids %}Tidak ada label untuk dicetak{% if skipped %}: {{ skipped }} SKU tidak punya stok. Pilih “1 label per SKU”{% endif %}.{% else %}Tandai produk di daftar produk, lalu pilih <b>Cetak label barcode</b>.{% endif %}</div>
+{% endif %}
+</body></html>

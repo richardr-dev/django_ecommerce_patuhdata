@@ -33,6 +33,7 @@ login_limit = rate_limit("login", limit=10, window=900, field="username")
 
 urlpatterns = [
     path("books/quick-defaults/", setup_views.merchant_quick_defaults, name="merchant-quick-defaults"),
+    path("books/products/label/", views.merchant_product_labels, name="merchant-product-labels"),
     path("books/products/import/", setup_views.merchant_product_import, name="merchant-product-import"),
     path("books/products/import/marketplace/", marketplace_product_views.merchant_marketplace_product_import,
         name="merchant-product-import-marketplace"),
