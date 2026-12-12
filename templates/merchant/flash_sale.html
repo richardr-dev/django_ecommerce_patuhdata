@@ -6,6 +6,8 @@
   <p class="dp-sub">{{ sale.channel }} · {{ sale.starts_at|date:"d M Y H:i" }} – {{ sale.ends_at|date:"d M Y H:i" }}{% if sale.extra_fee_pct %} · biaya program {{ sale.extra_fee_pct|floatformat:"-2" }}%{% endif %}{% if sale.guard_other_channels %} · kuota dijaga dari toko lain{% endif %}{% if sale.note %} · {{ sale.note }}{% endif %}</p></div>
   <div class="dp-actions">
     {% if state != 'upcoming' %}<a class="btn" href="{{ profit_url }}">Laba per pesanan</a>{% endif %}
+    {% if check.rows %}<a class="btn" href="?format=csv">Unduh CSV</a>{% endif %}
+    {% if can_copy %}<button type="button" class="btn" data-open="fs-copy">Salin kampanye</button>{% endif %}
     {% if can_edit %}<button type="button" class="btn" data-open="fs-edit">Ubah</button>
     <form method="post" data-confirm="Batalkan kampanye {{ sale.name }}? Kuotanya tidak lagi ditahan dari toko lain. Pesanan yang sudah masuk tidak berubah." data-confirm-ok="Batalkan kampanye">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn btn-danger">Batalkan</button></form>{% endif %}
   </div></div>
@@ -24,7 +26,8 @@
   <div class="tile {% if t.loss or t.short %}warn{% endif %}"><small>Perlu dicek</small><strong>{{ t.loss }} rugi</strong><span>{{ t.short }} stok kurang · {{ t.thin }} tipis · {{ t.nocost }} tanpa HPP</span></div>
 </div>
 
-{% if t.loss %}<p class="notice bad"><span>{{ t.loss }} barang dijual di bawah harga impas setelah potongan {{ platform_label }}{% if sale.extra_fee_pct %} dan biaya program {{ sale.extra_fee_pct|floatformat:"-2" }}%{% endif %}: setiap unit yang laku menambah rugi. Naikkan harga kampanye ke atas harga impas, atau keluarkan dari kampanye.</span></p>{% endif %}
+{% if t.loss %}<div class="notice bad fs-fix"><span>{{ t.loss }} barang dijual di bawah harga impas setelah potongan {{ platform_label }}{% if sale.extra_fee_pct %} dan biaya program {{ sale.extra_fee_pct|floatformat:"-2" }}%{% endif %}: setiap unit yang laku menambah rugi. Naikkan harga kampanye ke atas harga impas, atau keluarkan dari kampanye.</span>
+  {% if can_edit and state != 'ended' %}<form method="post" data-confirm="Naikkan {{ t.loss }} harga kampanye ke harga impasnya? Harga di Seller Center tetap perlu Anda ubah sendiri." data-confirm-ok="Naikkan harga" data-confirm-tone="neutral">{% csrf_token %}<input type="hidden" name="action" value="break_even"><button class="btn">Naikkan ke harga impas</button></form>{% endif %}</div>{% endif %}
 {% if t.short %}<p class="notice warn">{{ t.short }} barang kuotanya (ditambah kampanye lain di waktu yang sama) melebihi stok bebas. Kurangi kuota di marketplace, atau terima barang dulu{% if not sale.guard_other_channels %}; nyalakan "Jaga kuota dari toko lain" supaya toko lain tidak ikut menjualnya{% endif %}.</p>{% endif %}
 {% if check.rates.source == 'default' %}<p class="notice"><span>Potongan {{ platform_label }} masih memakai <b>perkiraan awal</b>. Cocokkan dengan Seller Center di <a href="{% url 'merchant-margin-calculator' %}?mp={{ sale.channel.platform }}">Kalkulator harga</a> supaya harga impasnya tepat.</span></p>{% endif %}
 {% endwith %}
@@ -83,7 +86,24 @@
     <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer>
   </form>
 </dialog>
-{% include "merchant/_dialog_js.html" %}
 {% endif %}
+{% if can_copy %}
+<dialog id="fs-copy" class="pd-dialog" aria-labelledby="fs-copy-title" style="max-width:640px">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="copy">
+    <header><h2 id="fs-copy-title">Salin kampanye</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <p class="muted">Kampanye baru dengan toko, biaya program, "Jaga kuota" dan {{ check.rows|length }} barang yang sama (harga kampanye dan kuotanya). Harga normal diambil dari harga hari ini.</p>
+      <label class="field"><span>Nama kampanye</span><input name="name" required maxlength="120" value="{{ sale.name }} (salinan)"></label>
+      <label class="field"><span>Toko marketplace</span><select name="channel">{% for c in shops %}<option value="{{ c.pk }}"{% if sale.channel_id == c.pk %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+      <div class="field-row">
+        <label class="field"><span>Mulai</span><input type="datetime-local" name="starts_at" required></label>
+        <label class="field"><span>Selesai</span><input type="datetime-local" name="ends_at" required></label>
+      </div>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Buat salinan</button></footer>
+  </form>
+</dialog>
+{% endif %}
+{% if can_edit or can_copy %}{% include "merchant/_dialog_js.html" %}{% endif %}
 {% include "merchant/_audit_card.html" %}
 {% endblock %}

@@ -1,9 +1,10 @@
 """Marketplace › Flash sale & kampanye: the list, and one campaign's check, items and results (``flash_sales.py``)."""
+import csv
 from datetime import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -62,6 +63,34 @@ def _items_from_file(request):
     return "\n".join(lines), note
 
 
+def _plain(value):
+    return "" if value is None else f"{value:.0f}"
+
+
+def _campaign_csv(sale, checked, result):
+    """The campaign's items: the price and stock check, and the results so far when it has started. The first three
+    columns (SKU, harga kampanye, kuota) are what a Seller Center campaign sheet asks for."""
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (f'attachment; filename="kampanye-{sale.pk}-'
+        f'{timezone.localtime(sale.starts_at):%Y%m%d}.csv"')
+    response.write("\ufeff")
+    w = csv.writer(response, delimiter=";")
+    sold = {row["item"].pk: row for row in result["rows"]} if result else {}
+    w.writerow(["SKU", "Harga kampanye", "Kuota", "Barang", "Harga normal", "HPP", "Laba per unit", "Margin (%)",
+        "Harga impas", "Stok bebas", "Kurang stok", "Status"]
+        + (["Terjual", "Diproses", "Penjualan", "Perkiraan laba"] if result else []))
+    for row in checked["rows"]:
+        item, quote = row["item"], row.get("quote")
+        line = [item.sku, _plain(item.flash_price), item.quota, item.name, _plain(item.normal_price),
+            _plain(row["cost"]), _plain(quote["profit"]) if quote else "", quote["margin"] if quote else "",
+            _plain(row.get("break_even")), row["free"], row["short"] or "", row["label"]]
+        if result:
+            got = sold.get(item.pk)
+            line += [got["units"], got["held"], _plain(got["value"]), _plain(got["profit"])] if got else ["", "", "", ""]
+        w.writerow(line)
+    return response
+
+
 @login_required(login_url="/login/")
 def merchant_flash_sales(request):
     store = _staff_store(request)
@@ -112,6 +141,25 @@ def merchant_flash_sale(request, sale_id):
             if action == "upload":
                 posted_items, note = _items_from_file(request)
                 messages.success(request, note)
+            elif action == "copy":
+                new = flash_sales.copy(sale, name=request.POST.get("name", ""),
+                    starts_at=_moment(request.POST.get("starts_at")), ends_at=_moment(request.POST.get("ends_at")),
+                    channel_id=request.POST.get("channel") or None, actor=request.user)
+                audit_log(store, request.user, "flash_sale.copied", new, name=new.name, source=sale.name,
+                    items=new.items.count())
+                messages.success(request, f"Kampanye \"{new.name}\" dibuat dari {sale.name}, dengan "
+                    f"{new.items.count()} barangnya. Periksa harga dan kuotanya.")
+                return redirect("merchant-flash-sale", new.pk)
+            elif action == "break_even":
+                changed = flash_sales.raise_to_break_even(sale)
+                if changed:
+                    audit_log(store, request.user, "flash_sale.raised_to_break_even", sale, items=[
+                        f"{item.sku}: {old:.0f} → {new:.0f}" for item, old, new in changed])
+                    messages.success(request, f"{len(changed)} harga kampanye dinaikkan ke harga impas. Ubah juga "
+                        "harganya di Seller Center.")
+                else:
+                    messages.info(request, "Tidak ada barang di bawah harga impas.")
+                return redirect(back + "#periksa")
             elif action == "cancel":
                 flash_sales.cancel(sale)
                 audit_log(store, request.user, "flash_sale.cancelled", sale, name=sale.name)
@@ -131,10 +179,13 @@ def merchant_flash_sale(request, sale_id):
     state = flash_sales.status(sale)
     checked = flash_sales.check(sale)
     result = flash_sales.results(sale) if state != "upcoming" else None
+    if request.GET.get("format") == "csv":
+        return _campaign_csv(sale, checked, result)
     return render(request, "merchant/flash_sale.html", _merchant_context(request, store, sale=sale, state=state,
         state_label=flash_sales.STATUS_LABELS[state], check=checked, result=result,
         items_text=posted_items if posted_items is not None else flash_sales.items_text(sale),
         shops=_shops(store), can_edit=can(request.user, store, "channels.income") and state != "cancelled",
+        can_copy=can(request.user, store, "channels.income"),
         platform_label=margin_guard.LABELS.get(sale.channel.platform, sale.channel.platform),
         profit_url=reverse("merchant-order-profit") + f"?start={timezone.localtime(sale.starts_at):%Y-%m-%d}"
             f"&end={timezone.localtime(sale.ends_at):%Y-%m-%d}&channel={sale.channel.platform}",

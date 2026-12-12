@@ -309,3 +309,39 @@ class CampaignFileTests(Base):
         page = self.upload(sale, [["a", "b"], [1, 2]])
         self.assertContains(page, "Kolom SKU dan harga kampanye")
         self.assertEqual(sale.items.count(), 2)                         # the saved list is kept
+
+
+class CampaignToolTests(Base):
+    """Salin kampanye, Naikkan ke harga impas and the CSV (2026-12-12)."""
+
+    def test_a_campaign_is_copied_with_its_items_into_a_new_window(self):
+        sale = self.campaign()
+        start = timezone.localtime(self.now + timedelta(days=30))
+        response = self.client.post(f"/books/marketplace/flash-sale/{sale.pk}/", {"action": "copy",
+            "name": "Flash Sale 1.1", "channel": self.tiktok.pk, "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
+            "ends_at": (start + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")})
+        new = MarketplaceFlashSale.objects.exclude(pk=sale.pk).get()
+        self.assertRedirects(response, f"/books/marketplace/flash-sale/{new.pk}/", fetch_redirect_response=False)
+        self.assertEqual((new.name, new.channel, new.extra_fee_pct), ("Flash Sale 1.1", self.tiktok, D(5)))
+        self.assertEqual(flash_sales.items_text(new), flash_sales.items_text(sale))
+        self.assertEqual(sale.items.count(), 2)                           # the original is untouched
+
+    def test_items_under_break_even_go_up_to_it(self):
+        sale = self.campaign()
+        rows = {row["item"].sku: row for row in flash_sales.check(sale)["rows"]}
+        floor = rows["LMP"]["break_even"]
+        self.assertEqual(rows["LMP"]["status"], "loss")
+        self.client.post(f"/books/marketplace/flash-sale/{sale.pk}/", {"action": "break_even"})
+        prices = dict(sale.items.values_list("product__sku", "flash_price"))
+        self.assertEqual(prices["LMP"], floor)                            # raised to harga impas
+        self.assertEqual(prices["KBL"], D(80_000))                        # a profitable one stays
+        self.assertEqual(flash_sales.check(sale)["totals"]["loss"], 0)
+        self.assertEqual(flash_sales.raise_to_break_even(sale), [])
+
+    def test_the_csv_starts_with_the_seller_center_columns(self):
+        sale = self.campaign()
+        body = self.client.get(f"/books/marketplace/flash-sale/{sale.pk}/?format=csv").content.decode("utf-8-sig")
+        lines = body.splitlines()
+        self.assertTrue(lines[0].startswith("SKU;Harga kampanye;Kuota;Barang"))
+        self.assertIn("KBL;80000;50;Kabel;100000;60000;", body)
+        self.assertNotIn("Terjual", lines[0])                             # upcoming: no results columns

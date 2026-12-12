@@ -187,6 +187,36 @@ def items_text(sale):
         for item in sale.items.select_related("product", "variant"))
 
 
+def copy(sale, *, name, starts_at, ends_at, channel_id=None, actor=None):
+    """A new campaign like ``sale`` (shop, programme fee, Jaga kuota, note and every item with its price and quota)
+    in another window, e.g. this month's 12.12 from last month's 11.11. The normal price is today's."""
+    with transaction.atomic():
+        new = save(sale.store, channel_id=channel_id or sale.channel_id, name=name, starts_at=starts_at,
+            ends_at=ends_at, extra_fee_pct=f"{sale.extra_fee_pct:f}", guard=sale.guard_other_channels,
+            note=sale.note, actor=actor)
+        MarketplaceFlashSaleItem.objects.bulk_create([MarketplaceFlashSaleItem(flash_sale=new,
+            product=item.product, variant=item.variant, flash_price=item.flash_price, quota=item.quota,
+            normal_price=(item.variant.effective_price if item.variant_id else item.product.price) or ZERO)
+            for item in sale.items.select_related("product", "variant")])
+    return new
+
+
+def raise_to_break_even(sale):
+    """Every item priced under its harga impas goes up to it (rounded up to Rp100, as the check shows it), so no
+    unit sells at a loss. Items without a cost price are left alone. → ``[(item, old price, new price)]``."""
+    if status(sale) in ("ended", "cancelled"):
+        raise FlashSaleError("Harga kampanye yang sudah selesai atau dibatalkan tidak diubah.")
+    changed = []
+    with transaction.atomic():
+        for row in check(sale)["rows"]:
+            item, floor = row["item"], row.get("break_even")
+            if row["status"] == "loss" and floor and item.flash_price < floor:
+                changed.append((item, item.flash_price, floor))
+                item.flash_price = floor
+                item.save(update_fields=["flash_price"])
+    return changed
+
+
 def _rates(sale):
     """The shop's Kalkulator harga table with the campaign's extra programme fee added to it."""
     table = margin_guard.rates_for(sale.store, sale.channel.platform)

@@ -803,6 +803,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   SKU variasi before SKU induk, harga flash sale / deal price, stok kampanye / promotion stock; "Batas pembelian",
   "Stok saat ini" and "Harga normal" never taken) fills the paste box for checking; nothing is saved until "Simpan &
   periksa"; rows without SKU or price are skipped and counted. **Not yet checked against a real campaign file.**
+  **Campaign tools** (2026-12-12, `CampaignToolTests`): "Salin kampanye" (`flash_sales.copy`, action `copy`: shop,
+  fee, Jaga kuota, note and every item with price and quota into a new window; normal price = today's; audit
+  `flash_sale.copied`); "Naikkan ke harga impas" in the loss notice (`raise_to_break_even`, action `break_even`, upcoming
+  or running only, items without a cost left alone; audit `flash_sale.raised_to_break_even` with old → new; the
+  marketplace price is still changed by the person); "Unduh CSV" (`?format=csv`, `_campaign_csv`: SKU; Harga kampanye;
+  Kuota first, as a Seller Center sheet asks, then the check and, once started, the results).
 - **Marketplace orders are dated by the marketplace's order time** (`MarketplaceOrder.placed_at` /
   `paid_at`, read by each parser; applied in `channels/services.py:apply_marketplace_dates`), never
   by the import day: the order, its payment, its journal entry (`ledger.redate_payment`) and its
