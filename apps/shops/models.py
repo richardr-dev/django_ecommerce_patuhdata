@@ -235,6 +235,9 @@ class StoreStaff(models.Model):
     # nobody loses access); otherwise this person sees and changes only these warehouses and outlets.
     sites = models.ManyToManyField("catalog.Warehouse", blank=True, related_name="site_staff",
         verbose_name="Lokasi", help_text="Kosong = semua lokasi.")
+    # Menu pribadi, see ``shops/staff_menus.py``: the sidebar links (``merchant_nav.link_key``) this person sees, chosen
+    # by the owner within what the role allows. Empty = every menu of the role.
+    menu = models.JSONField(default=list, blank=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=["store", "user"], name="unique_store_staff")]
 

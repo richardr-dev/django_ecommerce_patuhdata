@@ -1526,6 +1526,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   it is added to `SITE_LINKS`/`SITE_PAGES` and its list and pickers are scoped.** Not yet site-aware (closed to them):
   quotes, sales orders, surat jalan, returns, Pesanan, cash per outlet, per-site reports (cost centre per warehouse
   exists: `Warehouse.cost_center`).
+- **Menu pribadi per staf** (2026-12-13, user: "orang gudang can only see 1 or 2 menus sesuai dengan custom owner
+  toggle"; `apps/shops/staff_menus.py`, `StoreStaff.menu` (migration `shops/0048`: sidebar `link_key`s + `"merchant-dashboard"`
+  for Beranda; empty = every menu of the role), `MenuScopeMiddleware` after `SiteScopeMiddleware`, page
+  `merchant/menu_locked.html` (403); tests `tests/test_staff_menus.py` with the worked example). Roles say *what*,
+  sites *where*, the menu *which pages*. Staf page "Atur menu" (action `menu`, `all=1` = Semua menu perannya; only
+  `_can_manage`; audit `staff.menu_changed`): checkboxes per sidebar group from `choices(store, role)` = what the role,
+  `nav_access.REFUSED`, the plan and switches already show (a menu never widens a role; a `single` group such as
+  Analisis is one choice holding all its tab keys; ticking everything saves empty). A page opens when the link that
+  claims it (`sites._claiming_link`) is chosen, so forms and detail pages follow their list; a page no link claims
+  (logout, search, JSON helpers) stays open; Beranda not chosen → `first_page` (first chosen link in sidebar order).
+  The sidebar hides the rest and Beranda (and the short/full switch), Buat baru drops closed entries, and **the
+  topbar search lists only results whose page opens** (`page_visible`: menu, sites and the role's REFUSED links; it
+  had no role filter before). The owner, a superuser and one's own account are never limited.
 - **Roles come from one table** (`shops/permissions.py`: `MATRIX`, `roles("books.edit")`). A view never
   declares its own role set (`tests/test_permissions.py` fails if one does, and pins the matrix); the
   "Hak akses" page prints the same table. The accountant reads and never writes. **Segregation of duties:**

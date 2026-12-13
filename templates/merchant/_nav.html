@@ -1,5 +1,5 @@
 {% load icons %}
-<a href="{{ home_href }}" class="nav-home{% if home_active %} is-active{% endif %}">{% icon "home" %}<span>Beranda</span></a>
+{% if show_home %}<a href="{{ home_href }}" class="nav-home{% if home_active %} is-active{% endif %}">{% icon "home" %}<span>Beranda</span></a>{% endif %}
 {% for section in sections %}
   {% if section.single %}{% elif section.title %}<p class="nav-section{% if not section.core and not section.active %} nav-extra{% endif %}">{{ section.title }}</p>{% else %}<div class="nav-divider"></div>{% endif %}
   {% for group in section.groups %}{% if group.single %}{% with entry=group.links.0 %}
@@ -18,7 +18,7 @@
   </details>{% endif %}
   {% endfor %}
 {% endfor %}
-<button type="button" class="nav-mode" id="pd-nav-mode" data-default="{{ default_mode }}" aria-pressed="false" data-no-loading>
+<button type="button" class="nav-mode" id="pd-nav-mode"{% if picked_menu %} hidden{% endif %} data-default="{{ default_mode }}" aria-pressed="false" data-no-loading>
   <span class="nav-mode-simple">{% icon "layers" %}Tampilkan menu lengkap</span>
   <span class="nav-mode-full">{% icon "layers" %}Tampilkan menu ringkas</span>
 </button>

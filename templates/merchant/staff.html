@@ -15,10 +15,17 @@
       <small style="color:var(--ds-muted)">Staf yang dibatasi lokasi hanya melihat invoice, kasir, stok, penerimaan dan pesanan pembelian di lokasinya, dan tidak membuka buku besar, laporan, kas &amp; bank, pajak, atau pengaturan.</small></fieldset>{% endif %}</div>
   <footer><button class="btn-primary">{% icon "plus" %} Undang</button></footer></form>
 
-<section class="panel"><header><h2>Tim</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Login</th><th>Peran</th>{% if locations|length > 1 %}<th>Lokasi</th>{% endif %}<th></th></tr></thead><tbody>
-  <tr><td><b>{{ merchant_store.owner.get_full_name|default:merchant_store.owner.username }}</b></td><td>{{ merchant_store.owner.username }}</td><td><span class="pill pill-paid">Pemilik</span></td>{% if locations|length > 1 %}<td>Semua lokasi</td>{% endif %}<td></td></tr>
+<section class="panel"><header><h2>Tim</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Login</th><th>Peran</th><th>Menu</th>{% if locations|length > 1 %}<th>Lokasi</th>{% endif %}<th></th></tr></thead><tbody>
+  <tr><td><b>{{ merchant_store.owner.get_full_name|default:merchant_store.owner.username }}</b></td><td>{{ merchant_store.owner.username }}</td><td><span class="pill pill-paid">Pemilik</span></td><td>Semua menu</td>{% if locations|length > 1 %}<td>Semua lokasi</td>{% endif %}<td></td></tr>
   {% for member in staff %}<tr><td><b>{{ member.user.get_full_name|default:member.user.username }}</b>{% if not member.user.has_usable_password %}<small>belum membuat kata sandi</small>{% endif %}</td><td>{{ member.user.username }}</td>
     <td data-no-row>{% if member.user_id == request.user.id %}{{ member.get_role_display }}{% else %}<form method="post" action="{% url 'merchant-staff-update' member.id %}">{% csrf_token %}<select name="role" onchange="this.form.submit()" aria-label="Peran {{ member.user.username }}" style="height:38px;border-radius:99px;padding:0 12px;border:0;background:var(--ds-subcard);box-shadow:inset 0 0 0 1px rgba(11,111,184,.14)">{% for code, label, help in roles %}<option value="{{ code }}" {% if code == member.role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form>{% endif %}</td>
+    <td data-no-row>{{ member.menu_label }}{% if member.user_id != request.user.id %} <button type="button" class="btn" data-open="menu-{{ member.id }}">Atur menu</button>
+      <dialog class="pd-dialog" id="menu-{{ member.id }}"><form method="post" action="{% url 'merchant-staff-update' member.id %}" class="sm-form">{% csrf_token %}<input type="hidden" name="action" value="menu">
+        <header><h2>Menu {{ member.user.get_full_name|default:member.user.username }}</h2></header>
+        <p style="margin:0 24px 10px;color:var(--ds-muted)">Centang menu yang boleh dilihat. Pilihan hanya dari menu peran {{ member.get_role_display }}; halaman di luar menu ini tertutup untuknya, termasuk di pencarian dan Buat baru.</p>
+        <div class="sm-groups">{% for group in member.menu_groups %}<fieldset class="sm-group"><legend><label><input type="checkbox" data-sm-all> {{ group.label }}</label></legend>
+          {% for key, label, on in group.links %}<label><input type="checkbox" name="menu" value="{{ key }}"{% if on %} checked{% endif %}> {{ label }}</label>{% endfor %}</fieldset>{% endfor %}</div>
+        <footer style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:16px"><button class="btn" name="all" value="1">Semua menu perannya</button><span style="display:flex;gap:8px"><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></span></footer></form></dialog>{% endif %}</td>
     {% if locations|length > 1 %}<td data-no-row>{% with chosen=member.sites.all %}{% if chosen %}{% for w in chosen %}{{ w.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Semua lokasi{% endif %}{% if member.user_id != request.user.id %} <button type="button" class="btn" data-open="sites-{{ member.id }}">Atur</button>
       <dialog class="pd-dialog" id="sites-{{ member.id }}"><form method="post" action="{% url 'merchant-staff-update' member.id %}">{% csrf_token %}<input type="hidden" name="action" value="sites">
         <header><h2>Lokasi {{ member.user.get_full_name|default:member.user.username }}</h2></header>
@@ -30,5 +37,11 @@
 
 <section class="panel"><header><h2>Peran</h2></header><div class="dp-card-body" style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">{% for code, label, help in roles %}<div class="nested" style="padding:14px 16px"><b>{{ label }}</b><small style="display:block;color:var(--ds-muted);margin-top:4px">{{ help }}</small></div>{% endfor %}</div></section>
 {% include "merchant/_dialog_js.html" %}
+<style>.sm-groups{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));max-height:60vh;overflow:auto}
+.sm-group{border:1px solid var(--ds-line,#d6e6f0);border-radius:12px;padding:8px 12px;margin:0;display:grid;gap:4px}
+.sm-group legend{font-weight:600;padding:0 4px}.sm-group label{display:flex;gap:8px;align-items:center;font-size:14px}</style>
+<script>document.querySelectorAll(".sm-group").forEach(function(g){var all=g.querySelector("[data-sm-all]"),boxes=[].slice.call(g.querySelectorAll("input[name=menu]"));
+function sync(){var n=boxes.filter(function(b){return b.checked}).length;all.checked=n===boxes.length;all.indeterminate=n>0&&n<boxes.length}
+all.addEventListener("change",function(){boxes.forEach(function(b){b.checked=all.checked})});boxes.forEach(function(b){b.addEventListener("change",sync)});sync()})</script>
 <script>document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",function(){try{navigator.clipboard.writeText(b.dataset.copy)}catch(e){}b.textContent="Tersalin ✓"})})</script>
 {% endblock %}

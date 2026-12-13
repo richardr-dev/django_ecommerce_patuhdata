@@ -370,6 +370,8 @@ def build_nav(context):
     from apps.shops import sites
     user = getattr(request, "user", None)
     site_only = bool(store and user and sites.limited(user, store))   # limited to some locations: site pages only
+    from apps.shops import staff_menus
+    menu = staff_menus.allowed(user, store) if store and user else None   # the owner chose this person's menus
     sections, best, active = [], 0, None
     for title, groups in NAV:
         built_groups = []
@@ -385,6 +387,8 @@ def build_nav(context):
                 if not everything and not link_open(group.label, link):
                     continue
                 if site_only and link_key(link) not in sites.SITE_LINKS:
+                    continue
+                if menu is not None and link_key(link) not in menu:
                     continue
                 if link.when and not flags.get(link.when):
                     continue
@@ -426,10 +430,14 @@ def build_nav(context):
 def merchant_nav(context):
     request = context.get("request")
     role = context.get("merchant_real_role", "") or context.get("merchant_role", "")
-    return {"sections": build_nav(context),
+    from apps.shops import staff_menus
+    store, user = context.get("merchant_store"), getattr(request, "user", None)
+    menu = staff_menus.allowed(user, store) if store and user else None
+    return {"sections": build_nav(context), "show_home": menu is None or staff_menus.HOME in menu,
         "home_active": bool(request and request.path == "/books/"),
         "home_href": _url("merchant-dashboard"),
-        "default_mode": "full" if role in FULL_MENU_ROLES else "simple"}
+        "default_mode": "full" if role in FULL_MENU_ROLES or menu is not None else "simple",
+        "picked_menu": menu is not None}   # a hand-picked menu is shown whole, without the short/full switch
 
 
 @register.inclusion_tag("merchant/_create_menu.html", takes_context=True)
@@ -445,12 +453,15 @@ def merchant_create_menu(context):
     request = context.get("request")
     user = getattr(request, "user", None)
     site_only = bool(store and user and sites.limited(user, store))
+    from apps.shops import staff_menus
+    menu = staff_menus.allowed(user, store) if store and user else None
     groups = []
     for title, entries in CREATE:
         items = [{"label": label, "href": href + (f"?{query}" if query else ""), "icon": icon}
             for label, name, icon, args, query, permission in entries
             if holds(role, permission) and (href := _url(name, args)) and (everything or path_open(href))
-            and (not site_only or sites.page_open(href, name))]
+            and (not site_only or sites.page_open(href, name))
+            and (menu is None or staff_menus.page_open(menu, href, name))]
         if items:
             groups.append({"title": title, "items": items})
     return {"groups": groups}

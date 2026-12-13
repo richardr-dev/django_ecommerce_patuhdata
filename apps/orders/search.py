@@ -70,5 +70,11 @@ def search(store, query):
 def merchant_search(request):
     store = _staff_store(request)
     query = request.GET.get("q", "").strip()[:80]
+    from apps.shops.staff_menus import page_visible
+    groups = []
+    for group in search(store, query):     # never list what the page would refuse this person
+        rows = [row for row in group["rows"] if page_visible(request, store, row["url"])]
+        if rows:
+            groups.append({**group, "rows": rows})
     return render(request, "merchant/_search_results.html", _merchant_context(request, store,
-        groups=search(store, query), query=query))
+        groups=groups, query=query))

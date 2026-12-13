@@ -128,6 +128,13 @@ def merchant_staff(request):
         form = InviteForm()
     staff = store.staff_members.select_related("user").prefetch_related("sites").order_by(
         "user__first_name", "user__username")
+    from apps.shops import staff_menus
+    staff = list(staff)
+    for member in staff:
+        chosen = set(member.menu)
+        member.menu_groups = [{"label": group["label"], "links": [(key, label, bool(chosen & set(key.split())))
+            for key, label in group["links"]]} for group in staff_menus.choices(store, member.role)]
+        member.menu_label = staff_menus.label(store, member)
     from apps.catalog.models import Warehouse
     return render(request, "merchant/staff.html", _merchant_context(request, store,
         title="Staf", section="staff", form=form, staff=staff, invite=invite,
@@ -179,6 +186,19 @@ def merchant_staff_update(request, staff_id):
         else:
             messages.success(request, "Lokasi " + (member.user.get_full_name() or member.user.username) + ": "
                 + (", ".join(w.name for w in chosen) if chosen else "semua lokasi") + ".")
+    elif request.POST.get("action") == "menu":
+        from apps.shops import staff_menus
+        keys = [] if request.POST.get("all") else request.POST.getlist("menu")
+        name = member.user.get_full_name() or member.user.username
+        if not keys and not request.POST.get("all"):
+            messages.error(request, "Pilih minimal satu menu, atau pilih Semua menu perannya.")
+            return redirect("merchant-staff")
+        try:
+            labels = staff_menus.set_menu(store, member, keys, actor=request.user)
+        except staff_menus.MenuError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"Menu {name}: " + (", ".join(labels) if labels else "semua menu perannya") + ".")
     elif request.POST.get("role") in ROLE_HELP:
         member.role = request.POST["role"]
         member.save(update_fields=["role"])

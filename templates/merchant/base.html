@@ -40,7 +40,7 @@
     var nav = document.getElementById("pd-nav"), btn = document.getElementById("pd-nav-mode");
     if (!nav || !btn) return;
     var mode = btn.getAttribute("data-default");
-    try { mode = window.localStorage.getItem("pd-nav-mode") || mode; } catch (e) {}
+    if (!btn.hidden) { try { mode = window.localStorage.getItem("pd-nav-mode") || mode; } catch (e) {} }
     function apply(next) {
       nav.classList.toggle("is-simple", next === "simple");
       btn.setAttribute("aria-pressed", next === "full" ? "true" : "false");
