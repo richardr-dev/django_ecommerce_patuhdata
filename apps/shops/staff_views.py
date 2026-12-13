@@ -43,6 +43,10 @@ class InviteForm(forms.Form):
     contact = forms.CharField(label="Email atau nomor WhatsApp", max_length=254,
         widget=forms.TextInput(attrs={"placeholder": "nama@email.com atau 0812…"}))
     role = forms.ChoiceField(label="Peran", choices=StoreStaff._meta.get_field("role").choices)
+    password = forms.CharField(label="Kata sandi (opsional)", required=False, strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password",
+            "placeholder": "Kosongkan untuk kirim link undangan"}),
+        help_text="Isi bila Anda ingin membuatkan kata sandinya sendiri, lalu beri tahu orangnya.")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -72,6 +76,44 @@ def _can_manage(request, store):
         and not sites.limited(request.user, store))
 
 
+class PasswordError(ValueError):
+    pass
+
+
+def may_set_password(store, user):
+    """Whether the owner (or a staff admin) of ``store`` may set ``user``'s password: only for an account that is
+    staff of this company alone, never a superuser, an owner of any company, or someone working for another
+    company (their password is theirs, not this company's)."""
+    from .models import Store
+    if user.is_superuser or Store.objects.filter(owner=user).exists():
+        return False
+    return not StoreStaff.objects.filter(user=user).exclude(store=store).exists()
+
+
+def set_staff_password(store, member, password, *, actor, confirm=None):
+    """Set ``member``'s password (Django's validators apply). Signs them out elsewhere (the session hash changes)."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+    user = member.user
+    if user.id == actor.id:
+        raise PasswordError("Ubah kata sandi Anda sendiri lewat menu akun.")
+    if not may_set_password(store, user):
+        raise PasswordError("Akun ini juga dipakai di perusahaan lain, jadi kata sandinya hanya bisa diubah "
+            "oleh orangnya sendiri (lewat Lupa kata sandi).")
+    if not password:
+        raise PasswordError("Isi kata sandi baru.")
+    if confirm is not None and password != confirm:
+        raise PasswordError("Kedua kata sandi tidak sama.")
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        raise PasswordError(" ".join(error.messages)) from None
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    AuditLog.objects.create(store=store, actor=actor, action="staff.password_set",
+        object_type="User", object_id=str(user.id), details={})
+
+
 def _find_user(contact):
     User = get_user_model()
     if "@" in contact:
@@ -87,7 +129,7 @@ def invite_link(user):
 
 @login_required(login_url="/login/")
 def merchant_staff(request):
-    from apps.orders.views import _merchant_context, _staff_store
+    from apps.orders.views import _staff_store
 
     store = _staff_store(request)
     if not _can_manage(request, store):
@@ -96,23 +138,49 @@ def merchant_staff(request):
     invite = None
     if request.method == "POST" and form.is_valid():
         contact, role = form.cleaned_data["contact"], form.cleaned_data["role"]
+        name, password = form.cleaned_data["name"], form.cleaned_data.get("password") or ""
         user = _find_user(contact)
         created = user is None
-        if created:
-            User = get_user_model()
-            user = User(username=contact, email=contact if "@" in contact else "",
-                first_name=form.cleaned_data["name"][:150])
-            user.set_unusable_password()
-            user.save()
-        if user.id == store.owner_id:
+        if user is not None and user.id == store.owner_id:
             messages.info(request, "Itu akun pemilik perusahaan.")
             return redirect("merchant-staff")
-        member, _ = StoreStaff.objects.update_or_create(store=store, user=user, defaults={"role": role})
+        if password:
+            from django.contrib.auth.password_validation import validate_password
+            from django.core.exceptions import ValidationError
+            if not created and not may_set_password(store, user):
+                form.add_error("password", "Akun ini sudah dipakai di perusahaan lain; ia masuk dengan kata "
+                    "sandinya sendiri. Kosongkan kata sandi.")
+            else:
+                try:
+                    validate_password(password, user or get_user_model()(username=contact, first_name=name[:150]))
+                except ValidationError as error:
+                    form.add_error("password", error)
+            if form.errors:
+                return render(request, "merchant/staff.html",
+                    _staff_context(request, store, form, _staff_rows(store), None))
+        from django.db import transaction
+        with transaction.atomic():
+            if created:
+                user = get_user_model()(username=contact, email=contact if "@" in contact else "",
+                    first_name=name[:150])
+                user.set_unusable_password()
+                user.save()
+            member, _ = StoreStaff.objects.update_or_create(store=store, user=user, defaults={"role": role})
+            if password:
+                user.set_password(password)
+                user.save(update_fields=["password"])
         if request.POST.getlist("sites"):
             from apps.shops import sites
             sites.set_sites(store, member, request.POST.getlist("sites"), actor=request.user)
         AuditLog.objects.create(store=store, actor=request.user, action="staff.invited",
-            object_type="User", object_id=str(user.id), details={"role": role, "new": created})
+            object_type="User", object_id=str(user.id), details={"role": role, "new": created,
+                "password_set": bool(password)})
+        if password:
+            AuditLog.objects.create(store=store, actor=request.user, action="staff.password_set",
+                object_type="User", object_id=str(user.id), details={})
+            messages.success(request, f"{name} ditambahkan. Ia masuk di "
+                f"{platform_url('/login/')} dengan {contact} dan kata sandi yang Anda buat.")
+            return redirect("merchant-staff")
         if created or not user.has_usable_password():
             invite = {"name": form.cleaned_data["name"], "link": invite_link(user),
                 "contact": contact, "email": "@" in contact}
@@ -126,21 +194,30 @@ def merchant_staff(request):
         if not invite:
             return redirect("merchant-staff")
         form = InviteForm()
-    staff = store.staff_members.select_related("user").prefetch_related("sites").order_by(
-        "user__first_name", "user__username")
+    return render(request, "merchant/staff.html", _staff_context(request, store, form, _staff_rows(store), invite))
+
+
+def _staff_rows(store):
     from apps.shops import staff_menus
-    staff = list(staff)
+    staff = list(store.staff_members.select_related("user").prefetch_related("sites").order_by(
+        "user__first_name", "user__username"))
     for member in staff:
         chosen = set(member.menu)
         member.menu_groups = [{"label": group["label"], "links": [(key, label, bool(chosen & set(key.split())))
             for key, label in group["links"]]} for group in staff_menus.choices(store, member.role)]
         member.menu_label = staff_menus.label(store, member)
+        member.password_ok = may_set_password(store, member.user)
+    return staff
+
+
+def _staff_context(request, store, form, staff, invite):
     from apps.catalog.models import Warehouse
-    return render(request, "merchant/staff.html", _merchant_context(request, store,
+    from apps.orders.views import _merchant_context
+    return _merchant_context(request, store,
         title="Staf", section="staff", form=form, staff=staff, invite=invite,
         locations=list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id")),
         roles=[(code, label, ROLE_HELP.get(code, "")) for code, label in
-            StoreStaff._meta.get_field("role").choices]))
+            StoreStaff._meta.get_field("role").choices])
 
 
 def _email_invite(store, user, link):
@@ -186,6 +263,15 @@ def merchant_staff_update(request, staff_id):
         else:
             messages.success(request, "Lokasi " + (member.user.get_full_name() or member.user.username) + ": "
                 + (", ".join(w.name for w in chosen) if chosen else "semua lokasi") + ".")
+    elif request.POST.get("action") == "password":
+        try:
+            set_staff_password(store, member, request.POST.get("password", ""), actor=request.user,
+                confirm=request.POST.get("password2", ""))
+        except PasswordError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"Kata sandi {member.user.get_full_name() or member.user.username} disimpan. "
+                f"Ia masuk dengan {member.user.username}.")
     elif request.POST.get("action") == "menu":
         from apps.shops import staff_menus
         keys = [] if request.POST.get("all") else request.POST.getlist("menu")

@@ -1539,6 +1539,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   The sidebar hides the rest and Beranda (and the short/full switch), Buat baru drops closed entries, and **the
   topbar search lists only results whose page opens** (`page_visible`: menu, sites and the role's REFUSED links; it
   had no role filter before). The owner, a superuser and one's own account are never limited.
+- **The owner sets a staff password** (2026-12-13, user: "add the password so that the owner can add the password";
+  `staff_views.may_set_password` / `set_staff_password`, tests `tests/test_staff_passwords.py`): Undang staf has an
+  optional "Kata sandi" (filled: the account gets it at once, no invite link; empty: the invite link as before), and
+  each row has "Buat / Ganti kata sandi" (action `password`, typed twice, Django's validators, audit
+  `staff.password_set`, the person's other sessions end). Only for an account that is staff of this company alone:
+  never a superuser, an owner of any company, someone also working for another company (they use Lupa kata sandi),
+  or one's own account. A weak password on Undang makes nothing.
 - **Roles come from one table** (`shops/permissions.py`: `MATRIX`, `roles("books.edit")`). A view never
   declares its own role set (`tests/test_permissions.py` fails if one does, and pins the matrix); the
   "Hak akses" page prints the same table. The accountant reads and never writes. **Segregation of duties:**
