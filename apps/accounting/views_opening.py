@@ -156,7 +156,7 @@ def _migration_steps(store, imported):
          reverse("merchant-opening-invoices")),
         ("Utang per tagihan yang belum lunas", f"{opening_ap} tagihan", opening_ap > 0,
          reverse("merchant-opening-bills")),
-        ("Neraca saldo Accurate → Saldo awal", "sudah diposting" if posted else (
+        ("Neraca saldo lama → Saldo awal", "sudah diposting" if posted else (
             "diunggah, belum diposting" if imported else "belum diunggah"), posted, ""),
         ("Aset tetap lama didaftarkan (penyusutan berlanjut)", _assets_detail(store), posted and not _assets_left(store),
          reverse("merchant-assets")),

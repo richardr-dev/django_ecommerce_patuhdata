@@ -22,7 +22,7 @@ class CustomerImportTests(TestCase):
 
     def test_template_downloads_and_page_opens(self):
         self.assertContains(self.client.get(reverse("merchant-customer-import")), "nomor_pelanggan")
-        page = self.client.get(reverse("merchant-customer-import-template"))
+        page = self.client.get(reverse("merchant-customer-import-template") + "?format=csv")
         self.assertIn("nomor_pelanggan,nama", page.content.decode())
 
     def test_import_creates_numbers_and_updates_without_doubling(self):

@@ -257,8 +257,8 @@ def rows_from_file(upload):
             out.append([head["ref"], head["supplier"], head["date"], head["due"],
                 (row.get("expense:expense name") or "Biaya lain").strip(), "1", fee, "", "", head["note"]])
     if accurate:
-        notes.append("Berkas faktur pembelian Accurate: baris tanpa nomor pemasok melanjutkan tagihan di atasnya; biaya "
-                     "lain menjadi baris biaya di tagihan. Periksa PPN, Accurate menghitungnya per faktur.")
+        notes.append("Berkas faktur pembelian dari sistem lama: baris tanpa nomor pemasok melanjutkan tagihan di atasnya; "
+                     "biaya lain menjadi baris biaya di tagihan. Periksa PPN, sistem lama menghitungnya per faktur.")
     if not out:
         raise ValueError("Tidak ada baris tagihan yang bisa dibaca di file ini.")
     clean = [[" ".join(str(c).split()) for c in line] for line in out]

@@ -465,7 +465,7 @@ def invoice_rows(store, upload):
                          "tanpa PPN).")
         if charge_rows:
             notes.append(f"{charge_rows} biaya lain (mis. jasa, biaya administrasi) menjadi baris tagihan di invoice "
-                         "dengan nama dari Accurate, jadi total invoice sama dengan Accurate.")
+                         "dengan nama dari file, jadi total invoice sama dengan file.")
         if any(row.get("total including vat", "").lower() in {"yes", "ya"} for row in rows):
             notes.append("File menyebut total sudah termasuk PPN: centang “Harga sudah termasuk PPN” bila benar.")
     else:

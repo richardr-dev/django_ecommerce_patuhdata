@@ -6,8 +6,8 @@
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-receive-payment' %}">{% icon "file" %} Satu penerimaan</a></div></div>
 
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
-  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unggah file Excel atau CSV</h2><p>Isi template: satu baris per invoice yang dibayar. Pelanggan boleh diisi nomor atau namanya. Kosongkan Pelanggan pada baris berikutnya untuk menambah invoice ke penerimaan yang sama. File impor penerimaan Accurate juga bisa dipakai.</p></div></div>
-    <a class="btn" href="{% url 'merchant-receipt-import-template' %}" data-no-soft>{% icon "download" %} Template</a></header>
+  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unggah file Excel atau CSV</h2><p>Isi template: satu baris per invoice yang dibayar. Pelanggan boleh diisi nomor atau namanya. Kosongkan Pelanggan pada baris berikutnya untuk menambah invoice ke penerimaan yang sama. Sheet Contoh di template menunjukkan cara mengisinya.</p></div></div>
+    <a class="btn" href="{% url 'merchant-receipt-import-template' %}" data-no-soft>{% icon "download" %} Template Excel</a></header>
   <div class="dp-card-body"><label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".csv,.xlsx" required><small>Metode: Tunai, Transfer Bank, QRIS, Cek/Giro. Rekening kosong memakai rekening pilihan di langkah 2. Invoice harus sudah ada; impor invoice dulu. No. invoice boleh nomor dari sistem ini atau nomor lama yang tersimpan sebagai Referensi.</small></label>
     <label class="field"><span>Rekening penerima bila kolom Rekening kosong</span><select name="bank">{% for b in banks %}<option value="{{ b.pk }}"{% if post.bank == b.pk|stringformat:"s" %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label></div>
   <footer><button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></footer></form>

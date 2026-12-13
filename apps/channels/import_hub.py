@@ -2,6 +2,7 @@
 
 Nothing is imported here: each card opens the page that already checks a file and shows a preview before saving.
 A card is shown only when the person may use that import and the company's plan includes its page."""
+from django.conf import settings
 from django.urls import NoReverseMatch, reverse
 
 from apps.shops.models import AuditLog
@@ -15,11 +16,19 @@ def _url(name, *args):
         return ""
 
 
+def _template_url(template):
+    """``"@key"`` is our template at ``merchant-import-template``; anything else is a URL name."""
+    if template.startswith("@"):
+        return _url("merchant-import-template", template[1:])
+    return _url(template) if template else ""
+
+
 CARDS = [
-    # key, title, what it does, accepts, page, template, permission, group
+    # key, title, what it does, accepts ({platform} = the system's name), page, template ("@key" = an entry of
+    # shops.import_templates.TEMPLATES, else a URL name), permission, group
     ("sales", "Penjualan dari Excel", ("Template penjualan standar (SKU, saluran dan status dipilih dari daftar) "
      "menjadi invoice: stok keluar, HPP, jurnal, mitra, retur. File yang belum sesuai ditolak per baris."),
-     "Template penjualan Patuhdata · faktur penjualan Accurate", "merchant-invoice-batch", "merchant-invoice-batch-template", "sales.edit", "Penjualan"),
+     "Template Excel {platform} · Penjualan", "merchant-invoice-batch", "merchant-invoice-batch-template", "sales.edit", "Penjualan"),
     ("marketplace", "Pesanan marketplace", ("Laporan pesanan dari Seller Center: pesanan selesai menjadi penjualan, yang "
      "batal ikut tercatat."), "Shopee · TikTok Shop / Tokopedia · Lazada", "merchant-import", "", "channels.manage",
      "Marketplace"),
@@ -30,38 +39,39 @@ CARDS = [
      "(transfer), iklan dan biaya dari saldo; saldo akhir dicocokkan."), "Riwayat transaksi saldo (.xlsx / .csv)",
      "merchant-marketplace-recon", "", "channels.income", "Marketplace"),
     ("receipts", "Penerimaan pembayaran", ("Pembayaran pelanggan melunasi invoice (dicocokkan dengan nomor invoice atau "
-     "Referensi)."), "Template Patuhdata · penerimaan penjualan Accurate", "merchant-receipt-import",
+     "Referensi)."), "Template Excel {platform} · Penerimaan", "merchant-receipt-import",
      "merchant-receipt-import-template", "sales.edit", "Penjualan"),
     ("products", "Produk", ("Produk, SKU, harga, harga pokok, dan stok. Kunci SKU atau nama produk; periksa dulu sebelum "
-     "simpan."), "Template Patuhdata · daftar barang Accurate", "merchant-product-import",
+     "simpan."), "Template Excel {platform} · Produk", "merchant-product-import",
      "merchant-product-import-template", "catalog.edit", "Stok"),
     ("marketplace_products", "Produk dari Shopee / TikTok Shop", ("File produk Seller Center menjadi produk "
      "dengan varian dan ukuran; SKU marketplace dipakai apa adanya agar file pesanan langsung cocok."),
      "Ubah massal Shopee · edit massal TikTok Shop (.xlsx / .csv)", "merchant-product-import-marketplace", "",
      "catalog.edit", "Stok"),
-    ("customers", "Pelanggan", "Nama, kode pelanggan, kontak, alamat, NPWP, termin.", ("Template Patuhdata · pelanggan "
-     "Accurate (isi ID Pelanggan sama dengan Customer No. di faktur)"), "merchant-customer-import",
+    ("customers", "Pelanggan", "Nama, kode pelanggan, kontak, alamat, NPWP, termin.", "Template Excel {platform} · Pelanggan", "merchant-customer-import",
      "merchant-customer-import-template", "customers.edit", "Pelanggan"),
     ("suppliers", "Supplier", "Nama, kode supplier, kontak, alamat, NPWP, termin pembayaran.",
-     "Template Patuhdata · daftar pemasok Accurate", "merchant-supplier-import", "merchant-supplier-import-template",
+     "Template Excel {platform} · Supplier", "merchant-supplier-import", "merchant-supplier-import-template",
      "books.edit", "Pembelian"),
     ("bills", "Tagihan pembelian", ("Tagihan supplier: barang langsung masuk stok dengan harga pokok rata-rata, biaya ke "
-     "akun yang dipilih, PPN masukan."), "Template Patuhdata · faktur pembelian Accurate", "merchant-bill-import",
+     "akun yang dipilih, PPN masukan."), "Template Excel {platform} · Tagihan", "merchant-bill-import",
      "merchant-bill-import-template", "books.edit", "Pembelian"),
     ("cash_book", "Buku kas", ("Catatan uang masuk dan keluar dari aplikasi pencatatan sederhana atau Excel menjadi "
-     "Terima uang / Kirim uang; setiap kategori dipetakan sekali ke akun."), "Excel · CSV · tempel",
-     "merchant-cash-import", "", "books.edit", "Kas & bank"),
-    ("trial_balance", "Neraca saldo Accurate", ("Pindah dari Accurate per tanggal mulai: saldo setiap akun menjadi "
-     "saldo awal, dengan urutan migrasi dan pencocokan per akun."), "Neraca Saldo Accurate (Excel)",
-     "merchant-opening-trial-balance", "", "books.edit", "Saldo awal"),
+     "Terima uang / Kirim uang; setiap kategori dipetakan sekali ke akun."), "Template Excel {platform} · Buku kas · tempel",
+     "merchant-cash-import", "@cash_book", "books.edit", "Kas & bank"),
+    ("trial_balance", "Neraca saldo awal", ("Pindah dari pembukuan lama per tanggal mulai: saldo setiap akun "
+     "menjadi saldo awal, dengan urutan migrasi dan pencocokan per akun."), "Template Excel {platform} · Neraca saldo",
+     "merchant-opening-trial-balance", "@trial_balance", "books.edit", "Saldo awal"),
     ("opening_stock", "Stok awal per gudang", ("Jumlah barang per gudang dan per ukuran pada tanggal mulai, dengan "
-     "harga pokok; gudang baru dibuat."), "Tempel · Excel · kuantitas barang per gudang Accurate",
-     "merchant-opening-stock", "", "books.edit", "Saldo awal"),
+     "harga pokok; gudang baru dibuat."), "Template Excel {platform} · Stok · tempel",
+     "merchant-opening-stock", "@opening_stock", "books.edit", "Saldo awal"),
     ("opening_ar", "Saldo awal piutang", ("Invoice lama yang belum dibayar saat mulai memakai Patuhdata: hanya "
-     "piutangnya, tanpa penjualan, stok, atau PPN."), "Tempel dari Excel", "merchant-opening-invoices", "",
+     "piutangnya, tanpa penjualan, stok, atau PPN."), "Template Excel {platform} · Piutang (salin & tempel)",
+     "merchant-opening-invoices", "@opening_ar",
      "books.edit", "Saldo awal"),
     ("opening_ap", "Saldo awal utang", "Tagihan supplier lama yang belum dibayar: hanya utangnya.",
-     "Tempel dari Excel", "merchant-opening-bills", "", "books.edit", "Saldo awal"),
+     "Template Excel {platform} · Utang (salin & tempel)",
+     "merchant-opening-bills", "@opening_ap", "books.edit", "Saldo awal"),
 ]
 # One line icon per import (24 × 24, stroke only, drawn for Patuhdata), shown in the card's corner.
 ICONS = {
@@ -84,13 +94,13 @@ ICONS = {
 # Where each import's file comes from: shown as badges. A logo is used when the official file was put in
 # static/img/marketplaces/<slug>.svg (or .png); otherwise the badge is the name in text.
 SOURCES = {
-    "sales": ["Excel", "Accurate"], "marketplace": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"],
+    "sales": ["Template", "Excel"], "marketplace": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"],
     "income": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"], "wallet": ["Shopee", "TikTok Shop"],
-    "receipts": ["Excel", "Accurate"], "products": ["Excel", "CSV", "Accurate"],
-    "marketplace_products": ["Shopee", "TikTok Shop"], "customers": ["Excel", "Accurate"],
-    "suppliers": ["Excel", "Accurate"], "bills": ["Excel", "Accurate"], "cash_book": ["Excel", "CSV"],
-    "trial_balance": ["Accurate"], "opening_stock": ["Excel", "Accurate"], "opening_ar": ["Excel"],
-    "opening_ap": ["Excel"],
+    "receipts": ["Template", "Excel"], "products": ["Template", "Excel", "CSV"],
+    "marketplace_products": ["Shopee", "TikTok Shop"], "customers": ["Template", "Excel"],
+    "suppliers": ["Template", "Excel"], "bills": ["Template", "Excel"], "cash_book": ["Template", "Excel", "CSV"],
+    "trial_balance": ["Template", "Excel"], "opening_stock": ["Template", "Excel"], "opening_ar": ["Template", "Excel"],
+    "opening_ap": ["Template", "Excel"],
 }
 LOGO_DIR = "img/marketplaces"
 
@@ -104,6 +114,8 @@ def source_badges(key):
     from django.contrib.staticfiles import finders
     out = []
     for name in SOURCES.get(key, []):
+        if name == "Template":                 # our own template: shown under the system's name
+            name = f"Template {settings.PLATFORM_NAME}"
         logo = ""
         for ext in ("svg", "png", "webp"):
             path = f"{LOGO_DIR}/{_slug(name)}.{ext}"
@@ -183,7 +195,7 @@ def cards(store, user):
         url = _url(page)
         if not url or not can(user, store, permission) or (not everything and not path_open(url)):
             continue
-        out.append({"key": key, "title": title, "what": what, "accepts": accepts, "url": url,
-            "template": _url(template) if template else "", "group": group, "last": _last(store, key),
+        out.append({"key": key, "title": title, "what": what, "url": url,
+            "template": _template_url(template), "accepts": accepts.format(platform=settings.PLATFORM_NAME), "group": group, "last": _last(store, key),
             "icon": ICONS.get(key, ""), "sources": source_badges(key)})
     return out

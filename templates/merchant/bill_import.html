@@ -6,8 +6,8 @@
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-bill-new' %}">{% icon "file" %} Satu tagihan</a></div></div>
 
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
-  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unggah file Excel atau CSV</h2><p>Satu baris per barang atau biaya. Baris dengan No. tagihan dan supplier yang sama menjadi satu tagihan. Supplier boleh kode (V.00001) atau nama; nama baru ditambahkan. Berkas faktur pembelian Accurate juga bisa dipakai.</p></div></div>
-    <a class="btn" href="{% url 'merchant-bill-import-template' %}" data-no-soft>{% icon "download" %} Template</a></header>
+  <header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unggah file Excel atau CSV</h2><p>Satu baris per barang atau biaya. Baris dengan No. tagihan dan supplier yang sama menjadi satu tagihan. Supplier boleh kode (SUP-001) atau nama; nama baru ditambahkan. Isi sheet Tagihan di template; sheet Contoh menunjukkan cara mengisinya.</p></div></div>
+    <a class="btn" href="{% url 'merchant-bill-import-template' %}" data-no-soft>{% icon "download" %} Template Excel</a></header>
   <div class="dp-card-body"><label class="field"><span>File .xlsx atau .csv</span><input type="file" name="file" accept=".csv,.xlsx" required><small><b>SKU</b> produk atau varian = barang (masuk stok, harga pokok rata-rata ikut berubah). Teks lain = biaya, harganya wajib. <b>Harga kosong</b> pada barang memakai harga pokok produk. <b>PPN</b> diisi sekali per tagihan.</small></label></div>
   <footer><button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></footer></form>
 

@@ -110,7 +110,7 @@ def parse(upload):
     kind_col, parent_col = _find(headers, "kind"), _find(headers, "parent")
     if not code_col or not name_col or not (balance_col or (debit_col and credit_col)):
         raise TrialBalanceError("Kolom wajib: No. Akun, Nama Akun, dan Saldo (atau Debit dan Kredit). "
-            "Ekspor laporan Neraca Saldo dari Accurate ke Excel, per tanggal mulai.")
+            "Gunakan template Excel yang bisa diunduh di halaman ini.")
     parents = {(row.get(parent_col) or "").strip() for row in rows} if parent_col else set()
     found, signed = [], []
     for row in rows:
@@ -385,7 +385,7 @@ def post(imported, *, actor=None):
     stock = result["stock"]
     entry = post_opening(store, date=imported.date, receivable=result["receivable"]["total"],
         payable=result["payable"]["total"], stock=(stock["shelf"], stock["mitra"]), lines=lines,
-        memo="Saldo awal dari neraca saldo Accurate",
+        memo="Saldo awal dari neraca saldo lama",
         actor=actor)
     imported.posted_at = timezone.now()
     imported.save(update_fields=["posted_at"])

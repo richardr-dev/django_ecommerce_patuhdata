@@ -85,7 +85,7 @@ class BillImportTests(Base):
         text, notes = bill_import.rows_from_file(xlsx([head,
             ["V.00001", "PI.1", "05/06/2026", "KBL", 2, 50000, 15000, "Ongkos angkut"],
             ["", "", "", "LMP", 1, 30000, "", ""]]))
-        self.assertTrue(any("Accurate" in n for n in notes))
+        self.assertTrue(any("sistem lama" in n for n in notes))
         plans = bill_import.plan(self.store, text)
         self.assertEqual((len(plans), plans[0].number, [line["description"] for line in plans[0].lines]),
             (1, "PI.1", ["Kabel", "Ongkos angkut", "Lampu"]))
@@ -105,4 +105,4 @@ class BillImportTests(Base):
         self.assertContains(hub, "Tagihan pembelian")
         self.assertContains(hub, "Supplier")
         self.assertEqual(self.client.get(reverse("merchant-supplier-import")).status_code, 200)
-        self.assertContains(self.client.get(reverse("merchant-bill-import-template")), "No. tagihan")
+        self.assertContains(self.client.get(reverse("merchant-bill-import-template") + "?format=csv"), "No. tagihan")

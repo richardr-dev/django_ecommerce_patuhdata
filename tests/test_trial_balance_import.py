@@ -119,7 +119,7 @@ class TrialBalanceImportTests(TestCase):
         laba = imported.rows.get(code="3-2000")
         targets = {f"t_{row.pk}": row.target for row in imported.rows.all()}
         response = client.post(url, {**targets, "action": "post"}, follow=True)
-        self.assertContains(response, "Cocokkan dengan Accurate")
+        self.assertContains(response, "Cocokkan dengan neraca saldo lama")
         laba.refresh_from_db()
         self.assertEqual(laba.account.code, "3300")
 

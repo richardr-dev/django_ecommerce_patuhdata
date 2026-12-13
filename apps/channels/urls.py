@@ -39,6 +39,7 @@ urlpatterns = [
     path("books/marketplace/import/proses/", views.merchant_import_jobs, name="merchant-import-jobs"),
     path("books/marketplace/bulan/", hub_views.merchant_marketplace_month, name="merchant-marketplace-month"),
     path("books/impor/", hub_views.merchant_import_hub, name="merchant-import-hub"),
+    path("books/impor/template/<slug:key>/", hub_views.merchant_import_template, name="merchant-import-template"),
     path("books/marketplace/invoices/", views.merchant_sales_invoices, name="merchant-sales-invoices"),
     path("books/marketplace/buyers/", views.merchant_channel_buyers, name="merchant-channel-buyers"),
     path("books/marketplace/template.csv", views.channel_orders_template,

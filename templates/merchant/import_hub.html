@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons static %}{% block title %}Impor data{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Impor data</h1><p>Semua impor di satu tempat. Setiap file diperiksa dulu dan ditampilkan sebelum disimpan; bila ada baris yang salah, tidak ada yang tersimpan.</p></div></div>
 
-<div class="notice info" style="margin-bottom:16px"><b>Pindah dari Accurate atau Excel?</b> Urutannya: <b>1</b> Produk → <b>2</b> Pelanggan → <b>3</b> Saldo awal (piutang dan utang lama) → <b>4</b> Penjualan → <b>5</b> Penerimaan pembayaran. Penjualan dan pembayaran sebelum tanggal mulai masuk ke Saldo awal, bukan diimpor sebagai penjualan baru.</div>
+<div class="notice info" style="margin-bottom:16px"><b>Pindah dari pembukuan lama atau Excel?</b> Unduh template Excel {{ platform_name }} di setiap kartu. Urutannya: <b>1</b> Produk → <b>2</b> Pelanggan → <b>3</b> Saldo awal (piutang dan utang lama) → <b>4</b> Penjualan → <b>5</b> Penerimaan pembayaran. Penjualan dan pembayaran sebelum tanggal mulai masuk ke Saldo awal, bukan diimpor sebagai penjualan baru.</div>
 
 <div class="ih-grid">
 {% for c in cards %}

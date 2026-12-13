@@ -2,7 +2,7 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-entity-list' 'products' %}">Produk</a> › <a href="{% url 'merchant-product-import' %}">Impor produk</a> › <span>Dari Shopee / TikTok Shop</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Stok &amp; Produk</span><h1>Impor produk dari Shopee / TikTok Shop</h1>
   <p>Ambil katalog dari Seller Center lengkap dengan varian dan ukurannya. SKU di file tetap dipakai, jadi file pesanan marketplace langsung cocok.</p></div>
-  <div class="dp-actions"><a class="btn" href="{% url 'merchant-product-import' %}">Impor dari Excel / Accurate</a></div></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-product-import' %}">Impor dari template Excel</a></div></div>
 <div class="dp-grid">
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved id="mp-form">{% csrf_token %}
   <header><div><h2>File produk</h2><p>.xlsx atau .csv, maksimal 10 MB.</p></div></header>

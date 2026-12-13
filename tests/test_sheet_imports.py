@@ -563,7 +563,7 @@ class ReceiptSheetTests(Base):
     def test_the_page_opens_and_the_template_downloads(self):
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse("merchant-receipt-import")), "Impor penerimaan")
-        self.assertContains(self.client.get(reverse("merchant-receipt-import-template")), "No. invoice")
+        self.assertContains(self.client.get(reverse("merchant-receipt-import-template") + "?format=csv"), "No. invoice")
 
 
 class AccurateCustomerTests(Base):

@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.shops.permissions import can, roles
 
+from . import import_templates
 from .models import AuditLog, Customer, EmailBroadcast
 from .segments import (
     add_tag,
@@ -436,23 +437,13 @@ def merchant_customers_export(request):
 
 @login_required(login_url="/login/")
 def merchant_customer_import_template(request):
-    """The CSV to fill in when moving customers over from another system."""
-    import csv
-
-    from django.http import HttpResponse
-
+    """Our template for moving customers in (``import_templates.CUSTOMERS``)."""
     from apps.orders.views import _require_roles, _staff_store
-
-    from .customer_import import COLUMNS, SAMPLE
-    store = _staff_store(request)
-    _require_roles(request, store, EDIT_ROLES)
-    response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="template-pelanggan.csv"'
-    response.write("\ufeff")
-    writer = csv.writer(response)
-    writer.writerow(COLUMNS)
-    writer.writerows(SAMPLE)
-    return response
+    from apps.shops import import_templates
+    from apps.shops.permissions import roles
+    template = import_templates.TEMPLATES["customers"]
+    _require_roles(request, _staff_store(request), roles(template.permission))
+    return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
 @login_required(login_url="/login/")
@@ -482,11 +473,4 @@ def merchant_customer_import(request):
             except (ValueError, UnicodeDecodeError) as error:
                 messages.error(request, str(error))
     return render(request, "merchant/customer_import.html", _merchant_context(request, store,
-        columns=[("nomor_pelanggan", "Nomor pelanggan di sistem lama (mis. Accurate). Kosong: dibuatkan otomatis, PLG-00001 dst."),
-                 ("nama", "Nama pelanggan. Wajib."), ("perusahaan", "Nama perusahaan (pelanggan B2B)."),
-                 ("telepon", "Nomor telepon / WhatsApp. Pelanggan dengan nomor yang sama diperbarui, tidak dobel."),
-                 ("email", "Alamat email."), ("alamat", "Alamat tagihan / pengiriman."),
-                 ("npwp", "NPWP / NIK, 16 digit (NPWP lama 15 digit juga boleh)."),
-                 ("termin_hari", "Termin pembayaran dalam hari, mis. 30."),
-                 ("batas_kredit", "Batas piutang dalam rupiah. Kosong: tanpa batas."),
-                 ("tag", "Label dipisah koma, mis. reseller, vip.")]))
+        columns=[(c.title, ("Wajib. " if c.required else "") + c.note) for c in import_templates.CUSTOMERS.columns]))

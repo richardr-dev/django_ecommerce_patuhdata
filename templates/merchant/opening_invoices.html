@@ -30,7 +30,7 @@
   </form>
 
   <form method="post" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="action" value="paste">
-    <header><div><h2>Tempel dari Excel</h2><p>Salin lima kolom dari daftar piutang lama: <b>pelanggan, no. invoice, tanggal, jatuh tempo, sisa tagihan</b>. Semua baris dicatat sekaligus, atau tidak sama sekali bila ada yang salah.</p></div></header>
+    <header><div><h2>Tempel dari Excel</h2><p>Salin lima kolom dari daftar piutang lama: <b>pelanggan, no. invoice, tanggal, jatuh tempo, sisa tagihan</b>. Semua baris dicatat sekaligus, atau tidak sama sekali bila ada yang salah. Template Excel: isi sheet Piutang, salin barisnya, tempel di sini.</p></div><a class="btn" href="{% url 'merchant-import-template' 'opening_ar' %}" data-no-soft>{% icon "download" %} Template Excel</a></header>
     <div class="form-grid" style="grid-template-columns:1fr"><label class="field"><span>Baris</span><textarea name="rows" rows="7" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px" placeholder="CV Maju Jaya&#9;INV-0912&#9;15/10/2026&#9;14/11/2026&#9;2.500.000&#10;Toko Sinar;INV-0930;20/10/2026;;750000">{{ post.rows }}</textarea></label></div>
     <div class="form-actions-bar"><button class="btn-primary">{% icon "upload" %} Catat semua baris</button></div>
   </form>

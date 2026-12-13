@@ -1,11 +1,9 @@
 """Impor penerimaan (``tax/receipt_import.py``): payments from an Excel/CSV file, checked first, then saved all
 together. The page works on the rows as text: an uploaded file fills the box, "Periksa" shows what will be made,
 "Impor" plans again on the server and makes every receipt or none."""
-import csv
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
 from django.shortcuts import redirect, render
 
 from apps.accounting import bank as bank_service
@@ -21,17 +19,12 @@ SCOPE = "receipt_import"
 
 @login_required(login_url="/login/")
 def merchant_receipt_import_template(request):
-    store = _staff_store(request)
-    _require_roles(request, store, roles("sales.edit"))
-    response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="template-penerimaan.csv"'
-    response.write("﻿")
-    writer = csv.writer(response)
-    writer.writerow(sheet_import.RECEIPT_COLUMNS)
-    writer.writerow(["01/06/2026", "C-0001", "", "INV/2026/0001", 5000000, "Transfer Bank", "", "Pelunasan Mei"])
-    writer.writerow(["02/06/2026", "C-0002", "RC-77", "INV/2026/0002", 18500000, "Tunai", "", ""])
-    writer.writerow(["", "", "", "INV/2026/0003", 300000, "", "", ""])
-    return response
+    from apps.orders.views import _require_roles, _staff_store
+    from apps.shops import import_templates
+    from apps.shops.permissions import roles
+    template = import_templates.TEMPLATES["receipts"]
+    _require_roles(request, _staff_store(request), roles(template.permission))
+    return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
 @login_required(login_url="/login/")

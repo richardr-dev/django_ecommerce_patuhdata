@@ -1,5 +1,6 @@
 """Impor data (every import on one page) and Bulan marketplace (a shop's month as five steps)."""
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -16,6 +17,18 @@ def merchant_import_hub(request):
         | roles("customers.edit") | roles("books.edit"))
     return render(request, "merchant/import_hub.html", _merchant_context(request, store,
         cards=import_hub.cards(store, request.user)))
+
+
+@login_required(login_url="/login/")
+def merchant_import_template(request, key):
+    """Our own template of one import (``import_templates.TEMPLATES``): Excel, or ``?format=csv``."""
+    from apps.shops import import_templates
+    template = import_templates.TEMPLATES.get(key)
+    if template is None:
+        raise Http404
+    store = _staff_store(request)
+    _require_roles(request, store, roles(template.permission))
+    return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
 def _month(request):

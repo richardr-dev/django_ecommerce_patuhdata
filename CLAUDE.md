@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2451 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2455 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -508,7 +508,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `is_outlet`. Not built yet: a request → approve → send → receive screen (only the service exists) and
   variant stock per location. Goods moving to a *different brand* are an intercompany transfer instead.
 - **Migration from Accurate on a cut-off date** (user decision 2026-12-02: cut-off, history stays in Accurate; first client
-  PT SINAR LANGKAH MAKMUR, only after development). Page Saldo awal › Neraca saldo Accurate
+  PT SINAR LANGKAH MAKMUR, only after development). Page Saldo awal › Neraca saldo awal (was "Neraca saldo Accurate"; see Our own import templates)
   (`/books/accounting/opening/neraca-saldo/`, `views_opening.merchant_opening_trial_balance`, service
   `accounting/trial_balance.py`, models `TrialBalanceImport` / `TrialBalanceRow` (migration `accounting/0035`); tests
   `tests/test_trial_balance_import.py` with the worked example; Impor data card `trial_balance`). Shows the migration order
@@ -949,6 +949,21 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   own account). Such a row is a Kas & bank Transfer (out: from its account; in: into it), fingerprinted by the pair of
   accounts, date and amount, so the same transfer written on both accounts is one transfer and the second row shows
   "sisi lain transfer".
+- **Our own import templates; no other product named on screen** (user decision 2026-12-13: "remove the name
+  accurate, generate and differentiate the template as our own"; `apps/shops/import_templates.py`, tests
+  `tests/test_import_templates.py`). Every import downloads one Excel workbook built by `import_templates.workbook`:
+  the import's own sheet first (titles in row 1, **empty** below, 2000 rows formatted: text for SKU / NPWP / phone /
+  dates, `#,##0` for amounts; required titles `#0b6fb8` white, optional `#bfe8fb`, a comment each), then "Contoh"
+  (examples, never read) and "Petunjuk" (`{PLATFORM_NAME} · Template …`, version, rules, column table); workbook
+  properties carry the system's name. `TEMPLATES`: suppliers, customers, bills, receipts, products, trial_balance
+  (No. Akun, Nama Akun, Tipe Akun, Debit, Kredit), opening_stock, opening_ar / opening_ap (paste pages: fill, copy,
+  paste; the title row is skipped by `opening_paste`), cash_book. Download `merchant-import-template`
+  `/books/impor/template/<key>/` (permission per template; `?format=csv` = titles + examples); the old named template
+  URLs call it. The penjualan template stays `tax/sales_template.py`. Impor data cards say "Template Excel
+  {platform} · …" (`import_hub` formats `{platform}`; `"@key"` in a card = our template) and the badge "Template" is
+  shown as "Template <PLATFORM_NAME>". **No screen, message or template names Accurate** (or any other product):
+  old systems are "pembukuan lama" / "sistem lama"; the readers still accept those systems' column names silently
+  (aliases stay), and code comments may still name them. A new import adds a `Template` here.
 - **Impor data and Bulan marketplace** (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
   `channels/hub_views.py`, pages `/books/impor/` and `/books/marketplace/bulan/`; tests `tests/test_marketplace_month.py`).
   Each card has its own line icon (`import_hub.ICONS`, drawn for Patuhdata, 24 × 24 stroke) and source badges

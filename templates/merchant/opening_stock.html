@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Stok awal per gudang{% endblock %}
 {% block content %}
-<nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <a href="{% url 'merchant-opening-trial-balance' %}">Pindah dari Accurate</a> › <span>Stok per gudang</span></nav>
+<nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <a href="{% url 'merchant-opening-trial-balance' %}">Neraca saldo awal</a> › <span>Stok per gudang</span></nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Migrasi</span><h1>Stok awal per gudang</h1>
     <p>Jumlah barang di setiap gudang pada tanggal mulai, termasuk per ukuran (SKU varian). {% if started %}Pembukuan sudah berjalan: setiap perubahan menjadi Penyesuaian stok “Stok lama belum tercatat”.{% else %}Belum ada jurnal: jumlahnya dicatat sebagai pergerakan stok, nilainya dibukukan bersama saldo awal.{% endif %}</p></div>
@@ -9,7 +9,7 @@
 
 {% if can_edit %}
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
-  <header><div><h2>Tempel atau unggah</h2><p>Satu baris per barang per gudang: <b>SKU; gudang; jumlah; harga pokok</b> (tab atau titik koma). Gudang kosong: gudang utama; nama gudang baru dibuat. Harga pokok kosong: tetap. File Excel dengan kolom SKU / Kode barang, Gudang, Jumlah / Kuantitas, Harga pokok juga bisa (laporan Kuantitas barang per gudang Accurate).</p></div></header>
+  <header><div><h2>Tempel atau unggah</h2><p>Satu baris per barang per gudang: <b>SKU; gudang; jumlah; harga pokok</b> (tab atau titik koma). Gudang kosong: gudang utama; nama gudang baru dibuat. Harga pokok kosong: tetap. Atau isi template Excel {{ platform_name }} (sheet Stok) dan unggah.</p></div><a class="btn" href="{% url 'merchant-import-template' 'opening_stock' %}" data-no-soft>{% icon "download" %} Template Excel</a></header>
   <div class="form-grid" style="grid-template-columns:1fr">
     <label class="field"><span>Baris stok</span><textarea name="rows" rows="7" placeholder="M2601-41; Gudang Utama; 12; 650000&#10;W2601-38; Toko Makassar; 4; 650000">{{ text }}</textarea></label>
     <label class="field"><span>atau file .xlsx / .csv</span><input type="file" name="file" accept=".xlsx,.csv"></label>

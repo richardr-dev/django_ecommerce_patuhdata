@@ -4,7 +4,6 @@ import csv
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
 from django.shortcuts import redirect, render
 
 from apps.accounting import idempotency
@@ -19,21 +18,15 @@ from .models import EXPENSE_CATEGORIES
 SCOPE = "bill_import"
 
 
-def _csv(name, header, rows):
-    response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="{name}"'
-    response.write("﻿")
-    writer = csv.writer(response)
-    writer.writerow(header)
-    writer.writerows(rows)
-    return response
-
 
 @login_required(login_url="/login/")
 def merchant_supplier_import_template(request):
-    store = _staff_store(request)
-    _require_roles(request, store, roles("books.edit"))
-    return _csv("template-supplier.csv", supplier_import.COLUMNS, supplier_import.SAMPLE)
+    from apps.orders.views import _require_roles, _staff_store
+    from apps.shops import import_templates
+    from apps.shops.permissions import roles
+    template = import_templates.TEMPLATES["suppliers"]
+    _require_roles(request, _staff_store(request), roles(template.permission))
+    return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
 @login_required(login_url="/login/")
@@ -61,15 +54,12 @@ def merchant_supplier_import(request):
 
 @login_required(login_url="/login/")
 def merchant_bill_import_template(request):
-    store = _staff_store(request)
-    _require_roles(request, store, roles("books.edit"))
-    return _csv("template-tagihan-pembelian.csv", ["No. tagihan", "Supplier", "Tanggal", "Jatuh tempo", "SKU",
-        "Jumlah", "Harga", "Diskon", "PPN", "Catatan"], [
-        ["FB-2026-101", "V.00001", "02/06/2026", "02/07/2026", "M2601-41-Black", "10", "450000", "", "495000",
-         "Restock sepatu"],
-        ["FB-2026-101", "V.00001", "", "", "M2601-45-Black", "10", "450000", "50000", "", ""],
-        ["KD-778", "CV Kardus Makmur", "03/06/2026", "", "Kardus sepatu 40x30x15", "200", "2500", "", "", "Kemasan"],
-    ])
+    from apps.orders.views import _require_roles, _staff_store
+    from apps.shops import import_templates
+    from apps.shops.permissions import roles
+    template = import_templates.TEMPLATES["bills"]
+    _require_roles(request, _staff_store(request), roles(template.permission))
+    return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
 @login_required(login_url="/login/")

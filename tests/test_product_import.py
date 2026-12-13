@@ -187,7 +187,7 @@ class MarketplaceFieldTests(TestCase):
             "showcase": "Promo", "insurance_required": "ya"})
         client = Client()
         client.force_login(self.owner)
-        template = client.get(reverse("merchant-product-import-template")).content.decode()
+        template = client.get(reverse("merchant-product-import-template") + "?format=csv").content.decode()
         for column in ("condition", "min_order", "warranty_type", "shopee_category", "tokopedia_category"):
             self.assertIn(column, template)
         page = client.get(reverse("merchant-entity-new", args=["products"]))
@@ -302,7 +302,7 @@ class VariantImportTests(TestCase):
             self.assertEqual(InventoryLevel.objects.get(product=product).on_hand, 0)
 
     def test_the_downloaded_template_imports_as_it_promises(self):
-        template = self.client.get(reverse("merchant-product-import-template")).content.decode("utf-8-sig")
+        template = self.client.get(reverse("merchant-product-import-template") + "?format=csv").content.decode("utf-8-sig")
         self.assertTrue(template.startswith("name,sku_induk,sku,color,size,price,cost_price,stock"))
         url = reverse("merchant-product-import")
         page = self.client.post(url, {"file": csv_file(template), "key": "sku", "action": "preview"})

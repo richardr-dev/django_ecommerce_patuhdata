@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404, HttpResponse
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.text import slugify
@@ -773,34 +773,12 @@ def merchant_quick_defaults(request):
 
 @login_required(login_url="/login/")
 def merchant_product_import_template(request):
-    _setup_store(request)
-    response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="template-produk.csv"'
-    response.write("\ufeff")
-    writer = csv.writer(response)
-    # Retail rule: a product with sizes has one SKU induk (model code, no stock) and one row per colour × size, each
-    # with its own SKU, price and stock; a product without sizes is one row with its SKU and no sku_induk.
-    head = ["name", "sku_induk", "sku", "color", "size", "price", "cost_price", "stock", "barcode", "category",
-        "description", "weight_grams", "length_cm", "width_cm", "height_cm", "brand", "material", "image_url",
-        "condition", "model_number", "min_order", "max_order", "country_of_origin", "warranty_type", "warranty_months",
-        "shelf_life_days", "bpom_number", "halal_number", "sni_number", "dangerous_goods", "insurance_required",
-        "showcase", "video_url", "size_chart_url", "shopee_category", "tokopedia_category", "Atribut: Gaya"]
-    writer.writerow(head)
-    shoe = {"name": "Sepatu M2601", "sku_induk": "M2601", "category": "Sepatu", "description": "Sepatu kets pria",
-        "weight_grams": "900", "length_cm": "32", "width_cm": "20", "height_cm": "12", "brand": "Patuh",
-        "material": "Kulit sintetis", "condition": "Baru", "model_number": "M2601", "country_of_origin": "Indonesia",
-        "warranty_type": "Garansi toko", "warranty_months": "6", "showcase": "Sepatu Pria",
-        "shopee_category": "Sepatu Pria > Sneakers", "tokopedia_category": "Sepatu Pria > Sneakers",
-        "Atribut: Gaya": "Kasual", "price": "1198000", "cost_price": "450000"}
-    for color, code, size, stock, barcode in (("Hitam", "BLK", "41", "10", "8991234567890"),
-            ("Hitam", "BLK", "42", "8", "8991234567891"), ("Putih", "WHT", "41", "5", "8991234567892")):
-        writer.writerow([{**shoe, "sku": f"M2601-{code}-{size}", "color": color, "size": size, "stock": stock,
-            "barcode": barcode}.get(column, "") for column in head])
-    writer.writerow([{"name": "Celana Hitam L", "sku": "CLN-002", "price": "149000", "cost_price": "90000",
-        "stock": "25", "category": "Pakaian", "weight_grams": "600", "length_cm": "30", "width_cm": "25",
-        "height_cm": "4", "material": "Katun", "condition": "Baru", "min_order": "1", "country_of_origin": "Indonesia",
-        "showcase": "Celana", "shopee_category": "Pakaian Pria > Celana"}.get(column, "") for column in head])
-    return response
+    from apps.orders.views import _require_roles, _staff_store
+    from apps.shops import import_templates
+    from apps.shops.permissions import roles
+    template = import_templates.TEMPLATES["products"]
+    _require_roles(request, _staff_store(request), roles(template.permission))
+    return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
 def _read_import(upload, key):
@@ -816,7 +794,7 @@ def _read_import(upload, key):
     need = {"sku"} if key == "sku" else {"name"}
     if not need <= found or not ({"name", "sku"} & found):
         raise ValueError(f"Kolom {'sku' if key == 'sku' else 'name'} tidak ditemukan. Gunakan template yang bisa "
-            "diunduh di halaman ini (nama kolom Indonesia dan Accurate juga dikenali).")
+            "diunduh di halaman ini (nama kolom Indonesia juga dikenali).")
     return parse_import_rows(rows, key=key), rows
 
 
