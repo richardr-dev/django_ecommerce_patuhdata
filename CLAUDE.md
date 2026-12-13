@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2462 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2467 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1559,6 +1559,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `.downgraded`), whose dialog lists `impacts` (gain / loss / over a limit: nothing is deleted); advanced subscription form
   kept. **Nonaktifkan** (`set_active`) shows `company_inactive.html` (403) on `/books/` and `/kasir/` for everyone but the
   partner (`TrialLockMiddleware`); **Hapus** only with the slug typed and no journal, invoice or order (`delete_company`).
+- **Akses partner & onboarding** (2026-12-13, user: "help the client to onboard, the products they add and the sales
+  invoice"; `shops/partner_access.py`, `shops/client_health.py`, card `#akses` first on the Konsol partner company page,
+  sections `partner_open` / `partner_close` in `install_views.platform_company`; tests `tests/test_partner_access.py`). A
+  superuser is no member of a client, so the books refuse them; "Buka perusahaan ini" (kind `ACCESS_KINDS`: admin =
+  bantu isi data, accountant = lihat saja, reason ≥ 5 letters) adds a `StoreStaff` row, logged `partner.access_opened`
+  with the reason in the company's own AuditLog and the platform log, and lands on its Beranda; the back office then
+  shows a banner (`partner_visit` in `_merchant_context`). "Tutup akses" removes the row (`partner.access_closed`).
+  Never grant a partner access by writing StoreStaff directly. The card also reads (`client_health.build`): the five
+  Siapkan pembukuan steps, products (active, sizes, units, value, without cost / price / category / photo, sizes
+  entered twice), sales invoices (count, total, last, open, overdue, void, opening, drafts) with links into the back
+  office, and on `?kontrol=1` every books check that is not OK. **`controls.duplicate_variants`** (WARN,
+  `catalog/variant_dupes.duplicate_sizes`): one product's active sizes with the same colour + size (+ other
+  attributes), the size's own digits taken out of the colour name, so "Black 36 / 36" next to "Black / 36" is found.
 - **API integrasi** (2026-12-04, user decision: for client integrations, read-only first; `apps/api` (app label
   `books_api`), DRF, `/books/api/v1/` (the shop's `/api/` is a different, switched-off API); tests
   `tests/test_books_api.py`). **Who may use it** (2026-12-05, user: "not everyone can access this API"), all checked

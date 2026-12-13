@@ -5,9 +5,9 @@
 <div class="pa-head"><div style="display:flex;gap:14px;align-items:center"><span class="pa-co-avatar" style="width:48px;height:48px;font-size:20px">{{ store.name|slice:":1"|upper }}</span>
   <div><h1>{{ store.name }} <span class="pa-pill {{ status_key }}" style="vertical-align:middle">{{ status_label }}</span></h1>
   <p>Kode {{ store.slug }} · pemilik {{ store.owner.username }} · organisasi {{ store.organization.name }} · dipasang {{ store.created_at|date:"d M Y" }}</p></div></div>
-  <div class="pa-head-actions"><a class="pa-btn primary" href="#paket">Ubah paket</a></div></div>
+  <div class="pa-head-actions"><a class="pa-btn primary" href="#akses">{% if partner_row %}Masuk ke perusahaan{% else %}Bantu onboarding{% endif %}</a><a class="pa-btn" href="#paket">Ubah paket</a></div></div>
 
-<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#paket" class="on">Paket</a><a href="#data">Data perusahaan</a><a href="#api">API</a><a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a><a href="#bahaya">Zona bahaya</a></nav>
+<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#akses" class="on">Akses &amp; onboarding</a><a href="#paket">Paket</a><a href="#data">Data perusahaan</a><a href="#api">API</a><a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a><a href="#bahaya">Zona bahaya</a></nav>
 
 <div class="pa-tiles">
   <div class="pa-tile accent"><span>Paket</span><b style="font-size:20px">{% if subscription %}{{ subscription.plan.name }}{% else %}Tanpa paket{% endif %}</b><small>{% if subscription.current_period_end %}berlaku sampai {{ subscription.current_period_end|date:"d M Y" }}{% elif subscription %}tanpa tanggal akhir{% else %}dikelola platform, tanpa batas{% endif %}</small></div>
@@ -16,6 +16,58 @@
   <div class="pa-tile"><span>Outlet aktif</span><b>{{ usage.outlets }}</b><small>{% if subscription and subscription.plan.included_outlets is not None %}termasuk {{ subscription.plan.included_outlets }}{% if subscription.extra_outlets %} + {{ subscription.extra_outlets }} tambahan{% endif %}{% else %}tanpa batas{% endif %}</small></div>
   <div class="pa-tile"><span>Uji coba / kunci</span><b style="font-size:20px">{% if not trial %}—{% elif trial.expired %}Berakhir{% else %}{{ trial.days_left }} hari{% endif %}</b><small>{% if trial %}{{ trial.ends_at|date:"d M Y" }}{% else %}akses penuh{% endif %}</small></div>
 </div>
+
+<section class="pa-card" id="akses" style="margin-bottom:20px">
+  <div class="pa-card-head"><div><h2>Akses partner &amp; onboarding</h2><p>Buka perusahaan ini untuk membantu klien mengisi data (produk, stok, invoice). Pembukaan, alasan dan setiap perubahan tercatat atas nama Anda di riwayat perusahaan, terlihat oleh klien.</p></div>
+    {% if partner_row %}<span class="pa-pill ok">Akses terbuka · {{ partner_row.get_role_display }}</span>{% endif %}</div>
+  {% if is_owner_self %}<p class="pa-empty">Anda pemilik perusahaan ini.</p>
+  {% elif partner_row %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="pa-btn primary" href="{% url 'merchant-dashboard' %}?store={{ store.pk }}">Masuk ke perusahaan ini</a>
+    <a class="pa-btn" href="{{ health.products.url }}?store={{ store.pk }}">Produk</a>
+    <a class="pa-btn" href="{{ health.invoices.url }}?store={{ store.pk }}">Invoice penjualan</a>
+    <form method="post">{% csrf_token %}<input type="hidden" name="section" value="partner_close"><button class="pa-btn danger" data-confirm="Akses Anda ke {{ store.name }} ditutup. Data yang sudah Anda isi tetap ada." data-confirm-ok="Tutup akses">Tutup akses</button></form>
+  </div>
+  {% else %}
+  <form method="post" style="display:grid;grid-template-columns:minmax(160px,220px) 1fr auto;gap:8px;align-items:end">{% csrf_token %}<input type="hidden" name="section" value="partner_open">
+    <label><small>Jenis akses</small><select class="pa-input" name="role">{% for key, label in partner_roles.items %}<option value="{{ key }}"{% if key == "admin" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label><small>Alasan (dicatat, terlihat oleh klien)</small><input class="pa-input" name="reason" maxlength="300" required minlength="5" placeholder="mis. bantu impor produk dan periksa invoice"></label>
+    <button class="pa-btn primary">Buka perusahaan ini</button>
+  </form>
+  {% endif %}
+
+  <div class="pa-grid half" style="margin-top:18px">
+    <div>
+      <h3 style="font-size:14px;margin:0 0 6px">Kesiapan pembukuan · {{ health.steps_done }}/{{ health.steps|length }}</h3>
+      <div class="pa-list">{% for s in health.steps %}<div class="pa-list-row"><span class="pa-pill {% if s.done %}ok{% else %}warn{% endif %}">{% if s.done %}Selesai{% else %}Belum{% endif %}</span><div class="grow"><b>{{ s.title }}</b><small>{{ s.hint }}</small></div>{% if partner_row and not s.done and s.url %}<a class="pa-btn sm ghost" href="{{ s.url }}{% if "?" in s.url %}&{% else %}?{% endif %}store={{ store.pk }}">{{ s.action|default:"Buka" }}</a>{% endif %}</div>{% endfor %}</div>
+    </div>
+    <div>
+      <h3 style="font-size:14px;margin:0 0 6px">Produk</h3>
+      {% with p=health.products %}
+      <div class="pa-list">
+        <div class="pa-list-row"><div class="grow"><b>{{ p.active }} produk aktif · {{ p.sizes }} varian</b><small>{{ p.inactive }} nonaktif · stok {{ p.units }} unit · nilai {{ p.value|rp }} · {% if p.books_started %}buku sudah berjalan{% else %}buku belum dimulai (stok bisa diubah tanpa jurnal){% endif %}</small></div></div>
+        {% if p.duplicates %}<div class="pa-list-row"><span class="pa-pill bad">Dobel</span><div class="grow"><b>{{ p.duplicates|length }} warna + ukuran tercatat dua kali</b><small>Stok {{ p.duplicate_units }} unit kemungkinan terhitung dua kali.{% for r in p.duplicates|slice:":4" %} {{ r.product.name }} {{ r.label }}: {% for v in r.variants %}{{ v.sku }} ({{ v.stock }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endfor %}{% if p.duplicates|length > 4 %} …{% endif %}</small></div></div>{% endif %}
+        {% if p.no_cost %}<div class="pa-list-row"><span class="pa-pill warn">{{ p.no_cost }}</span><div class="grow"><b>Tanpa harga pokok</b><small>HPP dan laba tidak bisa dihitung.</small></div>{% if partner_row %}<a class="pa-btn sm ghost" href="{{ p.url_no_cost }}&store={{ store.pk }}">Lengkapi</a>{% endif %}</div>{% endif %}
+        {% if p.no_price %}<div class="pa-list-row"><span class="pa-pill warn">{{ p.no_price }}</span><div class="grow"><b>Harga jual 0</b></div></div>{% endif %}
+        {% if p.no_category %}<div class="pa-list-row"><span class="pa-pill off">{{ p.no_category }}</span><div class="grow"><b>Tanpa kategori</b></div>{% if partner_row %}<a class="pa-btn sm ghost" href="{{ p.url_no_category }}&store={{ store.pk }}">Lengkapi</a>{% endif %}</div>{% endif %}
+        {% if p.no_photo %}<div class="pa-list-row"><span class="pa-pill off">{{ p.no_photo }}</span><div class="grow"><b>Tanpa foto</b></div></div>{% endif %}
+      </div>
+      {% endwith %}
+      <h3 style="font-size:14px;margin:14px 0 6px">Invoice penjualan</h3>
+      {% with i=health.invoices %}
+      <div class="pa-list">
+        <div class="pa-list-row"><div class="grow"><b>{{ i.count }} invoice · {{ i.total|rp }}</b><small>{% if i.last %}terakhir {{ i.last|date:"d M Y" }} · {% endif %}{{ i.open }} belum lunas ({{ i.overdue }} jatuh tempo) · {{ i.void }} batal · {{ i.opening }} saldo awal</small></div></div>
+        {% if i.drafts %}<div class="pa-list-row"><span class="pa-pill warn">{{ i.drafts }}</span><div class="grow"><b>Draft invoice belum diterbitkan</b></div>{% if partner_row %}<a class="pa-btn sm ghost" href="{{ i.url_drafts }}?store={{ store.pk }}">Buka</a>{% endif %}</div>{% endif %}
+      </div>
+      {% endwith %}
+    </div>
+  </div>
+
+  <div style="margin-top:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="font-size:14px;margin:0">Pemeriksaan pembukuan</h3>{% if checks_found is None %}<a class="pa-btn sm" href="?kontrol=1#akses">Jalankan pemeriksaan</a>{% endif %}</div>
+    {% if checks_found is not None %}<div class="pa-list">{% for c in checks_found %}<div class="pa-list-row"><span class="pa-pill {% if c.status == 'warn' %}warn{% elif c.status == 'info' %}off{% else %}bad{% endif %}">{{ c.status|upper }}</span><div class="grow"><b>{{ c.title }}</b><small>{{ c.summary }}</small>{% for item in c.items|slice:":5" %}<small>· {{ item }}</small>{% endfor %}</div></div>{% empty %}<p class="pa-empty">Semua pemeriksaan OK.</p>{% endfor %}</div>{% endif %}
+  </div>
+</section>
 
 <section class="pa-card" id="paket">
   <div class="pa-card-head"><div><h2>Paket</h2><p>Naikkan atau turunkan paket dengan satu klik. Periode berbayar yang berjalan tetap; pindah ke paket berbayar tanpa periode memulai periode dari hari ini. Tidak membuat tagihan.</p></div></div>

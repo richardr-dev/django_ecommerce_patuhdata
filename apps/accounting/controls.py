@@ -1098,6 +1098,23 @@ def merged_products(store, today, ledger):
         items=[f"{product.sku} · {product.name}: {units} unit" for product, units in rows[:10]])
 
 
+def duplicate_variants(store, today, ledger):
+    """Sizes entered twice under one product (an older row "Black 36 / 36" beside a newer "Black / 36"): each
+    holds its own stock, so the shelf and Persediaan count the same pairs twice. Found by colour + size, with
+    the size's own digits taken out of the colour name."""
+    from apps.catalog.variant_dupes import duplicate_sizes
+    rows = duplicate_sizes(store)
+    if not rows:
+        return Check("duplicate_variants", "Tidak ada ukuran yang tercatat dua kali", OK,
+            "Setiap warna dan ukuran punya satu SKU.")
+    return Check("duplicate_variants", "Ada ukuran yang tercatat dua kali", WARN,
+        f"{len(rows)} warna + ukuran punya lebih dari satu SKU aktif, jadi stoknya bisa terhitung dua kali. "
+        "Pastikan jumlah fisiknya, lalu jadikan 0 dan nonaktifkan SKU yang lama di halaman produk.",
+        url=reverse("merchant-entity-list", args=["products"]), action="Buka produk",
+        items=[f"{r['product'].name} · {r['label']}: " + ", ".join(f"{v.sku} (stok {v.stock})" for v in r["variants"])
+            for r in rows[:10]])
+
+
 def fixed_assets_tie(store, today, ledger):
     """Aset tetap 1600 and Akumulasi penyusutan 1690 against the register (bought here or brought in from the
     Saldo awal). Silent for a store with neither."""
@@ -1122,7 +1139,7 @@ CHECKS = [trial_balance, unposted_documents, invoice_vs_journal, invoice_open_ba
     marketplace_income, marketplace_unreleased, marketplace_double, pph_final_payable, income_tax_booked, ppn_settled, period_lock, budget_control, duplicate_bills, unusual_expenses,
     large_manual_journals, backdated_entries, voids_after_payment, invoice_numbering, withholding_tie, year_close_tie, grni_tie,
     delivered_tie, landed_cost_tie, supplier_advance_tie, lots_tie, intercompany_tie, negative_stock, purchase_orders_late, pos_receipts, pos_shifts, pos_voids,
-    pos_variance_trend, payroll_tie, commission_tie, marketplace_pph22_tie, merged_products, fixed_assets_tie]
+    pos_variance_trend, payroll_tie, commission_tie, marketplace_pph22_tie, merged_products, duplicate_variants, fixed_assets_tie]
 
 
 def run_checks(store, today):

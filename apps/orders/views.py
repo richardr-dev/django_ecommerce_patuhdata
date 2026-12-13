@@ -1045,6 +1045,7 @@ def _merchant_context(request, store, **context):
         "merchant_is_owner": store.owner_id == request.user.id,
         "merchant_store_url": store_url(store), "merchant_preview_url": preview_url(store),
         "pending_customers_count": pending_count,
+        "partner_visit": request.user.is_superuser and store.owner_id != request.user.id,
         **context}
 
 

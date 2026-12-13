@@ -6,6 +6,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.db import models
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils import timezone
 
 from .models import Organization, Store
 from .provisioning import InstallError, install
@@ -255,6 +257,19 @@ def platform_company(request, store_id):
         api_keys.set_access(store, section == "api_on", request.user, request.POST.get("note", "").strip())
         messages.success(request, f"API {store.name} {'diaktifkan' if section == 'api_on' else 'dimatikan'}.")
         return redirect("platform-company", store_id=store.pk)
+    elif section in ("partner_open", "partner_close"):
+        from . import partner_access
+        if section == "partner_close":
+            partner_access.close_access(store, request.user)
+            messages.success(request, f"Akses Anda ke {store.name} ditutup.")
+            return redirect("platform-company", store_id=store.pk)
+        try:
+            partner_access.open_access(store, request.user, request.POST.get("role", ""), request.POST.get("reason", ""))
+        except partner_access.PartnerAccessError as problem:
+            messages.error(request, str(problem))
+            return redirect(f"{reverse('platform-company', args=[store.pk])}#akses")
+        messages.success(request, f"Akses ke {store.name} dibuka. Anda sekarang bekerja di perusahaan ini.")
+        return redirect(f"{reverse('merchant-dashboard')}?store={store.pk}")
     elif section == "delete":
         try:
             name = service.delete_company(store, confirm=request.POST.get("confirm", ""), actor=request.user)
@@ -300,8 +315,11 @@ def platform_company(request, store_id):
     used = subscriptions.usage(store)
     cards = [{"plan": plan, "way": subscriptions.direction(current, plan),
         "impacts": subscriptions.impacts(store, plan, used)} for plan in plans + [None]]
+    from . import client_health, partner_access
     state = trial.trial_state(store)
     status_key, status_label = service.status(store, state)
+    health = client_health.build(store)
+    found = client_health.checks(store, timezone.localdate()) if request.GET.get("kontrol") == "1" else None
     return render(request, "platform/company.html", {"store": store, "error": error, "sub_error": sub_error,
         "active": "companies", "plan_cards": cards, "usage": used, "status_key": status_key,
         "status_label": status_label, "records": service.records(store),
@@ -310,6 +328,9 @@ def platform_company(request, store_id):
         **_api_state(store),
         "profile": TaxProfile.objects.filter(store=store).first(), "trial": state,
         "staff": StoreStaff.objects.filter(store=store).select_related("user").order_by("user__username"),
+        "health": health, "checks_found": found,
+        "partner_row": StoreStaff.objects.filter(store=store, user=request.user).first(),
+        "partner_roles": partner_access.ACCESS_KINDS, "is_owner_self": store.owner_id == request.user.pk,
         "post": request.POST if (error or sub_error) else None})
 
 

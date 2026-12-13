@@ -102,6 +102,7 @@
   </header>
 
   <main class="pd-main">
+    {% if partner_visit %}<div class="notice" role="status" style="margin-bottom:14px"><b>Anda membuka {{ merchant_store.name }} sebagai partner platform.</b> Setiap perubahan tercatat atas nama Anda di riwayat perusahaan ini. <a href="{% url 'platform-company' merchant_store.pk %}#akses" data-no-soft>Kembali ke Konsol partner</a> (tutup akses di sana bila sudah selesai).</div>{% endif %}
     {% if trial and not trial.expired and not trial.paid %}<div class="notice" role="status" style="margin-bottom:14px"><b>Uji coba gratis: {{ trial.days_left }} hari lagi</b> (sampai {{ trial.ends_at|date:"d F Y" }}). Setelah itu fitur terkunci sampai Anda <a href="{% url 'merchant-billing' %}">berlangganan</a>.{% if sales_contact.whatsapp_url %} Butuh bantuan? <a href="{{ sales_contact.whatsapp_url }}" target="_blank" rel="noopener" data-no-soft>Hubungi sales</a>.{% endif %}</div>{% endif %}
     {% if messages %}
     <div class="pd-messages">
