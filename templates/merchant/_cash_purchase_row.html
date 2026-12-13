@@ -1,4 +1,5 @@
-{% load books %}<tr><td><input type="text" name="sku[]" list="cp-catalog" class="cp-sku" value="{{ r.sku }}" placeholder="Nama, SKU, atau barcode" aria-label="Barang" autocomplete="off"><input type="hidden" name="description[]" class="cp-desc" value="{{ r.desc }}"><small class="cp-name">{{ r.desc }}</small></td>
+{% load books %}<tr><td><input type="text" name="sku[]" list="cp-catalog" class="cp-sku" value="{{ r.sku }}" placeholder="Nama, SKU, atau barcode" aria-label="Barang" autocomplete="off"><input type="hidden" name="description[]" class="cp-desc" value="{{ r.desc }}"><small class="cp-name">{{ r.desc }}</small>
+    <div class="cp-lot"{% if not r.lot and not r.expiry %} hidden{% endif %}><input type="text" name="lot[]" maxlength="60" value="{{ r.lot }}" placeholder="Lot (kosong: otomatis)" aria-label="Lot"><label>Kedaluwarsa <input type="date" name="expiry[]" value="{{ r.expiry }}" aria-label="Kedaluwarsa"></label></div></td>
   <td><input type="number" name="qty[]" value="{{ r.qty|default:'1' }}" min="1" step="1" class="qty-input num" aria-label="Jumlah"></td>
   <td><input type="text" name="unit_price[]" data-rupiah inputmode="numeric" value="{{ r.price }}" class="price-input num" placeholder="Harga" aria-label="Harga satuan"></td>
   <td class="num cp-line"><b class="line-total">{{ 0|rp }}</b></td>

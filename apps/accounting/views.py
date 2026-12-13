@@ -372,6 +372,21 @@ def merchant_bills(request):
     return render_partial(request, "merchant/bills.html", "merchant/_bills_table.html", context)
 
 
+def _posted_lots(post, bill):
+    """``{bill item id: (lot, expiry)}`` from the Terima barang dialog (``lot_<id>``, ``expiry_<id>``)."""
+    import datetime
+    lots = {}
+    for item in bill.items.filter(product__tracks_lots=True):
+        code, typed = post.get(f"lot_{item.pk}", "").strip(), post.get(f"expiry_{item.pk}", "")
+        try:
+            expiry = datetime.date.fromisoformat(typed) if typed else None
+        except ValueError:
+            raise PayableError(f"Tanggal kedaluwarsa {item.description} tidak terbaca.") from None
+        if code or expiry:
+            lots[item.pk] = (code, expiry)
+    return lots
+
+
 def _posted_bill_rows(request):
     """The item rows the person had typed, so a failed save does not make them start over."""
     from itertools import zip_longest
@@ -560,7 +575,7 @@ def merchant_bill_detail(request, bill_id):
             _bill_advance_action(request, store, bill, action)
         elif action == "receive":
             try:
-                received = receive_bill(bill, actor=request.user)
+                received = receive_bill(bill, actor=request.user, lots=_posted_lots(request.POST, bill))
                 messages.success(request, f"{received} unit barang masuk ke stok." if received
                     else "Tidak ada barang yang perlu diterima.")
             except PayableError as exc:
@@ -597,12 +612,15 @@ def merchant_bill_detail(request, bill_id):
     goods = [item for item in items if item.product_id]
     to_receive = sum((int(item.quantity) - item.received_quantity for item in goods
         if int(item.quantity) > item.received_quantity), 0)
+    lot_lines = [item for item in goods if item.product.tracks_lots and int(item.quantity) > item.received_quantity]
+    for item in lot_lines:
+        item.pending = int(item.quantity) - item.received_quantity
     return render(request, "merchant/bill_detail.html", _merchant_context(request, store,
         bill=bill, items=items, payments=payments, journal=journal, ledger_tie=ledger_tie, audit=audit_trail(store, bill),
         attachments=attachment_list(store, "bill", bill.pk), attach_kind="bill", attach_id=bill.pk,
         amount_paid=amount_paid, amount_due=amount_due, today=today,
         paid_pct=min(100, int(amount_paid * 100 / bill.total)) if bill.total else 0,
-        has_goods=bool(goods), to_receive=to_receive,
+        has_goods=bool(goods), to_receive=to_receive, lot_lines=lot_lines,
         payment_methods=[m for m in BillPayment.METHOD_CHOICES if m[0] != "advance"], banks=_banks(store), pph_kinds=PAYMENT_WITHHOLDING_KINDS,
         fx_open=_fx_open(bill), open_advances=open_advances, advance_left=advance_left,
         advance_suggest=min(open_advances[0].remaining, amount_due) if open_advances else 0,

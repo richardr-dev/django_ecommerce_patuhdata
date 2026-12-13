@@ -31,7 +31,8 @@ def method_for(bank_account):
 def buy_for_cash(store, *, supplier, lines, purchase_date, bank_account=None, warehouse=None,
         tax=Decimal(0), number="", notes="", actor=None):
     """``lines``: dicts with ``sku``, ``description``, ``qty`` (whole units) and ``unit_price``
-    (before PPN). Every line must be a product or variant in the catalog: an expense bought for
+    (before PPN), and for a product that tracks lots optionally ``lot`` and ``expiry`` (empty lot: one is made
+    from the purchase, as on a goods receipt). Every line must be a product or variant in the catalog: an expense bought for
     cash is "Biaya operasional", not this. ``bank_account`` None pays from Kas utama. Returns the
     paid bill."""
     if supplier is None:
@@ -54,7 +55,10 @@ def buy_for_cash(store, *, supplier, lines, purchase_date, bank_account=None, wa
         bill = create_bill(store, supplier=supplier, lines=lines, bill_date=purchase_date,
             due_date=purchase_date, number=number, tax=tax, category="1400",
             notes=(notes or "Beli tunai")[:300], actor=actor)
-        receive_bill(bill, warehouse=warehouse, actor=actor)
+        items = list(bill.items.order_by("id"))          # made in the order of ``lines``
+        lots = {item.pk: (line.get("lot") or "", line.get("expiry")) for item, line in zip(items, lines, strict=True)
+                if line.get("lot") or line.get("expiry")}
+        receive_bill(bill, warehouse=warehouse, actor=actor, lots=lots)
         pay_bill(bill, amount=bill.total, paid_on=purchase_date, method=method_for(bank_account),
             reference=number[:120], actor=actor, bank_account=bank_account)
     except PayableError as error:

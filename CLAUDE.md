@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2455 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2462 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1943,8 +1943,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     keeps or changes it; a duplicate goes back to otomatis. Units coming back to a sale's order line (void, edit,
     credit note) return to the lots that line drew (`_back_to_drawn`), and a buyer's return never counts as
     received (`receiving(returning=True)`). The lot prints as "Lot A · exp dd/mm/yyyy" (`InvoiceItem.lot_label`) on
-    the invoice page, PDF, buyer link and surat jalan. Not built: lots per warehouse, serial numbers, a lot field on Beli tunai and bill "Terima barang" (their units join the lot drawn
-    last, else `TANPA-LOT`; receive through Penerimaan barang to name the lot).
+    the invoice page, PDF, buyer link and surat jalan. **Beli tunai and a bill's "Terima barang" name the lot too** (2026-12-13, `LotOnPurchaseTests`):
+    `receive_bill(lots={bill item id: (code, expiry)})`; a tracked line without one gets `<bill no>-<yymmdd>-<item id>`
+    (never the lot drawn last); Beli tunai rows show Lot / Kedaluwarsa for a tracked item (`_catalog` sends `lots`,
+    posted `lot[]` / `expiry[]`), the bill page's "Terima barang" opens `receive-dialog` with `lot_<id>` / `expiry_<id>`
+    per tracked line when there is one; Impor tagihan with "Terima barang" gets the made codes.
+    Not built: lots per warehouse, serial numbers.
 - **The product is the books; the online shop is one optional sales channel** (decided 2026-11-16). What a
   partner installs is a *Perusahaan* (PT, CV, UD, distributor, personal trading business): say "perusahaan" on
   screen wherever the business is meant, and "toko online" only for the storefront. Code keeps `Store`,

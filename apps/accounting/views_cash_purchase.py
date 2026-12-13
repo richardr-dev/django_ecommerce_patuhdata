@@ -24,20 +24,22 @@ SCOPE = "cash_purchase"
 def _catalog(store):
     """What can be bought: every active product and variant with its SKU, last cost and barcode,
     for the picker (a scanned barcode resolves to its SKU in the browser)."""
-    items = [{"sku": p.sku, "name": p.name, "cost": str(p.cost_price or 0), "barcode": ""}
+    items = [{"sku": p.sku, "name": p.name, "cost": str(p.cost_price or 0), "barcode": "", "lots": p.tracks_lots}
         for p in Product.objects.filter(store=store, is_active=True, is_digital=False).exclude(sku="")
-            .only("sku", "name", "cost_price").order_by("name")]
+            .only("sku", "name", "cost_price", "tracks_lots").order_by("name")]
     items += [{"sku": v.sku, "name": f"{v.product.name} · {v.name}",
-        "cost": str(v.cost_price or v.product.cost_price or 0), "barcode": v.barcode}
+        "cost": str(v.cost_price or v.product.cost_price or 0), "barcode": v.barcode, "lots": v.product.tracks_lots}
         for v in ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True)
             .exclude(sku="").select_related("product").order_by("product__name", "name")]
     return items
 
 
 def _rows(post):
-    rows = [{"sku": sku.strip(), "desc": desc.strip(), "qty": qty, "price": price}
-        for sku, desc, qty, price in zip_longest(post.getlist("sku[]"), post.getlist("description[]"),
-            post.getlist("qty[]"), post.getlist("unit_price[]"), fillvalue="")]
+    rows = [{"sku": sku.strip(), "desc": desc.strip(), "qty": qty, "price": price, "lot": lot.strip()[:60],
+             "expiry": expiry}
+        for sku, desc, qty, price, lot, expiry in zip_longest(post.getlist("sku[]"), post.getlist("description[]"),
+            post.getlist("qty[]"), post.getlist("unit_price[]"), post.getlist("lot[]"), post.getlist("expiry[]"),
+            fillvalue="")]
     return [row for row in rows if row["sku"] or row["desc"] or row["price"]]
 
 
@@ -52,7 +54,12 @@ def _lines(rows):
             qty, price = Decimal(row["qty"] or "0"), _amount(row["price"])
         except InvalidOperation:
             raise CashPurchaseError(f"Jumlah atau harga {row['desc'] or row['sku']} tidak terbaca.") from None
-        lines.append({"sku": row["sku"], "description": row["desc"], "qty": qty, "unit_price": price})
+        try:
+            expiry = datetime.date.fromisoformat(row["expiry"]) if row["expiry"] else None
+        except ValueError:
+            raise CashPurchaseError(f"Tanggal kedaluwarsa {row['desc'] or row['sku']} tidak terbaca.") from None
+        lines.append({"sku": row["sku"], "description": row["desc"], "qty": qty, "unit_price": price,
+            "lot": row["lot"], "expiry": expiry})
     return lines
 
 

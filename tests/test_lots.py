@@ -124,6 +124,48 @@ class ReceiptFormLotTests(LotTests):
         self.assertContains(self.client.get(reverse("merchant-goods-receipt", args=[receipt.pk])), "Lot E-1")
 
 
+class LotOnPurchaseTests(LotTests):
+    """Beli tunai and a bill's "Terima barang" name the lot as a goods receipt does (2026-12-13): before, their units
+    joined the lot drawn last (or TANPA-LOT), so a recall could not find them."""
+
+    def test_beli_tunai_names_the_lot_and_its_expiry(self):
+        self.client.force_login(self.owner)
+        self.client.post(reverse("merchant-cash-purchase"), {"supplier_id": str(self.supplier.pk), "idem": "c1",
+            "purchase_date": self.today.isoformat(), "sku[]": ["SUSU", "KBL", "SUSU"],
+            "description[]": ["Susu UHT", "Kabel", "Susu UHT"], "qty[]": ["12", "1", "4"],
+            "unit_price[]": ["12000", "60000", "12000"], "lot[]": ["C-9", "ignored", ""],
+            "expiry[]": ["2027-05-01", "", ""]})
+        self.assertEqual((self.lot("C-9").quantity, self.lot("C-9").expiry_date.isoformat()), (12, "2027-05-01"))
+        made = StockLot.objects.filter(product=self.susu).exclude(code__in=["A", "B", "C-9"]).get()
+        self.assertEqual(made.quantity, 4)                  # an empty lot is made from the purchase, not B
+        self.assertEqual(self.lot("B").quantity, 20)
+        self.assertFalse(StockLot.objects.filter(product=self.kabel).exists())
+        self.assertContains(self.client.get(reverse("merchant-cash-purchase")), '"lots": true')
+        self.assertEqual(self.status(), "ok")
+
+    def test_terima_barang_on_a_bill_asks_for_the_lot(self):
+        from apps.accounting.payables import create_bill
+        bill = create_bill(self.store, supplier=self.supplier, number="TG-5", bill_date=self.today,
+            lines=[{"description": "Susu UHT", "sku": "SUSU", "qty": D(10), "unit_price": D(12_000)},
+                   {"description": "Susu UHT", "sku": "SUSU", "qty": D(5), "unit_price": D(12_000)},
+                   {"description": "Kabel", "sku": "KBL", "qty": D(2), "unit_price": D(60_000)}])
+        first, second, _kabel = bill.items.order_by("id")
+        self.client.force_login(self.owner)
+        url = reverse("merchant-bill-detail", args=[bill.pk])
+        page = self.client.get(url)
+        self.assertContains(page, 'id="receive-dialog"')
+        self.assertContains(page, f'name="lot_{first.pk}"')
+        self.assertNotContains(page, f'name="lot_{_kabel.pk}"')
+        bad = self.client.post(url, {"action": "receive", f"expiry_{first.pk}": "2027-13-45"}, follow=True)
+        self.assertContains(bad, "tidak terbaca")
+        self.assertEqual(bill.items.get(pk=first.pk).received_quantity, 0)
+        self.client.post(url, {"action": "receive", f"lot_{first.pk}": "D-1", f"expiry_{first.pk}": "2027-02-01"})
+        self.assertEqual((self.lot("D-1").quantity, self.lot("D-1").expiry_date.isoformat()), (10, "2027-02-01"))
+        self.assertEqual(self.lot(f"TG-5-{self.today:%y%m%d}-{second.pk}").quantity, 5)
+        self.assertEqual(self.held()["B"], 20)
+        self.assertEqual(self.status(), "ok")
+
+
 class ExpiredLotTests(LotTests):
     def test_an_expired_lot_is_drawn_only_when_nothing_else_is_left(self):
         create_receipt(self.store, supplier=self.supplier, received_on=self.today, lines=[{"sku": "SUSU", "qty": 4,

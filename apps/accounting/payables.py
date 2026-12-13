@@ -5,6 +5,7 @@ debt out of the bank. Voiding reverses the entry instead of deleting it."""
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.utils import timezone
 
 from .ledger import (
     CASH,
@@ -95,11 +96,16 @@ def _find_goods(store, sku):
 
 
 @transaction.atomic
-def receive_bill(bill, *, warehouse=None, actor=None):
+def receive_bill(bill, *, warehouse=None, actor=None, lots=None):
     """Terima barang: put the goods a bill bought on the shelf and fold their cost into each
     item's average cost. Lines already received are skipped, so it is safe to repeat.
-    Returns the number of units received."""
+    ``lots`` ``{bill item id: (code, expiry date or None)}``: the lot each line of a product that tracks lots joins
+    (``orders/lots.py``); a line without one gets ``<bill number>-<yymmdd>-<n>``, as a goods receipt does, so the
+    units never fall into the lot drawn last. Returns the number of units received."""
+    from apps.orders.lots import receiving
     from apps.orders.stock import StockError, receive_goods
+
+    lots = lots or {}
 
     bill = Bill.objects.select_for_update().get(pk=bill.pk)
     if bill.status in UNPOSTED_STATUSES:
@@ -118,11 +124,19 @@ def receive_bill(bill, *, warehouse=None, actor=None):
         if pending <= 0:
             continue
         unit_cost = (item.unit_price * (1 + uplift)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        code, expiry = lots.get(item.pk) or ("", None)
+        code = (code or "").strip()[:60]
+        if item.product.tracks_lots and not code:
+            today = timezone.localdate()
+            code = f"{(bill.number or 'TG').replace(' ', '')[:40]}-{today:%y%m%d}-{item.pk}"
+        if expiry and not item.product.tracks_lots:
+            expiry = None
         try:
-            receive_goods(store=bill.store, product=item.product, variant=item.variant,
-                quantity=pending, unit_cost=unit_cost, warehouse=warehouse, actor=actor,
-                reason=f"Barang masuk dari {bill.supplier.name} {bill.number}".strip(),
-                source=("bill", bill.pk))
+            with receiving(code if item.product.tracks_lots else "", expiry):
+                receive_goods(store=bill.store, product=item.product, variant=item.variant,
+                    quantity=pending, unit_cost=unit_cost, warehouse=warehouse, actor=actor,
+                    reason=f"Barang masuk dari {bill.supplier.name} {bill.number}".strip(),
+                    source=("bill", bill.pk))
         except StockError as error:
             raise PayableError(str(error)) from error
         item.received_quantity += pending

@@ -23,7 +23,7 @@
         </div>
       </div></section>
 
-    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Barang yang dibeli</h2><p>Ketik nama, SKU, atau pindai barcode. Harga terisi dari harga pokok terakhir; ubah sesuai nota.</p></div></div></header>
+    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Barang yang dibeli</h2><p>Ketik nama, SKU, atau pindai barcode. Harga terisi dari harga pokok terakhir; ubah sesuai nota. Barang yang dilacak lotnya meminta Lot dan Kedaluwarsa.</p></div></div></header>
       <div><table class="editor cp-items"><thead><tr><th>Barang</th><th class="num cp-qty">Jumlah</th><th class="num cp-price">Harga satuan</th><th class="num cp-total">Total</th><th class="cp-x"></th></tr></thead>
         <tbody id="cp-body">
         {% for r in rows %}{% include "merchant/_cash_purchase_row.html" with r=r %}{% empty %}{% include "merchant/_cash_purchase_row.html" with r=blank %}{% endfor %}
@@ -75,6 +75,8 @@
     var item = bySku[key.toLowerCase()] || byCode[key] || byName[key.toLowerCase()];
     row.querySelector(".cp-name").textContent = item ? item.name : (key ? "Tidak ada di katalog" : "");
     row.querySelector(".cp-name").classList.toggle("cp-missing", !item && !!key);
+    var lot = row.querySelector(".cp-lot");
+    if (lot) lot.hidden = !(item && item.lots);   // lot and expiry only for an item that tracks lots
     if (!item) return;
     input.value = item.sku;
     row.querySelector(".cp-desc").value = item.name;
@@ -114,6 +116,7 @@
 </script>
 <style>
 .cp-name{display:block;margin-top:4px;font-size:12px;color:var(--ds-muted)}.cp-name.cp-missing{color:#C92A2A}
+.cp-lot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-size:12px;color:var(--ds-muted)}.cp-lot input[type=text]{max-width:170px}.cp-lot label{display:inline-flex;gap:6px;align-items:center}
 #cp-form .dp-card-body .field-row + .field-row,#cp-form .dp-card-body .field + .field{margin-top:14px}
 .cp-items{table-layout:fixed;width:100%}.cp-items input{width:100%;min-width:0}
 .cp-items .cp-qty{width:84px}.cp-items .cp-price{width:140px}.cp-items .cp-total{width:128px}.cp-items .cp-x{width:40px}

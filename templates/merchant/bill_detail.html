@@ -23,9 +23,10 @@
     {% endif %}
     {% if bill.status != 'void' and bill.status != 'draft' and not bill.is_opening and not bill.currency %}<a class="btn" href="{% url 'merchant-debit-note-new' %}?bill={{ bill.id }}">{% icon "truck" %} Retur ke supplier</a>{% endif %}
     {% if bill.status != 'void' and to_receive %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="receive">
+    {% if lot_lines %}<button type="button" class="btn" data-open="receive-dialog">{% icon "box" %} Terima barang ({{ to_receive }})</button>
+    {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="receive">
       <button type="submit" class="btn">{% icon "box" %} Terima barang ({{ to_receive }})</button>
-    </form>
+    </form>{% endif %}
     {% endif %}
     {% if bill.status != 'void' %}
     <details class="dp-more">
@@ -197,6 +198,23 @@
       <p class="dp-help">Tidak ada uang yang keluar: utang ke {{ bill.supplier.name }} berkurang dan uang muka yang dibayar sebelumnya terpakai (Utang usaha / Uang muka pembelian).</p>
     </div>
     <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Pakai uang muka</button></footer>
+  </form>
+</dialog>
+{% endif %}
+
+{% if lot_lines %}
+<dialog id="receive-dialog" class="pd-dialog" aria-labelledby="rcv-title">
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="receive">
+    <header><h2 id="rcv-title">Terima barang</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <p class="dp-help">{{ to_receive }} unit masuk stok. Barang di bawah dilacak lotnya: isi nomor lot dan tanggal kedaluwarsa dari kemasan. Lot kosong: dibuat otomatis dari nomor tagihan.</p>
+      {% for item in lot_lines %}<div class="field-row">
+        <label class="field"><span>Lot · {{ item.description }} ({{ item.pending }})</span><input name="lot_{{ item.pk }}" maxlength="60"></label>
+        <label class="field"><span>Kedaluwarsa</span><input type="date" name="expiry_{{ item.pk }}"></label>
+      </div>{% endfor %}
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">Terima barang</button></footer>
   </form>
 </dialog>
 {% endif %}
