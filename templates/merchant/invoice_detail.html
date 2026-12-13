@@ -325,6 +325,7 @@
     <div>
       {% if money_payment_count %}<div class="notice warn">{% icon "alert" %}<span>Invoice ini sudah punya {{ money_payment_count }} pembayaran. Batalkan pembayarannya dulu di Riwayat, baru invoice bisa dibatalkan.</span></div>{% endif %}
       <p class="dp-help">Invoice yang sudah terbit tidak dihapus. Pembatalan membalik penjualan, PPN, HPP, dan stoknya di pembukuan; nomornya tetap tercatat sebagai batal.</p>
+      {% if not money_payment_count and invoice.status == 'paid' %}<div class="notice">{% icon "cash" %}<span>Invoice ini lunas saat terbit, jadi uang yang tercatat masuk ikut dibatalkan di Kas &amp; bank. Bila hanya salah ketik, biarkan <b>Terbitkan ulang</b> tercentang: penggantinya mencatat uangnya lagi. Bila penjualannya batal, kembalikan uangnya ke pembeli.</span></div>{% endif %}
       <label class="field"><span>Alasan pembatalan</span><input type="text" name="reason" required minlength="5" maxlength="300" placeholder="Contoh: salah harga, diterbitkan ulang"></label>
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" name="reissue" value="1" id="void-reissue" checked style="width:16px;height:16px;margin-top:2px;accent-color:var(--ds-primary)"><span><b>Terbitkan ulang</b>: setelah dibatalkan, buka salinannya untuk diperbaiki dan disimpan sebagai invoice baru (nomor baru, menunjuk ke invoice ini).</span></label>
     </div>

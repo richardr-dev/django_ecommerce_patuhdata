@@ -749,14 +749,36 @@
     document.getElementById("cust-chip").style.display = "flex";
     q.value = ""; box.hidden = true;
   }
+  var found = [], picked = -1, pickWhenFound = false;
+  function mark(i) {
+    picked = i;
+    Array.prototype.forEach.call(box.querySelectorAll("a"), function (a, n) {
+      a.classList.toggle("is-selected", n === i); a.setAttribute("aria-selected", n === i ? "true" : "false");
+    });
+  }
+  // Enter picks the highlighted customer (else the first match) and never submits the invoice; ↑ ↓ move.
+  q.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!found.length) return;
+      e.preventDefault(); box.hidden = false;
+      mark(e.key === "ArrowDown" ? Math.min(picked + 1, found.length - 1) : Math.max(picked - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (found.length && !box.hidden) applyCustomer(found[Math.max(picked, 0)]);
+      else if (q.value.trim().length >= 2) pickWhenFound = true;   // the search is still on its way
+    } else if (e.key === "Escape") { box.hidden = true; }
+  });
   q.addEventListener("input", function () {
     clearTimeout(timer);
+    found = []; picked = -1; pickWhenFound = false;
     var text = q.value.trim();
     if (text.length < 2) { box.hidden = true; return; }
     timer = setTimeout(function () {
       fetch("{% url 'merchant-customer-search' %}?q=" + encodeURIComponent(text){% if merchant_stores|length > 1 %} + "&store={{ merchant_store.id }}"{% endif %}, {credentials: "same-origin"})
         .then(function (r) { return r.json(); }).then(function (data) {
+          if (q.value.trim() !== text) return;   // an older answer for text already changed
           box.innerHTML = "";
+          found = data.results || []; picked = -1;
           (data.results || []).forEach(function (c) {
             var a = document.createElement("a"); a.href = "#"; a.setAttribute("role", "option");
             var t = document.createElement("span"); t.textContent = c.label || c.name;
@@ -771,6 +793,7 @@
             box.appendChild(none);
           }
           box.hidden = false;
+          if (pickWhenFound && found.length) { pickWhenFound = false; applyCustomer(found[0]); }
         });
     }, 200);
   });

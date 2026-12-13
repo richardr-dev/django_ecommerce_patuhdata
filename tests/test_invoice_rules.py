@@ -248,6 +248,15 @@ class BackdateAndCustomerTests(Base):
             "product[]": [str(self.kabel.pk)], "description[]": [""], "qty[]": ["1"], "unit_price[]": ["100000"],
             "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""]}, follow=True)
 
+    def test_the_void_dialog_of_a_sale_paid_at_issue_says_its_money_goes_too(self):
+        self.post(self.owner, credit=False, customer=self.customer, idem="paid-void")
+        invoice = Invoice.objects.get()
+        self.assertEqual(invoice.status, Invoice.STATUS_PAID)
+        page = self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk]))
+        self.assertContains(page, "lunas saat terbit")
+        # Satu invoice: Enter in the customer search picks a customer and never submits the invoice.
+        self.assertContains(self.client.get(reverse("merchant-invoice-new")), "pickWhenFound")
+
     def test_a_back_dated_invoice_needs_a_manager(self):
         response = self.post(self.clerk, days_ago=10, customer=self.customer)
         self.assertContains(response, "lebih dari batas 7 hari")
