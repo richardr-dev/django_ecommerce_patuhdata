@@ -73,6 +73,49 @@ class PartnerAccessTests(TestCase):
         page = self.client.get(self.page + "?kontrol=1")
         self.assertContains(page, "warna + ukuran tercatat dua kali")
         self.assertContains(page, "Ada ukuran yang tercatat dua kali")
+        self.assertContains(page, "perlu dicek")
         old.is_active = False
         old.save()
         self.assertEqual(duplicate_variants(self.store, timezone.localdate(), {}).status, "ok")
+
+
+class ConsoleOnboardingTests(TestCase):
+    def setUp(self):
+        self.partner = User.objects.create_superuser("partner@x.id", "partner@x.id", "pw-partner-1")
+        self.client = Client()
+        self.client.force_login(self.partner)
+        self.store = install(store_name="Klien Baju", slug="klien-baju", owner_name="Pemilik",
+            owner_phone="081200000072")["store"]
+
+    def test_dashboard_and_list_show_onboarding_and_open_access(self):
+        home = self.client.get(reverse("platform-home"))
+        self.assertContains(home, "Onboarding klien")
+        self.assertContains(home, "Klien Baju")
+        self.assertContains(home, "Perlu bantuan onboarding")
+        self.assertContains(self.client.get(reverse("platform-companies")), "Onboarding")
+        self.client.post(reverse("platform-company", args=[self.store.pk]),
+            {"section": "partner_open", "role": "accountant", "reason": "cek data awal"})
+        home = self.client.get(reverse("platform-home"))
+        self.assertContains(home, "Akses partner terbuka")
+        reply = self.client.post(reverse("platform-company", args=[self.store.pk]),
+            {"section": "partner_close", "next": "home"})
+        self.assertRedirects(reply, reverse("platform-home"), fetch_redirect_response=False)
+        self.assertFalse(StoreStaff.objects.filter(store=self.store, user=self.partner).exists())
+
+    def test_company_page_opens_without_a_tax_profile(self):
+        from apps.tax.models import TaxProfile
+        TaxProfile.objects.filter(store=self.store).delete()
+        page = self.client.get(reverse("platform-company", args=[self.store.pk]))
+        self.assertEqual(page.status_code, 200)
+
+    def test_add_a_client_user_from_the_company_page(self):
+        url = reverse("platform-company", args=[self.store.pk])
+        page = self.client.post(url, {"section": "add_user", "name": "Sari", "contact": "sari@klien.id",
+            "role": "finance"})
+        self.assertContains(page, "ditambahkan ke")
+        self.assertEqual(StoreStaff.objects.get(store=self.store, user__username="sari@klien.id").role, "finance")
+        # The partner's own account is never added this way: the page says where access is opened instead.
+        page = self.client.post(url, {"section": "add_user", "name": "Saya", "contact": "partner@x.id",
+            "role": "admin"})
+        self.assertContains(page, "Akses partner")
+        self.assertFalse(StoreStaff.objects.filter(store=self.store, user=self.partner).exists())

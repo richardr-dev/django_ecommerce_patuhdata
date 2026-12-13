@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2467 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2468 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1572,6 +1572,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   office, and on `?kontrol=1` every books check that is not OK. **`controls.duplicate_variants`** (WARN,
   `catalog/variant_dupes.duplicate_sizes`): one product's active sizes with the same colour + size (+ other
   attributes), the size's own digits taken out of the colour name, so "Black 36 / 36" next to "Black / 36" is found.
+  **On the Konsol** (2026-12-13, user: "add this to the superadmin dashboard… update all the superadmin so that it
+  functions well"; `ConsoleOnboardingTests`): Ringkasan has the card "Onboarding klien" (`client_health.overview`:
+  steps done, next step, products / without HPP, invoices / last date, ukuran dobel, last AuditLog, Bantu / Masuk;
+  least ready first; tile "Perlu bantuan onboarding") and "Akses partner terbuka" (every superuser's open row, Tutup
+  for one's own, `next=home`); Perusahaan has columns Onboarding / Produk / Invoice and "Bantu onboarding" in the row
+  menu; the company page's Pengguna card adds a client user (`section=add_user` → `platform_users.create_user`, invite
+  link shown) and the books checks show WARN/FAIL with a summary and fold INFO. A superuser is never added as a user
+  (`platform_users.PARTNER_HINT` points to Akses partner). A company without a `TaxProfile` opened a 500 on its
+  Konsol page (filter argument on None); the view now passes an unsaved `TaxProfile(store=store)`. Every Konsol page
+  and form (1.561 posts, typed and junk) was crawled locally without an error page after these fixes.
 - **API integrasi** (2026-12-04, user decision: for client integrations, read-only first; `apps/api` (app label
   `books_api`), DRF, `/books/api/v1/` (the shop's `/api/` is a different, switched-off API); tests
   `tests/test_books_api.py`). **Who may use it** (2026-12-05, user: "not everyone can access this API"), all checked

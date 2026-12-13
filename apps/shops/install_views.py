@@ -86,7 +86,7 @@ def partner_install(request):
         values["trial_days"] = str(default_days) if default_days else ""
     values["is_pkp"] = request.POST.get("is_pkp") == "1"
     if request.method == "POST":
-        organization = Organization.objects.filter(pk=values["organization"] or 0).first()
+        organization = (Organization.objects.filter(pk=values["organization"]).first() if values["organization"].isdigit() else None)
         try:
             result = install(store_name=values["store_name"], slug=values["slug"], owner_name=values["owner_name"],
                 owner_email=values["owner_email"], owner_phone=values["owner_phone"],
@@ -234,7 +234,7 @@ def platform_company(request, store_id):
         messages.error(request, "Halaman perusahaan hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
     store = get_object_or_404(Store.objects.select_related("owner", "organization"), pk=store_id)
-    error, sub_error = "", ""
+    error, sub_error, user_error, invite = "", "", "", None
     section = request.POST.get("section", "") if request.method == "POST" else ""
     if section == "change_plan":
         from apps.billing import platform_subscriptions as subscriptions
@@ -262,6 +262,8 @@ def platform_company(request, store_id):
         if section == "partner_close":
             partner_access.close_access(store, request.user)
             messages.success(request, f"Akses Anda ke {store.name} ditutup.")
+            if request.POST.get("next") == "home":
+                return redirect("platform-home")
             return redirect("platform-company", store_id=store.pk)
         try:
             partner_access.open_access(store, request.user, request.POST.get("role", ""), request.POST.get("reason", ""))
@@ -270,6 +272,17 @@ def platform_company(request, store_id):
             return redirect(f"{reverse('platform-company', args=[store.pk])}#akses")
         messages.success(request, f"Akses ke {store.name} dibuka. Anda sekarang bekerja di perusahaan ini.")
         return redirect(f"{reverse('merchant-dashboard')}?store={store.pk}")
+    elif section == "add_user":
+        from . import platform_users
+        try:
+            person, created, link = platform_users.create_user(name=request.POST.get("name", ""),
+                contact=request.POST.get("contact", ""), store=store, role=request.POST.get("role", ""),
+                actor=request.user)
+        except platform_users.PlatformUserError as problem:
+            user_error = str(problem)
+        else:
+            invite = {"user": person, "link": link, "created": created, "emailed": _email_invite(person, link),
+                "store": store}
     elif section == "delete":
         try:
             name = service.delete_company(store, confirm=request.POST.get("confirm", ""), actor=request.user)
@@ -291,7 +304,7 @@ def platform_company(request, store_id):
         else:
             messages.success(request, "Langganan disimpan.")
             return redirect("platform-company", store_id=store.pk)
-    elif request.method == "POST":
+    elif request.method == "POST" and section in ("", "company"):
         post = request.POST
         try:
             service.update_company(store, name=post.get("name", ""), support_email=post.get("support_email", ""),
@@ -326,9 +339,10 @@ def platform_company(request, store_id):
         "subscription": subscription, "plans": plans,
         "logs": store.platform_logs.all()[:15],
         **_api_state(store),
-        "profile": TaxProfile.objects.filter(store=store).first(), "trial": state,
+        "profile": TaxProfile.objects.filter(store=store).first() or TaxProfile(store=store), "trial": state,
         "staff": StoreStaff.objects.filter(store=store).select_related("user").order_by("user__username"),
-        "health": health, "checks_found": found,
+        "health": health, "checks_found": found, "user_error": user_error, "invite": invite,
+        "staff_roles": StoreStaff._meta.get_field("role").choices,
         "partner_row": StoreStaff.objects.filter(store=store, user=request.user).first(),
         "partner_roles": partner_access.ACCESS_KINDS, "is_owner_self": store.owner_id == request.user.pk,
         "post": request.POST if (error or sub_error) else None})
@@ -436,7 +450,12 @@ def platform_companies(request):
         rows = [company for company in rows if company.status_key == status]
     plans = list(Plan.objects.order_by("sort_order", "price_monthly"))
     plan_name = "tanpa paket" if plan == "-" else next((p.name for p in plans if p.code == plan), plan)
-    return render(request, "platform/companies.html", {"companies": rows[:200], "q": query, "plan": plan,
+    from . import client_health
+    rows = rows[:200]
+    health = client_health.overview(rows, request.user)
+    for company in rows:
+        company.health = health[company.pk]
+    return render(request, "platform/companies.html", {"companies": rows, "q": query, "plan": plan,
         "plan_name": plan_name, "status": status, "plans": plans, "total": sum(counts.values()),
         "status_counts": [(key, label, counts[key]) for key, label in service.STATUSES], "active": "companies"})
 
@@ -449,7 +468,7 @@ def platform_home(request):
     if not request.user.is_superuser:
         messages.error(request, "Konsol partner hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
-    return render(request, "platform/home.html", {"d": platform_dashboard.build(), "active": "home"})
+    return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user), "active": "home"})
 
 
 @login_required(login_url="/login/")

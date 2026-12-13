@@ -21,17 +21,21 @@
     <a class="pa-chip{% if plan == '-' %} on{% endif %}" href="?plan=-{% if q %}&q={{ q|urlencode }}{% endif %}{% if status %}&status={{ status }}{% endif %}">Tanpa paket</a>
   </div></div>
 
-  <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Pemilik</th><th>Paket</th><th>Status</th><th>Berakhir</th><th class="actions">Tindakan</th></tr></thead><tbody>
+  <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Pemilik</th><th>Paket</th><th>Status</th><th>Onboarding</th><th class="num">Produk</th><th class="num">Invoice</th><th>Berakhir</th><th class="actions">Tindakan</th></tr></thead><tbody>
   {% for s in companies %}<tr data-href="{% url 'platform-company' s.pk %}">
     <td><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.slug }}{% if s.legal %} · {{ s.legal }}{% endif %}</small></td>
     <td>{{ s.owner.get_full_name|default:s.owner.username }}<small>{{ s.owner.email|default:s.owner.username }}</small></td>
     <td>{% if s.subscription %}<b>{{ s.subscription.plan.name }}</b>{% if s.subscription.renew_months == 12 %}<small>tahunan</small>{% else %}<small>bulanan</small>{% endif %}{% else %}<span class="pa-pill plain off">Tanpa paket</span>{% endif %}</td>
-    <td><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span></td>
+    <td><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span>{% if s.health.access %}<small>akses partner terbuka</small>{% endif %}</td>
+    <td>{% with h=s.health %}<div class="pa-progress" data-tip="{{ h.done }} dari {{ h.steps }} langkah"><span class="pa-bar"><i style="width:{{ h.pct|stringformat:'s' }}%"></i></span><b>{{ h.done }}/{{ h.steps }}</b></div>{% if h.duplicates %}<small>{{ h.duplicates }} ukuran dobel</small>{% elif h.next %}<small>{{ h.next }}</small>{% endif %}{% endwith %}</td>
+    <td class="num"><b>{{ s.health.products }}</b>{% if s.health.no_cost %}<small>{{ s.health.no_cost }} tanpa HPP</small>{% endif %}</td>
+    <td class="num"><b>{{ s.health.invoices }}</b>{% if s.health.last_invoice %}<small>{{ s.health.last_invoice|date:"d M Y" }}</small>{% endif %}</td>
     <td>{% if s.trial %}{{ s.trial.ends_at|date:"d M Y" }}{% else %}<small>—</small>{% endif %}</td>
     <td class="actions">
       <a class="pa-btn sm" href="{% url 'platform-company' s.pk %}#paket">Ubah paket</a>
       <details class="pa-menu"><summary class="pa-btn sm" aria-label="Tindakan lain untuk {{ s.name }}">⋯</summary><div class="pa-menu-pop">
         <a href="{% url 'platform-company' s.pk %}">Buka detail</a>
+        {% if s.health.access %}<a href="{% url 'merchant-dashboard' %}?store={{ s.pk }}">Masuk ke back office</a>{% else %}<a href="{% url 'platform-company' s.pk %}#akses">Bantu onboarding (buka akses)</a>{% endif %}
         <div class="pa-menu-label">Masa uji coba</div>
         <form method="post" class="pa-inline">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}"><input type="hidden" name="trial_action" value="set">
           <input type="date" name="date" value="{{ s.trial.ends_at|date:'Y-m-d' }}" aria-label="Tanggal akhir uji coba {{ s.name }}" required><button>Atur tanggal</button></form>
@@ -44,7 +48,7 @@
           <button name="action" value="activate">Aktifkan lagi</button>{% endif %}</form>
       </div></details>
     </td></tr>
-  {% empty %}<tr><td colspan="6"><p class="pa-empty">{% if q or status or plan %}Tidak ada perusahaan yang cocok dengan filter.{% else %}Belum ada perusahaan. <a href="{% url 'partner-install' %}">Pasang perusahaan pertama</a>.{% endif %}</p></td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="9"><p class="pa-empty">{% if q or status or plan %}Tidak ada perusahaan yang cocok dengan filter.{% else %}Belum ada perusahaan. <a href="{% url 'partner-install' %}">Pasang perusahaan pertama</a>.{% endif %}</p></td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endblock %}

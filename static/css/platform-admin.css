@@ -78,7 +78,7 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
 .pa-grid { display: grid; gap: 20px; }
 .pa-grid.two { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .pa-grid.half { grid-template-columns: 1fr 1fr; }
-.pa-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.pa-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .ln a.pa-tile, .pa-tile { display: block; padding: 16px 18px; background: #fff; border: 1px solid var(--pa-line); border-radius: 14px; color: var(--pa-ink); text-decoration: none; }
 .ln a.pa-tile:hover { border-color: var(--pa-blue); text-decoration: none; }
 .pa-tile span { display: block; color: var(--pa-muted); font-size: 12px; font-weight: 600; }
@@ -224,4 +224,20 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
   .pa-content { padding: 18px 14px 48px; }
   .pa-dl { grid-template-columns: 1fr; }
   .pa-danger-row { flex-direction: column; align-items: flex-start; }
+}
+
+/* Onboarding klien (Ringkasan, Perusahaan) */
+.pa-progress { display: grid; grid-template-columns: minmax(70px, 120px) auto; align-items: center; gap: 8px; }
+.pa-progress b { font-size: 12px; font-variant-numeric: tabular-nums; }
+.pa-onb td .pa-pill { margin: 1px 0; }
+.pa-onb td:nth-child(2) { min-width: 190px; }
+.pa-fold > summary { list-style: none; cursor: pointer; width: max-content; }
+.pa-fold > summary::-webkit-details-marker { display: none; }
+.pa-table td.num small, .pa-table td.num b { white-space: nowrap; }
+@media (max-width: 1000px) { .pa-grid.two, .pa-grid.half { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .pa-list-row { flex-wrap: wrap; }
+  .pa-list-row .grow { flex-basis: calc(100% - 52px); }
+  .pa-card-head { flex-wrap: wrap; }
+  #akses form[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
 }

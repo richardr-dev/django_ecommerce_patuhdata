@@ -65,7 +65,9 @@
 
   <div style="margin-top:18px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="font-size:14px;margin:0">Pemeriksaan pembukuan</h3>{% if checks_found is None %}<a class="pa-btn sm" href="?kontrol=1#akses">Jalankan pemeriksaan</a>{% endif %}</div>
-    {% if checks_found is not None %}<div class="pa-list">{% for c in checks_found %}<div class="pa-list-row"><span class="pa-pill {% if c.status == 'warn' %}warn{% elif c.status == 'info' %}off{% else %}bad{% endif %}">{{ c.status|upper }}</span><div class="grow"><b>{{ c.title }}</b><small>{{ c.summary }}</small>{% for item in c.items|slice:":5" %}<small>· {{ item }}</small>{% endfor %}</div></div>{% empty %}<p class="pa-empty">Semua pemeriksaan OK.</p>{% endfor %}</div>{% endif %}
+    {% if checks_found is not None %}{% with c=checks_found %}<p style="margin:6px 0;font-size:13px;color:var(--pa-muted)">{{ c.ok }} OK · {{ c.problems|length }} perlu dicek · {{ c.info|length }} catatan</p>
+    <div class="pa-list">{% for x in c.problems %}<div class="pa-list-row"><span class="pa-pill {% if x.status == 'warn' %}warn{% else %}bad{% endif %}">{{ x.status|upper }}</span><div class="grow"><b>{{ x.title }}</b><small>{{ x.summary }}</small>{% for item in x.items|slice:":5" %}<small>· {{ item }}</small>{% endfor %}</div>{% if partner_row and x.url %}<a class="pa-btn sm ghost" href="{{ x.url }}{% if "?" in x.url %}&{% else %}?{% endif %}store={{ store.pk }}">{{ x.action|default:"Buka" }}</a>{% endif %}</div>{% empty %}<p class="pa-empty" style="padding:8px 0">Tidak ada peringatan.</p>{% endfor %}</div>
+    {% if c.info %}<details class="pa-fold" style="margin-top:8px"><summary class="pa-btn sm ghost">Lihat {{ c.info|length }} catatan</summary><div class="pa-list">{% for x in c.info %}<div class="pa-list-row"><span class="pa-pill off">INFO</span><div class="grow"><b>{{ x.title }}</b><small>{{ x.summary }}</small></div></div>{% endfor %}</div></details>{% endif %}{% endwith %}{% endif %}
   </div>
 </section>
 
@@ -143,11 +145,22 @@
     <button class="pa-btn sm danger" name="trial_action" value="end" data-confirm="Uji coba {{ store.name }} diakhiri sekarang dan perusahaan langsung terkunci." data-confirm-ok="Akhiri sekarang">Akhiri sekarang</button></form>
 </section>
 <section class="pa-card" id="pengguna">
-  <div class="pa-card-head"><h2>Pengguna</h2><a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola →</a></div>
+  <div class="pa-card-head"><div><h2>Pengguna</h2><p>Tambahkan staf klien. Akun baru dibuat tanpa kata sandi; orangnya memasang sendiri lewat link sekali pakai.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola →</a></div>
+  {% if invite %}<div class="ln-msg ok" role="status"><b>{{ invite.user.first_name|default:invite.user.username }}</b> {% if invite.created %}dibuat{% else %}sudah punya akun{% endif %} dan ditambahkan ke <b>{{ store.name }}</b>.
+    {% if invite.emailed %}<br>Link kata sandi dikirim ke <b>{{ invite.user.email }}</b>.{% endif %}
+    {% if invite.link %}<br>{% if invite.emailed %}Salinan link{% else %}Berikan link sekali pakai ini{% endif %}:<br><input class="ln-copy" readonly value="{{ invite.link }}" onclick="this.select()" aria-label="Link kata sandi">{% else %}<br>Akun itu sudah punya kata sandi.{% endif %}</div>{% endif %}
+  {% if user_error %}<div class="ln-msg bad" role="alert">{{ user_error }}</div>{% endif %}
   <div class="pa-list">
     <div class="pa-list-row"><span class="pa-avatar">{{ store.owner.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' store.owner_id %}"><b>{{ store.owner.get_full_name|default:store.owner.username }}</b></a><small>{{ store.owner.username }}</small></div><span class="pa-pill plain">Pemilik</span></div>
-    {% for m in staff %}<div class="pa-list-row"><span class="pa-avatar">{{ m.user.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' m.user_id %}"><b>{{ m.user.get_full_name|default:m.user.username }}</b></a><small>{{ m.user.username }}</small></div><span class="pa-pill plain off">{{ m.get_role_display }}</span></div>{% endfor %}
+    {% for m in staff %}<div class="pa-list-row"><span class="pa-avatar">{{ m.user.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' m.user_id %}"><b>{{ m.user.get_full_name|default:m.user.username }}</b></a><small>{{ m.user.username }}{% if m.user.is_superuser %} · partner platform{% endif %}</small></div><span class="pa-pill plain off">{{ m.get_role_display }}</span></div>{% endfor %}
   </div>
+  <details class="pa-fold" style="margin-top:12px"{% if user_error %} open{% endif %}><summary class="pa-btn sm">+ Tambah pengguna</summary>
+    <form method="post" style="display:grid;gap:8px;margin-top:10px">{% csrf_token %}<input type="hidden" name="section" value="add_user">
+      <label><small>Nama</small><input class="pa-input" name="name" required maxlength="150" value="{% if user_error %}{{ request.POST.name }}{% endif %}"></label>
+      <label><small>Email atau No. WhatsApp</small><input class="pa-input" name="contact" required maxlength="150" placeholder="nama@perusahaan.id atau 0812…" value="{% if user_error %}{{ request.POST.contact }}{% endif %}"></label>
+      <label><small>Peran</small><select class="pa-input" name="role" required>{% for key, label in staff_roles %}<option value="{{ key }}"{% if key == "admin" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <button class="pa-btn primary">Tambahkan</button>
+    </form></details>
 </section>
 </div>
 </div>

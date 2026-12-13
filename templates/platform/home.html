@@ -10,8 +10,24 @@
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=trial"><span>Uji coba</span><b>{{ d.counts.trial }}</b><small>{{ d.ending|length }} berakhir ≤ 7 hari</small></a>
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=locked"><span>Terkunci</span><b>{{ d.counts.locked }}</b><small>{{ d.counts.inactive }} nonaktif</small></a>
   <div class="pa-tile"><span>Pendapatan bulanan (perkiraan)</span><b>{{ d.mrr|rp }}</b><small>langganan berbayar aktif</small></div>
+  <a class="pa-tile" href="#onboarding"><span>Perlu bantuan onboarding</span><b>{{ d.need_help }}</b><small>{{ d.ready }} perusahaan siap dan rapi</small></a>
   <a class="pa-tile" href="{% url 'platform-users' %}"><span>Pengguna aktif</span><b>{{ d.users }}</b><small>semua perusahaan</small></a>
 </div>
+
+<section class="pa-card" id="onboarding" style="margin-bottom:20px">
+  <div class="pa-card-head"><div><h2>Onboarding klien</h2><p>Kesiapan pembukuan, produk dan invoice tiap perusahaan aktif. Yang paling perlu dibantu di atas. Klik "Bantu" untuk membuka akses partner dan melihat rinciannya.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua perusahaan →</a></div>
+  {% if d.onboarding %}<div class="pa-table-wrap"><table class="pa-table pa-onb"><thead><tr><th>Perusahaan</th><th>Kesiapan</th><th class="num">Produk</th><th class="num">Invoice</th><th>Perlu dicek</th><th>Aktivitas terakhir</th><th class="actions"></th></tr></thead><tbody>
+  {% for s in d.onboarding %}{% with h=s.health %}<tr data-href="{% url 'platform-company' s.pk %}#akses">
+    <td><b>{{ s.name }}</b><small>{{ s.owner.get_full_name|default:s.owner.username }}</small></td>
+    <td><div class="pa-progress" data-tip="{{ h.done }} dari {{ h.steps }} langkah"><span class="pa-bar"><i style="width:{{ h.pct|stringformat:'s' }}%"></i></span><b>{{ h.done }}/{{ h.steps }}</b></div><small>{% if h.next %}Berikutnya: {{ h.next }}{% else %}Semua langkah selesai{% endif %}</small></td>
+    <td class="num"><b>{{ h.products }}</b>{% if h.no_cost %}<small>{{ h.no_cost }} tanpa HPP</small>{% endif %}</td>
+    <td class="num"><b>{{ h.invoices }}</b><small>{% if h.last_invoice %}{{ h.last_invoice|date:"d M Y" }}{% else %}belum ada{% endif %}</small></td>
+    <td>{% if h.duplicates %}<span class="pa-pill bad">{{ h.duplicates }} ukuran dobel</span> {% endif %}{% if h.no_cost %}<span class="pa-pill warn">HPP kosong</span> {% endif %}{% if not h.issues %}<span class="pa-pill ok">Rapi</span>{% endif %}</td>
+    <td>{% if h.last_activity %}{{ h.last_activity|date:"d M Y H:i" }}{% else %}<small>—</small>{% endif %}</td>
+    <td class="actions">{% if h.access %}<a class="pa-btn sm primary" href="{% url 'merchant-dashboard' %}?store={{ s.pk }}">Masuk</a>{% else %}<a class="pa-btn sm" href="{% url 'platform-company' s.pk %}#akses">Bantu</a>{% endif %}</td>
+  </tr>{% endwith %}{% endfor %}
+  </tbody></table></div>{% else %}<p class="pa-empty">Belum ada perusahaan aktif.</p>{% endif %}
+</section>
 
 <div class="pa-grid two">
   <div>
@@ -31,6 +47,10 @@
     </section>
   </div>
   <div>
+    <section class="pa-card">
+      <div class="pa-card-head"><div><h2>Akses partner terbuka</h2><p>Tutup bila bantuan sudah selesai.</p></div></div>
+      {% if d.access %}<div class="pa-list">{% for a in d.access %}<div class="pa-list-row"><span class="pa-avatar">{{ a.user.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-company' a.store_id %}#akses"><b>{{ a.store.name }}</b></a><small>{{ a.user.get_full_name|default:a.user.username }} · {{ a.get_role_display }}</small></div>{% if a.user_id == request.user.pk %}<form method="post" action="{% url 'platform-company' a.store_id %}">{% csrf_token %}<input type="hidden" name="section" value="partner_close"><input type="hidden" name="next" value="home"><button class="pa-btn sm danger" data-confirm="Akses Anda ke {{ a.store.name }} ditutup." data-confirm-ok="Tutup akses">Tutup</button></form>{% endif %}</div>{% endfor %}</div>{% else %}<p class="pa-empty">Tidak ada akses partner yang terbuka.</p>{% endif %}
+    </section>
     <section class="pa-card">
       <div class="pa-card-head"><h2>Perusahaan per paket</h2></div>
       <div class="pa-bars">{% for row in d.plans %}

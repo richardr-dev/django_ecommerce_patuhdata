@@ -48,11 +48,14 @@ def _invoices(store):
 
 
 def checks(store, today):
-    """The books checks that are not OK, worst first (run on request: it reads the whole ledger)."""
+    """The books checks (run on request: they read the whole ledger): ``{"ok": n, "problems": [...], "info": [...]}``,
+    problems worst first."""
     from apps.accounting.controls import run_checks
-    order = {"fail": 0, "error": 0, "warn": 1, "info": 2}
-    found = [c for c in run_checks(store, today) if c.status != "ok"]
-    return sorted(found, key=lambda c: order.get(c.status, 3))
+    order = {"fail": 0, "error": 0, "warn": 1}
+    found = run_checks(store, today)
+    problems = sorted((c for c in found if c.status in order), key=lambda c: order[c.status])
+    return {"ok": sum(1 for c in found if c.status == "ok"), "problems": problems,
+        "info": [c for c in found if c.status == "info"]}
 
 
 def build(store):
@@ -60,3 +63,40 @@ def build(store):
     steps = books_setup_steps(store)
     return {"steps": steps, "steps_done": sum(1 for s in steps if s.done), "products": _products(store),
         "invoices": _invoices(store)}
+
+
+def overview(stores, partner=None):
+    """One row per company for the partner's dashboard and company list, in a fixed number of queries per company
+    (the setup steps) plus grouped counts: ``{store id: {...}}``. ``partner`` marks where their access is open."""
+    from apps.catalog.models import Product
+    from apps.catalog.variant_dupes import duplicate_sizes
+    from apps.orders.onboarding import books_setup_steps
+    from apps.tax.models import Invoice
+
+    from .models import AuditLog, StoreStaff
+
+    ids = [s.pk for s in stores]
+    products = {r["store_id"]: r for r in Product.objects.filter(store_id__in=ids, is_active=True).values(
+        "store_id").annotate(n=Count("pk"), no_cost=Count("pk", filter=Q(cost_price__isnull=True, is_digital=False)))}
+    invoices = {r["store_id"]: r for r in Invoice.objects.filter(store_id__in=ids).exclude(
+        status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).exclude(order__order_type="opening").values(
+        "store_id").annotate(n=Count("pk"), total=Sum("total"), last=Max("issued_on"))}
+    activity = dict(AuditLog.objects.filter(store_id__in=ids).values("store_id").annotate(
+        last=Max("created_at")).values_list("store_id", "last"))
+    opened = set()
+    if partner is not None:
+        opened = set(StoreStaff.objects.filter(store_id__in=ids, user=partner).values_list("store_id", flat=True))
+    rows = {}
+    for store in stores:
+        steps = books_setup_steps(store)
+        done = sum(1 for s in steps if s.done)
+        product = products.get(store.pk, {})
+        invoice = invoices.get(store.pk, {})
+        dupes = duplicate_sizes(store)
+        todo = next((s for s in steps if not s.done), None)
+        rows[store.pk] = {"done": done, "steps": len(steps), "pct": round(done * 100 / max(len(steps), 1)),
+            "next": todo.title if todo else "", "products": product.get("n", 0), "no_cost": product.get("no_cost", 0),
+            "invoices": invoice.get("n", 0), "sales": invoice.get("total") or Decimal(0), "last_invoice": invoice.get("last"),
+            "duplicates": len(dupes), "last_activity": activity.get(store.pk), "access": store.pk in opened,
+            "issues": len(dupes) + (1 if product.get("no_cost") else 0)}
+    return rows

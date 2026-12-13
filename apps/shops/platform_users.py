@@ -72,6 +72,8 @@ def create_user(*, name, contact, store=None, role="", actor=None):
         user.set_unusable_password()
         user.save()
     if store is not None:
+        if user.is_superuser:
+            raise PlatformUserError(PARTNER_HINT)
         if user.id == store.owner_id:
             raise PlatformUserError("Itu akun pemilik perusahaan.")
         StoreStaff.objects.update_or_create(store=store, user=user, defaults={"role": role})
@@ -84,11 +86,13 @@ def create_user(*, name, contact, store=None, role="", actor=None):
     return user, created, link
 
 
+PARTNER_HINT = ("Akun partner platform tidak ditambahkan sebagai pengguna. Untuk membantu perusahaan klien, buka "
+    "Perusahaan › pilih perusahaannya › Akses partner & onboarding › Buka perusahaan ini.")
+
+
 def _check_target(user, actor):
-    if user.id == actor.id:
-        raise PlatformUserError("Anda tidak bisa mengubah akun Anda sendiri.")
-    if user.is_superuser:
-        raise PlatformUserError("Akun partner platform dikelola lewat server, bukan dari halaman ini.")
+    if user.id == actor.id or user.is_superuser:
+        raise PlatformUserError(PARTNER_HINT)
 
 
 def set_active(user, active, actor):

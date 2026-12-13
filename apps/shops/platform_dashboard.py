@@ -10,7 +10,7 @@ from .models import PlatformLog, Store
 from .trial import trial_state
 
 
-def build():
+def build(partner=None):
     from apps.billing.models import Plan, Subscription
     from apps.billing.plans import plan_amount
 
@@ -41,9 +41,26 @@ def build():
     top = max([row["count"] for row in plans] + [1])
     for row in plans:
         row["pct"] = round(row["count"] * 100 / top)
+    from . import client_health
+    from .models import StoreStaff
+    live = [s for s in stores if s.is_active][:40]
+    health = client_health.overview(live, partner)
+    onboarding = []
+    for store in live:
+        row = health[store.pk]
+        store.health = row
+        onboarding.append(store)
+    # Least ready first, then the ones with something to fix, then the newest.
+    onboarding.sort(key=lambda s: (s.health["done"] == s.health["steps"] and not s.health["issues"],
+        s.health["done"], -s.health["issues"], -s.pk))
+    access = list(StoreStaff.objects.filter(user__is_superuser=True).select_related("store", "user").order_by(
+        "store__name"))
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     return {"total": len(stores), "counts": counts, "statuses": [(k, label, counts[k]) for k, label in platform_companies.STATUSES],
         "new_this_month": sum(1 for s in stores if s.created_at >= month_start),
         "users": get_user_model().objects.filter(is_active=True).count(),
         "mrr": mrr.quantize(Decimal(1), rounding=ROUND_HALF_UP), "plans": plans, "ending": ending[:8], "recent": stores[:6],
-        "log": list(PlatformLog.objects.select_related("store")[:10])}
+        "log": list(PlatformLog.objects.select_related("store")[:10]), "onboarding": onboarding[:12],
+        "ready": sum(1 for s in live if s.health["done"] == s.health["steps"]),
+        "need_help": sum(1 for s in live if s.health["done"] < s.health["steps"] or s.health["issues"]),
+        "access": access}
