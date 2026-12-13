@@ -85,12 +85,49 @@ def import_order(channel, data: MarketplaceOrder, soft: bool = False, batch=None
     return order, outcome == "created"
 
 
-def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, batch=None):
+REPLACE_SHEET_HINT = ("Centang \u201cGanti invoice dari impor Excel\u201d agar penjualannya diambil dari file pesanan "
+    "ini (harga, potongan, dan pencairannya ikut, jadi bisa direkonsiliasi).")
+
+
+def sheet_invoice(store, number):
+    """The live invoice a sales sheet (Impor penjualan dari Excel) made for marketplace order ``number``, or None."""
+    from apps.tax.models import Invoice
+    return (Invoice.objects.filter(store=store, order__external_order_id=number, order__channel_order__isnull=True)
+            .exclude(status=Invoice.STATUS_VOID).select_related("order").order_by("pk").first())
+
+
+def _sheet_lock(invoice):
+    """Why a sheet invoice cannot give way to the order file, or "" (the sheet import's own rule)."""
+    from types import SimpleNamespace
+
+    from apps.tax.invoice_batch import _locked
+    return _locked(invoice, SimpleNamespace(shipping_cost=None, keep_expense=False))
+
+
+def _retire_sheet(store, invoice, actor):
+    """Void the sheet's invoice by reversal (its stock back, sale, payment and marketplace cost reversed)."""
+    from apps.accounting.ledger import LedgerError
+    from apps.tax.credit_notes import CreditNoteError
+    from apps.tax.invoice_batch import BatchError, _retire
+    from apps.tax.services import InvoiceError
+    try:
+        return _retire(store, invoice, actor)
+    except (LedgerError, CreditNoteError, BatchError, InvoiceError) as error:
+        raise ChannelImportError(f"invoice {invoice.number} dari impor Excel tidak bisa diganti: {error}") from error
+
+
+def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, batch=None, replace_sheet=False,
+                         actor=None):
     """Create the paid Lakuin order for a marketplace order. Returns (order, created).
 
     soft=True: historical import mode — auto-creates placeholder products for unrecognised
     SKUs and skips stock deduction. Use for importing past orders when catalog isn't set up yet.
     soft=False (default): strict mode — raises ChannelImportError on unknown SKU or low stock.
+
+    The same order already invoiced from a sales sheet (the guard against booking one sale twice): refused, or
+    with ``replace_sheet`` that invoice is voided by reversal in the same transaction and the file's order (real
+    price, discounts, fees and payout) takes its place; one the sheet import would itself not replace (a payment
+    or return recorded since, a bank match) is refused with the reason.
     """
     from . import holds
     if data.state not in holds.IN_PROGRESS:   # the order moved on: what the API held for it is free again first
@@ -106,17 +143,38 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
         raise ChannelImportError("Pesanan tanpa produk.")
     store = channel.store
     label = PLATFORMS[channel.platform].label
+    sheet = sheet_invoice(store, data.external_id)
+    if sheet is not None:
+        if not replace_sheet:
+            raise ChannelImportError(f"sudah dicatat dari impor penjualan Excel di {sheet.number}. "
+                + REPLACE_SHEET_HINT)
+        reason = _sheet_lock(sheet)
+        if reason:
+            raise ChannelImportError(f"sudah dicatat dari impor penjualan Excel di {sheet.number} dan tidak bisa "
+                f"diganti: {reason}.")
 
     if data.state in REVERSING:
         # Never seen, already cancelled or returned: keep it as a record, never as a sale.
-        return _record_dead_order(channel, data, batch), "created"
+        with transaction.atomic():
+            if sheet is not None:
+                _retire_sheet(store, sheet, actor)
+                _log_sheet_retired(store, actor, sheet, None, data.external_id)
+            return _record_dead_order(channel, data, batch), "created"
+    before_books = sold_before_books(store, data)
+    if before_books:
+        soft = True       # its goods left the shelf before the stock count of the Saldo awal
     resolved = resolve_lines(channel, data.lines, soft=soft)
 
     try:
         with transaction.atomic():
+            if sheet is not None:      # its stock comes back first, so the file's order can take it again
+                _retire_sheet(store, sheet, actor)
             subtotal = data.subtotal
             notes = "Stok belum dikurangi — perlu review SKU produk." if soft else ""
-            order = Order.objects.create(store=store,
+            if before_books:
+                notes = ("Dijual sebelum tanggal mulai pembukuan: hanya piutang marketplace di saldo awal, "
+                         "tanpa penjualan, PPN, atau stok.")
+            order = Order.objects.create(store=store, order_type="opening" if before_books else "direct",
                 channel=channel.platform,
                 external_order_id=data.external_id[:100],
                 customer_name=(data.buyer_name or f"Pembeli {label}")[:120],
@@ -130,7 +188,9 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
                 delivery_notes=notes[:300],
                 idempotency_key=f"ch{channel.id}-{data.external_id}"[:64])
             event_note = f"Diimpor dari {label} · {channel.name}"
-            if soft:
+            if before_books:
+                event_note += " (sebelum tanggal mulai pembukuan — saldo awal piutang marketplace)"
+            elif soft:
                 event_note += " (mode historis — stok belum dikurangi)"
             OrderStatusEvent.objects.create(order=order, status="pending", note=event_note)
             for line, product, variant in resolved:
@@ -162,6 +222,9 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
             issued_on=timezone.localdate(data.placed_at) if data.placed_at else None)
     except Exception:
         logger.exception("invoice for marketplace order %s could not be issued", order.pk)
+    if sheet is not None:
+        from apps.tax.models import Invoice
+        _log_sheet_retired(store, actor, sheet, Invoice.objects.filter(order=order).first(), data.external_id)
     if not soft:
         try:
             commit_order_inventory(order)
@@ -169,8 +232,38 @@ def import_order_outcome(channel, data: MarketplaceOrder, soft: bool = False, ba
             logger.exception("stock of marketplace order %s could not be committed", order.pk)
     if data.state in {STATE_SHIPPED, STATE_COMPLETED}:
         sync_order_state(channel, order, data)
+    if before_books:
+        if any(line.returned for line in data.lines):
+            ChannelOrder.objects.filter(order=order).update(attention="Sebagian barang diretur, tetapi pesanan ini "
+                "dari sebelum tanggal mulai pembukuan: catat selisihnya lewat Selisih & klaim marketplace.")
+        return order, "created"
     apply_partial_returns(channel, order, data)
     return order, "created"
+
+
+def sold_before_books(store, data):
+    """Whether a marketplace order was placed before the Saldo awal date: its sale belongs to the old books (and its
+    goods to the stock counted for the Saldo awal), so only what the marketplace still owes for it comes in, as
+    opening Piutang marketplace, which its payout then settles. No Saldo awal yet: no cut-off, an ordinary sale."""
+    if not data.placed_at:
+        return False
+    from apps.accounting import opening
+    start = opening.existing(store)
+    return start is not None and timezone.localdate(data.placed_at) < start.date
+
+
+def _log_sheet_retired(store, actor, old, new, number):
+    """Both invoices say what happened: the sheet's was replaced by the order file's (or voided, when the file says
+    the order was cancelled)."""
+    from apps.shops.audit import log as audit_log
+    from apps.tax.models import Invoice
+    if new is not None:
+        Invoice.objects.filter(pk=old.pk).update(replaced_by=new)
+        audit_log(store, actor, "invoice.replaced_by_order_file", old, replaced_by=new.number, order=number)
+        audit_log(store, actor, "invoice.replaces_sheet_invoice", new, replaces=old.number, order=number)
+    else:
+        audit_log(store, actor, "invoice.voided_by_order_file", old, order=number,
+                  reason="dibatalkan atau diretur menurut file pesanan marketplace")
 
 
 def apply_marketplace_dates(order, data):
@@ -187,6 +280,8 @@ def apply_marketplace_dates(order, data):
         Order.objects.filter(pk=order.pk).update(created_at=placed)
         order.created_at, moved = placed, True
     for payment in order.payment_transactions.filter(kind="payment"):
+        if order.order_type == "opening":
+            break         # booked on the day the books start, whenever it was paid (ledger.post_payment)
         if timezone.localdate(payment.updated_at) != timezone.localdate(paid):
             PaymentTransaction.objects.filter(pk=payment.pk).update(created_at=paid, updated_at=paid)
             payment.updated_at = paid
@@ -477,7 +572,8 @@ def known_orders(channel, ids):
 def import_orders(channel, orders, soft: bool = False,
                   file_name: str = "", imported_by=None, skipped: int = 0,
                   category: str = "regular", finished_only: bool = False, include_cancelled: bool = True,
-                  states=None, show_in_orders: bool = True, status_map=None, batch=None, summary=None):
+                  states=None, show_in_orders: bool = True, status_map=None, batch=None, summary=None,
+                  replace_sheet: bool = False):
     """Import each order, create an ImportBatch record, return summary.
 
     ``finished_only``: a marketplace file lists orders at every stage. An order the marketplace calls
@@ -514,7 +610,7 @@ def import_orders(channel, orders, soft: bool = False,
     if summary is None:
         summary = {}
     for key in ("created", "duplicates", "updated", "cancelled", "not_finished", "no_stock", "new_products",
-            "cancelled_skipped", "status_skipped", "partial_returns"):
+            "cancelled_skipped", "status_skipped", "partial_returns", "replaced_sheet"):
         summary.setdefault(key, 0)
     summary.setdefault("errors", [])
     summary["soft"], summary["batch_id"] = soft, str(batch.id)
@@ -529,8 +625,10 @@ def import_orders(channel, orders, soft: bool = False,
         if skip:
             summary[skip] += 1
             continue
+        had_sheet = replace_sheet and sheet_invoice(channel.store, data.external_id) is not None
         try:
-            order, outcome = import_order_outcome(channel, data, soft=soft, batch=batch)
+            order, outcome = import_order_outcome(channel, data, soft=soft, batch=batch,
+                replace_sheet=replace_sheet, actor=imported_by)
         except (StockShortage, UnknownSku) as error:
             # A finished order is a sale that already happened: refusing it only hides it. Record it
             # without taking stock (as in historical mode) and flag it, so someone corrects the stock
@@ -539,7 +637,8 @@ def import_orders(channel, orders, soft: bool = False,
                 summary["errors"].append(f"{data.external_id}: {error}")
                 continue
             try:
-                order, outcome = import_order_outcome(channel, data, soft=True, batch=batch)
+                order, outcome = import_order_outcome(channel, data, soft=True, batch=batch,
+                    replace_sheet=replace_sheet, actor=imported_by)
             except ChannelImportError as again:
                 summary["errors"].append(f"{data.external_id}: {again}")
                 continue
@@ -553,6 +652,10 @@ def import_orders(channel, orders, soft: bool = False,
         except ChannelImportError as error:
             summary["errors"].append(f"{data.external_id}: {error}")
             continue
+        if had_sheet and outcome == "created":
+            summary["replaced_sheet"] += 1
+        if outcome == "created" and order.order_type == "opening":
+            summary["before_books"] = summary.get("before_books", 0) + 1
         if outcome == "created" and data.state in REVERSING:
             summary["cancelled"] += 1  # recorded, but not a sale
         elif outcome == "created":

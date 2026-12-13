@@ -108,6 +108,11 @@ class Planned:
     def ok(self):
         return not self.errors
 
+    @property
+    def channel_key(self):
+        """Which "Saluran" this sale counts under for the channel choice: the mitra, else the channel."""
+        return f"mitra:{self.partner.pk}" if self.partner is not None else self.channel
+
 
 def find_customer(store, name):
     name = (name or "").strip()
@@ -236,7 +241,7 @@ def statuses_in(text):
     return found
 
 
-def parse_paste(store, text, *, inclusive=False, status_map=None):
+def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=()):
     """Pasted rows → ``[Planned]`` in the order their references first appear. Each row's status becomes a
     sale, a return (invoiced, then credited back) or is left out: ``status_map`` (the person's choice per status
     text, ``status_choice.SHEET``) else the guess from the words."""
@@ -305,7 +310,7 @@ def parse_paste(store, text, *, inclusive=False, status_map=None):
                 planned.returned.append(len(planned.lines))
             planned.lines.append(line)
     found = [plans[key] for key in order]
-    _finish(store, found, inclusive=inclusive)
+    _finish(store, found, inclusive=inclusive, skip_channels=skip_channels)
     return found
 
 
@@ -387,7 +392,7 @@ def _locked(invoice, planned):
 
     from .models import InvoiceExchange
     if hasattr(invoice.order, "channel_order"):
-        return "dibuat dari impor pesanan marketplace; ubah lewat impor pesanan itu"
+        return FROM_ORDER_FILE
     payments = list(invoice.payments.all())
     if any(p.method != InvoicePayment.METHOD_MARKETPLACE and p.note != IMPORT_PAYMENT_NOTE for p in payments):
         return "sudah ada pembayaran yang dicatat sesudahnya; batalkan pembayarannya dulu bila ingin mengganti"
@@ -539,7 +544,7 @@ def _split_net(planned):
             line["discount"] = Decimal(line.get("discount") or 0) + cut
 
 
-def _finish(store, plans, *, inclusive):
+def _finish(store, plans, *, inclusive, skip_channels=()):
     for planned in plans:
         _split_net(planned)
         if not planned.lines and not planned.errors:
@@ -551,6 +556,63 @@ def _finish(store, plans, *, inclusive):
         if not planned.errors:
             _price(store, planned, inclusive=inclusive)
     _already_invoiced(store, plans)
+    _from_marketplace_files(store, plans)
+    for planned in plans:
+        if not planned.existing and planned.channel_key in set(skip_channels or ()):
+            planned.existing, planned.keep_reason = "-", SKIPPED_CHANNEL
+
+
+SKIPPED_CHANNEL = "saluran ini tidak dipilih untuk diimpor"
+FROM_ORDER_FILE = "sudah masuk dari file pesanan marketplace"
+
+
+def _from_marketplace_files(store, plans):
+    """The guard against booking a marketplace sale twice: a No. Pesanan that a marketplace order file (or the
+    API) already brought in is that file's sale, whether or not it has an invoice yet (an order in progress or a
+    cancelled one has none). Its rows in a sales sheet are skipped, never invoiced again."""
+    from apps.channels.models import ChannelOrder
+    refs = {p.reference for p in plans if p.reference and not p.existing}
+    if not refs:
+        return
+    found = {}
+    for number, order_id, platform in ChannelOrder.objects.filter(channel__store=store,
+            external_order_id__in=refs).values_list("external_order_id", "order_id", "channel__platform"):
+        found[number] = (order_id, platform)
+    if not found:
+        return
+    from .models import Invoice
+    numbers = dict(Invoice.objects.filter(order_id__in=[o for o, _p in found.values()]).exclude(
+        status=Invoice.STATUS_VOID).values_list("order_id", "number"))
+    for planned in plans:
+        hit = found.get(planned.reference)
+        if hit and not planned.existing:
+            planned.existing = numbers.get(hit[0]) or "-"
+            planned.keep_reason = FROM_ORDER_FILE
+
+
+def channels_in(store, plans):
+    """The channels a sheet holds, for the choice of which to import: ``[{"key", "label", "count", "ready",
+    "order_file"}]``. ``order_file``: the company already imports this marketplace's order files, so its rows in a
+    sheet should normally be left out (their sale, fees and payout come from those files)."""
+    from apps.channels.adapters import PLATFORMS
+    from apps.channels.models import ChannelOrder
+    with_files = set(ChannelOrder.objects.filter(channel__store=store).values_list(
+        "channel__platform", flat=True).distinct())
+    rows = {}
+    for planned in plans:
+        key = planned.channel_key
+        if key not in rows:
+            if planned.partner is not None:
+                label = f"Mitra {planned.partner.name}"
+            elif key in PLATFORMS:
+                label = PLATFORMS[key].label
+            else:
+                label = {"manual": "Penjualan langsung"}.get(key, key.replace("_", " ").title())
+            rows[key] = {"key": key, "label": label, "count": 0, "ready": 0,
+                "order_file": key in with_files and planned.partner is None}
+        rows[key]["count"] += 1
+        rows[key]["ready"] += int(planned.keep_reason not in (FROM_ORDER_FILE,))
+    return sorted(rows.values(), key=lambda row: (-row["count"], row["label"]))
 
 
 def summary(plans):
@@ -559,7 +621,10 @@ def summary(plans):
     good = [p for p in plans if p.ok]
     return {"count": len(plans), "ready": len(good), "bad": len(plans) - len(good), "existing": len(existing),
         "replaced": sum(1 for p in plans if p.replaces is not None),
-        "locked": [p for p in existing if p.keep_reason != "isinya sama"],
+        "locked": [p for p in existing if p.keep_reason not in ("isinya sama", FROM_ORDER_FILE, SKIPPED_CHANNEL)],
+        "from_files": sum(1 for p in existing if p.keep_reason == FROM_ORDER_FILE),
+        "skipped_channel": sum(1 for p in existing if p.keep_reason == SKIPPED_CHANNEL),
+        "invoiced": sum(1 for p in existing if p.keep_reason not in (FROM_ORDER_FILE, SKIPPED_CHANNEL)),
         "shipping_cost": sum((p.shipping_cost for p in good), ZERO),
         "marketplace": sum(1 for p in good if p.marketplace), "fees": sum((p.fee for p in good), ZERO),
         "marketplace_shipping": sum((p.shipping_cost for p in good if p.marketplace), ZERO),
@@ -785,7 +850,7 @@ def _run_job(job, deadline):
     job.save(update_fields=["status", "updated_at"])
     options = job.options or {}
     plans = parse_paste(job.store, job.rows, inclusive=bool(options.get("inclusive")),
-        status_map=options.get("status_map") or {})
+        status_map=options.get("status_map") or {}, skip_channels=options.get("skip_channels") or ())
     pending = [p for p in plans if not p.existing]
     accounts = _job_accounts(job.store, options)
     while pending and time.monotonic() < deadline:

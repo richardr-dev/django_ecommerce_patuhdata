@@ -24,10 +24,19 @@ SCOPE = "invoice_batch"
 MODES = (("tempel", "Tempel dari Excel"), ("pelanggan", "Ke banyak pelanggan"))
 
 
+def _skipped(post):
+    """The channels left out of this paste: those the page listed (``channel_key``) but not ticked
+    (``channel_on``), else the first check's default (``channel_off``: marketplaces with order files)."""
+    if post.getlist("channel_key"):
+        return tuple(sorted(set(post.getlist("channel_key")) - set(post.getlist("channel_on"))))
+    return tuple(post.getlist("channel_off"))
+
+
 def _plan(store, post, mode, status_map=None):
     inclusive = post.get("prices_include_tax") == "1"
     if mode == "tempel":
-        return batch.parse_paste(store, post.get("rows", ""), inclusive=inclusive, status_map=status_map)
+        return batch.parse_paste(store, post.get("rows", ""), inclusive=inclusive, status_map=status_map,
+            skip_channels=_skipped(post))
     ids = [value for value in post.getlist("customer[]") if value]
     customers = list(Customer.objects.filter(store=store, pk__in=ids).order_by("name")) if ids else []
     if not customers:
@@ -101,10 +110,29 @@ def merchant_invoice_batch(request):
             messages.error(request, str(exc))
         post = post.copy()
         post["action"] = "preview"
-    stock, unknown = None, []
+    stock, unknown, channel_rows = None, [], []
+    if post is not None and mode == "tempel" and "channels_seen" not in post and post.get("rows"):
+        # First check of this paste: a marketplace whose order files the company imports starts unticked, so its
+        # sales come once, from those files (with their real price, fees and payout).
+        try:
+            first = batch.parse_paste(store, post.get("rows", ""), status_map=status_map)
+            off = [row["key"] for row in batch.channels_in(store, first) if row["order_file"]]
+        except InvoiceError:
+            off = []
+        if off:
+            post = post.copy()
+            post.setlist("channel_off", off)
+            post["channels_seen"] = "1"
+            if post.get("action") == "create":
+                post["action"] = "preview"     # show what was left out before anything is made
     if post is not None:
         try:
             plans = _plan(store, post, mode, status_map)
+            if mode == "tempel":
+                channel_rows = batch.channels_in(store, plans)
+                off = set(_skipped(post))
+                for row in channel_rows:
+                    row["on"] = row["key"] not in off
             warehouse = _warehouse(store, post.get("warehouse"))
             stock = batch.stock_check(store, plans, actor=request.user, warehouse=warehouse)
             unknown = batch.unknown_rows(store, plans)
@@ -126,6 +154,7 @@ def merchant_invoice_batch(request):
                     job = batch.queue(store, post.get("rows", ""), plans, actor=request.user, options={
                         "inclusive": post.get("prices_include_tax") == "1", "status_map": status_map,
                         "credit_check": not override, "warehouse": post.get("warehouse") or None,
+                        "skip_channels": list(_skipped(post)),
                         "cost_account": post.get("cost_account") or None,
                         "paid_account": post.get("paid_account") or None})
                     idempotency.finish(store, SCOPE, idem, job.pk)
@@ -158,6 +187,7 @@ def merchant_invoice_batch(request):
         strict=False)] if post is not None and mode == "pelanggan" else []
     return render(request, "merchant/invoice_batch.html", _merchant_context(request, store,
         modes=MODES, mode=mode, plans=plans, summary=batch.summary(plans) if plans else None,
+        channel_rows=channel_rows, skipped_channel=batch.SKIPPED_CHANNEL, from_order_file=batch.FROM_ORDER_FILE,
         stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),
             status_map) if post is not None and mode == "tempel" else [],

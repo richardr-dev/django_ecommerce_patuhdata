@@ -41,6 +41,10 @@
         {% for code, label, help in import_states %}<div class="ds-check-wrap" style="margin-bottom:8px"><label class="ds-check"><input type="checkbox" name="states" value="{{ code }}"{% if code in default_states %} checked{% endif %}> {{ label }}</label> <small>{{ help }}</small></div>{% endfor %}
         <small style="color:var(--ds-muted)">Pesanan dengan status lain dilewati dan masuk saat file berikutnya diimpor. Pesanan yang sudah pernah diimpor selalu diperbarui statusnya; bila kemudian dibatalkan atau diretur, penjualannya ditarik kembali.</small></fieldset>{% endif %}
 
+      {% if sheet_sales %}<div class="notice" style="margin-top:18px"><span style="flex:1"><b>{{ sheet_sales }} penjualan {{ selected.label }} sudah dicatat dari impor penjualan Excel.</b>
+        <label class="ds-check" style="margin-top:8px"><input type="checkbox" name="replace_sheet" value="1"{% if chosen_replace %} checked{% endif %}> Ganti invoice dari impor Excel dengan data file pesanan ini</label>
+        <small style="display:block;margin-top:4px">Untuk no. pesanan yang sama, invoice dari Excel dibatalkan (stok, penjualan dan potongannya dibalik) dan diganti pesanan dari file ini, dengan harga, diskon, dan pencairan dari {{ selected.label }}, jadi bisa direkonsiliasi dan tidak tercatat dua kali. Bila tidak dicentang, pesanan itu dilewati dengan keterangannya. Invoice yang sudah dibayar terpisah, diretur, atau dicocokkan di bank tidak diganti.</small></span></div>{% endif %}
+
       <fieldset class="field" style="margin-top:18px;border:0;padding:0"><legend style="font-weight:600;margin-bottom:6px">Periksa dulu</legend>
         <small style="color:var(--ds-muted);display:block;margin-bottom:8px">Lihat dulu apa yang akan terjadi, tanpa menyimpan apa pun: berapa pesanan jadi penjualan, {% if platform != "manual" %}status di file (mis. “Dibatalkan”, “Pengembalian Dana”, “Selesai”) dicatat sebagai apa, {% endif %}SKU yang belum dikenal, dan stok yang kurang.</small>
         <div><button type="button" class="btn" hx-post="{% url 'merchant-import-statuses' %}" hx-encoding="multipart/form-data"

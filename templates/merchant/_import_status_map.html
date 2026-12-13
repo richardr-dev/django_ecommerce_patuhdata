@@ -22,6 +22,7 @@
     <div class="tile accent"><small>Jadi penjualan baru</small><strong>{{ report.counts.new }}</strong><span>{{ report.value|rp }}</span></div>
     <div class="tile"><small>Diperbarui</small><strong>{{ report.counts.update }}</strong><span>sudah pernah diimpor</span></div>
     <div class="tile"><small>Dilewati</small><strong>{{ report.counts.not_finished|add:report.counts.cancelled_skipped|add:report.counts.status_skipped|add:report.counts.unpaid }}</strong><span>belum selesai, belum dibayar, atau sesuai pilihan</span></div>
+    {% if report.from_sheet %}<div class="tile"><small>Sudah dari impor Excel</small><strong>{{ report.from_sheet }}</strong><span>diganti bila dicentang, selain itu dilewati</span></div>{% endif %}
     {% if report.counts.cancelled %}<div class="tile"><small>Batal / retur</small><strong>{{ report.counts.cancelled }}</strong><span>dicatat, bukan penjualan</span></div>{% endif %}
   </div>
   {% if report.returned_units %}<div class="notice info">{% icon "check-circle" %}<span><b>{{ report.returned_units }} barang diretur sebagian</b> pada {{ report.returned_orders }} pesanan. Penjualannya tetap, barang yang kembali dibuatkan nota kredit (dipotong dari pencairan) dan stoknya dikembalikan.</span></div>{% endif %}

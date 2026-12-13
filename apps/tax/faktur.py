@@ -64,8 +64,8 @@ def rows(store, year, month):
     instead of being listed (or flagged as a missing-NPWP problem)."""
     first, last = month_range(year, month)
     all_invoices = list(Invoice.objects.filter(store=store, issued_on__gte=first, issued_on__lte=last, tax__gt=0
-        ).exclude(status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).select_related("order"
-        ).prefetch_related("items").order_by("issued_on", "number"))
+        ).exclude(status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).exclude(order__order_type="opening"
+        ).select_related("order").prefetch_related("items").order_by("issued_on", "number"))
     digunggung_invoices = [invoice for invoice in all_invoices if is_pos_digunggung(invoice)]
     invoices = [invoice for invoice in all_invoices if invoice not in digunggung_invoices]
     notes = CreditNote.objects.filter(store=store, issued_on__gte=first, issued_on__lte=last, tax__gt=0,
@@ -178,8 +178,8 @@ def xml_document(store, year, month):
     seller = _tin16(tax_profile(store).npwp)
     first, last = month_range(year, month)
     all_invoices = Invoice.objects.filter(store=store, issued_on__gte=first, issued_on__lte=last, tax__gt=0
-        ).exclude(status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).select_related("order__customer"
-        ).prefetch_related("items").order_by("issued_on", "number")
+        ).exclude(status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).exclude(order__order_type="opening"
+        ).select_related("order__customer").prefetch_related("items").order_by("issued_on", "number")
     digunggung = sum(1 for invoice in all_invoices if is_pos_digunggung(invoice))
     invoices = [invoice for invoice in all_invoices if not is_pos_digunggung(invoice)]
     skipped, warnings, written = [], [], 0

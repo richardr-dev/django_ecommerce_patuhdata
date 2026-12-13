@@ -64,12 +64,22 @@ def check(store, platform, orders, *, states=None, status_map=None, soft=False, 
     unknown = OrderedDict()      # code -> {"code", "name", "orders"}
     has_sizes = OrderedDict()    # code of a parent with sizes -> name
     needs = OrderedDict()        # (product id, variant id) -> [product, variant, units, code]
+    from apps.tax.models import Invoice
+    numbers = [o.external_id for o in orders if o.external_id not in known]
+    from_sheet = set()
+    for start in range(0, len(numbers), 500):
+        from_sheet |= set(Invoice.objects.filter(store=store, order__channel_order__isnull=True,
+            order__external_order_id__in=numbers[start:start + 500]).exclude(status=Invoice.STATUS_VOID)
+            .values_list("order__external_order_id", flat=True))
+    sheet_orders = 0
     for data in orders:
         data, skip = decide(data, known, wanted=wanted, finished_only=finished_only,
             include_cancelled=include_cancelled, status_map=status_map)
         if skip:
             counts[skip] += 1
             continue
+        if data.external_id in from_sheet:
+            sheet_orders += 1
         if data.external_id in known:
             counts["update"] += 1
         elif data.state in REVERSING:
@@ -112,7 +122,7 @@ def check(store, platform, orders, *, states=None, status_map=None, soft=False, 
                     "available": available,
                     "no_cost": (variant.cost_price if variant else None) is None and product.cost_price is None})
     return {"platform_label": PLATFORMS[platform].label if platform in PLATFORMS else "file",
-        "orders": len(orders), "counts": counts, "value": value,
+        "orders": len(orders), "counts": counts, "value": value, "from_sheet": sheet_orders,
         "returned_units": returned_units, "returned_orders": returned_orders,
         "unknown": _with_suggestions(store, list(unknown.values())),
         "has_sizes": [{"code": code, "name": name} for code, name in has_sizes.items()],

@@ -357,6 +357,15 @@ def post_payment(payment, *, date=None, link=True):
         return _post(order.store, date=date, link=link, payment=payment,
             memo=f"Pembayaran belum teridentifikasi #{str(order.id)[:8]} · {payment.provider}",
             amounts={received: payment.amount, UNIDENTIFIED: -payment.amount})
+    if order.order_type == "opening":
+        # A marketplace order sold before the books start (channels/services.py): the sale is in the old books, so
+        # only what the marketplace still owes for it, against Modal pemilik, on the day the books start. Its payout
+        # later settles 1300 like any order's.
+        from . import opening
+        start = opening.existing(order.store)
+        return _post(order.store, date=start.date if start else date, link=link, payment=payment,
+            memo=f"Saldo awal piutang marketplace #{order.external_order_id or str(order.id)[:8]}",
+            amounts={received: payment.amount, EQUITY: -payment.amount})
     if _invoiced_on_credit(order):
         # The sale was booked when its invoice was issued: this money settles the receivable.
         return _post(order.store, date=date, link=link, payment=payment,

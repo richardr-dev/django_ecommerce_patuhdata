@@ -349,6 +349,7 @@ def merchant_import(request):
         elif form.is_valid():
             uploads = uploads or [form.cleaned_data["file"]]
             soft = request.POST.get("soft") == "1"
+            replace_sheet = request.POST.get("replace_sheet") == "1"
             category = request.POST.get("category", "regular")
             show_in_orders = request.POST.get("show_in_orders", "1") == "1"
             if platform == "manual":
@@ -388,7 +389,7 @@ def merchant_import(request):
                 channel = get_or_create_channel(store, platform, name=f"Toko {selected['label']}")
                 options = {"soft": soft, "category": category, "finished_only": platform != "manual",
                     "include_cancelled": True, "states": sorted(states) if states is not None else None,
-                    "show_in_orders": show_in_orders, "status_map": status_map}
+                    "show_in_orders": show_in_orders, "status_map": status_map, "replace_sheet": replace_sheet}
                 jobs = [order_jobs.queue(channel, orders, file_name=upload.name, actor=request.user,
                     options={**options, "skipped": skipped}) for upload, orders, skipped in parsed]
                 for error in (summary or {}).get("errors", []):
@@ -400,7 +401,7 @@ def merchant_import(request):
                     file_name=upload.name, imported_by=request.user, skipped=skipped,
                     category=category, finished_only=platform != "manual",
                     include_cancelled=True, states=states, show_in_orders=show_in_orders,
-                    status_map=status_map)
+                    status_map=status_map, replace_sheet=replace_sheet)
                 one["skipped"] = skipped
                 one["platform_label"] = selected["label"]
                 AuditLog.objects.create(store=store, actor=request.user,
@@ -413,7 +414,7 @@ def merchant_import(request):
                              "cancelled_skipped": one["cancelled_skipped"],
                              "status_skipped": one["status_skipped"], "status_map": status_map,
                              "states": sorted(states) if states is not None else "all",
-                             "show_in_orders": show_in_orders,
+                             "show_in_orders": show_in_orders, "replaced_sheet": one["replaced_sheet"],
                              "soft": soft, "errors": len(one["errors"])})
                 if summary is None:
                     summary = one
@@ -439,6 +440,13 @@ def merchant_import(request):
                         f"{summary['updated']} pesanan diperbarui statusnya"
                         + (f", {summary['cancelled']} dibatalkan/diretur dan stoknya dikembalikan."
                            if summary["cancelled"] else "."))
+                if summary.get("before_books"):
+                    messages.info(request, f"{summary['before_books']} pesanan dijual sebelum tanggal mulai "
+                        "pembukuan: dicatat sebagai saldo awal piutang marketplace (tanpa penjualan, PPN, atau stok), "
+                        "agar pencairannya nanti cocok. Jangan isi Piutang marketplace yang sama di Saldo awal.")
+                if summary.get("replaced_sheet"):
+                    messages.info(request, f"{summary['replaced_sheet']} pesanan sebelumnya dicatat dari impor "
+                        "penjualan Excel: invoice lamanya dibatalkan dan diganti data file pesanan ini.")
 
     return render(request, "merchant/import.html", _merchant_context(request, store,
         import_platforms=IMPORT_PLATFORMS,
@@ -454,9 +462,22 @@ def merchant_import(request):
         chosen_category=request.POST.get("category") if request.method == "POST" else pref.category,
         chosen_soft=(request.POST.get("soft") == "1") if request.method == "POST" else pref.soft,
         chosen_show=(request.POST.get("show_in_orders", "1") == "1") if request.method == "POST" else pref.show_in_orders,
-        platform=platform, selected=selected,
+        platform=platform, selected=selected, sheet_sales=_sheet_sales(store, platform),
+        chosen_replace=(request.POST.get("replace_sheet") == "1") if request.method == "POST" else True,
         form=form, summary=summary,
     ))
+
+
+def _sheet_sales(store, platform):
+    """How many live invoices a sales sheet made for this marketplace (by order number): the import page then
+    offers to replace them with the order file's own, so one sale is never booked twice."""
+    from apps.tax.models import Invoice
+    if not platform or platform == "manual":
+        return 0
+    platforms = {"tokopedia", "tiktok_shop"} if platform in ("tokopedia", "tiktok_shop") else {platform}
+    return (Invoice.objects.filter(store=store, order__channel__in=platforms, order__channel_order__isnull=True)
+            .exclude(status=Invoice.STATUS_VOID).exclude(order__external_order_id="")
+            .exclude(order__external_order_id__startswith="AUTO-").count())
 
 
 @login_required(login_url="/login/")

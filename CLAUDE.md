@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2468 tests, 2026-12-13; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2485 tests, 2026-12-14; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -587,6 +587,28 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     the upload is queued per file; worker step `order_imports` in `process_outbox` imports `CHUNK` (50) at a time into
     one `ImportBatch` (`import_orders(batch=, summary=)`), a running job idle `STALE_AFTER` (180 s) is taken over, and
     re-uploading the file finishes a stopped one (orders import once).
+- **One marketplace sale is booked once** (2026-12-14, user: "do what is necessary for recon for marketplace";
+  tests `tests/test_marketplace_once.py` with both worked examples). The client's sales sheet ("Stock Keluar") has
+  order number, SKU, qty and channel but **no prices**, and the income file settles only orders that came from the
+  marketplace's own order file, so marketplace sales must come from the order files and the sheet only for mitra and
+  direct sales. The guard, both ways: (1) **Sheet after order file**: `invoice_batch._from_marketplace_files` skips
+  any No. Pesanan a `ChannelOrder` of the company holds, invoiced or not (reason `FROM_ORDER_FILE`, also what
+  `_locked` now says for an invoice from an order file); (2) **channel choice on the sheet page**
+  (`channels_in`, `Planned.channel_key` = channel or `mitra:<id>`, form `channel_key` + `channel_on`, `parse_paste(
+  skip_channels=)`, reason `SKIPPED_CHANNEL`, carried into background jobs as `options["skip_channels"]`): a
+  marketplace whose order files the company imports starts unticked on the first check; (3) **Order file after
+  sheet**: `import_order_outcome` finds the sheet's live invoice (`sheet_invoice`: same order number, no
+  ChannelOrder) and refuses the order naming it, or with "Ganti invoice dari impor Excel" (`import_orders(
+  replace_sheet=)`, shown on Impor pesanan when `_sheet_sales` > 0, ticked by default) voids it by reversal
+  (`invoice_batch._retire`) in the same transaction before the order takes its stock, links `replaced_by`, audit
+  `invoice.replaced_by_order_file` / `invoice.voided_by_order_file` (a cancelled order in the file voids the sheet
+  sale and books none); refused when the sheet's own replace rule refuses (`_locked`: a person's payment, a credit
+  note, a bank match, an ongkir expense). "Periksa dulu" counts `from_sheet`. **Orders sold before the books
+  start** (`services.sold_before_books`: placed before the Saldo awal date): imported as `order_type="opening"`,
+  no stock, and `ledger.post_payment` books only 1300 Piutang marketplace / 3100 Modal pemilik on the start date
+  (`apply_marketplace_dates` never redates it), so the payout in the income or wallet file settles it like any
+  order; the faktur worksheet leaves them out; a partial return on one is flagged for Selisih & klaim. The import
+  says not to type the same Piutang marketplace in Saldo awal. Fees of such an order land in the release month.
 - **Sinkron produk** (2026-12-12, user: "and also sync products"; `channels/product_sync.py`, `sync_views.py`, page
   Marketplace › Sinkron produk `/books/marketplace/sinkron-produk/` `merchant-product-sync` (`?toko=`, `status`, `q`,
   `hal`, `format=csv`), `channels.manage` to change, viewers read; audit `channel.listings_refreshed` /
