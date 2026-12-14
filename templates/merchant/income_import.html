@@ -23,7 +23,22 @@
   {% if summary.pph22 %}<div class="tile"><small>PPh 22 dipungut</small><strong>{{ summary.pph22|rp }}</strong><span>pajak, bukan biaya (PMK 37/2025)</span></div>{% endif %}
   <div class="tile"><small>Sudah dicairkan sebelumnya</small><strong>{{ summary.already }}</strong><span>dilewati</span></div>
 </div>
-{% for message in summary.errors %}<div class="notice" style="background:var(--ds-bad-bg);color:var(--ds-bad)">{% icon "alert" %}<span>{{ message }}</span></div>{% endfor %}
+{% if summary.refunds %}
+<section class="panel" id="refund-waiting">
+  <div class="panel-head"><h2>Dana dikembalikan ke pembeli, returnya belum dicatat ({{ summary.refunds|length }})</h2></div>
+  <p class="muted" style="margin:0 0 10px">Pencairan pesanan ini belum dibukukan. Bila barangnya kembali, impor ulang file pesanan terbaru (retur tercatat otomatis). Bila tidak, tekan <b>Catat retur</b> dan pilih "dipotong dari pencairan". Lalu unggah laporan ini lagi; pesanan yang sudah dibukukan dilewati.</p>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>No. pesanan</th><th>Invoice</th><th class="num">Dikembalikan ke pembeli</th><th class="num">Retur tercatat</th><th class="num">Belum dicatat</th><th></th></tr></thead>
+    <tbody>{% for r in summary.refunds %}<tr>
+      <td>{{ r.order }}</td>
+      <td>{% if r.invoice %}<a href="{% url 'merchant-invoice-detail' r.invoice.id %}">{{ r.invoice.number }}</a>{% else %}<span class="muted">belum terbit</span>{% endif %}</td>
+      <td class="num">{{ r.refund|rp }}</td><td class="num">{{ r.recorded|rp }}</td><td class="num"><b>{{ r.missing|rp }}</b></td>
+      <td data-no-row>{% if r.invoice %}<a class="btn" href="{% url 'merchant-return-start' %}?q={{ r.order|urlencode }}">Catat retur</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% for message in other_errors %}<div class="notice" style="background:var(--ds-bad-bg);color:var(--ds-bad)">{% icon "alert" %}<span>{{ message }}</span></div>{% endfor %}
 {% for message in summary.warnings %}<div class="notice">{% icon "alert" %}<span>{{ message }}</span></div>{% endfor %}
 {% endif %}
 

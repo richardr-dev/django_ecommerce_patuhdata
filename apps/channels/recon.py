@@ -200,18 +200,30 @@ def ads_trend(channel, end, months=6):
     return out
 
 
-def guide(store):
-    """The four steps a seller takes once, ticked from their own data: ``[{"key", "title", "text", "done"}]``."""
+def guide(store, *, full_books=False):
+    """The steps a seller takes once, ticked from their own data: ``[{"key", "title", "text", "done"}]``. With the
+    full books the start date comes first: orders placed before it are opening Piutang marketplace, not sales."""
+    from apps.accounting import opening
     from apps.accounting.models import CashTransaction as Txn
+
+    from .models import UnmappedSku
     channels = shops(store)
     imported = ChannelOrder.objects.filter(channel__in=channels).exists()
     released = ChannelOrderIncome.objects.filter(channel_order__channel__in=channels).exists()
     wallets = [wallet_of(c) for c in channels]
     has_wallet = any(wallets)
     history = Txn.objects.filter(store=store, reference__startswith="mw-").exists()
-    return [
+    steps = []
+    if full_books:
+        steps.append({"key": "start", "title": "Tentukan tanggal mulai", "done": opening.existing(store) is not None,
+            "text": "Saldo awal pembukuan. Pesanan sebelum tanggal itu masuk sebagai piutang marketplace awal, "
+                    "bukan penjualan baru."})
+    return steps + [
         {"key": "orders", "title": "Impor pesanan", "done": imported,
             "text": "File pesanan dari Seller Center: pesanan selesai menjadi penjualan."},
+        {"key": "sku", "title": "Cocokkan SKU", "done": imported and not UnmappedSku.objects.filter(
+            channel__in=channels, resolved=False).exists(),
+            "text": "SKU di marketplace yang belum dikenal katalog: cocokkan sekali, dipakai untuk impor berikutnya."},
         {"key": "income", "title": "Impor penghasilan", "done": released,
             "text": "Laporan penghasilan: berapa yang cair per pesanan dan potongannya."},
         {"key": "wallet", "title": "Buat akun saldo penjual", "done": has_wallet,

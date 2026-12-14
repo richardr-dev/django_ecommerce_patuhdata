@@ -59,11 +59,18 @@ def _platform_credits(order):
         status=CreditNote.STATUS_VOID).aggregate(total=Sum("total", default=0))["total"] or Decimal(0)
 
 
+def _live_invoice(order):
+    from apps.tax.models import Invoice
+    return Invoice.objects.filter(order=order).exclude(status=Invoice.STATUS_VOID).first()
+
+
 def import_income(channel, rows, *, default_release=None, actor=None, bank_account=None):
     """Store each row's fees on its order and book the payouts. Returns a summary with counts
     and the messages for rows that could not be used."""
     summary = {"orders": 0, "payouts": 0, "net": Decimal(0), "fees": Decimal(0), "pph22": Decimal(0),
-        "already": 0, "errors": [], "warnings": []}
+        "already": 0, "errors": [], "warnings": [], "refunds": []}
+    from .adapters import PLATFORMS
+    label = PLATFORMS[channel.platform].label if channel.platform in PLATFORMS else channel.platform
     ready = {}  # release date -> [(income, owed after returns, returned, row, fee)]
     for row in rows:
         channel_order = ChannelOrder.objects.select_related("order").filter(channel=channel,
@@ -89,9 +96,12 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         returned = _platform_credits(order)
         refund = getattr(row, "refund", Decimal(0)) or Decimal(0)
         if refund > returned + 1:
-            summary["errors"].append(f"{row.order_id}: Shopee mengembalikan Rp{refund:,.0f} ke pembeli, tetapi returnya "
+            summary["errors"].append(f"{row.order_id}: {label} mengembalikan Rp{refund:,.0f} ke pembeli, tetapi returnya "
                 "belum dicatat. Catat retur (dipotong dari pencairan) atau impor ulang file pesanan, lalu unggah lagi."
                 .replace(",", "."))
+            # Listed apart so the page can offer "Catat retur" per order (the error line stays for other callers).
+            summary["refunds"].append({"order": row.order_id, "refund": refund, "recorded": returned,
+                "missing": refund - returned, "invoice": _live_invoice(order)})
             continue
         released_on = row.released_on or default_release
         if not released_on:

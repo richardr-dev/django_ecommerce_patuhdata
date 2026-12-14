@@ -40,7 +40,7 @@ def merchant_marketplace_recon(request):
         channel = SalesChannel.objects.filter(store=store, pk=request.GET["toko"]).first()
     from apps.billing.modules import full_books
     data = recon.build(store, start, end, channel=channel)
-    steps = recon.guide(store)
+    steps = recon.guide(store, full_books=full_books(store))
     data["guide"] = steps if not all(step["done"] for step in steps) else None
     data["full_books"] = full_books(store)
     data["pay_accounts"] = bank.bank_accounts(store)

@@ -8,7 +8,7 @@
 
 {% if guide %}<section class="panel mr-guide"><header><h2>Cara pakai</h2><p class="dp-help">Sekali saja per toko. Setelah itu cukup impor file tiap minggu atau bulan.</p></header>
   <ol>{% for g in guide %}<li class="{% if g.done %}done{% endif %}"><span class="mr-guide-n">{% if g.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><div><b>{{ g.title }}</b><span>{{ g.text }}</span>
-    {% if not g.done %}{% if g.key == "orders" %}<a href="{% url 'merchant-import' %}">Impor pesanan</a>{% elif g.key == "income" %}<a href="{% url 'merchant-income-import' %}">Impor penghasilan</a>{% elif g.key == "wallet" %}<span class="mr-guide-hint">Tombol "Buat akun saldo penjual" di kartu toko di bawah.</span>{% else %}<span class="mr-guide-hint">Tombol "Impor riwayat saldo" di kartu toko di bawah.</span>{% endif %}{% endif %}</div></li>{% endfor %}</ol>
+    {% if not g.done %}{% if g.key == "start" %}<a href="{% url 'merchant-opening-balances' %}">Isi saldo awal</a>{% elif g.key == "sku" %}<a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>{% elif g.key == "orders" %}<a href="{% url 'merchant-import' %}">Impor pesanan</a>{% elif g.key == "income" %}<a href="{% url 'merchant-income-import' %}">Impor penghasilan</a>{% elif g.key == "wallet" %}<span class="mr-guide-hint">Tombol "Buat akun saldo penjual" di kartu toko di bawah.</span>{% else %}<span class="mr-guide-hint">Tombol "Impor riwayat saldo" di kartu toko di bawah.</span>{% endif %}{% endif %}</div></li>{% endfor %}</ol>
 </section>{% endif %}
 
 {% for s in shops %}

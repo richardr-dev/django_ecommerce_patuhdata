@@ -374,7 +374,8 @@ class StarterTests(TestCase):
         page = self.client.get(self.url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "Cara pakai")
-        self.assertEqual([g["done"] for g in page.context["guide"]], [True, False, False, False])
+        self.assertEqual([(g["key"], g["done"]) for g in page.context["guide"]], [("orders", True), ("sku", True),
+            ("income", False), ("wallet", False), ("history", False)])     # Starter: no Saldo awal step
         self._no_locked_links(page)
 
         self.client.post(reverse("merchant-wallet-setup", args=[self.channel.pk]), {"next": self.url})
@@ -393,6 +394,16 @@ class StarterTests(TestCase):
         self.assertIsNone(page.context["guide"])              # every step done: the guide goes away
         self.assertContains(page, "paket Akuntansi lengkap")
         self._no_locked_links(page)
+
+    def test_the_full_books_guide_starts_with_the_start_date_and_asks_for_unknown_skus(self):
+        from apps.channels import recon
+        from apps.channels.models import UnmappedSku
+        steps = {g["key"]: g["done"] for g in recon.guide(self.store, full_books=True)}
+        self.assertEqual(list(steps)[:3], ["start", "orders", "sku"])
+        self.assertFalse(steps["start"])                      # no Saldo awal yet
+        self.assertTrue(steps["sku"])
+        UnmappedSku.objects.create(store=self.store, channel=self.channel, sku="X-9")
+        self.assertFalse({g["key"]: g["done"] for g in recon.guide(self.store, full_books=True)}["sku"])
 
     def test_catat_iklan(self):
         kas = bank.bank_accounts(self.store)[0]

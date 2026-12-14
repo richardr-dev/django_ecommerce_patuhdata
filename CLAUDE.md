@@ -699,6 +699,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   return, never a fee**: `IncomeRow.refund`; `income.import_income` refuses the order until its `EXCESS_PLATFORM` credit
   notes cover it (`_platform_credits`), then settles only payment − returned (payout line `returned`, accepted by
   `payouts._match`), so 1300 is credited once by the note and once by the payout for the rest.
+  The refused orders are also `summary["refunds"]` (order, refund, recorded, missing, invoice): the upload page lists
+  them in `#refund-waiting` with "Catat retur" (`merchant-return-start?q=<order>`) instead of an error line each
+  (2026-12-14; Devan's October file had 2 of 64 orders with a refund). **Rekonsiliasi marketplace's Cara pakai**
+  (`recon.guide(store, full_books=)`) now starts with "Tentukan tanggal mulai" (Saldo awal; full books only) and has
+  "Cocokkan SKU" after the orders (no unresolved `UnmappedSku`).
 - **Kartu stok & persediaan, roadmap phase "Now"** (2026-12-10, user: "make sure the transaction is correct"; tests
   `tests/test_stock_value_by_item.py` with the worked example, `PostgresInvoiceStockRaceTests` in
   `tests/test_postgres_concurrency.py`): **every movement carries its cost**. A sale's commit freezes the line's cost

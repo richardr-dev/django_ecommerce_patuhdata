@@ -67,5 +67,9 @@ def merchant_income_import(request):
             form.add_error("file", f"File tidak dapat dibaca: {error}")
     recent = ChannelOrderIncome.objects.filter(channel_order__channel__store=store).select_related(
         "channel_order__channel", "channel_order__order").order_by("-created_at")[:20]
+    other_errors = []
+    if summary:
+        waiting = {f"{refund['order']}:" for refund in summary["refunds"]}
+        other_errors = [e for e in summary["errors"] if not any(e.startswith(w) for w in waiting)]
     return render(request, "merchant/income_import.html", _merchant_context(request, store,
-        form=form, summary=summary, recent=recent))
+        form=form, summary=summary, recent=recent, other_errors=other_errors))

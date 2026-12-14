@@ -7,6 +7,7 @@ import openpyxl
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.urls import reverse
 
 from apps.accounting.ledger import CASH, FEES, MARKETPLACE, account_balances, post_pending_entries
 from apps.accounting.models import Payout
@@ -396,3 +397,16 @@ class ShopeeIncomeFileTests(ImportTests):
                                                                                    Decimal(10000)))
         post_pending_entries()
         self.assertEqual(_balance(self.store, MARKETPLACE), Decimal(100000))   # only S2 is still owed
+
+    def test_the_upload_page_lists_a_refund_waiting_for_its_return_with_a_button(self):
+        self.client.force_login(self.store.owner)
+        file = [{"id": "S1", "net": 40000, "price": 100000, "refund": 50000, "admin": 8750}]
+        upload = SimpleUploadedFile("Income.sudah dilepas.xlsx", _shopee(file).read())
+        response = self.client.post(reverse("merchant-income-import"), {"channel": self.channel.pk, "file": upload,
+            "release_date": "2026-10-05"})
+        page = response.content.decode()
+        self.assertIn('id="refund-waiting"', page)
+        self.assertIn("returnya belum dicatat (1)", page)
+        self.assertIn(reverse("merchant-return-start") + "?q=S1", page)
+        self.assertNotIn("S1: Shopee mengembalikan", page)          # listed once, as a row, not as an error line
+        self.assertFalse(ChannelOrderIncome.objects.exists())
