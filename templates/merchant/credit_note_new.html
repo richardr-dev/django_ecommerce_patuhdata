@@ -16,7 +16,7 @@
       <td><strong>{{ row.item.description }}</strong>{% if row.item.sku %}<br><small style="color:var(--pd-faint)">{{ row.item.sku }}</small>{% endif %}</td>
       <td class="num" style="padding-right:14px">{{ row.left|floatformat:"-2" }}</td>
       <td class="num"><input name="qty_{{ row.item.id }}" inputmode="decimal" data-rupiah placeholder="0" data-qty></td>
-      <td class="num"><input name="price_{{ row.item.id }}" inputmode="decimal" data-rupiah value="{{ row.item.unit_price|floatformat:'0' }}" data-price style="text-align:right"></td>
+      <td class="num"><input name="price_{{ row.item.id }}" inputmode="decimal" data-rupiah value="{{ row.paid_whole|floatformat:'0' }}" data-price style="text-align:right"></td>
       <td>{% if row.item.product_id %}<label style="display:flex;gap:7px;align-items:center;font-size:13px"><input type="checkbox" name="restock_{{ row.item.id }}" value="1" style="width:auto;height:auto"> Ya, barang kembali</label>{% else %}<span class="muted" style="color:var(--pd-faint)">—</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="5"><div class="empty-box">Semua barang di invoice ini sudah dikreditkan.</div></td></tr>{% endfor %}</tbody>
   </table></div>

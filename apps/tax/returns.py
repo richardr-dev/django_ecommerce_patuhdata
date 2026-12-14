@@ -30,7 +30,7 @@ from apps.accounting.ledger import (
 )
 from apps.orders.stock import StockError, stock_in, stock_out
 
-from .credit_notes import CreditNoteError, create_credit_note, credited_quantity
+from .credit_notes import CreditNoteError, create_credit_note, credited_quantity, paid_per_unit
 from .models import CreditNote, Invoice  # views read CreditNote as returns.CreditNote
 
 logger = logging.getLogger(__name__)
@@ -125,7 +125,7 @@ def settle_refund(ret, *, quantities, issued_on, excess_action="credit", bank_ac
                 f"dikembalikan {quantity} unit (baris yang dijual per dus hanya bisa diretur per dus utuh; "
                 "selebihnya lewat nota kredit).")
         lines.append({"item": item, "quantity": quantity // item.unit_factor, "restock": good,
-            "unit_price": money(item.line_total / item.quantity)})
+            "unit_price": paid_per_unit(item)})
     if not lines:
         raise ReturnError("Isi jumlah barang yang dikembalikan.")
     try:

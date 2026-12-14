@@ -5,7 +5,7 @@ anything, even a half-typed line. Issuing it runs the form's own ``create_from_p
 ``create_sales_invoice``), so a draft is priced, checked and posted exactly like a typed invoice; the
 draft is deleted in the same transaction, so issuing twice never makes two invoices.
 """
-from decimal import ROUND_DOWN, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from django.utils import timezone
@@ -176,12 +176,11 @@ def _is_uuid(value):
 
 
 def unit_credit(item):
-    """What one unit of an invoice line is credited at: what the buyer was charged, after its own discount."""
-    qty = Decimal(item.quantity)
-    if not qty:
-        return Decimal(0)
-    net = qty * Decimal(item.unit_price) - Decimal(item.discount or 0)
-    return (net / qty).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    """What one unit of an invoice line is credited at: what the buyer paid, after its own discount and its share
+    of the invoice discount (``credit_notes.paid_per_unit``)."""
+    from .credit_notes import paid_per_unit
+
+    return paid_per_unit(item)
 
 
 def returnable(store, *, customer=None, query="", invoice_id="", limit=20):

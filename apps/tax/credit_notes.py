@@ -6,7 +6,7 @@ already paid is refunded (bank/cash) or kept as their credit. Goods that come ba
 shelf and to Persediaan at their cost. Invoices the ledger books through a gateway or marketplace
 payment have no receivable, so the whole note is refunded or kept as credit."""
 import logging
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
 from django.db import transaction
 from django.db.models import Sum
@@ -54,13 +54,44 @@ def credited_amount(invoice_item):
         total=Sum("line_total", default=0))["total"]
 
 
+def line_net(item):
+    """What the buyer paid for an invoice line before PPN: its total after its own discount, less its share of the
+    invoice discount (spread by value, half up; the last line takes the rest, so the lines add up to subtotal −
+    discount exactly). A return credits this, never the price before the invoice discount."""
+    invoice = item.invoice
+    total = Decimal(item.line_total)
+    discount = Decimal(invoice.discount or 0)
+    if not discount:
+        return total
+    items = list(invoice.items.order_by("pk").values_list("pk", "line_total"))
+    whole = sum((Decimal(value) for _, value in items), Decimal(0))
+    if not whole:
+        return total
+    shares, given = {}, Decimal(0)
+    for index, (pk, value) in enumerate(items):
+        share = discount - given if index == len(items) - 1 else money(discount * Decimal(value) / whole)
+        shares[pk] = share
+        given += share
+    return total - shares.get(item.pk, Decimal(0))
+
+
+def paid_per_unit(item):
+    """``line_net`` per unit, rounded down to the cent; the last units of a line take exactly the rest."""
+    quantity = Decimal(item.quantity)
+    if not quantity:
+        return Decimal(0)
+    return (line_net(item) / quantity).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+
+
 def creditable(invoice):
-    """Lines of an invoice with what is left to credit on each."""
+    """Lines of an invoice with what is left to credit on each, and what the buyer paid per unit."""
     rows = []
-    for item in invoice.items.select_related("product"):
+    for item in invoice.items.select_related("product", "invoice"):
         left = item.quantity - credited_quantity(item)
         if left > 0:
-            rows.append({"item": item, "left": left})
+            paid = paid_per_unit(item)
+            # the form's boxes hold whole rupiah: rounded down, so a typed note never credits more than was paid
+            rows.append({"item": item, "left": left, "paid": paid, "paid_whole": paid.to_integral_value(ROUND_DOWN)})
     return rows
 
 
@@ -143,8 +174,9 @@ def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
             # The last units of a line credited at what the buyer paid per unit: that unit price is rounded down to
             # the cent (100.000 for 3 → 33.333,33), so the note would credit 99.999,99 and leave Rp0,01 owed forever.
             # They take exactly what is left of the line; a price deliberately different is kept as typed.
-            rest = money(Decimal(item.line_total) - credited_amount(item))
-            if rest >= 0 and abs(rest - total) <= quantity * Decimal("0.01"):
+            # (A form shows whole rupiah, so a price within Rp1 a unit of what is left counts as "the rest".)
+            rest = money(line_net(item) - credited_amount(item))
+            if rest >= 0 and abs(rest - total) <= quantity:
                 total = rest
         subtotal += total
         rows.append({**line, "quantity": quantity, "unit_price": price, "line_total": total})

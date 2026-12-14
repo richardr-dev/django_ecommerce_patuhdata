@@ -112,7 +112,7 @@ def apply_partial_returns(channel, order, data):
     settled against the payout (``EXCESS_PLATFORM``: the marketplace refunds the buyer and pays the seller less).
     Units whose stock was taken go back on the shelf. Safe to repeat: units already credited on the invoice are
     never credited again. Returns the credit note made, or None."""
-    from decimal import ROUND_DOWN, Decimal
+    from decimal import Decimal
 
     from django.utils import timezone
 
@@ -137,7 +137,6 @@ def apply_partial_returns(channel, order, data):
         Invoice.STATUS_DRAFT]).first()
     if invoice is None:
         return None   # the worker issues it later; the next import of the file credits the return
-    scale = ((invoice.subtotal - invoice.discount) / invoice.subtotal) if invoice.subtotal else Decimal(1)
     groups, bundles = {}, []
     for order_line in order.items.all():
         key = order_line.sku.strip().lower()
@@ -163,7 +162,7 @@ def apply_partial_returns(channel, order, data):
             take = min(todo, item.quantity - credited_quantity(item))
             if take <= 0:
                 continue
-            price = (unit_credit(item) * scale).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            price = unit_credit(item)   # after the line's own discount and its share of the order discount
             rows.append({"item": item, "description": item.description, "quantity": take,
                 "unit_price": price, "restock": restock})
             todo -= take
