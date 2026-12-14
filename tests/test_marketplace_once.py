@@ -128,6 +128,28 @@ class MarketplaceOnceTests(Base):
         skipped = [p for p in plans if p.keep_reason == batch.SKIPPED_CHANNEL]
         self.assertEqual([p.reference for p in skipped], ["MT-1"])
 
+    def test_a_stock_out_book_without_prices_leaves_marketplaces_out_from_the_first_check(self):
+        # Devan's "Stock Keluar" has order number, SKU, qty and channel but no Penjualan: booked at catalog price,
+        # its marketplace sales could never meet the payout, so they start unticked even before any order file.
+        rows = [["05/12/2026", "SHP-9", "KBL", 2, "Budi", "Shopee", "Sales", ""],
+                ["05/12/2026", "MT-9", "KBL", 1, "Sari", "ABShop", "Sales", ""],
+                ["05/12/2026", "", "KBL", 1, "Tono", "WhatsApp", "Sales", ""]]
+        text, _notes = sheet_import.invoice_rows(self.store, xlsx([HEAD, *rows]))
+        channels = {row["key"]: row for row in batch.channels_in(self.store, batch.parse_paste(self.store, text))}
+        self.assertFalse(channels["shopee"]["order_file"])
+        self.assertTrue(channels["shopee"]["no_prices"] and channels["shopee"]["leave_out"])
+        mitra = f"mitra:{ConsignmentPartner.objects.get().pk}"
+        self.assertFalse(channels[mitra]["leave_out"] or channels["manual"]["leave_out"])  # priced from the catalog
+        self.assertTrue(channels_with_prices := {row["key"]: row["leave_out"] for row in batch.channels_in(
+            self.store, self.plan())})
+        self.assertFalse(channels_with_prices["shopee"])     # a sheet with Penjualan keeps its marketplace ticked
+        self.client.force_login(self.owner)
+        page = self.client.post(reverse("merchant-invoice-batch"), {"cara": "tempel", "rows": text,
+            "action": "create"})
+        self.assertContains(page, "tanpa harga di file")
+        self.assertContains(page, 'name="channel_on" value="shopee">')       # unticked
+        self.assertFalse(Invoice.objects.filter(store=self.store).exists())  # the first press only shows the check
+
     def test_the_import_page_offers_to_replace_sheet_sales(self):
         batch.create_all(self.store, self.plan())
         self.client.force_login(self.owner)

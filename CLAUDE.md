@@ -596,7 +596,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `_locked` now says for an invoice from an order file); (2) **channel choice on the sheet page**
   (`channels_in`, `Planned.channel_key` = channel or `mitra:<id>`, form `channel_key` + `channel_on`, `parse_paste(
   skip_channels=)`, reason `SKIPPED_CHANNEL`, carried into background jobs as `options["skip_channels"]`): a
-  marketplace whose order files the company imports starts unticked on the first check; (3) **Order file after
+  marketplace whose order files the company imports, **or whose rows carry no price** (`Planned.priced`, `channels_in` `no_prices` /
+  `leave_out`; a stock-out book such as Devan's, 758 of 892 orders, would book them at catalog price and never meet the
+  payout), starts unticked on the first check; (3) **Order file after
   sheet**: `import_order_outcome` finds the sheet's live invoice (`sheet_invoice`: same order number, no
   ChannelOrder) and refuses the order naming it, or with "Ganti invoice dari impor Excel" (`import_orders(
   replace_sheet=)`, shown on Impor pesanan when `_sheet_sales` > 0, ticked by default) voids it by reversal

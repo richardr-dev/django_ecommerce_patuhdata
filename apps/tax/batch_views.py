@@ -26,7 +26,7 @@ MODES = (("tempel", "Tempel dari Excel"), ("pelanggan", "Ke banyak pelanggan"))
 
 def _skipped(post):
     """The channels left out of this paste: those the page listed (``channel_key``) but not ticked
-    (``channel_on``), else the first check's default (``channel_off``: marketplaces with order files)."""
+    (``channel_on``), else the first check's default (``channel_off``: marketplaces with order files, or without a price in the sheet)."""
     if post.getlist("channel_key"):
         return tuple(sorted(set(post.getlist("channel_key")) - set(post.getlist("channel_on"))))
     return tuple(post.getlist("channel_off"))
@@ -112,11 +112,11 @@ def merchant_invoice_batch(request):
         post["action"] = "preview"
     stock, unknown, channel_rows = None, [], []
     if post is not None and mode == "tempel" and "channels_seen" not in post and post.get("rows"):
-        # First check of this paste: a marketplace whose order files the company imports starts unticked, so its
-        # sales come once, from those files (with their real price, fees and payout).
+        # First check of this paste: a marketplace whose order files the company imports, or whose rows carry no
+        # price, starts unticked, so its sales come once, from those files (with their real price, fees and payout).
         try:
             first = batch.parse_paste(store, post.get("rows", ""), status_map=status_map)
-            off = [row["key"] for row in batch.channels_in(store, first) if row["order_file"]]
+            off = [row["key"] for row in batch.channels_in(store, first) if row["leave_out"]]
         except InvoiceError:
             off = []
         if off:

@@ -98,6 +98,7 @@ class Planned:
     fingerprint: str = ""
     fee: Decimal = ZERO                            # marketplace cut (Penjualan less Penjualan bersih), a cost
     unknown: list = field(default_factory=list)    # codes that look like SKUs but are not in the catalog
+    priced: int = 0                                # item rows whose price (or Penjualan) came from the file
 
     @property
     def marketplace(self):
@@ -299,6 +300,7 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
             planned.errors.append(f"baris {number}: isi barang (SKU) atau nama jasa")
             continue
         line, error = _line(item, qty, price, discount, products=products, customer=planned.customer)
+        planned.priced += int(bool((price or "").strip()))
         if not error and net:
             line["_net"] = _fee(net, "penjualan bersih", planned, number)
         if error:
@@ -592,8 +594,10 @@ def _from_marketplace_files(store, plans):
 
 def channels_in(store, plans):
     """The channels a sheet holds, for the choice of which to import: ``[{"key", "label", "count", "ready",
-    "order_file"}]``. ``order_file``: the company already imports this marketplace's order files, so its rows in a
-    sheet should normally be left out (their sale, fees and payout come from those files)."""
+    "order_file", "no_prices", "leave_out"}]``. ``order_file``: the company already imports this marketplace's order
+    files; ``no_prices``: none of its rows carries a price (a stock-out book), so its sales would be booked at the
+    catalog price and could never be matched to the marketplace's payout. Either way a marketplace starts unticked
+    (``leave_out``): its sale, fees and payout come from the order and income files."""
     from apps.channels.adapters import PLATFORMS
     from apps.channels.models import ChannelOrder
     with_files = set(ChannelOrder.objects.filter(channel__store=store).values_list(
@@ -608,10 +612,14 @@ def channels_in(store, plans):
                 label = PLATFORMS[key].label
             else:
                 label = {"manual": "Penjualan langsung"}.get(key, key.replace("_", " ").title())
-            rows[key] = {"key": key, "label": label, "count": 0, "ready": 0,
-                "order_file": key in with_files and planned.partner is None}
+            rows[key] = {"key": key, "label": label, "count": 0, "ready": 0, "priced": 0,
+                "marketplace": planned.marketplace, "order_file": key in with_files and planned.partner is None}
         rows[key]["count"] += 1
         rows[key]["ready"] += int(planned.keep_reason not in (FROM_ORDER_FILE,))
+        rows[key]["priced"] += planned.priced
+    for row in rows.values():
+        row["no_prices"] = row["marketplace"] and not row["priced"]
+        row["leave_out"] = row["order_file"] or row["no_prices"]
     return sorted(rows.values(), key=lambda row: (-row["count"], row["label"]))
 
 
