@@ -1608,6 +1608,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `.downgraded`), whose dialog lists `impacts` (gain / loss / over a limit: nothing is deleted); advanced subscription form
   kept. **Nonaktifkan** (`set_active`) shows `company_inactive.html` (403) on `/books/` and `/kasir/` for everyone but the
   partner (`TrialLockMiddleware`); **Hapus** only with the slug typed and no journal, invoice or order (`delete_company`).
+- **Tagihan langganan on the Konsol** (2026-12-14, user: PT Sinar on Pro at Rp300.000 a month, renewed monthly, "continue
+  the paid plan if they already paid the invoice"; `platform_subscriptions.invoices` / `bill_next` / `record_transfer`,
+  card `#tagihan` on the company page, sections `bill_next` / `paid_transfer`; `SubscriptionBillTests` in
+  `tests/test_platform_console.py`). A special price is its own non-public plan (production: `pro-khusus` "Pro (harga
+  khusus)", Rp300.000/month, Pro's limits; PT Sinar on it from 25 Dec 2026, monthly). The worker still makes the
+  renewal bill `RENEWAL_NOTICE_DAYS` (7) before the end and emails it (DOKU page pays it and extends by itself);
+  "Buat tagihan berikutnya" makes it now (one open bill only); "Tandai lunas (transfer)" settles a pending bill paid to
+  the partner's bank through `services.mark_invoice_paid` (period + 30 days from the current end, a locked company
+  opens), needs a transfer reference (AuditLog `billing.paid_by_transfer`, platform log
+  `subscription.paid_by_transfer`); a paid bill cannot be marked twice. A month is `PERIOD_DAYS[1]` = 30 days.
 - **Akses partner & onboarding** (2026-12-13, user: "help the client to onboard, the products they add and the sales
   invoice"; `shops/partner_access.py`, `shops/client_health.py`, card `#akses` first on the Konsol partner company page,
   sections `partner_open` / `partner_close` in `install_views.platform_company`; tests `tests/test_partner_access.py`). A

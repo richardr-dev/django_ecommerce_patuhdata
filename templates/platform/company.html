@@ -107,6 +107,23 @@
     </form></details>
 </section>
 
+<section class="pa-card" id="tagihan" style="margin-top:20px">
+  <div class="pa-card-head"><div><h2>Tagihan langganan</h2><p>Tagihan perpanjangan dibuat otomatis {{ renewal_days }} hari sebelum masa aktif berakhir dan dikirim ke email pemilik; dibayar lewat halaman pembayaran, masa aktif bertambah sendiri. Bila perusahaan mentransfer ke rekening Anda, tandai lunas di sini.</p></div>
+    {% if subscription and subscription.plan.is_paid and subscription.current_period_end %}<form method="post">{% csrf_token %}<input type="hidden" name="section" value="bill_next"><button class="pa-btn sm">Buat tagihan berikutnya</button></form>{% endif %}</div>
+  {% if subscription %}<p class="ln-sub">Masa aktif sampai <b>{{ subscription.current_period_end|date:"d M Y" }}</b> · {{ subscription.plan.name }} · {% if subscription.auto_renew %}diperpanjang {% if subscription.renew_months == 12 %}tahunan{% else %}bulanan{% endif %}{% else %}tidak diperpanjang otomatis{% endif %}</p>{% endif %}
+  {% if sub_invoices %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Dibuat</th><th>Jenis</th><th>Paket</th><th class="num">Jumlah</th><th>Jatuh tempo</th><th>Status</th><th>Periode</th><th></th></tr></thead><tbody>
+  {% for inv in sub_invoices %}<tr><td>{{ inv.created_at|date:"d M Y" }}</td><td>{{ inv.get_kind_display }}</td><td>{{ inv.plan.name }} · {{ inv.months }} bln</td><td class="num">{{ inv.amount|rp }}</td><td>{{ inv.due_at|date:"d M Y"|default:"-" }}</td>
+    <td><span class="pa-pill {% if inv.status == 'paid' %}ok{% elif inv.status == 'pending' %}warn{% endif %} plain">{{ inv.get_status_display }}</span></td>
+    <td>{% if inv.period_end %}{{ inv.period_start|date:"d M" }} – {{ inv.period_end|date:"d M Y" }}{% else %}-{% endif %}</td>
+    <td>{% if inv.status == 'pending' and inv.kind != 'outlets' %}<button type="button" class="pa-btn sm primary" data-open="paid-{{ forloop.counter }}">Tandai lunas (transfer)</button>
+      <dialog class="pa-dialog" id="paid-{{ forloop.counter }}"><form method="post">{% csrf_token %}<input type="hidden" name="section" value="paid_transfer"><input type="hidden" name="invoice" value="{{ inv.id }}">
+        <h3>Tandai lunas {{ inv.amount|rp }}?</h3><p>Hanya bila uangnya sudah masuk ke rekening Anda. Masa aktif {{ store.name }} bertambah {{ inv.months }} bulan dari {{ subscription.current_period_end|date:"d M Y" }}.</p>
+        <label class="ln-field"><span>Referensi transfer</span><span class="ln-input"><input name="reference" required minlength="3" maxlength="80" placeholder="mis. BCA 26/12 a.n. PT Sinar"></span></label>
+        <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn primary">Tandai lunas</button></div>
+      </form></dialog>{% elif inv.checkout_url and inv.status == 'pending' %}<a class="pa-btn sm ghost" href="{{ inv.checkout_url }}" target="_blank" rel="noopener">Link bayar</a>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="ln-sub">Belum ada tagihan.</p>{% endif %}
+</section>
+
 <div class="pa-grid two" style="margin-top:20px">
 <section class="pa-card" id="data">
   <div class="pa-card-head"><div><h2>Data perusahaan</h2><p>Kode perusahaan tidak bisa diubah karena dipakai di alamat dan dokumen.</p></div></div>

@@ -169,3 +169,62 @@ def change_plan(store, plan_code, *, actor=None):
         extra_outlets=(sub.extra_outlets if sub and target is not None and target.extra_outlet_price else 0),
         actor=actor, action=f"subscription.{way}d" if target is not None else "subscription.removed")
     return way
+
+
+def invoices(store, limit=12):
+    """The company's subscription bills, newest first, for the Konsol company page."""
+    from .models import SubscriptionInvoice
+    return list(SubscriptionInvoice.objects.filter(store=store).select_related("plan").order_by("-created_at")[:limit])
+
+
+def bill_next(store, *, actor=None):
+    """Make the next period's renewal bill now (the worker makes it ``RENEWAL_NOTICE_DAYS`` before the end by itself),
+    so it can be sent before the reminder or paid by transfer. Returns the open bill; the same one on a second press."""
+    from .renewals import _renewal_for, pending_renewal
+    sub = getattr(store, "subscription", None)
+    if sub is None or not sub.plan.is_paid or sub.current_period_end is None:
+        raise SubscriptionError("Perusahaan ini belum di paket berbayar dengan tanggal berlaku.")
+    existing = pending_renewal(store)
+    if existing is not None:
+        return existing
+    invoice = _renewal_for(sub)
+    if invoice is None:
+        raise SubscriptionError("Harga paket ini belum diatur, jadi tagihan tidak bisa dibuat.")
+    platform_log.log(actor, "subscription.billed", "SubscriptionInvoice", store.name,
+        {"tagihan": [None, f"{invoice.plan.name} · {invoice.months} bulan · Rp{invoice.amount:,.0f}".replace(",", ".")]},
+        store=store)
+    return invoice
+
+
+@transaction.atomic
+def record_transfer(store, invoice_id, *, reference="", actor=None):
+    """A bill the company paid by bank transfer to the partner: settled exactly as a payment-page payment
+    (``services.mark_invoice_paid``: the period extends from the current end, a locked company opens again).
+    ``reference`` (the transfer's note or bank reference) is kept in both logs."""
+    from apps.shops.models import AuditLog
+
+    from .models import SubscriptionInvoice
+    from .services import mark_invoice_paid
+    invoice = SubscriptionInvoice.objects.select_for_update().filter(store=store, pk=invoice_id).first()
+    if invoice is None:
+        raise SubscriptionError("Tagihan tidak ditemukan.")
+    if invoice.status != "pending":
+        raise SubscriptionError("Tagihan ini tidak sedang menunggu pembayaran.")
+    if invoice.kind == "outlets":
+        raise SubscriptionError("Tagihan outlet dibayar lewat halaman pembayaran.")
+    reference = (reference or "").strip()[:80]
+    if len(reference) < 3:
+        raise SubscriptionError("Tulis referensi transfer (mis. tanggal dan bank), agar bisa dicocokkan nanti.")
+    before = snapshot(store)
+    problem = mark_invoice_paid(invoice.id, amount=invoice.amount)
+    if problem:
+        raise SubscriptionError(problem)
+    invoice.refresh_from_db()
+    AuditLog.objects.create(store=store, actor=actor, action="billing.paid_by_transfer",
+        object_type="SubscriptionInvoice", object_id=str(invoice.id),
+        details={"amount": str(invoice.amount), "reference": reference,
+            "period_end": invoice.period_end.isoformat() if invoice.period_end else ""})
+    changes = platform_log.diff(before, snapshot(Store_fresh(store)))
+    changes["transfer"] = [None, f"Rp{invoice.amount:,.0f} · {reference}".replace(",", ".")]
+    platform_log.log(actor, "subscription.paid_by_transfer", "SubscriptionInvoice", store.name, changes, store=store)
+    return invoice

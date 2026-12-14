@@ -3,12 +3,14 @@ account is sent back to its dashboard with a message."""
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import models
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
+from .dates import tgl
 from .models import Organization, Store
 from .provisioning import InstallError, install
 from .tenancy import platform_url
@@ -291,6 +293,21 @@ def platform_company(request, store_id):
             return redirect("platform-company", store_id=store.pk)
         messages.success(request, f"Perusahaan {name} dihapus.")
         return redirect("platform-companies")
+    elif section in ("bill_next", "paid_transfer"):
+        from apps.billing import platform_subscriptions as subscriptions
+        try:
+            if section == "bill_next":
+                bill = subscriptions.bill_next(store, actor=request.user)
+                messages.success(request, f"Tagihan Rp{bill.amount:,.0f} dibuat; jatuh tempo "
+                    f"{tgl(bill.due_at)}.".replace(",", "."))
+            else:
+                bill = subscriptions.record_transfer(store, request.POST.get("invoice", ""),
+                    reference=request.POST.get("reference", ""), actor=request.user)
+                messages.success(request, f"Pembayaran transfer dicatat. {store.name} aktif sampai "
+                    f"{tgl(bill.period_end)}.")
+        except (subscriptions.SubscriptionError, ValueError, ValidationError) as problem:
+            messages.error(request, "Tagihan tidak ditemukan." if isinstance(problem, ValidationError) else str(problem))
+        return redirect(f"{reverse('platform-company', args=[store.pk])}#tagihan")
     elif request.method == "POST" and section == "subscription":
         from apps.billing import platform_subscriptions as subscriptions
         post = request.POST
@@ -336,7 +353,8 @@ def platform_company(request, store_id):
     return render(request, "platform/company.html", {"store": store, "error": error, "sub_error": sub_error,
         "active": "companies", "plan_cards": cards, "usage": used, "status_key": status_key,
         "status_label": status_label, "records": service.records(store),
-        "subscription": subscription, "plans": plans,
+        "subscription": subscription, "plans": plans, "sub_invoices": subscriptions.invoices(store),
+        "renewal_days": settings.RENEWAL_NOTICE_DAYS,
         "logs": store.platform_logs.all()[:15],
         **_api_state(store),
         "profile": TaxProfile.objects.filter(store=store).first() or TaxProfile(store=store), "trial": state,

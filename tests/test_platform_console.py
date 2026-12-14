@@ -102,3 +102,36 @@ class ConsoleTests(TestCase):
         owner = Client()
         owner.force_login(self.owner)
         self.assertEqual(owner.get(reverse("platform-home")).status_code, 302)
+
+
+class SubscriptionBillTests(ConsoleTests):
+    """A company on a special monthly price (PT Sinar: Pro at Rp300.000, 2026-12-14): the partner makes the next bill
+    and, when the company transfers to the partner's bank, marks it paid; the period runs on a month from its end."""
+
+    def test_a_monthly_bill_paid_by_transfer_extends_the_period_by_a_month(self):
+        from apps.billing.models import SubscriptionInvoice
+        from apps.shops.models import AuditLog
+        subs.update_subscription(self.store, plan_code="t-big", period_end="2026-12-25", renew_months=1,
+            actor=self.partner)
+        url = reverse("platform-company", args=[self.store.pk])
+        self.client.post(url, {"section": "bill_next"})
+        self.client.post(url, {"section": "bill_next"})            # a second press makes no second bill
+        bill = SubscriptionInvoice.objects.get(store=self.store)
+        self.assertEqual((bill.kind, bill.amount, bill.status, bill.months), ("renewal", 500_000, "pending", 1))
+        page = self.client.get(url)
+        self.assertContains(page, "Tandai lunas (transfer)")
+        refused = self.client.post(url, {"section": "paid_transfer", "invoice": bill.pk, "reference": ""}, follow=True)
+        self.assertContains(refused, "Tulis referensi transfer")
+        self.client.post(url, {"section": "paid_transfer", "invoice": "bukan-id", "reference": "BCA"})   # no error page
+        done = self.client.post(url, {"section": "paid_transfer", "invoice": bill.pk,
+            "reference": "BCA 24/12 a.n. Toko"}, follow=True)
+        self.assertContains(done, "Pembayaran transfer dicatat")
+        bill.refresh_from_db()
+        self.store.refresh_from_db()
+        end = timezone.localtime(self.store.subscription.current_period_end).date()
+        self.assertEqual((bill.status, end), ("paid", dt.date(2026, 12, 25) + dt.timedelta(days=30)))
+        self.assertTrue(AuditLog.objects.filter(store=self.store, action="billing.paid_by_transfer",
+            details__reference="BCA 24/12 a.n. Toko").exists())
+        self.assertTrue(PlatformLog.objects.filter(action="subscription.paid_by_transfer").exists())
+        again = self.client.post(url, {"section": "paid_transfer", "invoice": bill.pk, "reference": "BCA"}, follow=True)
+        self.assertContains(again, "tidak sedang menunggu pembayaran")   # never counted twice
