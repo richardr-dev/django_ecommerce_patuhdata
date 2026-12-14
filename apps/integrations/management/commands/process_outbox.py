@@ -166,6 +166,8 @@ def run_cycle(batch_size):
         _run_task("ledger_backlog", post_backlog, errors)
     if _due("renewals", 3600):
         _run_task("renewals", run_renewals, errors)
+        from apps.shops.renewal_watch import send_digest
+        _run_task("renewal_watch", send_digest, errors)   # the partner's daily "masa aktif" email (once a day)
     from apps.shops.segments import send_broadcast_batch
     _run_task("email_broadcasts", lambda: send_broadcast_batch(limit=min(batch_size, 50)), errors)
     if _due("prune_sign_ins", 86400):

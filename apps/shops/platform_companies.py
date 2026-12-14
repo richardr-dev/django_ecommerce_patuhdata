@@ -80,11 +80,16 @@ def status(store, trial=None):
     if not store.is_active:
         return "inactive", "Nonaktif"
     trial = trial if trial is not None else trial_state(store)
+    # A paid plan the partner set counts as a subscription before its first invoice is paid (PT Sinar, 2026-12-14),
+    # also on a company without a lock date (its period is shown on Masa aktif; it just does not lock).
+    sub = getattr(store, "subscription", None)
+    on_plan = bool(sub and sub.plan.is_paid and not sub.plan.contact_sales and sub.current_period_end
+        and sub.current_period_end > timezone.now())
     if trial is None:
-        return "full", "Akses penuh"
+        return ("paid", "Berlangganan") if on_plan else ("full", "Akses penuh")
     if trial["expired"]:
         return "locked", "Terkunci"
-    if trial["paid"]:
+    if trial["paid"] or on_plan:
         return "paid", "Berlangganan"
     return "trial", f"Uji coba · {trial['days_left']} hari"
 

@@ -1,0 +1,25 @@
+{% extends "platform/admin.html" %}{% load books %}
+{% block title %}Masa aktif{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>Masa aktif</h1>
+  <p>Perusahaan yang masa aktifnya berakhir dalam {{ window }} hari atau sudah berakhir, paling dekat lebih dulu. Tagihan perpanjangan dibuat otomatis dan dikirim ke pemilik; email ringkasan dikirim ke Anda setiap hari bila ada yang berakhir dalam 7 hari atau baru terkunci.</p></div>
+</div>
+
+<section class="pa-card">
+  <div class="pa-filters"><span class="pa-filter-label">Status</span><div class="pa-chips">
+    <a class="pa-chip{% if not state %} on{% endif %}" href="?">Semua <em>{{ total }}</em></a>
+    {% for key, label in states %}<a class="pa-chip{% if state == key %} on{% endif %}" href="?status={{ key }}">{{ label }} <em>{% for k, n in counts.items %}{% if k == key %}{{ n }}{% endif %}{% endfor %}</em></a>{% endfor %}
+  </div></div>
+  {% if rows %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Paket</th><th>Berakhir</th><th class="num">Sisa</th><th>Tagihan perpanjangan</th><th>Yang perlu dilakukan</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr data-href="{% url 'platform-company' r.store.pk %}">
+    <td><b>{{ r.store.name }}</b><small>{{ r.store.slug }}</small></td>
+    <td>{% if r.kind == "paid" %}{{ r.plan.name }}<small>{{ r.price|rp }} / {% if r.months == 12 %}tahun{% else %}bulan{% endif %}{% if not r.auto_renew %} · tidak otomatis{% endif %}</small>{% else %}<span class="pa-pill trial">Uji coba</span>{% endif %}</td>
+    <td>{{ r.end|date:"d M Y" }}<small>{{ r.end|date:"H:i" }} WIB</small></td>
+    <td class="num">{% if r.state == "ended" %}<span class="pa-pill locked">{% if r.locks %}terkunci{% else %}lewat{% endif %}</span>{% elif r.days_left == 0 %}<span class="pa-pill warn">hari ini</span>{% else %}<span class="pa-pill {% if r.state == 'soon' %}warn{% else %}plain{% endif %}">{{ r.days_left }} hari</span>{% endif %}</td>
+    <td>{% if r.bill %}<span class="pa-pill warn plain">Menunggu</span><small>{{ r.bill.amount|rp }}</small>{% elif r.kind == "paid" %}<span class="pa-pill plain off">Belum dibuat</span>{% else %}-{% endif %}</td>
+    <td><small style="white-space:normal">{{ r.step }}</small></td>
+    <td class="actions"><a class="pa-btn sm" href="{% url 'platform-company' r.store.pk %}#{% if r.kind == 'paid' %}tagihan{% else %}paket{% endif %}">{% if r.kind == "paid" %}Tagihan{% else %}Pasang paket{% endif %}</a></td>
+  </tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="pa-empty">Tidak ada perusahaan yang berakhir dalam {{ window }} hari.</p>{% endif %}
+</section>
+{% endblock %}

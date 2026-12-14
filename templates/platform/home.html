@@ -7,7 +7,7 @@
 <div class="pa-tiles">
   <a class="pa-tile accent" href="{% url 'platform-companies' %}"><span>Perusahaan</span><b>{{ d.total }}</b><small>{{ d.new_this_month }} baru bulan ini</small></a>
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=paid"><span>Berlangganan</span><b>{{ d.counts.paid }}</b><small>periode berbayar berjalan</small></a>
-  <a class="pa-tile" href="{% url 'platform-companies' %}?status=trial"><span>Uji coba</span><b>{{ d.counts.trial }}</b><small>{{ d.ending|length }} berakhir ≤ 7 hari</small></a>
+  <a class="pa-tile" href="{% url 'platform-companies' %}?status=trial"><span>Uji coba</span><b>{{ d.counts.trial }}</b><small>{{ d.watch_total }} masa aktif berakhir ≤ 7 hari</small></a>
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=locked"><span>Terkunci</span><b>{{ d.counts.locked }}</b><small>{{ d.counts.inactive }} nonaktif</small></a>
   <div class="pa-tile"><span>Pendapatan bulanan (perkiraan)</span><b>{{ d.mrr|rp }}</b><small>langganan berbayar aktif</small></div>
   <a class="pa-tile" href="#onboarding"><span>Perlu bantuan onboarding</span><b>{{ d.need_help }}</b><small>{{ d.ready }} perusahaan siap dan rapi</small></a>
@@ -32,10 +32,12 @@
 <div class="pa-grid two">
   <div>
     <section class="pa-card">
-      <div class="pa-card-head"><div><h2>Uji coba &amp; periode yang segera berakhir</h2><p>7 hari ke depan. Perpanjang atau ubah paket dari halaman perusahaan.</p></div></div>
-      {% if d.ending %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Status</th><th>Berakhir</th><th></th></tr></thead><tbody>
-      {% for s in d.ending %}<tr data-href="{% url 'platform-company' s.pk %}"><td><b>{{ s.name }}</b><small>{{ s.slug }}</small></td><td><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span></td><td>{{ s.ends_at|date:"d M Y" }}</td>
-        <td class="actions"><form method="post" action="{% url 'platform-companies' %}">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}"><input type="hidden" name="next" value="home"><button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button></form></td></tr>{% endfor %}
+      <div class="pa-card-head"><div><h2>Masa aktif segera berakhir</h2><p>Berakhir dalam 7 hari atau sudah berakhir: uji coba dan paket berbayar.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-renewals' %}">Semua →</a></div>
+      {% if d.watch %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Paket</th><th>Berakhir</th><th></th></tr></thead><tbody>
+      {% for r in d.watch %}<tr data-href="{% url 'platform-company' r.store.pk %}"><td><b>{{ r.store.name }}</b><small>{{ r.store.slug }}</small></td>
+        <td>{% if r.kind == "paid" %}{{ r.plan.name }}{% if r.bill %}<small>tagihan menunggu</small>{% endif %}{% else %}Uji coba{% endif %}</td>
+        <td>{{ r.end|date:"d M Y" }}<small>{% if r.state == "ended" %}{% if r.locks %}terkunci{% else %}lewat{% endif %}{% elif r.days_left == 0 %}hari ini{% else %}{{ r.days_left }} hari lagi{% endif %}</small></td>
+        <td class="actions">{% if r.kind == "trial" %}<form method="post" action="{% url 'platform-companies' %}">{% csrf_token %}<input type="hidden" name="store" value="{{ r.store.pk }}"><input type="hidden" name="next" value="home"><button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button></form>{% else %}<a class="pa-btn sm" href="{% url 'platform-company' r.store.pk %}#tagihan">Tagihan</a>{% endif %}</td></tr>{% endfor %}
       </tbody></table></div>{% else %}<p class="pa-empty">Tidak ada yang berakhir dalam 7 hari.</p>{% endif %}
     </section>
     <section class="pa-card">

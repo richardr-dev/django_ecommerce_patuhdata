@@ -55,6 +55,8 @@ def build(partner=None):
         s.health["done"], -s.health["issues"], -s.pk))
     access = list(StoreStaff.objects.filter(user__is_superuser=True).select_related("store", "user").order_by(
         "store__name"))
+    from . import renewal_watch
+    watch = renewal_watch.rows(now, days=renewal_watch.SOON_DAYS)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     return {"total": len(stores), "counts": counts, "statuses": [(k, label, counts[k]) for k, label in platform_companies.STATUSES],
         "new_this_month": sum(1 for s in stores if s.created_at >= month_start),
@@ -63,4 +65,4 @@ def build(partner=None):
         "log": list(PlatformLog.objects.select_related("store")[:10]), "onboarding": onboarding[:12],
         "ready": sum(1 for s in live if s.health["done"] == s.health["steps"]),
         "need_help": sum(1 for s in live if s.health["done"] < s.health["steps"] or s.health["issues"]),
-        "access": access}
+        "access": access, "watch": watch[:8], "watch_total": len(watch)}

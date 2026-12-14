@@ -135,3 +135,59 @@ class SubscriptionBillTests(ConsoleTests):
         self.assertTrue(PlatformLog.objects.filter(action="subscription.paid_by_transfer").exists())
         again = self.client.post(url, {"section": "paid_transfer", "invoice": bill.pk, "reference": "BCA"}, follow=True)
         self.assertContains(again, "tidak sedang menunggu pembayaran")   # never counted twice
+
+
+class MasaAktifTests(ConsoleTests):
+    """When a company's period ends and it must renew (2026-12-14, user: "how do I know when it will expire"): one
+    page, Ringkasan, and a daily email to the partner."""
+
+    def test_the_page_lists_what_ends_with_what_renewing_waits_on(self):
+        from django.core import mail
+
+        from apps.shops import renewal_watch
+        now = timezone.now()
+        # A plan the partner set (no invoice paid yet), ending in 5 days, renewed monthly: a paid period, not a trial.
+        subs.update_subscription(self.store, plan_code="t-big",
+            period_end=(timezone.localdate() + dt.timedelta(days=5)).isoformat(), renew_months=1, actor=self.partner)
+        # A trial ending in 20 days, and a plan without a lock date that ended yesterday (it keeps working).
+        trial = install(store_name="Toko Coba", slug="toko-coba", owner_name="B", owner_phone="081200000092")["store"]
+        trial.trial_ends_at = now + dt.timedelta(days=20)
+        trial.save(update_fields=["trial_ends_at"])
+        lapsed = install(store_name="Toko Lewat", slug="toko-lewat", owner_name="C", owner_phone="081200000093")["store"]
+        Subscription.objects.create(store=lapsed, plan=self.big, current_period_end=now - dt.timedelta(days=1),
+            auto_renew=False)
+        Store.objects.filter(pk=lapsed.pk).update(trial_ends_at=None)
+        found = {row["store"].slug: row for row in renewal_watch.rows()}
+        self.assertEqual((found["toko-konsol"]["kind"], found["toko-konsol"]["state"], found["toko-konsol"]["price"]),
+            ("paid", "soon", 500_000))
+        self.assertIn("Tagihan dibuat otomatis", found["toko-konsol"]["step"])
+        self.assertEqual((found["toko-coba"]["kind"], found["toko-coba"]["state"]), ("trial", "month"))
+        self.assertEqual(found["toko-lewat"]["state"], "ended")
+        self.assertIn("tidak dikunci", found["toko-lewat"]["step"])
+        self.assertEqual(next(iter(found)), "toko-lewat")                       # soonest (and ended) first
+
+        page = self.client.get(reverse("platform-renewals"))
+        self.assertContains(page, "Masa aktif")
+        self.assertContains(page, "Toko Konsol")
+        self.assertContains(page, "lewat")
+        self.assertNotContains(self.client.get(reverse("platform-renewals"), {"status": "ended"}), "Toko Coba")
+        home = self.client.get(reverse("platform-home"))
+        self.assertContains(home, "Masa aktif segera berakhir")
+        self.assertContains(home, "Toko Konsol")
+        card = home.content.decode().split("Masa aktif segera berakhir")[1].split("</section>")[0]
+        self.assertIn("Toko Konsol", card)
+        self.assertNotIn("Toko Coba", card)                                  # 20 days: on the page, not on Ringkasan
+        from apps.shops import platform_companies
+        self.store.refresh_from_db()
+        self.assertEqual(platform_companies.status(self.store)[0], "paid")   # a plan the partner set, before any payment
+
+        self.assertEqual(renewal_watch.send_digest(), 1)
+        self.assertEqual(renewal_watch.send_digest(), 0)                      # once a day
+        self.assertEqual(mail.outbox[-1].to, ["partner@x.id"])
+        self.assertIn("Toko Konsol", mail.outbox[-1].body)
+        self.assertIn("Toko Lewat", mail.outbox[-1].body)
+        self.assertNotIn("Toko Coba", mail.outbox[-1].body)
+
+    def test_others_cannot_open_it(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(reverse("platform-renewals")).status_code, 302)

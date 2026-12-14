@@ -490,6 +490,22 @@ def platform_home(request):
 
 
 @login_required(login_url="/login/")
+def platform_renewals(request):
+    """/platform/masa-aktif/: companies whose paid period or trial ends within 30 days or has ended, with what
+    renewing each one waits on (``renewal_watch``)."""
+    from . import renewal_watch
+
+    if not request.user.is_superuser:
+        messages.error(request, "Halaman masa aktif hanya untuk akun partner platform.")
+        return redirect("merchant-dashboard")
+    state = request.GET.get("status", "")
+    state = state if state in dict(renewal_watch.STATES) else ""
+    found = renewal_watch.rows()
+    return render(request, "platform/renewals.html", {"active": "renewals", "rows": [r for r in found if not state
+        or r["state"] == state], "counts": renewal_watch.counts(found), "states": renewal_watch.STATES,
+        "state": state, "total": len(found), "window": renewal_watch.WINDOW_DAYS})
+
+
 def platform_plans(request):
     """/platform/plans/: every plan with its price; add, edit or delete one."""
     from django.db.models import Count

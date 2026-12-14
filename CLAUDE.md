@@ -1618,6 +1618,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   the partner's bank through `services.mark_invoice_paid` (period + 30 days from the current end, a locked company
   opens), needs a transfer reference (AuditLog `billing.paid_by_transfer`, platform log
   `subscription.paid_by_transfer`); a paid bill cannot be marked twice. A month is `PERIOD_DAYS[1]` = 30 days.
+- **Masa aktif** (2026-12-14, user: "how do I know when it will expire and the client needs to renew";
+  `shops/renewal_watch.py`, page Konsol partner › Masa aktif `/platform/masa-aktif/` `platform-renewals` (`?status=
+  ended|soon|month`), Ringkasan's card "Masa aktif segera berakhir"; `MasaAktifTests` in
+  `tests/test_platform_console.py`). The end is the paid plan's `current_period_end`, else `trial_ends_at`; each row says
+  days left, plan and price, the open renewal bill, whether the company locks (`locks`: no lock date = keeps working
+  past its end, shown "lewat") and the next step. `send_digest` (worker step `renewal_watch` beside `renewals` in
+  `process_outbox`, once a day: PlatformLog `renewals.digest_sent`) emails every active superuser what ends within 7
+  days or locked in the last 3. `platform_companies.status` now counts a paid plan the partner set as Berlangganan
+  before its first invoice is paid (it said Uji coba / Akses penuh).
 - **Akses partner & onboarding** (2026-12-13, user: "help the client to onboard, the products they add and the sales
   invoice"; `shops/partner_access.py`, `shops/client_health.py`, card `#akses` first on the Konsol partner company page,
   sections `partner_open` / `partner_close` in `install_views.platform_company`; tests `tests/test_partner_access.py`). A

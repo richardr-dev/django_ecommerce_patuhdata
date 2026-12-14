@@ -13,6 +13,7 @@
   <nav class="pa-nav">
     <a href="{% url 'platform-home' %}"{% if n == 'platform-home' %} class="on" aria-current="page"{% endif %}><i>◧</i>Ringkasan</a>
     <a href="{% url 'platform-companies' %}"{% if n in 'platform-companies platform-company' %} class="on" aria-current="page"{% endif %}><i>▦</i>Perusahaan</a>
+    <a href="{% url 'platform-renewals' %}"{% if n == 'platform-renewals' %} class="on" aria-current="page"{% endif %}><i>◷</i>Masa aktif</a>
     <a href="{% url 'partner-install' %}"{% if n == 'partner-install' %} class="on" aria-current="page"{% endif %}><i>＋</i>Pasang perusahaan</a>
     <a href="{% url 'platform-plans' %}"{% if n in 'platform-plans platform-plan platform-plan-new' %} class="on" aria-current="page"{% endif %}><i>◇</i>Paket &amp; harga</a>
     <a href="{% url 'platform-users' %}"{% if n in 'platform-users platform-user' %} class="on" aria-current="page"{% endif %}><i>◉</i>Pengguna</a>
