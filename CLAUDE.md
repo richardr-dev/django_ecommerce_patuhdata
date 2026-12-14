@@ -1090,6 +1090,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   entry; the credit note page lists its returns and has "Kirim lewat WhatsApp" (`sales_views._credit_note_text`). The photo is optional there (the seller inspected the goods); unticked it
   is the old five-step request. Credit and restock match the invoice line of the same size
   (`returns._invoice_items`), never another size of the product.
+  **A return credits what the buyer paid** (2026-12-14, `tests/test_return_invoice_discount.py` with the worked
+  example): `credit_notes.line_net(item)` = line total after its own discount less its share of the invoice discount
+  (by value, half up, the last line takes the rest, so lines add up to subtotal − discount); `paid_per_unit` is it per
+  unit rounded down. The invoice page's return, Banyak invoice's return card (`invoice_drafts.unit_credit`), marketplace
+  partial returns and the credit-note form's starting price (`creditable` `paid_whole`) use it; the last units of a
+  line take exactly `line_net − credited` (within Rp1 a unit). Before, the invoice discount was credited back too.
+  The exchange keeps pricing the replacement at the original's line price (no invoice discount on either side).
 - **Where an exchange starts** (2026-11-30, `tests/test_exchange_flow.py`): Retur & penukaran has "Tukar barang" next to
   "Catat retur" (one dialog with a Retur / Tukar choice; `merchant-return-start?jenis=tukar` opens the invoice with
   `?tukar=1`, which auto-opens its swap dialog), and Buat baru › Tukar barang. The swap dialog offers, per line, the
