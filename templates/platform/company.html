@@ -109,7 +109,21 @@
 
 <section class="pa-card" id="tagihan" style="margin-top:20px">
   <div class="pa-card-head"><div><h2>Tagihan langganan</h2><p>Tagihan perpanjangan dibuat otomatis {{ renewal_days }} hari sebelum masa aktif berakhir dan dikirim ke email pemilik; dibayar lewat halaman pembayaran, masa aktif bertambah sendiri. Bila perusahaan mentransfer ke rekening Anda, tandai lunas di sini.</p></div>
-    {% if subscription and subscription.plan.is_paid and subscription.current_period_end %}<form method="post">{% csrf_token %}<input type="hidden" name="section" value="bill_next"><button class="pa-btn sm">Buat tagihan berikutnya</button></form>{% endif %}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pa-btn sm primary" data-open="paid-period">Catat pembayaran langganan</button>
+    {% if subscription and subscription.plan.is_paid and subscription.current_period_end %}<form method="post">{% csrf_token %}<input type="hidden" name="section" value="bill_next"><button class="pa-btn sm">Buat tagihan berikutnya</button></form>{% endif %}</div></div>
+  <dialog class="pa-dialog" id="paid-period"><form method="post">{% csrf_token %}<input type="hidden" name="section" value="paid_period">
+    <h3>Catat pembayaran langganan</h3>
+    <p>Untuk pembayaran yang masuk ke rekening Anda. Masa aktif dihitung dari tanggal mulai: 12 bulan mulai 1 Jan 2027 berlaku sampai 31 Des 2027. Sampai tanggal mulai, perusahaan tetap bisa dipakai.</p>
+    <div class="ln-grid">
+      <label class="ln-field"><span>Paket</span><span class="ln-input"><select name="plan" required>{% for p in plans %}{% if p.price_monthly and not p.contact_sales %}<option value="{{ p.code }}"{% if subscription.plan.code == p.code %} selected{% endif %}>{{ p.name }} · {{ p.price_monthly|rp }}/bln · {{ p.price_yearly|rp }}/thn</option>{% endif %}{% endfor %}</select></span></label>
+      <label class="ln-field"><span>Lama</span><span class="ln-input"><select name="months"><option value="12" selected>12 bulan (1 tahun)</option><option value="1">1 bulan</option></select></span></label>
+      <label class="ln-field"><span>Mulai berlaku</span><span class="ln-input"><input type="date" name="start" required></span></label>
+      <label class="ln-field"><span>Jumlah dibayar</span><span class="ln-input"><input name="amount" inputmode="numeric" required placeholder="mis. 3.600.000"></span></label>
+      <label class="ln-field" style="grid-column:1/-1"><span>Referensi transfer</span><span class="ln-input"><input name="reference" required minlength="3" maxlength="80" placeholder="mis. BCA 20/12 a.n. PT Sinar"></span></label>
+      <label class="ln-check"><input type="checkbox" name="auto_renew" value="1" checked> Buat tagihan perpanjangan otomatis 7 hari sebelum berakhir</label>
+    </div>
+    <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn primary">Catat pembayaran</button></div>
+  </form></dialog>
   {% if subscription %}<p class="ln-sub">Masa aktif sampai <b>{{ subscription.current_period_end|date:"d M Y" }}</b> · {{ subscription.plan.name }} · {% if subscription.auto_renew %}diperpanjang {% if subscription.renew_months == 12 %}tahunan{% else %}bulanan{% endif %}{% else %}tidak diperpanjang otomatis{% endif %}</p>{% endif %}
   {% if sub_invoices %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Dibuat</th><th>Jenis</th><th>Paket</th><th class="num">Jumlah</th><th>Jatuh tempo</th><th>Status</th><th>Periode</th><th></th></tr></thead><tbody>
   {% for inv in sub_invoices %}<tr><td>{{ inv.created_at|date:"d M Y" }}</td><td>{{ inv.get_kind_display }}</td><td>{{ inv.plan.name }} · {{ inv.months }} bln</td><td class="num">{{ inv.amount|rp }}</td><td>{{ inv.due_at|date:"d M Y"|default:"-" }}</td>

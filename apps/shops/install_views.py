@@ -293,6 +293,19 @@ def platform_company(request, store_id):
             return redirect("platform-company", store_id=store.pk)
         messages.success(request, f"Perusahaan {name} dihapus.")
         return redirect("platform-companies")
+    elif section == "paid_period":
+        from apps.billing import platform_subscriptions as subscriptions
+        post = request.POST
+        try:
+            bill = subscriptions.record_paid_period(store, plan_code=post.get("plan", ""), start=post.get("start", ""),
+                months=12 if post.get("months") == "12" else 1, amount=post.get("amount", ""),
+                reference=post.get("reference", ""), auto_renew=post.get("auto_renew") == "1", actor=request.user)
+        except subscriptions.SubscriptionError as problem:
+            messages.error(request, str(problem))
+        else:
+            messages.success(request, f"Pembayaran dicatat. {store.name} berlangganan {bill.plan.name} "
+                f"{tgl(bill.period_start)} – {tgl(bill.period_end)}.")
+        return redirect(f"{reverse('platform-company', args=[store.pk])}#tagihan")
     elif section in ("bill_next", "paid_transfer"):
         from apps.billing import platform_subscriptions as subscriptions
         try:

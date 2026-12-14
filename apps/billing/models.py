@@ -102,7 +102,7 @@ class SubscriptionInvoice(models.Model):
         ("cancelled", "Dibatalkan")]
     PERIODS = [(1, "1 bulan"), (12, "12 bulan")]
     KINDS = [("checkout", "Dibeli dari menu Langganan"), ("renewal", "Perpanjangan otomatis"),
-        ("outlets", "Tambah outlet")]
+        ("outlets", "Tambah outlet"), ("manual", "Dicatat partner")]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kind = models.CharField(max_length=10, choices=KINDS, default="checkout")
     # Renewals: the period end they continue from, and how many reminders went out.

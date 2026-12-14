@@ -1618,6 +1618,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   the partner's bank through `services.mark_invoice_paid` (period + 30 days from the current end, a locked company
   opens), needs a transfer reference (AuditLog `billing.paid_by_transfer`, platform log
   `subscription.paid_by_transfer`); a paid bill cannot be marked twice. A month is `PERIOD_DAYS[1]` = 30 days.
+- **Catat pembayaran langganan** (2026-12-14, user: "the client pays for 1 year… set the start of the usage maybe in
+  jan, then it will count 1 year after"; `platform_subscriptions.record_paid_period` / `period_for` / `add_months`,
+  section `paid_period` and dialog on the company page's Tagihan langganan; `PaidPeriodTests`): a period paid to the
+  partner is a paid `SubscriptionInvoice` of kind `manual` (migration `billing/0015`) with its own start: 12 months
+  from 1 Jan 2027 = 1 Jan 2027 00:00 – 31 Dec 2027 23:59:59 local, calendar months (31 Jan + 1 = 28 Feb), not
+  `PERIOD_DAYS`. The plan's end and the lock date move to that end (no gap before the start), open bills are
+  cancelled, `renew_months` follows, so the next renewal bill comes 7 days before the end. Needs a reference; audit
+  `billing.period_recorded`, platform log `subscription.period_recorded`.
 - **Masa aktif** (2026-12-14, user: "how do I know when it will expire and the client needs to renew";
   `shops/renewal_watch.py`, page Konsol partner › Masa aktif `/platform/masa-aktif/` `platform-renewals` (`?status=
   ended|soon|month`), Ringkasan's card "Masa aktif segera berakhir"; `MasaAktifTests` in

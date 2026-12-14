@@ -191,3 +191,38 @@ class MasaAktifTests(ConsoleTests):
     def test_others_cannot_open_it(self):
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(reverse("platform-renewals")).status_code, 302)
+
+
+class PaidPeriodTests(ConsoleTests):
+    """A client pays a year by transfer and starts using it in January (2026-12-14, user: "set the start of the usage
+    maybe in jan, then it will count 1 year after"): the period runs 1 Jan – 31 Dec, the company keeps working until
+    then, and the next bill comes before 31 Dec."""
+
+    def test_a_year_paid_now_and_used_from_january(self):
+        from apps.billing.models import SubscriptionInvoice
+        self.store.trial_ends_at = timezone.now() + dt.timedelta(days=11)          # trial ends before January
+        self.store.save(update_fields=["trial_ends_at"])
+        subs.update_subscription(self.store, plan_code="t-big", period_end=(timezone.localdate()
+            + dt.timedelta(days=11)).isoformat(), renew_months=1, actor=self.partner)
+        subs.bill_next(self.store, actor=self.partner)                              # a monthly bill already waiting
+        url = reverse("platform-company", args=[self.store.pk])
+        self.assertContains(self.client.get(url), "Catat pembayaran langganan")
+        start = timezone.localdate() + dt.timedelta(days=18)
+        refused = self.client.post(url, {"section": "paid_period", "plan": "t-big", "months": "12",
+            "start": start.isoformat(), "amount": "", "reference": "BCA"}, follow=True)
+        self.assertContains(refused, "Isi jumlah yang dibayar")
+        done = self.client.post(url, {"section": "paid_period", "plan": "t-big", "months": "12", "start": "2027-01-01",
+            "amount": "5.000.000", "reference": "BCA 20/12 a.n. Toko", "auto_renew": "1"}, follow=True)
+        self.assertContains(done, "Pembayaran dicatat")
+        bill = SubscriptionInvoice.objects.get(store=self.store, kind="manual")
+        local = timezone.localtime
+        self.assertEqual((bill.amount, bill.status, bill.months), (5_000_000, "paid", 12))
+        self.assertEqual((local(bill.period_start).date(), local(bill.period_end).date()),
+            (dt.date(2027, 1, 1), dt.date(2027, 12, 31)))
+        self.store.refresh_from_db()
+        sub = self.store.subscription
+        self.assertEqual((local(sub.current_period_end).date(), sub.renew_months), (dt.date(2027, 12, 31), 12))
+        self.assertEqual(local(self.store.trial_ends_at).date(), dt.date(2027, 12, 31))   # works until then, no gap
+        self.assertFalse(SubscriptionInvoice.objects.filter(store=self.store, status="pending").exists())
+        self.assertTrue(PlatformLog.objects.filter(action="subscription.period_recorded").exists())
+        self.assertEqual(subs.add_months(dt.date(2027, 1, 31), 1), dt.date(2027, 2, 28))

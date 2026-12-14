@@ -228,3 +228,84 @@ def record_transfer(store, invoice_id, *, reference="", actor=None):
     changes["transfer"] = [None, f"Rp{invoice.amount:,.0f} · {reference}".replace(",", ".")]
     platform_log.log(actor, "subscription.paid_by_transfer", "SubscriptionInvoice", store.name, changes, store=store)
     return invoice
+
+
+def add_months(day, months):
+    """``day`` plus whole calendar months, the day of month kept where the month has it (31 Jan + 1 → 28/29 Feb)."""
+    import calendar
+    month_index = day.month - 1 + months
+    year, month = day.year + month_index // 12, month_index % 12 + 1
+    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def period_for(start, months):
+    """``(start, end)`` aware datetimes of a paid period that starts on the date ``start`` and runs whole calendar
+    months: 1 Jan 2027 for 12 months is 1 Jan 2027 00:00 up to 31 Dec 2027 23:59:59 (local time)."""
+    tz = timezone.get_current_timezone()
+    first = timezone.make_aware(datetime.datetime.combine(start, datetime.time.min), tz)
+    last_day = add_months(start, months) - datetime.timedelta(days=1)
+    return first, timezone.make_aware(datetime.datetime.combine(last_day, datetime.time(23, 59, 59)), tz)
+
+
+@transaction.atomic
+def record_paid_period(store, *, plan_code, start, months, amount, reference="", auto_renew=True, actor=None):
+    """A period the company paid the partner directly (bank transfer), recorded with the day its use starts: a year
+    paid now and used from 1 Jan runs 1 Jan – 31 Dec. The plan's end moves to that period's end and the lock date
+    follows it (the company keeps working until then, also between today and the start); open bills are
+    cancelled; the next renewal bill comes ``RENEWAL_NOTICE_DAYS`` before the new end. Returns the paid bill."""
+    from decimal import Decimal, InvalidOperation
+
+    from apps.shops.models import AuditLog
+    from apps.shops.trial import follow_paid_period
+
+    from .models import SubscriptionInvoice
+    from .referrals import invoice_paid
+    plan = Plan.objects.filter(code=plan_code).first()
+    if plan is None or not plan.is_paid or plan.contact_sales:
+        raise SubscriptionError("Pilih paket berbayar.")
+    if months not in (1, 12):
+        raise SubscriptionError("Lama berlangganan: 1 atau 12 bulan.")
+    if isinstance(start, str):
+        try:
+            start = datetime.date.fromisoformat(start)
+        except ValueError:
+            raise SubscriptionError("Tanggal mulai tidak valid.") from None
+    if start is None:
+        raise SubscriptionError("Isi tanggal mulai berlaku.")
+    today = timezone.localdate()
+    if not (today - datetime.timedelta(days=366) <= start <= today + datetime.timedelta(days=366)):
+        raise SubscriptionError("Tanggal mulai paling jauh satu tahun dari hari ini.")
+    try:
+        from apps.orders.forms import (
+            typed_amount,  # 3.600.000 / Rp 3.600.000 / 3600000.00, as people type it
+        )
+        paid = Decimal(typed_amount(str(amount)) or "0")
+    except InvalidOperation:
+        paid = Decimal(0)
+    if paid <= 0:
+        raise SubscriptionError("Isi jumlah yang dibayar.")
+    reference = (reference or "").strip()[:80]
+    if len(reference) < 3:
+        raise SubscriptionError("Tulis referensi transfer (mis. tanggal dan bank), agar bisa dicocokkan nanti.")
+    first, end = period_for(start, months)
+    before = snapshot(store)
+    now = timezone.now()
+    invoice = SubscriptionInvoice.objects.create(store=store, plan=plan, months=months, amount=paid, kind="manual",
+        provider="transfer", payment_reference=reference, status="paid", paid_at=now, period_start=first,
+        period_end=end)
+    sub = Subscription.objects.select_for_update().filter(store=store).first() or Subscription(store=store, plan=plan)
+    sub.plan, sub.current_period_end, sub.renew_months, sub.auto_renew = plan, end, months, bool(auto_renew)
+    if not plan.extra_outlet_price:
+        sub.extra_outlets = 0
+    sub.save()
+    follow_paid_period(store, end)
+    SubscriptionInvoice.objects.filter(store=store, status="pending").exclude(kind="outlets").update(status="cancelled")
+    invoice_paid(invoice)
+    AuditLog.objects.create(store=store, actor=actor, action="billing.period_recorded",
+        object_type="SubscriptionInvoice", object_id=str(invoice.id),
+        details={"plan": plan.code, "months": months, "amount": str(paid), "reference": reference,
+            "start": first.isoformat(), "end": end.isoformat()})
+    changes = platform_log.diff(before, snapshot(Store_fresh(store)))
+    changes["pembayaran"] = [None, f"Rp{paid:,.0f} · {months} bulan mulai {start:%d/%m/%Y} · {reference}".replace(",", ".")]
+    platform_log.log(actor, "subscription.period_recorded", "SubscriptionInvoice", store.name, changes, store=store)
+    return invoice
