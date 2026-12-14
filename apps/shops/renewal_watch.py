@@ -44,6 +44,8 @@ def _row(store, now):
             else "Belum ada tagihan terbuka: buat tagihan berikutnya.")
     else:
         step = "Tidak diperpanjang otomatis: buat tagihan, atau nyalakan perpanjangan otomatis."
+        if state != "ended":
+            step += " Klien diberi tahu lewat email 7 hari dan 1 hari sebelum berakhir."
     locks = store.trial_ends_at is not None
     if state == "ended":
         step = ("Terkunci: " if locks else "Masa aktif lewat, tetapi tidak dikunci (tanggal kunci kosong). ") + step

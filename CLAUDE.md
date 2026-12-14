@@ -1641,7 +1641,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   notice starts `plans.NOTICE_DAYS` (14) days before the end (`ending_notice`, was 3); Langganan shows "Masa aktif
   <start> – <end>" when a paid bill covers the period (`plans.paid_period`). **A plan the partner set is not a trial**:
   `plans.is_paying` = a paid bill or a PlatformLog `subscription.*` for the company; `subscription_status` and
-  `trial.trial_state` use it, so "Masa coba gratis" / "Uji coba gratis" no longer show for such a company.
+  `trial.trial_state` use it, so "Masa coba gratis" / "Uji coba gratis" no longer show for such a company. The renewal bill email uses it too. **A plan
+  without automatic renewal** gets no bill, so `renewals.send_end_notices` (inside `run_renewals`) emails the owner
+  and support address `END_NOTICE_DAYS` (7 and 1) days before the end, once each (AuditLog `billing.end_notice` with
+  the end date), saying whether the back office then locks; Masa aktif says so in the row's step (`EndNoticeTests`).
 - **Akses partner & onboarding** (2026-12-13, user: "help the client to onboard, the products they add and the sales
   invoice"; `shops/partner_access.py`, `shops/client_health.py`, card `#akses` first on the Konsol partner company page,
   sections `partner_open` / `partner_close` in `install_views.platform_company`; tests `tests/test_partner_access.py`). A

@@ -178,3 +178,36 @@ class RenewalPageTests(TestCase):
         invoice.refresh_from_db()
         self.subscription.refresh_from_db()
         self.assertEqual((invoice.status, self.subscription.auto_renew), ("cancelled", False))
+
+
+@override_settings(PAYMENT_PROVIDER="demo", ALLOW_DEMO_PAYMENTS=True, RENEWAL_NOTICE_DAYS=7)
+class EndNoticeTests(TestCase):
+    """A plan without automatic renewal gets no bill, so the company is told of its end 7 days and 1 day before
+    (2026-12-14); a plan the partner set is never called a trial in the renewal email."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user("owner", email="owner@toko.id")
+        self.store = Store.objects.create(owner=self.owner, name="Toko", slug="toko")
+        self.end = timezone.now() + timedelta(days=10)
+        self.subscription = Subscription.objects.create(store=self.store, plan=Plan.objects.get(code="free"),
+            current_period_end=self.end, auto_renew=False)
+
+    def test_told_seven_days_and_one_day_before_once_each(self):
+        for days_before in (9, 6.5, 6, 0.5, 0.4):
+            run_renewals(now=self.end - timedelta(days=days_before))
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("berakhir dalam 7 hari", mail.outbox[0].subject)
+        self.assertIn("tidak diperpanjang otomatis", mail.outbox[0].body)
+        self.assertIn("berakhir besok", mail.outbox[1].subject)
+        self.assertFalse(SubscriptionInvoice.objects.exists())
+
+    def test_a_plan_the_partner_set_is_not_a_trial_in_the_bill_email(self):
+        from apps.shops.models import PlatformLog
+        PlatformLog.objects.create(action="subscription.created", target_type="Subscription",
+            target_label="Toko", store=self.store)
+        self.subscription.auto_renew = True
+        self.subscription.save()
+        run_renewals(now=self.end - timedelta(days=6.5))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertNotIn("masa coba", mail.outbox[0].subject.lower())
+        self.assertIn("paket Starter", mail.outbox[0].subject)
