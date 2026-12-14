@@ -1756,7 +1756,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   hid the product's Harga panel). **Pages of 20 rows** in the browser (`paginate` in `product_variants.html`): every row
   stays in the form, new rows open the last page, a refused save opens the first page with an error. `views._settle_product_sku` refuses a product with neither SKU nor variants. The
   varian dialogs (`_variant_group_dialogs.html`, `merchant-variant-group`) are no longer on the page (the view stays for
-  old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again.
+  old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again. **One colour + size, one SKU** (2026-12-14, `SameColourAndSizeTwiceTests` in
+  `tests/test_product_save.py`): the Varian formset refuses an active row whose `variant_dupes.key` (colour with the
+  size's digits taken out, size, other attributes) another active row has, so "Black 36 / 36" beside "Black / 36"
+  cannot be saved again; a switched-off row is not compared.
   **Impor produk with sizes** (`setup_views.split_rows` / `plan_variants` / `apply_variants`, tests `VariantImportTests`
   in `tests/test_product_import.py`): column `sku_induk` (aliases sku induk, kode induk, parent sku); a row whose
   sku_induk differs from its sku is one size of that product (`color` = varian, `size` = ukuran; empty → Standar / All

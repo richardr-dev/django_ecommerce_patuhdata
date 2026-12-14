@@ -18,8 +18,16 @@ def _parts(variant):
     colour = next((str(attrs[k]) for k in COLOUR_KEYS if attrs.get(k)), "")
     if not colour:
         colour = variant.group.name if variant.group_id and variant.group else head
-    size = size.strip()
-    words = [w for w in re.split(r"[\s/_-]+", colour.lower()) if w and w != size.lower()]
+    return key(colour, size, attrs)
+
+
+def key(colour, size, attrs=None):
+    """``(colour, SIZE, other attributes)`` as compared for a duplicate: the size's own digits taken out of the
+    colour ("Black 36" + 36 is "black" + 36), case and joining marks ignored. The product page refuses a row whose
+    key another active row of the product already has."""
+    attrs = attrs if isinstance(attrs, dict) else {}
+    size = (size or "").strip()
+    words = [w for w in re.split(r"[\s/_-]+", (colour or "").lower()) if w and w != size.lower()]
     other = tuple(sorted((str(k).lower(), str(v).strip().lower()) for k, v in attrs.items()
         if k not in COLOUR_KEYS + SIZE_KEYS and str(v).strip()))
     return " ".join(words), size.upper(), other

@@ -258,3 +258,31 @@ class CostChangeTests(TestCase):
         ProductVariant.objects.filter(pk=small.pk).update(is_active=False)    # data from before this rule
         row_ = next(r for r in stock_valuation(self.store)["rows"] if r["variant"] == small)
         self.assertEqual((row_["shelf"], row_["shelf_value"]), (5, Decimal(200_000)))
+
+
+class SameColourAndSizeTwiceTests(TestCase):
+    """Devan's catalog had "Black 36 / 36" beside "Black / 36": two SKUs for one size, its units counted twice
+    (2026-12-14). The product page now refuses the second row, whatever the colour's spelling."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user("seller")
+        self.store = Store.objects.create(owner=self.owner, name="Ruuma", slug="ruuma")
+        Warehouse.objects.create(store=self.store, name="Gudang Utama", code="MAIN")
+        self.client = Client()
+        self.client.force_login(self.owner)
+
+    def test_the_same_colour_and_size_under_two_skus_is_refused(self):
+        reply = self.client.post(NEW, {"name": "Sepatu", "price": "89000", **rows(
+            row(0, "M1-BLK-36", "Black", "36"), row(1, "M1-B36", "Black 36", "36"))})
+        self.assertEqual(reply.status_code, 200)
+        self.assertContains(reply, "Warna dan ukuran ini sudah ada di baris")
+        self.assertFalse(Product.objects.filter(name="Sepatu").exists())
+
+    def test_other_sizes_colours_and_a_switched_off_row_are_fine(self):
+        second = row(3, "M1-B36", "Black 36", "36")
+        second.pop("variants-3-is_active")              # switched off: kept for its history, not counted
+        reply = self.client.post(NEW, {"name": "Sepatu", "price": "89000", **rows(
+            row(0, "M1-BLK-36", "Black", "36"), row(1, "M1-BLK-37", "Black", "37"), row(2, "M1-WHT-36", "White", "36"),
+            second)})
+        self.assertEqual(reply.status_code, 302)
+        self.assertEqual(ProductVariant.objects.filter(product__name="Sepatu", is_active=True).count(), 3)

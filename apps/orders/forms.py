@@ -807,11 +807,23 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
         seen = {}
         product = self.instance
         combos = set()
+        from apps.catalog import variant_dupes
+        sizes = {}
         for form in self.live_forms():
-            combo = (form.cleaned_data.get("name", "").lower(),)
-            if any(combo) and combo in combos:
-                form.add_error("size", f"{form.cleaned_data.get('name')} sudah ada di baris lain.")
+            data = form.cleaned_data
+            combo = (data.get("name", "").lower(),)
+            same_name = any(combo) and combo in combos
+            if same_name:
+                form.add_error("size", f"{data.get('name')} sudah ada di baris lain.")
             combos.add(combo)
+            # The same colour and size twice ("Black 36 / 36" beside "Black / 36") counts its units twice.
+            size_key = variant_dupes.key(data.get("variant_name"), data.get("size"), data.get("attributes"))
+            if size_key[1] and data.get("is_active", True):
+                if size_key in sizes and not same_name:
+                    form.add_error("size", f"Warna dan ukuran ini sudah ada di baris {sizes[size_key]} (SKU "
+                        f"{data.get('sku') or '-'}). Satu warna dan ukuran hanya satu SKU: hapus atau nonaktifkan "
+                        "salah satu (stoknya dijadikan 0 dulu).")
+                sizes.setdefault(size_key, data.get("name") or " / ".join(filter(None, size_key[:2])))
             sku = form.cleaned_data.get("sku")
             if not sku:
                 continue
