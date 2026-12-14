@@ -28,7 +28,7 @@ from apps.accounting.ledger import (
     register_backlog,
     unposted,
 )
-from apps.orders.stock import StockError, stock_in, stock_out
+from apps.orders.stock import StockError, follow_cost, stock_in, stock_out
 
 from .credit_notes import CreditNoteError, create_credit_note, credited_quantity, paid_per_unit
 from .models import CreditNote, Invoice  # views read CreditNote as returns.CreditNote
@@ -251,6 +251,7 @@ def settle_exchange(ret, *, replacement_variant, quantity=None, actor=None):
             stock_in(store=ret.order.store, product=line.product, variant=original,
                 quantity=quantity, kind="return", actor=actor, source=source, unit_cost=cost,
                 reason=f"Barang tukar kembali, retur #{ret.pk}")
+            follow_cost(line.product, original, quantity, cost)
         elif cost:
             post_entry(ret.order.store, date=timezone.localdate(), actor=actor,
                 source=("return_exchange", ret.pk),

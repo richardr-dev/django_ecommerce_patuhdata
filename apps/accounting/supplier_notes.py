@@ -60,7 +60,7 @@ def post_debit_note(note, *, strict=False, actor=None):
 @transaction.atomic
 def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
     """``quantities`` maps a BillItem id to the quantity sent back."""
-    from apps.orders.stock import StockError, stock_out
+    from apps.orders.stock import StockError, follow_cost, stock_out
     bill = Bill.objects.select_for_update().get(pk=bill.pk)
     if bill.status in (Bill.STATUS_DRAFT, Bill.STATUS_VOID):
         raise NoteError("Tagihan ini tidak bisa diberi nota debit.")
@@ -105,6 +105,7 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
                     kind="purchase_return",
                     reason=f"Retur ke {bill.supplier.name} {note.number}"[:200], source=("debit_note", str(note.pk)),
                     unit_cost=item.unit_price, actor=actor)
+                follow_cost(item.product, item.variant, -int(qty), item.unit_price)
         post_debit_note(note, strict=True, actor=actor)
     except (StockError, LedgerError) as error:
         raise NoteError(str(error)) from error
@@ -122,7 +123,7 @@ def void_debit_note(note, *, reason, actor=None):
     The note stays, marked void, with who and why. Refused when the bill itself is void."""
     from django.utils import timezone
 
-    from apps.orders.stock import stock_in
+    from apps.orders.stock import follow_cost, stock_in
 
     from .ledger import reverse_source
     note = DebitNote.objects.select_for_update().select_related("bill", "bill__supplier").get(pk=note.pk)
@@ -149,6 +150,7 @@ def void_debit_note(note, *, reason, actor=None):
                     kind="purchase_return",
                     reason=f"Batal retur ke {bill.supplier.name} {note.number}"[:200],
                     source=("debit_note_void", str(note.pk)), unit_cost=line.unit_price, actor=actor)
+                follow_cost(item.product, item.variant, int(line.quantity), line.unit_price)
         reverse_source(bill.store, "debit_note", note.pk, memo=f"Batal nota debit {note.number}", actor=actor)
     except LedgerError as error:
         raise NoteError(str(error)) from error

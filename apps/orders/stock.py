@@ -9,7 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.db.models import F, Sum
 
-from apps.catalog.models import InventoryLevel, ProductVariant
+from apps.catalog.models import InventoryLevel, Product, ProductVariant
 
 from .inventory import record_movement
 from .models import InventoryMovement
@@ -137,6 +137,39 @@ def stock_in(*, store, product, variant=None, quantity, kind, reason, source=(""
         inventory_level=level, previous_on_hand=before, new_on_hand=level.on_hand,
         previous_reserved=level.reserved, new_reserved=level.reserved, actor=actor,
         source_type=source[0], source_id=source[1], unit_cost=unit_cost)
+
+
+@transaction.atomic
+def follow_cost(product, variant, change, unit_cost):
+    """Keep the cost price the average of what is held after units came back (``change`` > 0) or left
+    (``change`` < 0) at a cost of their own rather than today's: a sale voided or returned brings its units back
+    at what they were sold at, a return to the supplier takes them out at the bill's price. Without this the
+    shelf (units x cost price) and Persediaan drift apart once the cost changed in between. Call it after the
+    stock moved. A size without a cost of its own (it follows the product's) is left alone."""
+    if not change or unit_cost is None:
+        return
+    if variant is not None:
+        holder = ProductVariant.objects.select_for_update().get(pk=variant.pk)
+        if holder.cost_price is None:
+            return
+    else:
+        holder = Product.objects.select_for_update().get(pk=product.pk)
+    held = on_shelf(product, holder if variant is not None else None) + with_mitra(product, variant)
+    before = held - change
+    cost = Decimal(holder.cost_price) if holder.cost_price is not None else None
+    if held <= 0:
+        if cost is None and change > 0:
+            holder.cost_price = Decimal(unit_cost)
+            holder.save(update_fields=["cost_price"])
+        return
+    if cost is None or before <= 0:
+        new = Decimal(unit_cost) if change > 0 else cost
+    else:
+        new = (Decimal(before) * cost + Decimal(change) * Decimal(unit_cost)) / Decimal(held)
+    new = new.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if new != holder.cost_price and new >= 0:
+        holder.cost_price = new
+        holder.save(update_fields=["cost_price"])
 
 
 def moving_average(old_quantity, old_cost, new_quantity, new_cost):

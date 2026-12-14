@@ -67,3 +67,34 @@ class ReturnAfterInvoiceDiscountTests(TestCase):
     def test_the_credit_note_form_starts_at_what_was_paid(self):
         page = self.client.get(reverse("merchant-credit-note-new") + f"?invoice={self.invoice.pk}")
         self.assertContains(page, 'value="265243" data-price')   # 795.730,22 before PPN / 3, rounded down
+
+    def raise_cost_of_41(self):
+        product = self.v41.product
+        self.client.post(f"/books/setup/products/{product.pk}/", {"name": "Sepatu Lari", "price": "", "is_active": "on",
+            **rows(row(0, "SL-H41", "Hitam", "41", price="299.000", cost="160.000", stock="7", pk=self.v41.pk,
+                       product=product.pk),
+                   row(1, "SL-H42", "Hitam", "42", price="299.000", cost="150.000", stock="4", pk=self.v42.pk,
+                       product=product.pk), initial=2)})
+        self.v41.refresh_from_db()
+        self.assertEqual((self.v41.cost_price, self.v41.stock), (D(160000), 7))
+
+    def bad_checks(self):
+        return [c.key for c in run_checks(self.store, self.today) if c.status in (WARN, FAIL)]
+
+    def test_units_coming_back_after_a_cost_change_join_the_average(self):
+        """Sold 3 at 150.000; the cost became 160.000 for the 7 left. A return of the 3 puts 450.000 back in
+        Persediaan, so the 10 held are worth 1.570.000 = 157.000 each (before: 10 x 160.000, Rp30.000 above
+        the books). Voiding the invoice instead does the same through the reversed HPP."""
+        self.raise_cost_of_41()
+        self.give_back(self.v41, 3)
+        self.v41.refresh_from_db()
+        self.assertEqual((self.v41.stock, self.v41.cost_price), (10, D(157000)))
+        self.assertEqual(self.bad_checks(), [])
+
+    def test_a_void_after_a_cost_change_keeps_the_books_and_the_shelf_together(self):
+        self.raise_cost_of_41()
+        self.client.post(f"/books/sales/invoices/{self.invoice.pk}/", {"action": "void", "reason": "salah input"})
+        self.invoice.refresh_from_db()
+        self.v41.refresh_from_db()
+        self.assertEqual((self.invoice.status, self.v41.stock, self.v41.cost_price), ("void", 10, D(157000)))
+        self.assertEqual([k for k in self.bad_checks() if k != "voids_after_payment"], [])

@@ -277,6 +277,15 @@ def deduct_invoice_stock(order, *, allow_negative=False, actor=None, warehouse=N
 
 
 @transaction.atomic
+def _back_at_sold_cost(order_item, variant, quantity):
+    """Units of a cancelled sale rejoin the average at the cost the sale booked (``OrderItem.unit_cost``), which the
+    reversed HPP puts back in Persediaan."""
+    from .stock import follow_cost
+    if order_item.unit_cost is not None and order_item.product_id:
+        follow_cost(order_item.product, variant, quantity, order_item.unit_cost)
+
+
+@transaction.atomic
 def return_order_inventory(order, *, actor=None, reason="pesanan_dibatalkan"):
     """Give an order's stock back: still-reserved stock is released and stock already taken out
     is added back to the shelf. Safe to call again; each item returns once."""
@@ -298,6 +307,7 @@ def return_order_inventory(order, *, actor=None, reason="pesanan_dibatalkan"):
             inventory_level=level, kind="return", quantity=allocation.quantity, reason=reason,
             actor=actor, previous_on_hand=previous_on_hand, new_on_hand=level.on_hand,
             previous_reserved=level.reserved, new_reserved=level.reserved)
+        _back_at_sold_cost(allocation.order_item, None, allocation.quantity)
     for item in order.items.select_for_update().exclude(variant_id=None).exclude(is_preorder=True):
         variant = ProductVariant.objects.select_for_update().get(id=item.variant_id)
         committed = InventoryMovement.objects.filter(order_item=item, variant=variant,
@@ -319,3 +329,4 @@ def return_order_inventory(order, *, actor=None, reason="pesanan_dibatalkan"):
                 quantity=quantity, reason=reason, actor=actor, previous_on_hand=previous_on_hand,
                 new_on_hand=variant.stock, previous_reserved=variant.reserved,
                 new_reserved=variant.reserved, warehouse=location)
+            _back_at_sold_cost(item, variant, quantity)

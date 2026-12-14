@@ -29,7 +29,7 @@ from apps.accounting.ledger import (
     unposted,
 )
 from apps.orders.models import OrderItem
-from apps.orders.stock import StockError, stock_in, stock_out
+from apps.orders.stock import StockError, follow_cost, stock_in, stock_out
 
 from .models import CreditNote, CreditNoteItem, CustomerCredit, Invoice
 from .numbering import next_number
@@ -237,6 +237,7 @@ def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
                     quantity=int(line.quantity * line.unit_factor), kind="return", actor=actor,
                     reason=f"Retur dari nota kredit {note.number}", warehouse=warehouse,
                     source=("credit_note", note.pk), unit_cost=line.restocked_cost)
+            follow_cost(line.product, line.variant, int(line.quantity * line.unit_factor), line.restocked_cost)
     except (LedgerError, StockError) as error:
         raise CreditNoteError(str(error)) from error
     if paid_out and excess_action == CreditNote.EXCESS_CREDIT:
@@ -262,6 +263,7 @@ def void_credit_note(note, *, actor=None, reason=None):
                 quantity=int(line.quantity * line.unit_factor), kind="adjust", actor=actor,
                 reason=f"Pembatalan nota kredit {note.number}",
                 source=("credit_note", note.pk), unit_cost=line.restocked_cost)
+            follow_cost(line.product, line.variant, -int(line.quantity * line.unit_factor), line.restocked_cost)
         reverse_source(note.store, "credit_note", note.pk, actor=actor, strict=True,
             memo=f"Pembatalan nota kredit {note.number}")
         reverse_source(note.store, "credit_note_promo", note.pk, actor=actor, strict=True,

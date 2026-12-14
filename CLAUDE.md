@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2485 tests, 2026-12-14; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2526 tests, 2026-12-14; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1097,6 +1097,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   partial returns and the credit-note form's starting price (`creditable` `paid_whole`) use it; the last units of a
   line take exactly `line_net − credited` (within Rp1 a unit). Before, the invoice discount was credited back too.
   The exchange keeps pricing the replacement at the original's line price (no invoice discount on either side).
+  **Goods that come back join the average at their own cost** (2026-12-14, same test file): `orders/stock.follow_cost(
+  product, variant, change, unit_cost)` recomputes the cost price as the average of what is held after units came
+  back (+) or left (−) at a cost other than today's. Called by credit-note restock and its void, the exchange's
+  original back, a voided/edited sale (`inventory.return_order_inventory` → `_back_at_sold_cost`, now atomic),
+  surat jalan cancel / return / return void, and the debit note and its void. Before, a cost change between the sale
+  and its return left Persediaan and units × cost apart (`inventory`, `inventory_by_item` warned). A new path that
+  puts sold or bought units back at their old cost must call it.
 - **Where an exchange starts** (2026-11-30, `tests/test_exchange_flow.py`): Retur & penukaran has "Tukar barang" next to
   "Catat retur" (one dialog with a Retur / Tukar choice; `merchant-return-start?jenis=tukar` opens the invoice with
   `?tukar=1`, which auto-opens its swap dialog), and Buat baru › Tukar barang. The swap dialog offers, per line, the

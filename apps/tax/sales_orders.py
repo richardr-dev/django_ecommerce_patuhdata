@@ -32,7 +32,7 @@ from apps.accounting.ledger import (
     reverse_source,
     unposted,
 )
-from apps.orders.stock import StockError, stock_in, stock_out
+from apps.orders.stock import StockError, follow_cost, stock_in, stock_out
 
 from .models import (
     Delivery,
@@ -313,6 +313,7 @@ def cancel_delivery(delivery, *, actor=None):
         stock_in(store=delivery.store, product=line.product, variant=line.variant, quantity=line.quantity,
             kind="return", reason=memo, source=("delivery_cancel", str(delivery.pk)), unit_cost=line.unit_cost,
             actor=actor, warehouse=delivery.warehouse)
+        follow_cost(line.product, line.variant, line.quantity, line.unit_cost)
         line.order_line.delivered_quantity -= line.quantity
         line.order_line.save(update_fields=["delivered_quantity"])
     reverse_source(delivery.store, "delivery", delivery.pk, actor=actor, memo=memo)
@@ -489,6 +490,7 @@ def return_delivery(delivery, *, quantities, returned_on=None, condition=Deliver
             stock_in(store=delivery.store, product=line.product, variant=line.variant, quantity=qty, kind="return",
                 reason=f"Retur surat jalan {ret.number}", source=("delivery_return", str(ret.pk)),
                 unit_cost=line.unit_cost, actor=actor, warehouse=delivery.warehouse)
+            follow_cost(line.product, line.variant, qty, line.unit_cost)
         else:
             _log_kept(ret, line, qty, actor)
     post_delivery_return(ret, strict=True, actor=actor)
@@ -526,6 +528,7 @@ def void_delivery_return(ret, *, reason="", actor=None):
                     actor=actor, warehouse=delivery.warehouse)
             except StockError as error:
                 raise SalesOrderError(f"{order_line.description}: {error}") from None
+            follow_cost(line.product, line.variant, -row.quantity, row.unit_cost)
         line.returned_quantity -= row.quantity
         line.save(update_fields=["returned_quantity"])
         order_line.delivered_quantity += row.quantity
