@@ -42,6 +42,18 @@ def ledger_moves(queryset):
         .exclude(kind="deficit_cover").annotate(ledger_delta=LEDGER_DELTA))
 
 
+def _deficit_corrections(store):
+    """``{(product id, variant id): Rp}`` the covers of stok minus moved from Persediaan to HPP (units x (receipt cost
+    − provisional cost)), for sales still standing (a released one reversed its correction)."""
+    from apps.orders.models import StockDeficitCover
+    found = {}
+    for cover in StockDeficitCover.objects.filter(deficit__store=store, deficit__released_at__isnull=True).select_related(
+            "deficit"):
+        key = (cover.deficit.product_id, cover.deficit.variant_id)
+        found[key] = found.get(key, ZERO) + cover.adjustment
+    return found
+
+
 def value_by_item(store):
     """What every item's movements add up to, in units and rupiah, next to what its count is worth at today's cost:
     ``[{"product", "variant", "units", "moved_value", "count_value", "difference", "estimated"}]``. The moved value is
@@ -57,6 +69,7 @@ def value_by_item(store):
         estimated=Sum(Case(When(cost_known__isnull=True, then=Value(1)), default=Value(0), output_field=IntegerField())))
     products = {p.pk: p for p in Product.objects.filter(store=store)}
     variants = {v.pk: v for v in ProductVariant.objects.filter(product__store=store)}
+    revalued = _deficit_corrections(store)
     out = []
     for row in rows:
         product, variant = products.get(row["product_key"]), variants.get(row["variant_id"])
@@ -64,7 +77,10 @@ def value_by_item(store):
             continue
         cost = (variant.cost_price if variant is not None and variant.cost_price is not None else product.cost_price) or ZERO
         units = row["units"] or 0
-        moved = (row["moved_value"] or ZERO).quantize(CENT, ROUND_HALF_UP)
+        # A sale beyond the shelf left at its provisional cost; the receipt that covered it moved the difference out of
+        # Persediaan into HPP (``stock_revalue``), so the card's value follows it.
+        moved = ((row["moved_value"] or ZERO) - revalued.get((row["product_key"], row["variant_id"]), ZERO)).quantize(
+            CENT, ROUND_HALF_UP)
         count_value = (units * cost).quantize(CENT, ROUND_HALF_UP)
         out.append({"product": product, "variant": variant, "units": units, "moved_value": moved,
             "count_value": count_value, "difference": moved - count_value, "estimated": row["estimated"] or 0})
@@ -89,6 +105,25 @@ def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=
             "order_item__order__invoice")
         .order_by("created_at", "id"))
     moves = list(moves)
+    # A receipt covering stok minus moves no units on the card, but takes units x (its cost − the provisional cost)
+    # out of Persediaan into HPP: shown as a value-only row, so the card's value stays the book value.
+    covers = (InventoryMovement.objects.filter(store=store, kind="deficit_cover").filter(scope)
+        .select_related("inventory_level__warehouse", "warehouse", "actor", "variant"))
+    if warehouse is not None:
+        covers = covers.filter(Q(inventory_level__warehouse=warehouse) | Q(warehouse=warehouse))
+    covers = list(covers)
+    if covers:
+        from apps.orders.models import StockDeficit
+        open_deficits = {d.pk: d.provisional_cost for d in StockDeficit.objects.filter(
+            pk__in=[int(m.source_id) for m in covers if str(m.source_id).isdigit()], released_at__isnull=True)}
+        for move in covers:
+            provisional = open_deficits.get(int(move.source_id)) if str(move.source_id).isdigit() else None
+            if provisional is None or move.unit_cost is None or move.unit_cost == provisional:
+                continue
+            move.ledger_delta, move.move_cost, move.cost_known = 0, ZERO, move.unit_cost
+            move.revalue = -(move.quantity * (move.unit_cost - provisional))
+            moves.append(move)
+        moves.sort(key=lambda m: (m.created_at, m.id))
     docs = documents(moves)
     rows, running, value, opening, opening_value = [], 0, ZERO, 0, ZERO
     for move in moves:
@@ -96,6 +131,9 @@ def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=
         day = move.created_at.date()
         cost = move.move_cost if move.move_cost is not None else ZERO
         amount = (cost * delta).quantize(CENT, ROUND_HALF_UP)
+        revalue = getattr(move, "revalue", None)
+        if revalue is not None:
+            amount = revalue.quantize(CENT, ROUND_HALF_UP)
         if end and day > end:
             continue
         running += delta
@@ -105,7 +143,8 @@ def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=
             continue
         rows.append({"move": move, "date": day, "url": document_url(move), "document": document_label(move, docs),
             "in": max(0, delta), "out": -delta if delta < 0 else 0, "cost": cost,
-            "value_in": amount if delta > 0 else ZERO, "value_out": -amount if delta < 0 else ZERO,
+            "value_in": amount if delta > 0 or (revalue is not None and amount > 0) else ZERO,
+            "value_out": -amount if delta < 0 or (revalue is not None and amount < 0) else ZERO,
             "estimated": move.cost_known is None, "balance": running, "value": value,
             "avg": (value / running).quantize(CENT, ROUND_HALF_UP) if running > 0 else None,
             "sku": move.variant.sku if move.variant_id else product.sku,

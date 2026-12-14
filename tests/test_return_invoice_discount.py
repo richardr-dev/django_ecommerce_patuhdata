@@ -98,3 +98,26 @@ class ReturnAfterInvoiceDiscountTests(TestCase):
         self.v41.refresh_from_db()
         self.assertEqual((self.invoice.status, self.v41.stock, self.v41.cost_price), ("void", 10, D(157000)))
         self.assertEqual([k for k in self.bad_checks() if k != "voids_after_payment"], [])
+
+    def test_a_receipt_covering_stok_minus_keeps_the_item_card_equal_to_the_shelf(self):
+        """42 holds 4 at 150.000; sell 6 (2 short, provisional 150.000), buy 6 at 155.000: 2 cover the minus (HPP
+        +10.000 out of Persediaan), 4 stay at 155.000 = 620.000. The item check used to read 630.000 from the card,
+        missing the correction."""
+        from apps.accounting.cash_purchase import buy_for_cash
+        from apps.accounting.inventory_reports import value_by_item
+        from apps.accounting.models import Supplier
+        self.client.post("/books/sales/invoices/new/", {"idem": uuid.uuid4().hex, "buyer_name": "Dedi",
+            "channel": "manual", "payment_status": "credit", "issued_on": self.today.isoformat(),
+            "product[]": [f"v{self.v42.pk}"], "description[]": [""], "qty[]": ["6"], "unit_price[]": ["299.000"],
+            "line_discount[]": [""], "unit[]": [""], "note[]": [""], "code[]": [""], "lot[]": [""]})
+        buy_for_cash(self.store, supplier=Supplier.objects.create(store=self.store, name="Pabrik"),
+            lines=[{"sku": "SL-H42", "description": "", "qty": 6, "unit_price": D(155000)}], purchase_date=self.today)
+        row = next(r for r in value_by_item(self.store) if r["variant"] == self.v42)
+        self.assertEqual((row["units"], row["moved_value"], row["difference"]), (4, D(620000), D(0)))
+        self.assertEqual(self.bad_checks(), [])
+        from apps.accounting.inventory_reports import stock_card
+        card = stock_card(self.store, self.v42.product, variant=self.v42)
+        self.assertEqual((card["closing"], card["closing_value"]), (4, D(620000)))
+        page = self.client.get("/books/accounting/kartu-stok/?sku=SL-H42")
+        self.assertContains(page, "620.000")
+        self.assertEqual(self.client.get("/books/accounting/kartu-stok/?sku=SL-H42&format=xlsx").status_code, 200)
