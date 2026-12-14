@@ -24,14 +24,12 @@ def trial_state(store):
     if end is None:
         return None
     left = (end - timezone.now()).total_seconds()
-    paid = False
-    if left <= 0:
-        # A paying company a few days late with its renewal keeps working (same grace as the plan limits).
-        paid = store.subscription_invoices.filter(status="paid").exists()
-        if paid and timezone.now() < end + timedelta(days=settings.RENEWAL_GRACE_DAYS):
-            left = 1
-    elif store.subscription_invoices.filter(status="paid").exists():
-        paid = True
+    from apps.billing.plans import is_paying
+
+    paid = is_paying(store)
+    # A paying company a few days late with its renewal keeps working (same grace as the plan limits).
+    if left <= 0 and paid and timezone.now() < end + timedelta(days=settings.RENEWAL_GRACE_DAYS):
+        left = 1
     return {"ends_at": end, "expired": left <= 0, "days_left": max(0, -(-int(left) // 86400)), "paid": paid}
 
 

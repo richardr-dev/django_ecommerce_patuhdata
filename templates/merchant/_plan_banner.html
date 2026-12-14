@@ -4,7 +4,7 @@
   {% if tone == "bad" %}⏰ <b>{% if sub.trial %}Masa coba gratis{% else %}Paket {{ sub.plan.name }}{% endif %} sudah berakhir.</b> Toko online dan produk tetap tampil, tetapi Anda belum bisa menambah produk.
   {% elif tone == "renewal" %}<b>Tagihan {{ sub.renewal.plan.name }} Rp{{ sub.renewal.amount|floatformat:"0g" }}</b> {% if sub.grace %}sudah lewat jatuh tempo; fitur tetap aktif beberapa hari lagi.{% else %}jatuh tempo {{ sub.renewal.due_at|date:"d M Y" }}.{% endif %}
   {% elif tone == "trial" %}<b>Masa coba gratis: {{ sub.days_left }} hari lagi</b> (sampai {{ sub.ends_at|date:"d M Y" }}). Semua fitur {{ sub.plan.name }} aktif.
-  {% else %}Paket {{ sub.plan.name }} berakhir {{ sub.ends_at|date:"d M Y" }}.{% endif %}
+  {% else %}<b>Paket {{ sub.plan.name }} aktif sampai {{ sub.ends_at|date:"d M Y" }}</b> ({% if sub.days_left %}{{ sub.days_left }} hari lagi{% else %}hari ini{% endif %}).{% if sub.auto_renew %} Tagihan perpanjangan dikirim lewat email 7 hari sebelumnya.{% else %} Perpanjang sebelum tanggal itu agar fitur tetap aktif.{% endif %}{% endif %}
   </span>
   {% if merchant_role == "admin" or merchant_role == "finance" %}<a class="btn" href="{% url 'merchant-billing' %}">{% if tone == "bad" %}Pilih paket{% elif tone == "renewal" %}Bayar{% elif tone == "trial" %}Lihat paket →{% else %}Perpanjang →{% endif %}</a>{% endif %}
 </div>{% endwith %}

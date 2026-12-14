@@ -226,3 +226,39 @@ class PaidPeriodTests(ConsoleTests):
         self.assertFalse(SubscriptionInvoice.objects.filter(store=self.store, status="pending").exists())
         self.assertTrue(PlatformLog.objects.filter(action="subscription.period_recorded").exists())
         self.assertEqual(subs.add_months(dt.date(2027, 1, 31), 1), dt.date(2027, 2, 28))
+
+
+class ClientSeesTheEndTests(ConsoleTests):
+    """The client sees when its masa aktif ends (2026-12-14, user: "show it to the user as well when will it
+    ends"): the account menu names the plan and the date, Beranda warns from two weeks before, Langganan shows
+    the paid period; a plan the partner set is never called a free trial."""
+
+    def test_the_owner_sees_the_plan_end_and_no_trial_wording(self):
+        end = timezone.localdate() + dt.timedelta(days=11)
+        self.store.trial_ends_at = timezone.now() + dt.timedelta(days=11)
+        self.store.save(update_fields=["trial_ends_at"])
+        subs.update_subscription(self.store, plan_code="t-big", period_end=end.isoformat(), renew_months=1,
+            actor=self.partner)
+        owner = Client()
+        owner.force_login(self.owner)
+        page = owner.get(reverse("merchant-dashboard")).content.decode()
+        self.assertIn("Besar · aktif s.d.", page)
+        self.assertIn("Paket Besar aktif sampai", page)
+        self.assertNotIn("Masa coba gratis", page)
+        self.assertNotIn("Uji coba gratis", page)
+        billing = owner.get(reverse("merchant-billing")).content.decode()
+        self.assertNotIn("Masa coba gratis", billing)
+        subs.record_paid_period(self.store, plan_code="t-big", start=dt.date(2027, 1, 1), months=12,
+            amount="5.000.000", reference="BCA", actor=self.partner)
+        billing = owner.get(reverse("merchant-billing")).content.decode()
+        self.assertIn("Masa aktif <b>01 Januari 2027 – 31 Desember 2027</b>", billing)
+        self.assertNotIn("Paket Besar aktif sampai", owner.get(reverse("merchant-dashboard")).content.decode())
+
+    def test_a_trial_still_says_trial(self):
+        self.store.trial_ends_at = timezone.now() + dt.timedelta(days=5)
+        self.store.save(update_fields=["trial_ends_at"])
+        owner = Client()
+        owner.force_login(self.owner)
+        page = owner.get(reverse("merchant-dashboard")).content.decode()
+        self.assertIn("Uji coba gratis", page)
+        self.assertIn("aktif s.d.", page)

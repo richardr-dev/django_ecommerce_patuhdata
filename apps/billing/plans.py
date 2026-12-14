@@ -51,14 +51,41 @@ def subscription_status(store):
     from .renewals import pending_renewal
 
     end = subscription.current_period_end
-    trial = not store.subscription_invoices.filter(status="paid").exists()
+    trial = not is_paying(store)
     days_left = (end - timezone.now()).days if end else -1
     ended = not end or end <= timezone.now()
     grace = ended and effective_plan(store).code == subscription.plan.code
+    period = paid_period(store)
     return {"plan": subscription.plan, "ends_at": end, "trial": trial, "grace": grace,
         "lapsed": ended and not grace, "days_left": max(days_left, 0),
         "ending_soon": end is not None and 0 <= days_left <= 3,
+        # Shown on Beranda from two weeks before the end, so the company has time to pay.
+        "ending_notice": end is not None and 0 <= days_left <= NOTICE_DAYS,
+        "starts_at": period.period_start if period else None,
+        "renew_months": subscription.renew_months,
         "auto_renew": subscription.auto_renew, "renewal": pending_renewal(store)}
+
+
+NOTICE_DAYS = 14
+
+
+def is_paying(store):
+    """A company is past its free trial once a bill is paid or the partner set its plan on the Konsol
+    (a price agreed with the partner, paid by transfer before the first bill exists)."""
+    if store.subscription_invoices.filter(status="paid").exists():
+        return True
+    from apps.shops.models import PlatformLog
+
+    return PlatformLog.objects.filter(store=store, action__startswith="subscription.").exists()
+
+
+def paid_period(store):
+    """The paid bill whose period covers the current end (start shown as "berlaku mulai")."""
+    subscription = getattr(store, "subscription", None)
+    if subscription is None or subscription.current_period_end is None:
+        return None
+    return (store.subscription_invoices.filter(status="paid", period_end=subscription.current_period_end)
+        .exclude(period_start=None).order_by("-period_start").first())
 
 
 def _limit_error(store, field, count_after, what):

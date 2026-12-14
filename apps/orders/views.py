@@ -1046,7 +1046,23 @@ def _merchant_context(request, store, **context):
         "merchant_store_url": store_url(store), "merchant_preview_url": preview_url(store),
         "pending_customers_count": pending_count,
         "partner_visit": request.user.is_superuser and store.owner_id != request.user.id,
+        "plan_term": _plan_term(store) if real_role in ("owner", "admin", "manager", "finance") else None,
         **context}
+
+
+def _plan_term(store):
+    """The account menu's "Pro · aktif s.d. 25 Des 2026": the paid plan's end, else the trial's."""
+    from django.utils import timezone as _tz
+    subscription = getattr(store, "subscription", None)
+    if subscription is not None and subscription.plan.is_paid and subscription.current_period_end:
+        name, end = subscription.plan.name, subscription.current_period_end
+    elif store.trial_ends_at:
+        name, end = "Masa coba", store.trial_ends_at
+    else:
+        return None
+    left = (end - _tz.now()).total_seconds()
+    return {"name": name, "ends_at": end, "ended": left <= 0,
+        "days_left": max(0, -(-int(left) // 86400)), "soon": 0 < left <= 14 * 86400}
 
 
 def _require_editor(request, store):

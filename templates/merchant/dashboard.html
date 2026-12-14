@@ -4,7 +4,7 @@
 {% if sub.lapsed %}{% include "merchant/_plan_banner.html" with tone="bad" %}
 {% elif sub.renewal %}{% include "merchant/_plan_banner.html" with tone="renewal" %}
 {% elif sub.trial %}{% include "merchant/_plan_banner.html" with tone="trial" %}
-{% elif sub.ending_soon %}{% include "merchant/_plan_banner.html" with tone="ending" %}{% endif %}
+{% elif sub.ending_notice %}{% include "merchant/_plan_banner.html" with tone="ending" %}{% endif %}
 {% endif %}{% endwith %}
 
 <section class="bb-hero mb-5">

@@ -146,6 +146,8 @@
 .pd-user-head { padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--pd-line); }
 .pd-user-head strong, .pd-user-head small { display: block; }
 .pd-user-head small { color: var(--pd-muted); font-size: 12px; margin-top: 2px; }
+.pd-plan-term { display: block; color: var(--pd-muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
+.pd-plan-term.is-soon { color: #b85d00; font-weight: 600; }
 
 /* ── Content ─────────────────────────────────────────────────────────────── */
 .pd-main { flex: 1; width: 100%; max-width: none; margin: 0; padding: 28px 32px 48px;

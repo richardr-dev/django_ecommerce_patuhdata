@@ -1635,6 +1635,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `process_outbox`, once a day: PlatformLog `renewals.digest_sent`) emails every active superuser what ends within 7
   days or locked in the last 3. `platform_companies.status` now counts a paid plan the partner set as Berlangganan
   before its first invoice is paid (it said Uji coba / Akses penuh).
+  **The client sees it too** (2026-12-14, user: "show it to the user as well when will it ends"; `ClientSeesTheEndTests`):
+  the account menu's "Paket langganan" carries "<plan> · aktif s.d. <date>" (orange with "n hari lagi" in the last 14
+  days; `orders/views._plan_term`, owner / admin / manager / finance only; a trial shows "Masa coba"); Beranda's plan
+  notice starts `plans.NOTICE_DAYS` (14) days before the end (`ending_notice`, was 3); Langganan shows "Masa aktif
+  <start> – <end>" when a paid bill covers the period (`plans.paid_period`). **A plan the partner set is not a trial**:
+  `plans.is_paying` = a paid bill or a PlatformLog `subscription.*` for the company; `subscription_status` and
+  `trial.trial_state` use it, so "Masa coba gratis" / "Uji coba gratis" no longer show for such a company.
 - **Akses partner & onboarding** (2026-12-13, user: "help the client to onboard, the products they add and the sales
   invoice"; `shops/partner_access.py`, `shops/client_health.py`, card `#akses` first on the Konsol partner company page,
   sections `partner_open` / `partner_close` in `install_views.platform_company`; tests `tests/test_partner_access.py`). A
