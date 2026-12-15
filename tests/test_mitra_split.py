@@ -51,3 +51,19 @@ class MitraSplitTests(Base):
         self.assertContains(self.client.get(reverse("merchant-sales-overview")), 'name="jenis"')
         analytics = self.client.get(reverse("merchant-sales-analytics"), {"jenis": "non", "range": "30d"})
         self.assertContains(analytics, 'name="jenis" value="non" class="peer sr-only" checked')
+
+    def test_the_list_always_offers_channel_and_mitra_and_hides_the_rare_shortcuts(self):
+        ConsignmentPartner.objects.create(store=self.store, name="Mitra Tanpa Jual")
+        _rows, page = self.listed(channel="tiktok_shop")
+        html = page.content.decode()
+        # Every marketplace is offered even with no sale on it, and every mitra even without a sale.
+        for value in ('name="channel" value="shopee"', 'name="channel" value="tiktok_shop"',
+                      'name="channel" value="tokopedia"', 'name="jenis" value="mitra"', "Mitra Tanpa Jual"):
+            self.assertIn(value, html)
+        mitra_chips = {chip["label"]: chip["count"] for chip in page.context["mitra_chips"]}
+        self.assertEqual(mitra_chips, {"Mitra Jaya": 0, "Mitra Tanpa Jual": 0})   # counted within TikTok Shop
+        shortcuts = html.split('class="si-shortcuts')[1].split("</nav>")[0]
+        menu = shortcuts.split("Lainnya")[1]
+        for rare in ("Rekap per channel", "Nota kredit", "Buat penawaran", "Invoice berulang", "Jejak audit"):
+            self.assertIn(rare, menu)
+            self.assertNotIn(rare, shortcuts.split("Lainnya")[0])

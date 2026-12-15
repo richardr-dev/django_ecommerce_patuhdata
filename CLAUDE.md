@@ -1173,6 +1173,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   per channel (`invoice_recap(jenis=)`, kept by `_period_bar.html keep_jenis` and the CSV), Laporan semua channel
   (`sales_report(jenis=)`) and Analitik penjualan (`apply_filters` + `_margin(jenis)`); shown once the company has a
   mitra sale (`report_views._has_mitra`).
+  **On Invoice penjualan the rows are always there** (2026-12-15, user: "the user wanted to see the channel, mitra with
+  the channel"; `test_the_list_always_offers_channel_and_mitra_and_hides_the_rare_shortcuts`): Channel lists Shopee,
+  TikTok Shop, Tokopedia, Manual and the company's channels even at 0; Penjualan and Mitra show once the company has
+  any mitra, each mitra counted within the chosen channels. The shortcut row keeps Banyak invoice, Draft, Impor Excel,
+  Impor pesanan marketplace and Ekspor; the rest (Rekap per channel, Piutang, Nota kredit, penawaran, berulang, Jejak
+  audit) sit under "Lainnya".
 - **Analisis › Ukuran & varian terlaris** (2026-12-11, user: "which size 42, 41, 40 has the most sales… like Power BI
   or Metabase… toggle daily, weekly, monthly… below the dashboard"; `channels/size_analysis.py:analyze`,
   `report_views.merchant_size_analysis`, `/books/analisis/ukuran/` `merchant-size-analysis`, templates

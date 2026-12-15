@@ -710,9 +710,18 @@ def merchant_sales_invoices(request):
 
     chip_rows = (sites.scope(_Inv.objects.filter(store=store), request.user, store).exclude(status__in=(_Inv.STATUS_DRAFT,
         _Inv.STATUS_VOID)).values("order__channel").annotate(n=Count("id")).order_by("-n"))
-    channel_chips = [{"code": r["order__channel"], "label": channel_label_map.get(
-        r["order__channel"], r["order__channel"]), "count": r["n"],
-        "active": r["order__channel"] in channel_filter} for r in chip_rows]
+    # Every channel the company sells on is a chip, also before its first invoice: the marketplaces, the company's own
+    # shops and anything already invoiced (count 0 for a channel without invoices yet).
+    from .models import SalesChannel
+    counted = {r["order__channel"]: r["n"] for r in chip_rows}
+    shown = list(counted)
+    for code in ["shopee", "tiktok_shop", "tokopedia", "manual", *SalesChannel.objects.filter(store=store)
+            .values_list("platform", flat=True)]:
+        if code in channel_label_map and code not in shown:
+            shown.append(code)
+    chip_label = {**channel_label_map, "tokopedia": "Tokopedia", "manual": "Manual / langsung"}
+    channel_chips = [{"code": code, "label": chip_label.get(code, code), "count": counted.get(code, 0),
+        "active": code in channel_filter} for code in shown]
     channel_total = sum(chip["count"] for chip in channel_chips)
     # Mitra / non-mitra chips, counted within the chosen channels (so "Shopee": mitra 3 · bukan mitra 120).
     kind_base = sites.scope(_Inv.objects.filter(store=store), request.user, store).exclude(
@@ -725,12 +734,14 @@ def merchant_sales_invoices(request):
         "count": with_mitra if code == "mitra" else kind_base.count() - with_mitra}
         for code, label in MITRA_KINDS.items()]
     mitra_filter = {int(v) for v in values(params, "mitra") if v.isdigit()}
-    mitra_chips = [{"id": r["order__consignment_partner"], "label": r["order__consignment_partner__name"],
-        "count": r["n"], "active": r["order__consignment_partner"] in mitra_filter}
-        for r in _Inv.objects.filter(store=store, order__consignment_partner__isnull=False)
-        .exclude(status__in=(_Inv.STATUS_DRAFT, _Inv.STATUS_VOID))
-        .values("order__consignment_partner", "order__consignment_partner__name")
-        .annotate(n=Count("id")).order_by("order__consignment_partner__name")]
+    # Every mitra is a chip (0 before its first sale), counted within the chosen channels: "Shopee" + ABShop.
+    from apps.settlements.models import ConsignmentPartner
+    per_mitra = dict(kind_base.filter(order__consignment_partner__isnull=False)
+        .values_list("order__consignment_partner").annotate(n=Count("id")))
+    mitra_chips = [{"id": partner.pk, "label": partner.name, "count": per_mitra.get(partner.pk, 0),
+        "active": partner.pk in mitra_filter}
+        for partner in ConsignmentPartner.objects.filter(store=store).order_by("name")
+        if partner.is_active or partner.pk in per_mitra or partner.pk in mitra_filter]
 
     from .invoice_filters import date_range
     start, end, _label = date_range(params, today)
