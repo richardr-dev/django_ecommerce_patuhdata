@@ -2583,7 +2583,8 @@ def _product_list(request, store, section, title):
     page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
     filtered = any(chosen[key] for key in ("q", "status", "kategori", "stok", "data"))
     return render(request, "merchant/product_list.html", _merchant_context(request, store,
-        section=section, title=title, products=_product_rows(list(page.object_list), chosen["q"]),
+        section=section, title=title, products=_product_rows(list(page.object_list), chosen["q"],
+            show_off=request.GET.get("varian") == "semua"), show_off=request.GET.get("varian") == "semua",
         page_obj=page, page_range=page_range, page_query=page_query, query=chosen["q"], chosen=chosen,
         status=chosen["status"], filtered=filtered, counts=product_list.counts(store),
         categories=Category.objects.filter(store=store).select_related("parent__parent").order_by("name"),
@@ -2593,10 +2594,11 @@ def _product_list(request, store, section, title):
         csv_query=request.GET.urlencode()))
 
 
-def _product_rows(products, query=""):
+def _product_rows(products, query="", show_off=False):
     """The product list made to read at a glance: one row per product (photo, name, category, price or price range,
     stock, status) and, for a product with variants, its sizes grouped by varian (warna) with SKU, price and stock,
-    shown when the row is opened. Stock is the back-office figure: free units less open stok minus, so a size owed
+    shown when the row is opened. Switched-off sizes stay out of the opened rows (``off`` counts them) unless
+    ``show_off`` or the search names them. Stock is the back-office figure: free units less open stok minus, so a size owed
     two shows -2, as on Stok gudang. A search that matches a size opens its product with that size marked."""
     from apps.orders.models import StockDeficit
     owed = dict(StockDeficit.objects.filter(variant__product__in=[p.pk for p in products], released_at__isnull=True)
@@ -2605,11 +2607,14 @@ def _product_rows(products, query=""):
     out = []
     for product in products:
         images = list(product.images.all())
-        groups, sizes, prices, total, matched = {}, [], [], 0, False
+        groups, sizes, prices, total, matched, off = {}, [], [], 0, False, 0
         for variant in product.variants.all():
             free = variant.stock - variant.reserved - (owed.get(variant.pk) or 0)
             hit = bool(needle) and (needle in variant.sku.lower() or needle == (variant.barcode or "").lower()
                 or needle in variant.name.lower())
+            if not variant.is_active and not hit and not show_off:
+                off += 1
+                continue
             matched = matched or hit
             attrs = variant.attributes or {}
             name = (variant.group.name if variant.group_id else "") or attrs.get("Varian", "")
@@ -2637,7 +2642,7 @@ def _product_rows(products, query=""):
             "category": product.category.path if product.category_id else "",
             "groups": [{**g, "sizes": [{**x, "attr_values": [x["attrs"].get(k, "") for k in g["extra"]]}
                 for x in g["sizes"]]} for g in groups.values()], "colours": len([g for g in groups.values() if g["name"] and any(x["variant"].is_active for x in g["sizes"])]),
-            "sizes": len(sizes), "low": low, "high": high,
+            "sizes": len(sizes), "off": off, "low": low, "high": high,
             "stock": total if sizes else (product.stock_shown or 0), "open": matched})
     return out
 

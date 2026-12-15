@@ -1894,6 +1894,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   prices, aliases, listings, empty stock rows) that the delete would remove, blank or is protected by (a sale, a stock
   movement, a lot, a review…) blocks it and is named (`NAMES`), as does stock still held; a new relation blocks by
   default. Otherwise: switch it off.
+  **Switched-off sizes stay out of the opened list** (2026-12-15, PT Sinar's Zenko Max was entered twice, the old set zeroed
+  with `set_quantity` "correction" and switched off: a size with stock movements can never be deleted, `InventoryMovement.variant`
+  is PROTECT and the table is append-only; `_product_rows(show_off=)`, link `?varian=semua`, a search that names the size shows
+  it; test `test_switched_off_sizes_stay_out_of_the_opened_list_until_asked_for`). The product page's edit table still lists them.
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

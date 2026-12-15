@@ -81,6 +81,7 @@
                 <td>{% if s.variant.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td></tr>{% endfor %}
             </tbody></table></div>
           </section>{% endfor %}</div>
+        {% if row.off %}<p class="pl-muted">{{ row.off }} varian nonaktif disembunyikan. <a href="?varian=semua">Tampilkan</a></p>{% elif show_off %}<p class="pl-muted"><a href="?">Sembunyikan varian nonaktif</a></p>{% endif %}
         <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }} →</a>
       </td></tr>{% endif %}
     {% endwith %}{% empty %}

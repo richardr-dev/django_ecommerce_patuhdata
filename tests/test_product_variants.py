@@ -151,3 +151,20 @@ class ProductVariantTests(TestCase):
         self.assertIn("SPT-P-41", html)
         self.assertIn(f'id="pl-v{product.id}" data-pl-for="{product.id}" hidden', html)   # closed until opened
         self.assertIn("Buka semua varian", html)
+
+    def test_switched_off_sizes_stay_out_of_the_opened_list_until_asked_for(self):
+        """PT Sinar had every size entered twice; the old set was zeroed and switched off (a size with stock history
+        can never be deleted). The list then shows the one live set, with a link to see the switched-off sizes."""
+        product = Product.objects.create(store=self.store, sku="ZNK", slug="znk", name="Zenko", price=998000)
+        ProductVariant.objects.create(product=product, name="Black 36 / 36", sku="ZNK-BLACK-36-36", is_active=False)
+        ProductVariant.objects.create(product=product, name="Black / 36", sku="ZNK-36-Black", price=998000)
+        page = self.seller.get("/books/setup/products/")
+        self.assertContains(page, "ZNK-36-Black")
+        self.assertNotContains(page, "ZNK-BLACK-36-36")
+        self.assertContains(page, "1 varian nonaktif disembunyikan")
+        self.assertContains(page, "1 varian")                  # the count is of the live sizes
+        shown = self.seller.get("/books/setup/products/?varian=semua")
+        self.assertContains(shown, "ZNK-BLACK-36-36")
+        self.assertContains(shown, "Sembunyikan varian nonaktif")
+        found = self.seller.get("/books/setup/products/?q=ZNK-BLACK-36-36")   # a search names it, so it shows
+        self.assertContains(found, "ZNK-BLACK-36-36")
