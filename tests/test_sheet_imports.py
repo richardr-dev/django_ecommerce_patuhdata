@@ -397,6 +397,17 @@ class InvoiceSheetTests(Base):
         self.assertEqual((len(sari.lines), sari.reference[:5]), (2, "AUTO-"))
         self.assertTrue(any("2 baris tanpa Penjualan" in n for n in notes))
 
+    def test_the_tanggal_box_never_walls_off_a_date_excel_turned_into_a_number(self):
+        """A date typed in a cell Excel reads as a date is stored as its serial (46197, five characters), which a
+        6-10 character rule refused ("Tanggal tidak benar"): the rule accepts a number or d/m/y text, and only warns."""
+        from openpyxl import load_workbook
+
+        from apps.tax import sales_template
+        book = load_workbook(io.BytesIO(sales_template.build(self.store)))
+        rule = next(r for r in book["Penjualan"].data_validations.dataValidation if "A2" in str(r.sqref))
+        self.assertEqual((rule.type, rule.errorStyle), ("custom", "warning"))
+        self.assertIn("ISNUMBER(A2)", rule.formula1)
+
     def test_a_file_off_the_template_is_refused_naming_every_row(self):
         head = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Status",
                 "Penjualan"]

@@ -202,7 +202,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (examples only on Petunjuk) with 2000 formatted rows, required headers dark blue with a comment each, Excel data
   validation (SKU from sheet "Daftar SKU" = `catalog_rows`: products without sizes and every size, with price and stock;
   Saluran Penjualan and Status from sheet "Pilihan" = `channel_choices`: marketplaces, own channels, each mitra and
-  "<marketplace> <mitra>"; Status Penjualan / Retur / Batal; Tanggal typed text d/m/y; Jumlah whole ≥ 1; amounts ≥ 0).
+  "<marketplace> <mitra>"; Status Penjualan / Retur / Batal; Tanggal typed text d/m/y; Jumlah whole ≥ 1; amounts ≥ 0). The Tanggal rule is a **warning** that takes a real date or 6-10 characters of text (2026-12-15: a plain 6-10
+  character rule stopped a person whose Excel stored the typed date as its 5-digit serial, "Tanggal tidak benar"; the reader
+  turns a real date into d/m/y either way).
   **Suitable for every case** (2026-12-07, user: "make sure the template is suitable for everything"): required
   columns are only Tanggal, SKU, Jumlah, Nama Pelanggan, Saluran Penjualan (`SALES_COLUMNS`). **Every sheet** of the
   workbook is read (`tabular.read_sheets`; one sheet per month works; sheets without SKU/Jumlah titles such as a recap,

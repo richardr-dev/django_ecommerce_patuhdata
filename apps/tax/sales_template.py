@@ -196,8 +196,12 @@ def build(store):
         sheet.add_data_validation(rule)
         rule.add(f"{column[name]}2:{column[name]}{ROWS + 1}")
 
-    check(DataValidation(type="textLength", operator="between", formula1="6", formula2="10"),
-          "Tanggal", "Tanggal tidak benar", "Ketik hari/bulan/tahun, mis. 12/10/2026 untuk 12 Oktober 2026.")
+    # A real date (Excel may turn 12/10/2026 into one: its length is the serial's 5 digits) or text d/m/y of 6-10
+    # characters; a warning the person may override, never a wall that stops the entry.
+    first = f"{column['Tanggal']}2"
+    check(DataValidation(type="custom", formula1=f"OR(ISNUMBER({first}),AND(LEN({first})>=6,LEN({first})<=10))",
+              errorStyle="warning"),
+          "Tanggal", "Tanggal tidak biasa", "Ketik hari/bulan/tahun, mis. 12/10/2026 untuk 12 Oktober 2026.")
     if catalog:
         check(DataValidation(type="list", formula1=f"='Daftar SKU'!$A$2:$A${len(catalog) + 1}"), "SKU",
               "SKU tidak ada", "Pilih SKU dari daftar (sheet Daftar SKU). SKU baru: tambahkan produknya dulu.")
