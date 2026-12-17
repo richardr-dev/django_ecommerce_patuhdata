@@ -33,6 +33,26 @@ class BatchTests(Base):
     def make(self, text=PASTE, **extra):
         return batch.create_all(self.store, batch.parse_paste(self.store, text), **extra)
 
+    def test_the_phone_number_names_the_customer_in_any_spelling(self):
+        """User, 2026-12-17: "maybe check from the phone number?" A sheet spells one buyer two ways ("H Aman SP",
+        "H. Aman SP") with one number: one customer. A known customer is found by its number whatever the format,
+        even under another name; a masked or short number is no key."""
+        self.maju.phone = "0812-1212-3111"
+        self.maju.save(update_fields=["phone"])
+        rows = ("A;H Aman SP;;;Jasa;1;100000;;0811 2222 3333\n"
+                "B;H. Aman SP;;;Jasa;1;100000;;+62 811-2222-3333\n"
+                "C;Pak Budi (CV Maju);;;Jasa;1;100000;;6281212123111\n"
+                "D;Sinta;;;Jasa;1;100000;;08**\n"
+                "E;Santi;;;Jasa;1;100000;;08**\n")
+        plans = batch.parse_paste(self.store, rows)
+        self.assertEqual([p.buyer_name for p in plans], ["H Aman SP", "H Aman SP", "CV Maju", "Sinta", "Santi"])
+        made = batch.create_all(self.store, plans)
+        self.assertEqual(made[0].order.customer_id, made[1].order.customer_id)
+        self.assertEqual(made[2].order.customer_id, self.maju.pk)
+        self.assertNotEqual(made[3].order.customer_id, made[4].order.customer_id)
+        self.assertEqual(Customer.objects.filter(store=self.store, name__icontains="aman").count(), 1)
+        self.assertEqual(batch.phone_key("+62 812-1212-3111"), "081212123111")
+
     def test_paste_groups_rows_by_reference(self):
         plans = batch.parse_paste(self.store, PASTE)
         self.assertEqual([(p.reference, p.buyer_name, p.ok, p.total) for p in plans],
