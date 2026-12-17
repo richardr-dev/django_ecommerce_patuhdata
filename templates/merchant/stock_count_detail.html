@@ -36,14 +36,7 @@
     {% if can_count %}<button class="btn btn-danger" name="action" value="cancel" data-confirm="Batalkan stok opname ini?" data-confirm-ok="Batalkan">Batalkan</button>{% endif %}</footer>{% endif %}
 </section></form>
 {% include "merchant/_journal_card.html" %}
-{% if editable and can_count %}<style>
-.sc-scan{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #d6e6f0;background:#fff}
-.sc-scan label{font-weight:600;display:flex;align-items:center;gap:6px}
-.sc-scan input{flex:1 1 280px;height:40px;border:1px solid #9fbfd6;border-radius:8px;padding:0 12px;font:inherit}
-.sc-scan-last{color:#5b7186;font-size:13px}
-.sc-scan-last.bad{color:#c92a2a;font-weight:600}
-#sc-lines tr.sc-hit td{background:#eaf7fe;transition:background .2s}
-</style>
+{% if editable and can_count %}
 <script>
 (function () {
   var box = document.getElementById("sc-scan-box"), table = document.getElementById("sc-lines"),

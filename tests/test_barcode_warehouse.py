@@ -58,3 +58,12 @@ class BarcodeWarehouseTests(Base):
         self.client.post(reverse("merchant-stock-count", args=[count.pk]), {"action": "save", f"counted_{line.pk}": "4"})
         line.refresh_from_db()
         self.assertEqual(line.counted_qty, 4)
+
+    def test_terima_barang_offers_a_scan_box_that_knows_every_code(self):
+        SkuAlias.objects.create(store=self.store, alias="M2601-42", product=self.shoe, variant=self.b42)
+        page = self.client.get(reverse("merchant-goods-receipt-new"))
+        self.assertContains(page, 'id="gr-scan"')
+        codes = {item["sku"]: item["codes"] for item in page.context["receipt_catalog"]}
+        self.assertEqual(codes["ZNK-41-Black"], ["2000000000411"])
+        self.assertEqual(codes["ZNK-42-Black"], ["m2601-42"])
+        self.assertNotIn("ZNK", codes)                                    # a product with sizes is received per size

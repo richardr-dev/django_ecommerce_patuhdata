@@ -97,15 +97,21 @@ def merchant_goods_receipt_new(request):
 
 def _receipt_catalog(store):
     """What the SKU boxes offer: every product without sizes and every size, with its photo, the stock shown (minus
-    when sold short) and the cost price to start the line's price from."""
-    from apps.catalog.models import Product, ProductVariant, annotate_stock_shown
+    when sold short), the cost price to start the line's price from and ``codes`` (barcode and SKU aliases, lower case)
+    so a scanned code finds the item (2026-12-17)."""
+    from apps.catalog.models import Product, ProductVariant, SkuAlias, annotate_stock_shown
+    aliases = {}
+    for alias, product_id, variant_id in SkuAlias.objects.filter(store=store).values_list(
+            "alias", "product_id", "variant_id"):
+        aliases.setdefault(("v", variant_id) if variant_id else ("p", product_id), []).append(alias.lower())
     found = []
     for product in annotate_stock_shown(Product.objects.filter(store=store, is_active=True, is_digital=False)
             .exclude(sku="").exclude(variants__is_active=True)).prefetch_related("images").order_by("name")[:3000]:
         photos = list(product.images.all())
         found.append({"sku": product.sku, "name": product.name, "var": "", "stock": product.stock_shown,
             "cost": f"{product.cost_price:.0f}" if product.cost_price is not None else "",
-            "img": photos[0].image_url if photos else ""})
+            "img": photos[0].image_url if photos else "",
+            "codes": [code for code in [product.barcode.lower(), *aliases.get(("p", product.id), [])] if code]})
     for variant in ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True).exclude(
             sku="").select_related("product", "group").order_by("product__name", "group__position", "id")[:5000]:
         cost = variant.cost_price if variant.cost_price is not None else variant.product.cost_price
@@ -113,7 +119,8 @@ def _receipt_catalog(store):
             "var": " · ".join(x for x in ((variant.group.name if variant.group_id else variant.name),
                 variant.size if variant.group_id else "") if x),
             "stock": variant.stock_shown, "cost": f"{cost:.0f}" if cost is not None else "",
-            "img": variant.group.image.url if variant.group_id and variant.group.image else ""})
+            "img": variant.group.image.url if variant.group_id and variant.group.image else "",
+            "codes": [code for code in [variant.barcode.lower(), *aliases.get(("v", variant.id), [])] if code]})
     return found
 
 

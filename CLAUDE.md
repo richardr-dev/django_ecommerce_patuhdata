@@ -1891,7 +1891,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `product_labels.from_receipt`, count `RECEIPT_COUNT`: one label per unit received, the same SKU on several lines
   merged; another company's receipt 404). Stok opname has a scan box (`#sc-scan-box`, shown while counting): each line
   carries `data-codes` (SKU | barcode | SkuAlias, lower case, `views_counts._attach_codes`); Enter adds 1 (or `12*CODE`)
-  to that line's Dihitung box and marks the row, an unknown code warns; saving is the ordinary save.
+  to that line's Dihitung box and marks the row, an unknown code warns; saving is the ordinary save. **Terima barang
+  has the same scan bar** (`#gr-scan`; `views_receipts._receipt_catalog` sends `codes`): a scan adds to the row of
+  that SKU, else fills the first empty row (cost from the item) or adds one. The bar's look is shared CSS
+  (`.sc-scan`, `.sc-scan-last`, `tr.sc-hit` in `merchant-shell.css`); a new scan page reuses it.
   **Riwayat perubahan produk** (2026-12-12, user: "what else is missing"; `catalog/product_history.py`, tests
   `test_a_save_of_the_product_page_records_what_changed`, `test_each_product_keeps_a_history_of_what_changed`): the
   product page's save logs `products.updated` with `changes` (nama, kategori, merek, status, and SKU / barcode / harga /

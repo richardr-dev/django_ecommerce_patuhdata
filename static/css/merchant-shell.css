@@ -2767,3 +2767,11 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .pl-sizes th { background: #fff; border-bottom-color: #e3e6eb; }
 .pl-sizes tbody tr:hover td { background: #f6f7f9; }
 .pl-sizes tr.is-hit td { background: #fff4e5; }
+
+/* Barcode scan bar (stok opname, Terima barang): one box a USB / Bluetooth scanner types into, then Enter. */
+.sc-scan{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #d6e6f0;background:#fff}
+.sc-scan label{font-weight:600;display:flex;align-items:center;gap:6px}
+.sc-scan input{flex:1 1 280px;height:40px;border:1px solid #9fbfd6;border-radius:8px;padding:0 12px;font:inherit}
+.sc-scan-last{color:#5b7186;font-size:13px}
+.sc-scan-last.bad{color:#c92a2a;font-weight:600}
+tr.sc-hit td{background:#eaf7fe;transition:background .2s}

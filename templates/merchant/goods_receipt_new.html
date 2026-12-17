@@ -20,6 +20,11 @@
       </div>
     </div></section>
     <section class="panel"><header><h2>2. Barang yang diterima</h2><p>Ketik SKU atau nama produk lalu pilih dari daftar (foto, varian, stok). Jumlah dalam unit utuh. Lot dan kedaluwarsa hanya untuk barang yang dilacak lotnya (kosong: nomor lot dibuat otomatis).</p></header>
+      <div class="sc-scan">
+        <label for="gr-scan">{% icon "search" %} Pindai barcode</label>
+        <input id="gr-scan" type="text" autocomplete="off" placeholder="Pindai atau ketik SKU, Enter. 12*SKU = tambah 12" aria-describedby="gr-scan-last">
+        <span id="gr-scan-last" class="sc-scan-last" aria-live="polite">Setiap pindaian menambah 1 pada barang itu, atau membuat barisnya.</span>
+      </div>
       <div class="scroll-x"><table class="tbl editor"><thead><tr><th>Barang (SKU)</th><th class="num">Jumlah</th><th class="num">Harga satuan</th><th>Lot</th><th>Kedaluwarsa</th><th class="num">Nilai</th></tr></thead><tbody id="rows">
         {% for i in "123" %}<tr><td class="gr-item"><input name="sku[]" class="gr-sku" autocomplete="off" placeholder="Ketik SKU atau nama produk" aria-label="Barang baris {{ forloop.counter }}" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false"><small class="gr-picked" data-picked></small></td>
           <td><input name="qty[]" inputmode="numeric" class="num" aria-label="Jumlah baris {{ forloop.counter }}"></td>
@@ -138,6 +143,33 @@
     tr.querySelectorAll("input").forEach(function (i) { i.value = ""; });
     tr.querySelector("[data-picked]").textContent = "";
     body.appendChild(tr); wireRow(tr); recalc(); tr.querySelector(".gr-sku").focus();
+  });
+
+  /* scanner: Enter adds 1 (or 12*CODE adds 12) to the row of that item, else fills the first empty row or adds one */
+  var scan = document.getElementById("gr-scan"), scanLast = document.getElementById("gr-scan-last"), byCode = {};
+  catalog.forEach(function (p) { (p.codes || []).forEach(function (c) { byCode[c] = p; }); });
+  function findCode(text) { var t = text.toLowerCase(); return bySku[t] || byCode[t]; }
+  scan.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    var text = scan.value.trim(), qty = 1, m = text.match(/^(\d{1,5})\s*[*x]\s*(.+)$/i);
+    scan.value = "";
+    if (!text) return;
+    if (m && !findCode(text)) { qty = parseInt(m[1], 10); text = m[2].trim(); }
+    var p = findCode(text);
+    if (!p) { scanLast.textContent = "Kode " + text + " tidak ada di katalog."; scanLast.classList.add("bad"); return; }
+    var rows = Array.prototype.slice.call(body.querySelectorAll("tr"));
+    var tr = rows.filter(function (r) { return r.querySelector(".gr-sku").value.trim().toLowerCase() === p.sku.toLowerCase(); })[0]
+      || rows.filter(function (r) { return !r.querySelector(".gr-sku").value.trim(); })[0];
+    if (!tr) { document.getElementById("gr-add").click(); tr = body.lastElementChild; }
+    var sku = tr.querySelector(".gr-sku"), qtyBox = tr.querySelector('[name="qty[]"]'), cost = tr.querySelector('[name="unit_cost[]"]');
+    if (!sku.value.trim()) { sku.value = p.sku; if (!cost.value && p.cost) cost.value = Number(p.cost).toLocaleString("id-ID"); }
+    qtyBox.value = (parseInt(qtyBox.value || "0", 10) || 0) + qty;
+    showPicked(tr); recalc(); close();
+    scanLast.classList.remove("bad");
+    scanLast.textContent = [p.name, p["var"]].filter(Boolean).join(" · ") + ": " + qtyBox.value + " (+" + qty + ")";
+    tr.classList.add("sc-hit"); setTimeout(function () { tr.classList.remove("sc-hit"); }, 700);
+    scan.focus();
   });
 
   /* supplier: pick one, or keep a typed new name (added when the receipt is saved) */
