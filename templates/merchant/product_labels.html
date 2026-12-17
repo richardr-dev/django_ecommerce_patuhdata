@@ -39,9 +39,9 @@
 <body class="s-{{ size }}">
 <form class="bar" method="get">
   <h1>Label barcode</h1>
-  {% for pk in ids %}<input type="hidden" name="ids" value="{{ pk }}">{% endfor %}
+  {% for pk in ids %}<input type="hidden" name="ids" value="{{ pk }}">{% endfor %}{% if receipt %}<input type="hidden" name="penerimaan" value="{{ receipt.pk }}">{% endif %}
   <label>Ukuran label<select name="ukuran" onchange="this.form.submit()">{% for key, text in sizes.items %}<option value="{{ key }}"{% if key == size %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
-  <label>Jumlah<select name="jumlah" onchange="this.form.submit()">{% for key, text in counts.items %}<option value="{{ key }}"{% if key == count %} selected{% endif %}>{{ text }}</option>{% endfor %}{% if count not in counts %}<option value="{{ count }}" selected>{{ count }} label per SKU</option>{% endif %}<option value="2">2 label per SKU</option><option value="5">5 label per SKU</option><option value="10">10 label per SKU</option></select></label>
+  {% if receipt %}<span>Penerimaan <b>{{ receipt.number|default:"tanpa nomor" }}</b>: 1 label per unit diterima</span>{% else %}<label>Jumlah<select name="jumlah" onchange="this.form.submit()">{% for key, text in counts.items %}<option value="{{ key }}"{% if key == count %} selected{% endif %}>{{ text }}</option>{% endfor %}{% if count not in counts %}<option value="{{ count }}" selected>{{ count }} label per SKU</option>{% endif %}<option value="2">2 label per SKU</option><option value="5">5 label per SKU</option><option value="10">10 label per SKU</option></select></label>{% endif %}
   <label class="check"><input type="checkbox" name="harga" value="0"{% if not show_price %} checked{% endif %} onchange="this.form.submit()"> Sembunyikan harga</label>
   <span style="flex:1"></span>
   <a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali ke produk</a>

@@ -9,6 +9,7 @@ from django.db.models import Sum
 
 SIZES = {"50x30": "Thermal 50 × 30 mm", "40x30": "Thermal 40 × 30 mm", "a4": "Kertas A4, 3 × 8 label"}
 COUNTS = {"1": "1 label per SKU", "stok": "Sebanyak stok"}
+RECEIPT_COUNT = "diterima"           # the count a goods receipt's labels print at: one per unit received
 MAX_LABELS = 1000
 MAX_PER_SKU = 500
 
@@ -64,3 +65,38 @@ def build(store, ids, *, count="1"):
         if cut:
             break
     return labels, skipped, cut
+
+
+def from_receipt(store, receipt_id):
+    """``(receipt, labels, cut)`` for a goods receipt (Penerimaan barang): one label per unit received of each SKU,
+    so every piece that arrived can be tagged before it goes on the shelf (2026-12-17, the warehouse kit: scanner +
+    label printer). None when the receipt is not this company's."""
+    import uuid
+
+    from apps.accounting.models import GoodsReceipt
+    try:
+        receipt = GoodsReceipt.objects.filter(store=store, pk=uuid.UUID(str(receipt_id))).first()
+    except ValueError:
+        return None, [], False
+    if receipt is None:
+        return None, [], False
+    merged = {}
+    for line in receipt.lines.select_related("product", "variant").order_by("pk"):
+        item = line.variant or line.product
+        key = ("v", line.variant_id) if line.variant_id else ("p", line.product_id)
+        if key not in merged:
+            price = (line.variant.effective_price if line.variant_id else line.product.price) or Decimal(0)
+            merged[key] = Label(line.product.name, line.variant.name if line.variant_id else "", item.sku,
+                item.barcode or item.sku, price, 0, copies=0)
+        merged[key].copies += line.quantity
+    labels, total, cut = [], 0, False
+    for label in merged.values():
+        label.stock = label.copies
+        if total + label.copies > MAX_LABELS:
+            label.copies, cut = MAX_LABELS - total, True
+        if label.copies:
+            labels.append(label)
+            total += label.copies
+        if cut:
+            break
+    return receipt, labels, cut

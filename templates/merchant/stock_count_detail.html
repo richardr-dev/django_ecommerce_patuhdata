@@ -20,8 +20,13 @@
   </ol></div></section>
 <form method="post" data-unsaved><section class="panel">{% csrf_token %}
   <header><div><h2>Hasil hitung</h2><p>Stok sistem dibekukan saat hitung dimulai; penjualan setelahnya tidak ditimpa. Kosongkan baris yang belum dihitung.</p></div></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th class="num">Stok sistem</th><th class="num" style="width:140px">Hasil hitung</th><th class="num">Selisih</th></tr></thead><tbody>
-  {% for l in lines %}<tr><td><b>{{ l.label }}</b><small>{% if l.variant %}{{ l.variant.sku }}{% else %}{{ l.product.sku }}{% endif %}</small></td><td class="num">{{ l.system_qty }}</td>
+  {% if editable and can_count %}<div class="sc-scan">
+    <label for="sc-scan-box">{% icon "search" %} Pindai barcode</label>
+    <input id="sc-scan-box" type="text" autocomplete="off" placeholder="Pindai atau ketik SKU, Enter. 12*SKU = tambah 12" aria-describedby="sc-scan-last">
+    <span id="sc-scan-last" class="sc-scan-last" aria-live="polite">Setiap pindaian menambah 1 pada hasil hitung barang itu.</span>
+  </div>{% endif %}
+  <div class="scroll-x"><table class="tbl" id="sc-lines"><thead><tr><th>Barang</th><th class="num">Stok sistem</th><th class="num" style="width:140px">Hasil hitung</th><th class="num">Selisih</th></tr></thead><tbody>
+  {% for l in lines %}<tr data-codes="{{ l.codes }}" data-label="{{ l.label }}"><td><b>{{ l.label }}</b><small>{% if l.variant %}{{ l.variant.sku }}{% else %}{{ l.product.sku }}{% endif %}</small></td><td class="num">{{ l.system_qty }}</td>
     <td class="num">{% if editable and can_count %}<input type="number" min="0" name="counted_{{ l.pk }}" value="{{ l.counted_qty|default_if_none:'' }}" class="num" aria-label="Hasil hitung {{ l.label }}">{% else %}{{ l.counted_qty|default_if_none:"—" }}{% endif %}</td>
     <td class="num">{% if l.difference %}<span class="pill {% if l.difference < 0 %}pill-overdue{% else %}pill-paid{% endif %}">{% if l.difference > 0 %}+{% endif %}{{ l.difference }}</span>{% elif l.counted_qty is not None %}0{% else %}—{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
@@ -31,4 +36,46 @@
     {% if can_count %}<button class="btn btn-danger" name="action" value="cancel" data-confirm="Batalkan stok opname ini?" data-confirm-ok="Batalkan">Batalkan</button>{% endif %}</footer>{% endif %}
 </section></form>
 {% include "merchant/_journal_card.html" %}
+{% if editable and can_count %}<style>
+.sc-scan{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #d6e6f0;background:#fff}
+.sc-scan label{font-weight:600;display:flex;align-items:center;gap:6px}
+.sc-scan input{flex:1 1 280px;height:40px;border:1px solid #9fbfd6;border-radius:8px;padding:0 12px;font:inherit}
+.sc-scan-last{color:#5b7186;font-size:13px}
+.sc-scan-last.bad{color:#c92a2a;font-weight:600}
+#sc-lines tr.sc-hit td{background:#eaf7fe;transition:background .2s}
+</style>
+<script>
+(function () {
+  var box = document.getElementById("sc-scan-box"), table = document.getElementById("sc-lines"),
+      last = document.getElementById("sc-scan-last");
+  if (!box || !table) return;
+  var rows = {};
+  table.querySelectorAll("tr[data-codes]").forEach(function (row) {
+    row.dataset.codes.split("|").forEach(function (code) { if (code) rows[code] = row; });
+  });
+  box.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    var text = box.value.trim(), qty = 1, match = text.match(/^(\d{1,5})\s*[*x]\s*(.+)$/i);
+    if (match) { qty = parseInt(match[1], 10); text = match[2].trim(); }
+    box.value = "";
+    if (!text) return;
+    var row = rows[text.toLowerCase()];
+    if (!row) {
+      last.textContent = "Kode " + text + " tidak ada di opname ini.";
+      last.classList.add("bad");
+      if (window.pdToast) window.pdToast("Kode " + text + " tidak ada di opname ini.", "error");
+      return;
+    }
+    var input = row.querySelector("input[name^='counted_']");
+    input.value = (parseInt(input.value || "0", 10) || 0) + qty;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+    last.classList.remove("bad");
+    last.textContent = row.dataset.label + ": " + input.value + " (+" + qty + ")";
+    row.classList.add("sc-hit");
+    row.scrollIntoView({block: "nearest"});
+    setTimeout(function () { row.classList.remove("sc-hit"); }, 700);
+  });
+})();
+</script>{% endif %}
 {% endblock %}

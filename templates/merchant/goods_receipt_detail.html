@@ -5,7 +5,7 @@
 <div class="pg-head"><div><h1 class="dp-title">Penerimaan {{ receipt.number|default:"tanpa nomor" }}</h1>
   <p>{{ receipt.supplier.name }} · diterima {{ receipt.received_on|date:"d F Y" }}
     {% if receipt.bill_id %}· <span class="pill pill-paid">Sudah ditagih</span>{% else %}· <span class="pill pill-pending">Belum ditagih</span>{% endif %}</p></div>
-  <div class="dp-actions">{% if receipt.bill_id %}<a class="btn" href="{% url 'merchant-bill-detail' receipt.bill_id %}">{% icon "file" %} Lihat tagihan</a>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-product-labels' %}?penerimaan={{ receipt.pk }}" target="_blank" rel="noopener">{% icon "printer" %} Cetak label</a>{% if receipt.bill_id %}<a class="btn" href="{% url 'merchant-bill-detail' receipt.bill_id %}">{% icon "file" %} Lihat tagihan</a>
     {% elif can_bill %}<button type="button" class="btn-primary" data-open="bill-dialog">{% icon "plus" %} Buat tagihan</button>{% endif %}</div></div>
 <div class="dp-grid"><div class="space-y-5">
   <section class="panel"><header><h2>Barang diterima</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th class="num">Jumlah</th><th class="num">Harga</th><th class="num">Nilai</th></tr></thead><tbody>

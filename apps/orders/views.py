@@ -2544,9 +2544,17 @@ def merchant_product_labels(request):
     size = request.GET.get("ukuran") if request.GET.get("ukuran") in product_labels.SIZES else "50x30"
     count = request.GET.get("jumlah", "1")
     count = count if count in product_labels.COUNTS or (count.isdigit() and 0 < int(count)) else "1"
-    labels, skipped, cut = product_labels.build(store, request.GET.getlist("ids"), count=count)
+    receipt = None
+    if request.GET.get("penerimaan"):
+        receipt, labels, cut = product_labels.from_receipt(store, request.GET["penerimaan"])
+        if receipt is None:
+            raise Http404
+        skipped, count = 0, product_labels.RECEIPT_COUNT
+    else:
+        labels, skipped, cut = product_labels.build(store, request.GET.getlist("ids"), count=count)
     copies = [label for label in labels for _ in range(label.copies)]
     return render(request, "merchant/product_labels.html", {"store": store, "labels": labels, "copies": copies,
+        "receipt": receipt,
         "skipped": skipped, "cut": cut, "size": size, "count": count, "show_price": request.GET.get("harga") != "0",
         "ids": [pk for pk in request.GET.getlist("ids") if pk.isdigit()], "sizes": product_labels.SIZES,
         "counts": product_labels.COUNTS, "max_labels": product_labels.MAX_LABELS})

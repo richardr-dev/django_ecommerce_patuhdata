@@ -80,8 +80,23 @@ def merchant_stock_count(request, count_id):
             messages.error(request, f"Gagal: {error}")
         return redirect("merchant-stock-count", count_id=count.pk)
     lines = list(count.lines.select_related("product", "variant"))
+    _attach_codes(store, lines)
     return render(request, "merchant/stock_count_detail.html", _merchant_context(request, store, count=count, lines=lines,
         summary=stock_counts.summary(count), journal=entries_for(store, [("stock_count", count.pk)]),
         audit=audit_trail(store, count), editable=count.status == StockCount.DRAFT,
         can_count=permissions.can(request.user, store, "stock.count"),
         can_approve=permissions.can(request.user, store, "stock.count_approve")))
+
+
+def _attach_codes(store, lines):
+    """Each line's ``codes``: every code a scanner may read for it (its SKU, barcode and the company's SKU aliases),
+    lower case and separated by "|", for the page's scan box."""
+    from apps.catalog.models import SkuAlias
+    aliases = {}
+    for alias, product_id, variant_id in SkuAlias.objects.filter(store=store).values_list("alias", "product", "variant"):
+        aliases.setdefault(("v", variant_id) if variant_id else ("p", product_id), []).append(alias)
+    for line in lines:
+        item = line.variant or line.product
+        key = ("v", line.variant_id) if line.variant_id else ("p", line.product_id)
+        found = {item.sku, item.barcode or "", *aliases.get(key, [])}
+        line.codes = "|".join(sorted(code.strip().lower() for code in found if code and code.strip()))
