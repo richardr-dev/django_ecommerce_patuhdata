@@ -1,0 +1,72 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Cek kemas {{ invoice.number }}{% endblock %}
+{% block content %}
+<div class="dp-crumb"><a href="{% url 'merchant-pack-check' %}">Cek kemas pesanan</a> / {{ invoice.number }}</div>
+<div class="pg-head"><div><h1 class="dp-title">{{ invoice.number }}</h1><p>{{ invoice.buyer_name }}{% if invoice.order_number %} · No. pesanan {{ invoice.order_number }}{% endif %}{% if invoice.order.tracking_number %} · Resi {{ invoice.order.tracking_number }}{% endif %}{% if invoice.warehouse %} · dari {{ invoice.warehouse.name }}{% endif %}</p></div></div>
+{% if void %}<div class="notice bad">Invoice ini sudah <b>dibatalkan</b>. Jangan kirim paketnya.</div>{% endif %}
+{% if last %}<div class="notice">Sudah dicek {{ last.created_at|date:"d M Y H:i" }} oleh {{ last.actor.get_full_name|default:last.actor.username|default:"—" }}. Pindai lagi bila paket dibongkar.</div>{% endif %}
+{% if rows and not void %}<form method="post" id="pk-form">{% csrf_token %}<section class="panel">
+  <header><div><h2>Pindai setiap barang</h2><p>Satu pindaian = satu barang. 12*SKU = 12 barang. Selesai hanya bisa ditekan bila semua baris cocok.</p></div></header>
+  <div class="sc-scan">
+    <label for="pk-scan">{% icon "search" %} Pindai barcode</label>
+    <input id="pk-scan" type="text" autocomplete="off" autofocus placeholder="Pindai atau ketik SKU, Enter" aria-describedby="pk-last">
+    <span id="pk-last" class="sc-scan-last" aria-live="polite">Belum ada yang dipindai.</span>
+  </div>
+  <div class="scroll-x"><table class="tbl" id="pk-lines"><thead><tr><th>Barang</th><th class="num">Dipesan</th><th class="num">Dipindai</th><th>Status</th></tr></thead><tbody>
+    {% for r in rows %}<tr data-id="{{ r.id }}" data-codes="{{ r.codes|join:'|' }}" data-expected="{{ r.expected }}" data-label="{{ r.label }}">
+      <td><b>{{ r.label }}</b><small>{{ r.sku }}</small></td><td class="num">{{ r.expected }}</td>
+      <td class="num"><input type="hidden" name="count_{{ r.id }}" value="0"><span data-got>0</span> <button type="button" class="btn" style="padding:2px 8px;min-height:0" data-minus aria-label="Kurangi satu {{ r.label }}">−1</button></td>
+      <td><span class="pill pill-pending" data-state>Belum</span></td></tr>{% endfor %}
+  </tbody></table></div>
+  <footer style="padding:14px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn-primary" id="pk-done" disabled>{% icon "check" %} Selesai, kemasan cocok</button>
+    <button type="button" class="btn" id="pk-reset">Ulangi dari nol</button>
+    <button type="button" class="btn" id="pk-out" hidden>Barang salah sudah dikeluarkan</button>
+    <span id="pk-summary" class="dp-help"></span>
+  </footer>
+</section></form>
+<script>
+(function () {
+  var box = document.getElementById("pk-scan"), last = document.getElementById("pk-last"), done = document.getElementById("pk-done");
+  var rows = [].slice.call(document.querySelectorAll("#pk-lines tr[data-id]")), byCode = {}, wrong = [];
+  rows.forEach(function (row) { row.dataset.codes.split("|").forEach(function (c) { if (c) byCode[c] = row; }); });
+  function got(row) { return parseInt(row.querySelector("input").value, 10) || 0; }
+  function set(row, n) {
+    n = Math.max(0, n); row.querySelector("input").value = n; row.querySelector("[data-got]").textContent = n;
+    var want = parseInt(row.dataset.expected, 10), state = row.querySelector("[data-state]");
+    state.textContent = n === want ? "Cocok" : n > want ? "Lebih " + (n - want) : n ? "Kurang " + (want - n) : "Belum";
+    state.className = "pill " + (n === want ? "pill-paid" : n > want ? "pill-overdue" : "pill-pending");
+  }
+  function refresh() {
+    var ok = rows.every(function (r) { return got(r) === parseInt(r.dataset.expected, 10); }) && !wrong.length;
+    var left = rows.reduce(function (s, r) { return s + Math.max(0, parseInt(r.dataset.expected, 10) - got(r)); }, 0);
+    done.disabled = !ok; document.getElementById("pk-out").hidden = !wrong.length;
+    document.getElementById("pk-summary").textContent = ok ? "Semua cocok. Tutup paketnya." :
+      (left ? left + " barang belum dipindai." : "") + (wrong.length ? " Barang salah dipindai: " + wrong.join(", ") + " (keluarkan dari paket)." : "");
+  }
+  box.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    var text = box.value.trim(), qty = 1, m = text.match(/^(\d{1,5})\s*[*x]\s*(.+)$/i);
+    box.value = "";
+    if (!text) return;
+    if (m && !byCode[text.toLowerCase()]) { qty = parseInt(m[1], 10); text = m[2].trim(); }
+    var row = byCode[text.toLowerCase()];
+    if (!row) {
+      wrong.push(text); last.textContent = "SALAH: " + text + " tidak ada di pesanan ini."; last.classList.add("bad"); refresh(); return;
+    }
+    set(row, got(row) + qty); last.classList.remove("bad");
+    var want = parseInt(row.dataset.expected, 10);
+    last.textContent = row.dataset.label + ": " + got(row) + " dari " + want + (got(row) > want ? " · KELEBIHAN" : "");
+    if (got(row) > want) last.classList.add("bad");
+    row.classList.add("sc-hit"); setTimeout(function () { row.classList.remove("sc-hit"); }, 700);
+    refresh();
+  });
+  rows.forEach(function (row) { row.querySelector("[data-minus]").addEventListener("click", function () { set(row, got(row) - 1); refresh(); box.focus(); }); });
+  document.getElementById("pk-reset").addEventListener("click", function () { rows.forEach(function (r) { set(r, 0); }); wrong = []; last.textContent = "Belum ada yang dipindai."; last.classList.remove("bad"); refresh(); box.focus(); });
+  document.getElementById("pk-out").addEventListener("click", function () { wrong = []; last.classList.remove("bad"); last.textContent = "Barang salah sudah dikeluarkan."; refresh(); box.focus(); });
+  refresh();
+})();
+</script>
+{% elif not void %}<div class="notice">Invoice ini tidak punya barang untuk dikemas (hanya jasa).</div>{% endif %}
+{% endblock %}

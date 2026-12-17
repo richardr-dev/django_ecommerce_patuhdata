@@ -124,6 +124,7 @@ NAV = [
             Link("Stok opname", "merchant-stock-counts", match=("/books/accounting/stok-opname/",)),
             Link("Penyesuaian stok", "merchant-stock-adjustments", match=("/books/accounting/penyesuaian-stok/",)),
             Link("Permintaan stok", "merchant-stock-requests", match=("/books/stock/permintaan/",)),
+            Link("Cek kemas pesanan", "merchant-pack-check", match=("/books/stock/cek-kemas/",)),
             Link("Stok minus", "merchant-stock-minus"),
             Link("Gudang & outlet", "merchant-entity-list", ("warehouses",)),
             Link("Lokasi stok", "merchant-entity-list", ("inventory",)),

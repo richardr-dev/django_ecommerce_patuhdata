@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2535 tests, 2026-12-17; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2545 tests, 2026-12-17; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1895,6 +1895,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   has the same scan bar** (`#gr-scan`; `views_receipts._receipt_catalog` sends `codes`): a scan adds to the row of
   that SKU, else fills the first empty row (cost from the item) or adds one. The bar's look is shared CSS
   (`.sc-scan`, `.sc-scan-last`, `tr.sc-hit` in `merchant-shell.css`); a new scan page reuses it.
+  **Cek kemas pesanan** (2026-12-17, the check before shipping; `tax/pack_check.py`, `pack_check_views.py`, pages
+  Stok & Produk › Cek kemas pesanan `/books/stock/cek-kemas/` (`?q=` invoice number, marketplace order number or resi;
+  one match opens it) and `.../cek-kemas/<invoice>/`, permission `sales.pack_check` (admin, manager, ops, warehouse),
+  in `SITE_LINKS` (scoped by `Invoice.warehouse`); tests `tests/test_pack_check.py`): the invoice's goods lines in
+  pieces (qty x unit_factor) with `codes` (SKU, barcode, aliases); each scan counts on its line, a code not on the
+  invoice is "SALAH" until "Barang salah sudah dikeluarkan", "Selesai" only when every line matches, and
+  `pack_check.record` checks the counts again and logs `invoice.pack_checked` (who, pieces). Books nothing, moves no
+  stock (the invoice already did). A void invoice says "Jangan kirim".
   **Riwayat perubahan produk** (2026-12-12, user: "what else is missing"; `catalog/product_history.py`, tests
   `test_a_save_of_the_product_page_records_what_changed`, `test_each_product_keeps_a_history_of_what_changed`): the
   product page's save logs `products.updated` with `changes` (nama, kategori, merek, status, and SKU / barcode / harga /

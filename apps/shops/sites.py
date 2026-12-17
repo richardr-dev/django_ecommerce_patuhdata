@@ -27,6 +27,7 @@ SITE_LINKS = frozenset({
     "merchant-sales-invoices", "merchant-pos",
     "merchant-purchase-orders", "merchant-goods-receipts",
     "merchant-stock", "merchant-stock-counts", "merchant-stock-adjustments", "merchant-stock-requests",
+    "merchant-pack-check",
     "merchant-entity-list/products",
 })
 # Pages no sidebar link claims that a limited person may still open.

@@ -33,6 +33,7 @@ EXPECTED = {
     "stock.request": {"admin", "manager", "ops", "warehouse"},
     "stock.request_approve": {"admin", "manager"},
     "stock.send": {"admin", "manager", "ops", "warehouse"},
+    "sales.pack_check": {"admin", "manager", "ops", "warehouse"},   # Cek kemas (2026-12-17)
     "stock.count": {"admin", "manager", "ops", "warehouse"},
     "stock.count_approve": {"admin", "manager", "finance"},
     "stock.adjust": {"admin", "manager", "ops", "warehouse"},

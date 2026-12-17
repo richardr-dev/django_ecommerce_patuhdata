@@ -57,6 +57,7 @@ MATRIX = {
     "stock.adjust_void": ("Stok", "Membatalkan penyesuaian stok", {"admin", "manager", "finance"}),
     "stock.request": ("Stok", "Meminta stok dari gudang lain dan menerima kiriman", {"admin", "manager", "ops", "warehouse"}),
     "stock.request_approve": ("Stok", "Menyetujui atau menolak permintaan stok antar gudang", {"admin", "manager"}),
+    "sales.pack_check": ("Stok", "Memeriksa kemasan pesanan dengan memindai barang sebelum dikirim", {"admin", "manager", "ops", "warehouse"}),
     "stock.send": ("Stok", "Mengirim barang untuk permintaan stok yang disetujui", {"admin", "manager", "ops", "warehouse"}),
     "stock.oversell": ("Stok", "Menjual melebihi stok (stok minus), bila toko mengizinkannya", {"admin", "manager"}),
     "purchase.landed_cost": ("Stok", "Mengalokasikan ongkos angkut / bea masuk ke harga pokok barang (landed cost)",
