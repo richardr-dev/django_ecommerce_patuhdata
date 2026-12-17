@@ -2756,3 +2756,14 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .run-sizes-head { margin: 0 0 4px; font-size: 12.5px; color: #5b7186; }
 .run-sizes .dd-bar { display: inline-block; width: 70px; vertical-align: middle; }
 .run-sizes .run-broken { margin: 0 0 6px; }
+
+/* Product list, opened variants on grey (2026-12-17, user: "change the blue ice to white so it is visible ... the
+   background grey is better"): the opened area is the light grey canvas, each colour block and its rows are white,
+   so every size reads clearly; the rest of the page keeps the Glacier look. */
+.pl-variants > td { background: #eef0f3; }
+.pl-group { background: #fff; border-color: #d9dde3; }
+.pl-group-head { background: #fff; border-bottom-color: #e3e6eb; }
+.pl-sizes td { background: #fff; border-top-color: #eceef2; }
+.pl-sizes th { background: #fff; border-bottom-color: #e3e6eb; }
+.pl-sizes tbody tr:hover td { background: #f6f7f9; }
+.pl-sizes tr.is-hit td { background: #fff4e5; }
