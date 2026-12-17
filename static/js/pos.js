@@ -31,7 +31,7 @@
     var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return products.filter(function (p) {
       if (category && p.category !== category) return false;
-      var hay = (p.name + " " + p.sku).toLowerCase();
+      var hay = (p.name + " " + (p.variant || "") + " " + p.sku + " " + (p.codes || []).join(" ")).toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     });
   }
@@ -40,7 +40,7 @@
     found.slice(0, 240).forEach(function (p) {
       var b = document.createElement("button"); b.type = "button"; b.className = "pos-item" + (p.stock === 0 ? " out" : "");
       var stock = p.stock === null ? "" : '<span class="' + (p.stock <= 3 ? "low" : "") + '">stok ' + p.stock + "</span>";
-      b.innerHTML = "<b>" + esc(p.name) + '</b><small><span>' + esc(p.sku) + "</span>" + stock + '</small><span class="price">' + rp(p.price) + "</span>";
+      b.innerHTML = "<b>" + esc(p.name) + "</b>" + (p.variant ? '<em class="pos-size">' + esc(p.variant) + "</em>" : "") + '<small><span>' + esc(p.sku) + "</span>" + stock + '</small><span class="price">' + rp(p.price) + "</span>";
       b.addEventListener("click", function () { add(p); });
       grid.appendChild(b);
     });
@@ -48,8 +48,9 @@
   function add(p) {
     var line = cart.filter(function (l) { return l.id === p.id; })[0];
     var want = (line ? line.qty : 0) + 1;
-    if (p.stock !== null && want > p.stock) { toast("Stok " + p.name + " di outlet ini tinggal " + p.stock + "."); return; }
-    if (line) line.qty = want; else cart.push({id: p.id, name: p.name, sku: p.sku, price: p.price, qty: 1, discount: 0, stock: p.stock});
+    var label = p.variant ? p.name + " / " + p.variant : p.name;
+    if (p.stock !== null && want > p.stock) { toast("Stok " + label + " di outlet ini tinggal " + p.stock + "."); return; }
+    if (line) line.qty = want; else cart.push({id: p.id, name: label, sku: p.sku, price: p.price, qty: 1, discount: 0, stock: p.stock});
     render();
   }
 
@@ -156,7 +157,9 @@
   q.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return; e.preventDefault();
     var text = q.value.trim().toLowerCase(); if (!text) return;
-    var exact = products.filter(function (p) { return p.sku.toLowerCase() === text; }), found = exact.length ? exact : matches();
+    // A scanner types the whole code: SKU, barcode or an old code (SKU alias) picks that exact item or size.
+    var exact = products.filter(function (p) { return p.sku.toLowerCase() === text || (p.codes || []).some(function (c) { return c.toLowerCase() === text; }); });
+    var found = exact.length ? exact : matches();
     if (found.length === 1) { add(found[0]); q.value = ""; draw(); } else if (!found.length) toast("Produk tidak ditemukan: " + q.value);
   });
   $("clear").addEventListener("click", function () { cart = []; render(); });

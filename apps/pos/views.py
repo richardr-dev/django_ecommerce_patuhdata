@@ -19,7 +19,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from apps.accounting import bank, idempotency
-from apps.catalog.models import Product, Warehouse
+from apps.catalog.models import Product, ProductVariant, Warehouse
 from apps.orders.forms import MerchantLoginForm
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions, sites
@@ -153,12 +153,27 @@ def merchant_pos_sell(request, register_id):
         "setup": setup, "summary": pos.shift_summary(shift)})
 
 
+def _cart_lines(store, posted):
+    """The screen's cart as service lines: ``id`` is a product pk, or ``"v<pk>"`` for one size."""
+    ids = [str(line["id"]) for line in posted]
+    products = Product.objects.filter(store=store).in_bulk([int(i) for i in ids if not i.startswith("v")])
+    variants = ProductVariant.objects.filter(product__store=store).select_related("product").in_bulk(
+        [int(i[1:]) for i in ids if i.startswith("v")])
+    lines = []
+    for raw, key in zip(posted, ids):
+        sized = key.startswith("v")
+        lines.append({"product": None if sized else products.get(int(key)),
+            "variant": variants.get(int(key[1:])) if sized else None, "qty": raw.get("qty"),
+            "unit_price": raw.get("price"), "discount": raw.get("discount")})
+        if sized and lines[-1]["variant"] is None:
+            raise ValueError("unknown variant")
+    return lines
+
+
 def _ring_up(request, store, register):
     try:
         data = json.loads(request.body or b"{}")
-        products = Product.objects.filter(store=store).in_bulk([int(line["id"]) for line in data.get("lines", [])])
-        lines = [{"product": products.get(int(line["id"])), "qty": line.get("qty"), "unit_price": line.get("price"),
-            "discount": line.get("discount")} for line in data.get("lines", [])]
+        lines = _cart_lines(store, data.get("lines", []))
         tenders = [{"method": t.get("method"), "amount": t.get("amount"), "reference": t.get("reference", ""),
             "bank_account": _account(store, t.get("account"))} for t in data.get("tenders", [])]
         customer = Customer.objects.filter(store=store, pk=data.get("customer") or 0).first()

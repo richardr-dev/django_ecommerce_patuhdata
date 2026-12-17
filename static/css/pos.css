@@ -29,6 +29,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-item:hover{border-color:var(--ice)}.pos-item:active{transform:scale(.97)}
 .pos-item b{font-size:14px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pos-item .price{margin-top:auto;font-weight:700;color:var(--primary)}
+.pos-item .pos-size{font-style:normal;font-size:13px;font-weight:700;color:var(--ink,#012441);background:#eaf7fe;border-radius:8px;padding:2px 8px;align-self:flex-start}
 .pos-item small{color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between;gap:6px}
 .pos-item.out{opacity:.5}.pos-item .low{color:var(--bad);font-weight:600}
 .pos-empty{color:var(--muted);text-align:center;padding:28px 12px;margin:0}

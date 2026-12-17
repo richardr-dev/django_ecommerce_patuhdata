@@ -507,8 +507,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     / `variance_request`; the backlog never auto-posts a pending or rejected one), and SPT digunggung with POS
     invoices left out of the Coretax XML (`tax/faktur.is_pos_digunggung`, used by both `tax/spt.py` and
     `tax/faktur.xml_document`).
-  - Not built (phases 3 to 4): exchange at the register (waits for variant stock per warehouse), variants at the
-    register, outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
+  - **Sizes at the register** (2026-12-17, user: "connected to the warehouse inventory to the pos retail"; tests
+    `tests/test_pos_variants.py` with the worked example): `pos.catalog` lists each active size as its own entry
+    (`id` `"v<pk>"`, `variant` name, stock = the outlet's `VariantStock` row capped by the size's free stock,
+    `codes` = barcode + SKU aliases) and never a product that has sizes; `_clean_cart` takes `variant` (a parent
+    with active sizes is refused "pilih ukurannya"; shelf price = `effective_price`), the line goes to
+    `create_sales_invoice` with its variant, so the size leaves the outlet's own row at the size's cost, and void /
+    refund put it back there. The screen (`pos.js`) shows the size as a chip and Enter on a scanned SKU, barcode
+    or alias adds that exact size.
+  - Not built (phases 3 to 4): exchange at the register, outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):
   one `transfer_out` movement at the warehouse and one `transfer_in` at the outlet, same quantity. No

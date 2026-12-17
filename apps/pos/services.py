@@ -324,8 +324,8 @@ def void_sale(sale, *, actor, reason=""):
 def refund_sale(sale, *, actor, lines, reason=""):
     """Return goods from a paid receipt and refund the register's drawer. ``lines`` is
     ``[{"item": InvoiceItem pk, "quantity", "restock": bool}]``. Good goods go back to the
-    outlet's own shelf (``create_credit_note(warehouse=)``); damaged ones stay out. An exchange at
-    the register waits for variant stock per warehouse (phase 3)."""
+    outlet's own shelf (``create_credit_note(warehouse=)``), a size to that size's row there; damaged ones
+    stay out. An exchange at the register is not built yet."""
     sale = PosSale.objects.select_related("register__store", "register__outlet", "invoice").get(pk=sale.pk)
     store = sale.register.store
     if not permissions.can(actor, store, "pos.refund"):
@@ -351,16 +351,36 @@ def refund_sale(sale, *, actor, lines, reason=""):
 
 
 def catalog(store, outlet):
-    """What the register can sell: active products without variants, with the shelf price and what this
-    outlet holds (``None``: not stock-tracked, e.g. a service)."""
-    from apps.catalog.models import InventoryLevel, Product
+    """What the register can sell, one entry per thing on the shelf: a product without sizes (``id`` its
+    pk) or each active size of a product (``id`` ``"v<pk>"``, 2026-12-17), with the shelf price, what this
+    outlet holds (``None``: not stock-tracked, e.g. a service) and ``codes``: barcode and SKU aliases, so a
+    scanner finds it by any code printed on the goods."""
+    from django.db.models import Exists, OuterRef
+
+    from apps.catalog.models import InventoryLevel, Product, ProductVariant, SkuAlias, VariantStock
     here = {level.product_id: level.available for level in InventoryLevel.objects.filter(warehouse=outlet)}
     tracked = set(InventoryLevel.objects.filter(warehouse__store=store).values_list("product_id", flat=True))
-    products = Product.objects.filter(store=store, is_active=True, variants__isnull=True).select_related("category")
-    return [{"id": product.id, "name": product.name, "sku": product.sku, "price": float(product.price),
-        "category": product.category.name if product.category_id else "",
-        "stock": here.get(product.id, 0) if product.id in tracked else None}
-        for product in products.order_by("name")]
+    aliases = {}
+    for alias, product_id, variant_id in SkuAlias.objects.filter(store=store).values_list(
+            "alias", "product_id", "variant_id"):
+        aliases.setdefault(("v", variant_id) if variant_id else ("p", product_id), []).append(alias)
+    sized = ProductVariant.objects.filter(product=OuterRef("pk"), is_active=True)
+    products = Product.objects.filter(store=store, is_active=True).annotate(sized=Exists(sized)).filter(
+        sized=False).select_related("category")
+    items = [{"id": product.id, "name": product.name, "variant": "", "sku": product.sku,
+        "codes": [code for code in [product.barcode, *aliases.get(("p", product.id), [])] if code],
+        "price": float(product.price), "category": product.category.name if product.category_id else "",
+        "stock": here.get(product.id, 0) if product.id in tracked else None} for product in products]
+    at_outlet = dict(VariantStock.objects.filter(warehouse=outlet).values_list("variant_id", "on_hand"))
+    variants = ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True
+        ).select_related("product__category")
+    for variant in variants:
+        product = variant.product
+        items.append({"id": f"v{variant.id}", "name": product.name, "variant": variant.name, "sku": variant.sku,
+            "codes": [code for code in [variant.barcode, *aliases.get(("v", variant.id), [])] if code],
+            "price": float(variant.effective_price), "category": product.category.name if product.category_id else "",
+            "stock": max(0, min(variant.available_stock, at_outlet.get(variant.id, 0)))})
+    return sorted(items, key=lambda item: (item["name"].lower(), item["variant"].lower()))
 
 
 def shift_summary(shift):
@@ -390,24 +410,33 @@ def _round_payable(amount, step):
 
 
 def _clean_cart(store, lines):
+    """Each line names a product without sizes, or one size (``variant``) of a product: a product that has
+    sizes is never sold from itself, the register must name which size leaves the shelf."""
     cart = []
     for line in lines:
-        product = line.get("product")
+        product, variant = line.get("product"), line.get("variant")
+        if variant is not None:
+            if variant.product.store_id != store.id or not variant.is_active:
+                raise PosError("Varian tidak ditemukan.")
+            product = variant.product
         if product is None or product.store_id != store.id:
             raise PosError("Produk tidak ditemukan.")
-        if product.variants.exists():
-            raise PosError(f"{product.name} punya varian; varian belum bisa dijual di kasir.")
+        if variant is None and product.variants.filter(is_active=True).exists():
+            raise PosError(f"{product.name} punya ukuran/varian; pilih ukurannya.")
+        name = f"{product.name} / {variant.name}" if variant else product.name
         try:
             qty = Decimal(str(line.get("qty") or 0))
         except ArithmeticError as exc:
             raise PosError("Jumlah tidak dikenali.") from exc
         if qty <= 0 or qty != qty.to_integral_value():
-            raise PosError(f"Jumlah {product.name} harus bilangan bulat lebih dari nol.")
-        price = _money(line["unit_price"]) if line.get("unit_price") not in (None, "") else _money(product.price)
+            raise PosError(f"Jumlah {name} harus bilangan bulat lebih dari nol.")
+        shelf = _money(variant.effective_price if variant else product.price)
+        price = _money(line["unit_price"]) if line.get("unit_price") not in (None, "") else shelf
         discount = _money(line.get("discount"))
         if price < 0 or discount < 0 or discount > qty * price:
-            raise PosError(f"Harga atau diskon {product.name} tidak wajar.")
-        cart.append({"product": product, "qty": qty, "unit_price": price, "discount": discount})
+            raise PosError(f"Harga atau diskon {name} tidak wajar.")
+        cart.append({"product": product, "variant": variant, "name": name, "shelf": shelf,
+            "sku": variant.sku if variant else product.sku, "qty": qty, "unit_price": price, "discount": discount})
     if not cart:
         raise PosError("Keranjang masih kosong.")
     return cart
@@ -419,8 +448,8 @@ def _check_authority(store, cashier, cart, ticket_discount, limit_pct):
     if permissions.can(cashier, store, "pos.discount_override"):
         return
     for line in cart:
-        if line["unit_price"] != _money(line["product"].price):
-            raise PosError(f"Harga {line['product'].name} berbeda dari harga jual. Minta manajer mengubahnya.")
+        if line["unit_price"] != line["shelf"]:
+            raise PosError(f"Harga {line['name']} berbeda dari harga jual. Minta manajer mengubahnya.")
     gross = sum((line["qty"] * line["unit_price"] for line in cart), ZERO)
     given = sum((line["discount"] for line in cart), ZERO) + ticket_discount
     if gross and given * 100 > gross * Decimal(limit_pct):
@@ -437,7 +466,7 @@ def quote(store, outlet, cart, ticket_discount=0):
     if ticket_discount > shelf_total:
         raise PosError("Diskon melebihi nilai belanja.")
     convert = (lambda value: exclusive_price(store, value)) if inclusive else _money
-    lines = [{"product": line["product"], "qty": line["qty"], "unit_price": convert(line["unit_price"]),
+    lines = [{"product": line["product"], "variant": line.get("variant"), "qty": line["qty"], "unit_price": convert(line["unit_price"]),
         "discount": convert(line["discount"])} for line in cart]
     discount = convert(ticket_discount)
     _subtotal, tax, invoice_total = price_lines(lines, discount, 0, store=store)
@@ -482,7 +511,7 @@ def _next_number(register, today):
 def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", ticket_discount=0, note="",
         idem_key=""):
     """Ring up one receipt: the invoice (stock off this outlet, HPP, PPN), one payment per tender, and
-    the receipt itself. ``lines`` is ``[{"product", "qty", "unit_price"?, "discount"?}]`` at shelf
+    the receipt itself. ``lines`` is ``[{"product" or "variant", "qty", "unit_price"?, "discount"?}]`` at shelf
     prices; ``tenders`` is ``[{"method", "amount", "reference"?, "bank_account"?}]`` with the cash
     amount as handed over (change is worked out here). Returns the ``PosSale``; the same ``idem_key``
     returns the first sale again."""
@@ -515,7 +544,7 @@ def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", tic
         sale = PosSale.objects.create(store=store, register=register, shift=shift, invoice=invoice, cashier=cashier,
             customer=customer, number=_next_number(register, today), total=payable, tendered=tendered,
             change=change, idem_key=idem_key, token=secrets.token_urlsafe(18), discount=ticket_discount,
-            cart=[{"name": line["product"].name, "sku": line["product"].sku, "qty": int(line["qty"]),
+            cart=[{"name": line["name"], "sku": line["sku"], "qty": int(line["qty"]),
                 "price": str(line["unit_price"]), "discount": str(line["discount"]),
                 "total": str(line["qty"] * line["unit_price"] - line["discount"])} for line in cart])
         for tender in cleaned:
