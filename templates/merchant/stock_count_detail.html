@@ -57,14 +57,13 @@
     if (event.key !== "Enter") return;
     event.preventDefault();
     var text = box.value.trim(), qty = 1, match = text.match(/^(\d{1,5})\s*[*x]\s*(.+)$/i);
-    if (match) { qty = parseInt(match[1], 10); text = match[2].trim(); }
+    if (match && !rows[text.toLowerCase()]) { qty = parseInt(match[1], 10); text = match[2].trim(); }
     box.value = "";
     if (!text) return;
     var row = rows[text.toLowerCase()];
     if (!row) {
       last.textContent = "Kode " + text + " tidak ada di opname ini.";
       last.classList.add("bad");
-      if (window.pdToast) window.pdToast("Kode " + text + " tidak ada di opname ini.", "error");
       return;
     }
     var input = row.querySelector("input[name^='counted_']");
