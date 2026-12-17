@@ -53,6 +53,12 @@ class BatchTests(Base):
         self.assertEqual(Customer.objects.filter(store=self.store, name__icontains="aman").count(), 1)
         self.assertEqual(batch.phone_key("+62 812-1212-3111"), "081212123111")
 
+    def test_two_customers_of_one_name_are_told_apart_by_address(self):
+        Customer.objects.create(store=self.store, name="Toko Sinar", address="Jl. Raya 1, Depok")
+        bogor = Customer.objects.create(store=self.store, name="Toko Sinar", address="Jl. Pajajaran 9, Bogor")
+        plans = batch.parse_paste(self.store, "A;toko sinar;;;Jasa;1;100000;;;jl pajajaran 9 bogor\n")
+        self.assertEqual(plans[0].customer, bogor)
+
     def test_paste_groups_rows_by_reference(self):
         plans = batch.parse_paste(self.store, PASTE)
         self.assertEqual([(p.reference, p.buyer_name, p.ok, p.total) for p in plans],

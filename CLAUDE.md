@@ -195,11 +195,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   customer's terms), or the same lines ticked to many customers. "Periksa" plans without writing (`parse_paste` /
   `for_customers` → `Planned` with errors per invoice); "Buat" plans again on the server and `create_all` makes every
   invoice through `create_sales_invoice(on_credit=True, credit_check=…)` in one transaction, or none (numbers roll back
-  too). Unknown customer names are added. **The phone number names the customer first** (2026-12-17, user: "maybe check
-  from the phone number?"; `invoice_batch.phone_key` (digits, +62/62 as 0, under 9 digits or masked = none),
-  `customers_by_phone`; test `test_the_phone_number_names_the_customer_in_any_spelling`): an existing customer with that
-  number in any format wins over the typed name, two new rows sharing a number become one customer under the first
-  row's name (PT Sinar's sheet: "H Aman SP" / "H. Aman SP"), then the name as before. Idempotency scope `invoice_batch`; up to `DIRECT_LIMIT` (40) made in the request; permission `sales.edit`.
+  too). Unknown customer names are added. **One customer rule for every import** (2026-12-17, user: "maybe check from the phone number?", then "name and the
+  address maybe, so yeah please connect them"; `apps/shops/customer_match.py`: `phone_key` (digits, +62/62 as 0,
+  under 9 digits or masked = none), `text_key` (case, dots, commas, spaces ignored), `Matcher(store).find(name, phone,
+  address, by_name=)`; tests `test_the_phone_number_names_the_customer_in_any_spelling`,
+  `test_two_customers_of_one_name_are_told_apart_by_address`, `test_a_customer_is_found_by_phone_in_any_spelling_or_by_name_and_address`):
+  phone in any spelling → name + address → the name alone (the sales sheet only; **Impor pelanggan** passes
+  `by_name=False`, so a shared name at another address is a new customer, and its duplicate-phone check uses the key).
+  In the sales sheet two new rows sharing a number become one customer under the first row's name (PT Sinar: "H Aman
+  SP" / "H. Aman SP"). A new import that finds customers uses `Matcher`. Idempotency scope `invoice_batch`; up to `DIRECT_LIMIT` (40) made in the request; permission `sales.edit`.
   **The standard template** (2026-12-07, user decision: "it should be a standardized template", not a reader bent to
   each person's own sheet; the special reader for one client's hand-kept book was reverted; `tax/sales_template.py`,
   tests in `tests/test_sheet_imports.py`): `build(store)` makes `template-penjualan.xlsx`: sheet Penjualan empty

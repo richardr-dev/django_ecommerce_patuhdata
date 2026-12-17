@@ -3,7 +3,7 @@
 Columns of the template: nomor_pelanggan, nama, perusahaan, telepon, email, alamat, npwp,
 termin_hari, batas_kredit, tag. ``nomor_pelanggan`` is the customer's number in the old system;
 left empty, the system makes a unique one (PLG-00001...). A customer already in the books (same
-number, else same phone) is updated, never doubled. All rows are checked first; one bad row stops
+number, else same phone in any spelling, else same name and address: ``customer_match``) is updated, never doubled. All rows are checked first; one bad row stops
 the whole import, so nothing is half done."""
 import re
 from decimal import Decimal, InvalidOperation
@@ -12,6 +12,7 @@ from django.db import transaction
 
 from apps.tax.services import normalize_npwp
 
+from .customer_match import Matcher, phone_key
 from .models import Customer
 
 COLUMNS = ["nomor_pelanggan", "nama", "perusahaan", "telepon", "email", "alamat", "npwp",
@@ -66,10 +67,11 @@ def parse(rows):
             raise ValueError(f"Baris {number}: nama wajib diisi.")
         code = row.get("nomor_pelanggan", "").strip()[:80]
         phone = re.sub(r"[^\d+]", "", row.get("telepon", ""))[:30]
-        for key, seen, label in ((code, seen_code, "Nomor pelanggan"), (phone, seen_phone, "Telepon")):
+        for key, shown, seen, label in ((code, code, seen_code, "Nomor pelanggan"),
+                (phone_key(phone), phone, seen_phone, "Telepon")):
             if key:
                 if key in seen:
-                    raise ValueError(f"Baris {number}: {label} {key} sudah muncul di baris {seen[key]}.")
+                    raise ValueError(f"Baris {number}: {label} {shown} sudah muncul di baris {seen[key]}.")
                 seen[key] = number
         try:
             npwp = normalize_npwp(row.get("npwp", ""))
@@ -106,11 +108,11 @@ def _next_code(store):
 def import_customers(store, parsed):
     """Create or update customers. Returns ``(created, updated)``."""
     by_code = {c.customer_code: c for c in Customer.objects.filter(store=store, customer_code__gt="")}
-    by_phone = {c.phone: c for c in Customer.objects.filter(store=store, phone__gt="")}
+    matcher = Matcher(store)
     codes, created, updated = _next_code(store), 0, 0
     for row in parsed:
         customer = by_code.get(row["code"]) if row["code"] else None
-        customer = customer or (by_phone.get(row["phone"]) if row["phone"] else None)
+        customer = customer or matcher.find(row["name"], row["phone"], row["address"], by_name=False)
         fields = {"name": row["name"], "company_name": row["company_name"], "address": row["address"],
                   "npwp": row["npwp"], "payment_terms_days": row["payment_terms_days"],
                   "credit_limit": row["credit_limit"], "tags": row["tags"]}
@@ -126,7 +128,7 @@ def import_customers(store, parsed):
             for key, value in fields.items():
                 if value not in ("", None):   # an empty cell keeps what is already saved
                     setattr(customer, key, value)
-            if row["phone"] and not customer.phone and row["phone"] not in by_phone:
+            if row["phone"] and not customer.phone and phone_key(row["phone"]) not in matcher.by_phone:
                 customer.phone = row["phone"]
             if row["code"] and not customer.customer_code:
                 customer.customer_code = row["code"]
@@ -134,6 +136,5 @@ def import_customers(store, parsed):
             updated += 1
         if customer.customer_code:
             by_code[customer.customer_code] = customer
-        if customer.phone:
-            by_phone[customer.phone] = customer
+        matcher.add(customer)
     return created, updated

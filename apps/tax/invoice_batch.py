@@ -23,7 +23,6 @@ Two ways in, one plan:
 ``plan`` reads the input and prices every invoice without writing anything, naming what is wrong per invoice,
 so the page can show a preview. ``create_all`` makes every planned invoice or none (one transaction: an
 invoice that fails rolls back the ones before it, and the gapless numbers with them)."""
-import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
@@ -34,6 +33,7 @@ from django.utils import timezone
 from apps.accounting.ledger import LedgerError
 from apps.accounting.opening_paste import parse_amount, parse_date
 from apps.catalog.models import Product, ProductVariant
+from apps.shops.customer_match import Matcher, phone_key
 from apps.shops.models import Customer
 
 from .credit_notes import CreditNoteError, create_credit_note
@@ -114,27 +114,6 @@ class Planned:
     def channel_key(self):
         """Which "Saluran" this sale counts under for the channel choice: the mitra, else the channel."""
         return f"mitra:{self.partner.pk}" if self.partner is not None else self.channel
-
-
-def phone_key(phone):
-    """One spelling for a phone number: digits only, +62 / 62 as 0 (0812-1212-3111, +62 812 1212 3111 and
-    6281212123111 are one). Fewer than 9 digits, or a masked number (08**…), is no key."""
-    text = str(phone or "")
-    if "*" in text:
-        return ""
-    digits = re.sub(r"\D", "", text)
-    if digits.startswith("62"):
-        digits = "0" + digits[2:]
-    return digits if len(digits) >= 9 else ""
-
-
-def customers_by_phone(store):
-    """``{phone_key: Customer}`` of the company's customers with a usable phone (the oldest wins a shared one)."""
-    found = {}
-    for customer in Customer.objects.filter(store=store).exclude(phone="").order_by("pk"):
-        found.setdefault(phone_key(customer.phone), customer)
-    found.pop("", None)
-    return found
 
 
 def find_customer(store, name):
@@ -270,7 +249,7 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
     text, ``status_choice.SHEET``) else the guess from the words."""
     from apps.channels.status_choice import RETURN, SHEET_KIND, SKIP, resolve
     products, plans, order, partners = _products(store), {}, [], _partners(store)
-    by_phone, new_by_phone = customers_by_phone(store), {}
+    matcher, new_by_phone = Matcher(store), {}
     for number, raw in enumerate((text or "").splitlines(), start=1):
         if not raw.strip():
             continue
@@ -285,11 +264,10 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
         key = ref or f"baris-{number}"   # a row without a reference is an invoice of its own
         planned = plans.get(key)
         if planned is None:
-            # The phone number first (any spelling of it), then the name: "H Aman SP" and "H. Aman SP" with one
-            # number are one customer; two new rows sharing a number take the first row's name.
+            # customer_match: the phone number in any spelling, then name + address, then the name ("H Aman SP" is
+            # "H. Aman SP"); two new rows sharing a number take the first row's name.
             number_key = phone_key(phone)
-            customer = by_phone.get(number_key) or find_customer(store, name) or (
-                find_customer(store, phone) if phone else None)
+            customer = matcher.find(name, phone, address) or (find_customer(store, phone) if phone else None)
             if customer is None and number_key and name:
                 name = new_by_phone.setdefault(number_key, name)
             issued_on = parse_date(issued) if issued else timezone.localdate()
@@ -692,7 +670,7 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
     bad = [p for p in plans if not p.ok]
     if bad:
         raise BatchError(f"{_label(bad[0])}: {bad[0].errors[0]}.")
-    created, added = [], {}
+    created, matcher = [], Matcher(store)
     for planned in plans:
         old = None
         if planned.replaces is not None:
@@ -701,18 +679,13 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
             except (LedgerError, CreditNoteError, BatchError) as error:
                 raise BatchError(f"{_label(planned)}: invoice lama {planned.replaces.number} tidak bisa diganti: "
                                  f"{error}") from error
-        number_key = phone_key(planned.phone)
-        customer = (planned.customer or (added.get(("phone", number_key)) if number_key else None)
-            or added.get(planned.buyer_name.lower()))
-        if customer is None and number_key:
-            customer = customers_by_phone(store).get(number_key)    # made since the plan (an earlier chunk)
+        # A customer made since the plan (an earlier row, or an earlier chunk of a background job) is found again.
+        customer = planned.customer or matcher.find(planned.buyer_name, planned.phone, planned.address)
         if customer is None:
             customer = Customer.objects.create(store=store, name=planned.buyer_name, address=planned.address,
                 phone=planned.phone if not Customer.objects.filter(store=store, phone=planned.phone).exists() else "",
                 status=Customer.STATUS_ACTIVE)
-        added[planned.buyer_name.lower()] = customer
-        if number_key:
-            added[("phone", number_key)] = customer
+            matcher.add(customer)
         planned.customer = customer
         notes = f"Saluran: {planned.channel_text}" if planned.partner and planned.channel_text else ""
         settled = planned.marketplace or paid_account is not None

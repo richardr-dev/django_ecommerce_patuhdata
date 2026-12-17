@@ -35,6 +35,19 @@ class CustomerImportTests(TestCase):
         budi.refresh_from_db()
         self.assertEqual((budi.name, budi.address), ("Budi Baru", "Bandung"))   # empty cell keeps the address
 
+    def test_a_customer_is_found_by_phone_in_any_spelling_or_by_name_and_address(self):
+        """User, 2026-12-17: "name and the address maybe, so yeah please connect them" (customer_match): the same
+        list uploaded again is not doubled even without numbers; a phone in another format is the same customer;
+        a shared name at another address is another person."""
+        rows = HEAD + ",Budi,,0812-1212-3111,,Bandung,,,,\n,H. Aman SP,,,,Jl. Melati 3 Depok,,,,\n"
+        self.post(rows)
+        self.post(HEAD + ",Budi S.,,+62 812 1212 3111,,,,,,\n,H Aman SP,,,,jl melati 3  depok,,,,\n"
+            ",Budi,,,,Surabaya,,,,\n")
+        names = sorted(Customer.objects.filter(store=self.store).values_list("name", flat=True))
+        self.assertEqual(names, ["Budi", "Budi S.", "H Aman SP"])   # 3, not 5: Budi renamed by his phone, Aman by
+        self.assertEqual(Customer.objects.get(name="Budi S.").address, "Bandung")   # name + address; Surabaya is new
+        self.assertEqual(Customer.objects.get(name="Budi").address, "Surabaya")
+
     def test_one_bad_row_saves_nothing(self):
         response = self.post(HEAD + "C-1,Budi,,,,,,,,\nC-2,,,,,,,,,\n")
         self.assertContains(response, "Baris 3")
