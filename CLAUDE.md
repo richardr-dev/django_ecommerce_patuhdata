@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2527 tests, 2026-12-14; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2535 tests, 2026-12-17; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
