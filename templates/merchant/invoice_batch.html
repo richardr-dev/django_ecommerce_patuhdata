@@ -4,37 +4,61 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <span>Impor penjualan dari Excel</span></nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Penjualan</span><h1>Impor penjualan dari Excel</h1>
-    <p>Unggah template penjualan, tempel dari Excel, atau tagihan yang sama ke banyak pelanggan. Dibukukan seperti form invoice; semua dibuat, atau tidak sama sekali. Mengetik beberapa invoice dengan cari pelanggan per invoice: pakai <a href="{% url 'merchant-invoice-new' %}?banyak=1">Banyak invoice</a>.</p></div>
+    <p>Buat banyak invoice sekaligus dari file Excel: stok keluar, HPP dan jurnalnya ikut dibuat. Semua dibuat, atau tidak sama sekali. Mengetik beberapa invoice satu per satu: pakai <a href="{% url 'merchant-invoice-new' %}?banyak=1">Banyak invoice</a>.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-invoice-new' %}">{% icon "file" %} Satu invoice</a><a class="btn" href="{% url 'merchant-invoice-new' %}?banyak=1">{% icon "layers" %} Banyak invoice</a></div>
 </div>
 
 <div class="tabs" aria-label="Cara membuat">{% for key, label in modes %}<a href="?cara={{ key }}" class="{% if mode == key %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
 
-{% if mode == "tempel" %}<form method="post" enctype="multipart/form-data" class="panel" style="margin-bottom:16px">{% csrf_token %}<input type="hidden" name="cara" value="tempel">
-  <header><div><h2><span class="bb-bubble step">A</span> Unggah template penjualan</h2><p>Unduh template, lihat sheet Contoh, isi sheet Penjualan (SKU, saluran dan status dipilih dari daftar perusahaan ini), lalu unggah. Bila semua baris sesuai template, invoice, stok keluar, HPP dan jurnalnya dibuat sekaligus setelah Anda menekan Buat. File yang belum sesuai ditolak dengan daftar baris yang perlu diperbaiki; belum ada yang disimpan.</p></div>
-    <a class="btn" href="{% url 'merchant-invoice-batch-template' %}" data-no-soft>{% icon "download" %} Unduh template</a></header>
-  <div class="dp-card-body"><label class="field"><span>File template (.xlsx) atau .csv dengan kolom yang sama</span><input type="file" name="file" accept=".csv,.xlsx" required><small>Wajib: <b>Tanggal</b> (hari/bulan/tahun), <b>SKU</b>, <b>Jumlah</b>, <b>Nama Pelanggan</b>, <b>Saluran Penjualan</b>. Opsional: <b>No. Pesanan</b> (satu nomor = satu invoice; kosong = digabung per tanggal, pelanggan dan saluran; nomor yang sudah diinvoice dilewati, jadi aman diunggah ulang), <b>Status</b> (kosong = Penjualan; Retur; Batal), <b>Penjualan</b> (kosong = harga jual produk × Jumlah), Penjualan Bersih, Ongkir, Alamat, No. HP, Kecamatan, Provinsi. Boleh satu sheet per bulan: semua sheet dibaca. Lihat sheet <b>Contoh</b> di template untuk setiap kasus; sheet itu tidak pernah diimpor. Unduh template lagi setelah menambah produk atau mitra, supaya daftarnya ikut.</small></label></div>
-  <footer><button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></footer></form>
+{% if mode == "tempel" %}<form method="post" enctype="multipart/form-data" class="panel ib-upload" style="margin-bottom:16px">{% csrf_token %}<input type="hidden" name="cara" value="tempel">
+  <header><div><h2>Impor dengan template Excel</h2><p>Tiga langkah. Belum ada yang disimpan sampai Anda menekan <b>Buat invoice</b> setelah memeriksa hasilnya.</p></div></header>
+  <ol class="ib-steps">
+    <li><span class="bb-bubble step">1</span><div><b>Unduh template</b><p>Sudah berisi daftar SKU, saluran dan mitra perusahaan ini.</p>
+      <a class="btn" href="{% url 'merchant-invoice-batch-template' %}" data-no-soft>{% icon "download" %} Unduh template</a></div></li>
+    <li><span class="bb-bubble step">2</span><div><b>Isi sheet Penjualan</b><p>Satu baris per barang. Kolom biru tua wajib: <b>tanggal</b>, <b>sku</b>, <b>jumlah</b>, <b>nama_pelanggan</b>, <b>saluran_penjualan</b>. SKU dan saluran dipilih dari daftar. Lihat sheet <b>Contoh</b> bila ragu.</p></div></li>
+    <li><span class="bb-bubble step">3</span><div><b>Unggah dan periksa</b>
+      <label class="field"><span class="sr-only">File template</span><input type="file" name="file" accept=".csv,.xlsx" required></label>
+      <button class="btn-primary" name="action" value="upload">{% icon "upload" %} Unggah dan periksa</button></div></li>
+  </ol>
+  {% if file_problems %}<div class="ib-problems" role="alert" id="ib-problems"><h3>File belum bisa diimpor: {{ file_problems|length }} baris perlu diperbaiki</h3>
+    <p>Belum ada yang disimpan. Perbaiki baris ini di Excel (nomor baris sama dengan di Excel), simpan, lalu unggah lagi.</p>
+    <ol>{% for problem in file_problems|slice:":200" %}<li>{{ problem }}</li>{% endfor %}</ol>{% if file_problems|length > 200 %}<p>dan {{ file_problems|length|add:"-200" }} baris lain.</p>{% endif %}</div>{% endif %}
+  <details class="pf-fold ib-rules"><summary>Aturan kolom lengkap</summary>
+    <ul class="ib-help">
+      <li><b>tanggal</b>: hari/bulan/tahun, mis. 12/10/2026 (24/6/26 juga boleh). Tidak boleh setelah hari ini.</li>
+      <li><b>no_pesanan</b> (opsional): satu nomor = satu invoice; tulis di setiap baris barangnya. Kosong: digabung per tanggal, pelanggan dan saluran. Nomor yang sudah punya invoice dilewati, jadi file yang sama aman diunggah dua kali; nomor yang sama dengan isi lain mengganti invoice lamanya.</li>
+      <li><b>status</b> (opsional): kosong atau Penjualan = invoice; Retur = invoice lalu nota kredit, barang kembali ke stok; Batal = dilewati.</li>
+      <li><b>penjualan</b> (opsional): total harga baris itu. Kosong = harga jual produk × jumlah. <b>penjualan_bersih</b>: yang diterima setelah potongan marketplace atau mitra. <b>ongkir</b>: ongkos kirim yang dibayar perusahaan, sekali per pesanan.</li>
+      <li><b>alamat</b>, <b>no_hp</b>, <b>kecamatan</b>, <b>provinsi</b> (opsional): disimpan di pelanggan baru. Pelanggan lama dikenali dari no. HP, lalu nama dan alamat.</li>
+      <li>Boleh satu sheet per bulan (salin sheet Penjualan, judul kolomnya tetap): semua sheet dibaca. Sheet Contoh tidak pernah diimpor.</li>
+      <li>Setelah menambah produk atau mitra, unduh template lagi supaya daftarnya ikut. File .csv dengan kolom yang sama juga diterima.</li>
+    </ul></details>
+</form>
 {% endif %}
-<form method="post" data-unsaved class="ib-grid" id="ib-form">{% csrf_token %}<input type="hidden" name="cara" value="{{ mode }}"><input type="hidden" name="idem" value="{{ idem_key }}">
+<form method="post" data-unsaved class="ib-grid{% if mode == "tempel" and not post.rows %} ib-idle{% endif %}" id="ib-form">{% csrf_token %}<input type="hidden" name="cara" value="{{ mode }}"><input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="ib-main">
   {% if mode == "tempel" %}
-    <section class="panel">
-      <header><div><h2><span class="bb-bubble step">1</span> Tempel baris dari Excel</h2><p>Satu baris per barang atau jasa. Baris dengan <b>No. ref</b> yang sama menjadi satu invoice; No. ref disimpan sebagai Referensi invoice.</p></div></header>
+    <details class="panel ib-paste-fold">
+      <summary><h2>{% if post.rows %}Baris dari file Anda{% else %}Cara lain: tempel baris dari Excel{% endif %}</h2><p>{% if post.rows %}Buka untuk melihat atau mengubah barisnya, lalu tekan Periksa lagi. Biasanya tidak perlu.{% else %}Untuk pengguna lanjutan: salin baris dari Excel apa pun dengan urutan kolom di bawah.{% endif %}</p></summary>
+      <p class="dp-help">Satu baris per barang atau jasa. Baris dengan <b>No. ref</b> yang sama menjadi satu invoice; No. ref disimpan sebagai Referensi invoice.</p>
       <div class="ib-cols">{% for c in columns %}<span class="bb-pill">{{ forloop.counter }}. {{ c }}</span>{% endfor %}</div>
       <label class="field"><span>Baris (pisahkan kolom dengan Tab dari Excel, atau titik koma)</span>
         <textarea name="rows" rows="10" spellcheck="false" class="ib-paste" placeholder="PO-101&#9;CV Maju Jaya&#9;22/11/2026&#9;22/12/2026&#9;KBL&#9;10&#9;&#9;&#10;PO-101&#9;CV Maju Jaya&#9;&#9;&#9;Jasa pasang&#9;1&#9;250.000&#9;&#10;PO-102;Toko Sinar;22/11/2026;;LMP;5;45000;5000">{{ post.rows }}</textarea></label>
-      {% if status_rows %}<div class="field" style="margin-top:4px"><span style="font-weight:600">Status di file</span>
-        {% include "merchant/_import_status_map.html" with rows=status_rows choices=status_choices kind="sheet" problems=None picked=True %}</div>{% endif %}
-      {% if channel_rows %}<fieldset class="field ib-channels" style="margin-top:8px;border:0;padding:0"><legend style="font-weight:600">Saluran yang diimpor dari file ini</legend><input type="hidden" name="channels_seen" value="1">
-        <p class="dp-help" style="margin:2px 0 8px">Penjualan Shopee, Tokopedia/TikTok Shop dan marketplace lain sebaiknya masuk dari file pesanan marketplace (Impor pesanan): harga, potongan, dan pencairannya ikut, jadi bisa direkonsiliasi. Centang hanya saluran yang tidak punya file sendiri, misalnya mitra dan penjualan langsung. Lalu tekan Periksa.</p>
-        {% for row in channel_rows %}<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="hidden" name="channel_key" value="{{ row.key }}"><input type="checkbox" name="channel_on" value="{{ row.key }}"{% if row.on %} checked{% endif %}> <b>{{ row.label }}</b> <span style="color:var(--ds-muted)">{{ row.count }} pesanan</span>{% if row.order_file %} <span class="pill pill-info">sudah diimpor dari file pesanan</span>{% elif row.no_prices %} <span class="pill pill-info">tanpa harga di file: impor dari file pesanan {{ row.label }}</span>{% endif %}</label>{% endfor %}</fieldset>{% endif %}
       <ul class="ib-help">
         <li><b>Barang</b>: tulis SKU produk; stok keluar dan HPP dibukukan. Selain SKU dianggap jasa (tanpa stok) dan harganya wajib diisi; kode yang mirip SKU tetapi tidak ada di katalog ditolak.</li>
         <li><b>Harga kosong</b>: memakai daftar harga pelanggan, bila tidak ada harga jual produk. <b>Tanggal kosong</b>: hari ini. <b>Jatuh tempo kosong</b>: termin pembayaran pelanggan.</li>
         <li><b>Pelanggan</b> dicocokkan dengan nama, nama perusahaan, atau nomor WhatsApp. Nama baru ditambahkan ke daftar pelanggan saat invoice dibuat.</li>
       </ul>
-    </section>
+    </details>
+    {% if file_notes %}<section class="panel ib-notes"><header><div><h2>Catatan dari file Anda</h2><p>Bukan kesalahan: cara baris-baris ini dibaca.</p></div></header>
+      <ul class="ib-help">{% for note in file_notes %}<li>{{ note }}</li>{% endfor %}</ul></section>{% endif %}
+    {% if status_rows or channel_rows %}<section class="panel ib-choices"><header><div><h2>Pilihan untuk file ini</h2><p>Sudah diisi sesuai tebakan sistem. Ubah bila perlu, lalu tekan Periksa.</p></div></header>
+        {% if status_rows %}<div class="field" style="margin-top:4px"><span style="font-weight:600">Status di file</span>
+        {% include "merchant/_import_status_map.html" with rows=status_rows choices=status_choices kind="sheet" problems=None picked=True %}</div>{% endif %}
+      {% if channel_rows %}<fieldset class="field ib-channels" style="margin-top:8px;border:0;padding:0"><legend style="font-weight:600">Saluran yang diimpor dari file ini</legend><input type="hidden" name="channels_seen" value="1">
+        <p class="dp-help" style="margin:2px 0 8px">Penjualan Shopee, Tokopedia/TikTok Shop dan marketplace lain sebaiknya masuk dari file pesanan marketplace (Impor pesanan): harga, potongan, dan pencairannya ikut, jadi bisa direkonsiliasi. Centang hanya saluran yang tidak punya file sendiri, misalnya mitra dan penjualan langsung. Lalu tekan Periksa.</p>
+        {% for row in channel_rows %}<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="hidden" name="channel_key" value="{{ row.key }}"><input type="checkbox" name="channel_on" value="{{ row.key }}"{% if row.on %} checked{% endif %}> <b>{{ row.label }}</b> <span style="color:var(--ds-muted)">{{ row.count }} pesanan</span>{% if row.order_file %} <span class="pill pill-info">sudah diimpor dari file pesanan</span>{% elif row.no_prices %} <span class="pill pill-info">tanpa harga di file: impor dari file pesanan {{ row.label }}</span>{% endif %}</label>{% endfor %}</fieldset>{% endif %}
+    </section>{% endif %}
   {% else %}
     <section class="panel">
       <header><div><h2><span class="bb-bubble step">1</span> Barang atau jasa</h2><p>Baris yang sama untuk setiap pelanggan. Harga kosong pada produk memakai daftar harga masing-masing pelanggan.</p></div></header>
@@ -131,7 +155,7 @@
       <td><b>{{ p.buyer_name|default:"—" }}</b>{% if p.new_customer %} <span class="pill pill-info">baru</span>{% endif %}{% if p.partner %}<div class="ib-item">Mitra {{ p.partner.name }}{% if p.channel_text %} · {{ p.channel_text }}{% endif %}</div>{% elif p.channel_text %}<div class="ib-item">{{ p.channel_text }}</div>{% endif %}</td>
       <td>{{ p.issued_on|date:"d M Y" }}</td>
       <td>{{ p.due_date|date:"d M Y"|default:"Saat diterima" }}</td>
-      <td>{% for line in p.lines %}<div class="ib-item">{{ line.qty|floatformat:"-2" }} × {% if line.product %}{{ line.product.name }}{% if line.variant %} · {{ line.variant.name }}{% endif %}{% else %}{{ line.description }} <span class="pill pill-info">jasa, tanpa stok</span>{% endif %}{% if line.discount %} · diskon {{ line.discount|rp }}{% endif %}</div>{% endfor %}{% if p.shipping %}<div class="ib-item">Ongkir ditagih {{ p.shipping|rp }}</div>{% endif %}{% if p.marketplace %}<div class="ib-item"><span class="pill pill-info">lunas lewat marketplace</span>{% if p.fee %} komisi {{ p.fee|rp }}{% endif %}{% if p.shipping_cost %} · ongkir {{ p.shipping_cost|rp }}{% endif %}</div>{% elif p.shipping_cost %}<div class="ib-item">Ongkir dibayar {{ p.shipping_cost|rp }} (biaya)</div>{% endif %}{% if p.returned %}<div class="ib-item"><span class="pill pill-warn">retur</span> nota kredit {{ p.returned_total|rp }}, barang kembali ke stok</div>{% endif %}</td>
+      <td class="ib-wrap">{% for line in p.lines %}<div class="ib-item">{{ line.qty|floatformat:"-2" }} × {% if line.product %}{{ line.product.name }}{% if line.variant %} · {{ line.variant.name }}{% endif %}{% else %}{{ line.description }} <span class="pill pill-info">jasa, tanpa stok</span>{% endif %}{% if line.discount %} · diskon {{ line.discount|rp }}{% endif %}</div>{% endfor %}{% if p.shipping %}<div class="ib-item">Ongkir ditagih {{ p.shipping|rp }}</div>{% endif %}{% if p.marketplace %}<div class="ib-item"><span class="pill pill-info">lunas lewat marketplace</span>{% if p.fee %} komisi {{ p.fee|rp }}{% endif %}{% if p.shipping_cost %} · ongkir {{ p.shipping_cost|rp }}{% endif %}</div>{% elif p.shipping_cost %}<div class="ib-item">Ongkir dibayar {{ p.shipping_cost|rp }} (biaya)</div>{% endif %}{% if p.returned %}<div class="ib-item"><span class="pill pill-warn">retur</span> nota kredit {{ p.returned_total|rp }}, barang kembali ke stok</div>{% endif %}</td>
       <td class="num">{% if p.ok and not p.existing %}{{ p.subtotal|rp }}{% endif %}</td>
       <td class="num">{% if p.ok and not p.existing %}{{ p.tax|rp }}{% endif %}</td>
       <td class="num"><b>{% if p.ok and not p.existing %}{{ p.total|rp }}{% endif %}</b></td>

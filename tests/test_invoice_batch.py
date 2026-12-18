@@ -122,7 +122,7 @@ class BatchPageTests(Base):
         self.client.force_login(self.owner)
 
     def test_preview_then_create_once(self):
-        self.assertContains(self.client.get(self.url), "Tempel baris dari Excel")
+        self.assertContains(self.client.get(self.url), "tempel baris dari Excel")
         self.assertContains(self.client.get(self.url + "?cara=pelanggan"), "Budi")
         page = self.client.post(self.url, {"cara": "tempel", "rows": PASTE, "action": "preview", "idem": "k1"})
         self.assertContains(page, "Pratinjau")

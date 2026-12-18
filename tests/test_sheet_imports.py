@@ -424,6 +424,34 @@ class InvoiceSheetTests(Base):
         self.assertIn("Baris 4: Tanggal 14/11/2099 belum terjadi, SKU kosong, Jumlah “1.5”", message)
         self.assertIn("Penjualan “seratus” bukan angka", message)
 
+    def test_the_template_is_easy_to_get_right(self):
+        """Made easy for a person filling it in (2026-12-18, user: "make sure the user can be easily for this"): the
+        Contoh sheet prices each SKU at its own catalog price; a phone Excel stored as a number gets its 0 back; the
+        upload page shows the three steps, and a refused file lists every row to fix on the page."""
+        from openpyxl import load_workbook
+
+        from apps.catalog.models import Product
+        from apps.tax import sales_template
+        book = load_workbook(io.BytesIO(sales_template.build(self.store)))
+        prices = {p.sku: int(p.price) for p in Product.objects.filter(store=self.store)}
+        for row in book["Contoh"].iter_rows(min_row=2, values_only=True):
+            if row[11]:
+                self.assertEqual(row[11], prices[row[2]] * int(row[3]), row)
+
+        text, _notes = sheet_import.invoice_rows(self.store, xlsx([SALES_HEAD,
+            ["03/08/2026", "P-1", "KBL", 1, "Budi", "", 81298765432, "", "", "Langsung", "Sales", 100000, "", ""]]))
+        self.assertIn("081298765432", text)
+
+        self.client.force_login(self.store.owner)
+        page = self.client.get(reverse("merchant-invoice-batch"))
+        self.assertContains(page, "Unduh template")
+        self.assertContains(page, "Isi sheet Penjualan")
+        bad = xlsx([["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan", "Penjualan"],
+                    ["14/11/2099", "A-1", "", 1, "Budi", "Shopee", 100000]])
+        page = self.client.post(reverse("merchant-invoice-batch"), {"action": "upload", "file": bad})
+        self.assertContains(page, "1 baris perlu diperbaiki")
+        self.assertContains(page, "Baris 2: Tanggal 14/11/2099 belum terjadi, SKU kosong")
+
     def stock_keluar(self, rows, title=None):
         """The owner's own Stock Keluar layout: rows 1-2 empty, English titles on row 3 (with "Adress" and
         "Sales Chanel (Pilih Salah Satu)"), a hint line on row 4, sales from row 5, and no Penjualan column."""

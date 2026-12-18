@@ -239,6 +239,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`TEMPLATE_SHEETS`), and a template uploaded with only Contoh filled says "Sheet Penjualan masih kosong". Tests in
   `tests/test_sheet_imports.py` (`test_the_contoh_rows_read_as_the_template_promises`). Accurate's invoice file is the
   other accepted layout.
+  **Easy to get right** (2026-12-18, user: "make sure the user can be easily for this";
+  `test_the_template_is_easy_to_get_right`): the page opens on three steps (Unduh template · Isi sheet Penjualan ·
+  Unggah dan periksa, `ib-steps`), column rules folded ("Aturan kolom lengkap"), the 15-column paste box folded
+  ("Cara lain", `ib-paste-fold`; the settings rail hides until a file or paste is there, `ib-idle`); after an upload the
+  reader's notes are a "Catatan dari file Anda" panel (`file_notes`, no longer toasts), status and channel choices a
+  "Pilihan untuk file ini" panel, and a refused file lists each row on the page (`sales_template.TemplateProblems.problems`
+  → `file_problems`). The Contoh sheet prices each SKU at its own catalog price × Jumlah; a phone Excel stored as a
+  number gets its leading 0 back (`sheet_import._phone`).
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

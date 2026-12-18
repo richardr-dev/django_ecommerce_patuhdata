@@ -76,7 +76,7 @@ def merchant_invoice_batch(request):
     post = request.POST if request.method == "POST" else None
     mode = (post or request.GET).get("cara", "tempel")
     mode = mode if mode in dict(MODES) else "tempel"
-    plans, error = None, ""
+    plans, error, file_notes, file_problems = None, "", [], []
     if post is not None and post.get("action") == "upload":
         # A file becomes the pasted rows and is checked like any paste: nothing is written yet.
         post = post.copy()
@@ -84,12 +84,13 @@ def merchant_invoice_batch(request):
         try:
             if not upload:
                 raise ValueError("Pilih file Excel atau CSV terlebih dahulu.")
-            post["rows"], notes = sheet_import.invoice_rows(store, upload)
+            post["rows"], file_notes = sheet_import.invoice_rows(store, upload)
             post["action"], mode = "preview", "tempel"
-            for note in notes:
-                messages.info(request, note)
         except ValueError as exc:
-            messages.error(request, str(exc))
+            # Rows to fix are listed on the page, one per line (a toast cannot hold a hundred rows).
+            file_problems = getattr(exc, "problems", None) or []
+            if not file_problems:
+                messages.error(request, str(exc))
             post = None
     may_override = can(request.user, store, "sales.credit")
     from apps.channels import status_choice
@@ -186,7 +187,7 @@ def merchant_invoice_batch(request):
         post.getlist("item[]"), post.getlist("qty[]"), post.getlist("price[]"), post.getlist("line_discount[]"),
         strict=False)] if post is not None and mode == "pelanggan" else []
     return render(request, "merchant/invoice_batch.html", _merchant_context(request, store,
-        modes=MODES, mode=mode, plans=plans, summary=batch.summary(plans) if plans else None,
+        modes=MODES, mode=mode, plans=plans, file_notes=file_notes, file_problems=file_problems, summary=batch.summary(plans) if plans else None,
         channel_rows=channel_rows, skipped_channel=batch.SKIPPED_CHANNEL, from_order_file=batch.FROM_ORDER_FILE,
         stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),

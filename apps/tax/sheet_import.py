@@ -20,6 +20,14 @@ def _first(row, *names):
     return next((row[n] for n in names if row.get(n)), "")
 
 
+def _phone(text):
+    """An Indonesian mobile number Excel stored as a number lost its leading 0 (081298765432 → 81298765432): give it
+    back, so the customer gets the number as typed and is found again by it. Anything else stays as written."""
+    digits = (text or "").strip()
+    digits = digits.removesuffix(".0")
+    return "0" + digits if digits.isdigit() and digits.startswith("8") and 9 <= len(digits) <= 12 else text
+
+
 # Headers naming the order number, compared with only letters and digits ("No. Pesanan" = "nopesanan"). Rows
 # sharing it are one invoice; without such a column every row is an invoice of its own.
 ORDER_HEADERS = {"nopesanan", "nomorpesanan", "idpesanan", "kodepesanan", "nopesananshopee", "orderid", "orderno",
@@ -507,7 +515,7 @@ def invoice_rows(store, upload):
             out.append([(row.get(order_col) or "").strip() if order_col else "", _first(row, "customer name", "pelanggan"),
                         _first(row, "date", "tanggal"), _first(row, "due date", "jatuh tempo"),
                         _first(row, "sku", "barang"), qty, price, discount,
-                        _first(row, "phone number", "telepon", "phone"), place,
+                        _phone(_first(row, "phone number", "telepon", "phone")), place,
                         _first(row, "sales channel", "saluran"), _first(row, "ongkir ditagih"),
                         _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status, net])
         from apps.channels.status_choice import RETURN, SKIP, sheet_guess

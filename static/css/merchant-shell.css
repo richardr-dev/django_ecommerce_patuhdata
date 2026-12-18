@@ -1339,6 +1339,37 @@ input.peer:focus-visible + .bb-chip { outline: 2px solid var(--ds-primary, #0b6f
 .ib-person[hidden] { display: none; }
 .ib-item { font-size: 13px; white-space: nowrap; }
 .ib-err { font-size: 12px; color: #c92a2a; margin-top: 4px; max-width: 320px; }
+/* Impor dengan template: three steps side by side, the column rules folded, the paste box folded until used. */
+.ib-steps { list-style: none; margin: 0; padding: 4px 20px 16px; display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ib-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 14px; background: #f7fafd; }
+.ib-steps li > div { display: grid; gap: 8px; min-width: 0; justify-items: start; }
+.ib-steps p { margin: 0; font-size: 13px; color: var(--ds-muted); }
+.ib-steps .field { width: 100%; margin: 0; }
+.ib-steps input[type=file] { width: 100%; font-size: 13px; }
+.ib-rules { margin: 0 20px 16px; }
+.ib-rules .ib-help { margin-top: 8px; }
+.ib-paste-fold > summary { cursor: pointer; list-style: none; padding: 16px 20px; }
+.ib-paste-fold > summary::-webkit-details-marker { display: none; }
+.ib-paste-fold > summary h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.ib-paste-fold > summary h2::before { content: "\25B8"; display: inline-block; margin-right: 8px; color: var(--ds-primary); transition: transform .15s; }
+.ib-paste-fold[open] > summary h2::before { transform: rotate(90deg); }
+.ib-paste-fold > summary p { margin: 2px 0 0 22px; font-size: 13px; color: var(--ds-muted); }
+.ib-paste-fold > .dp-help { margin: 0 20px 10px; }
+.ib-paste-fold > .field, .ib-paste-fold > .ib-help, .ib-paste-fold > fieldset { margin: 0 20px 16px; }
+.ib-grid.ib-idle { grid-template-columns: 1fr; }
+.ib-grid.ib-idle .ib-rail { display: none; }
+.ib-grid.ib-idle:has(.ib-paste-fold[open]) { grid-template-columns: minmax(0, 1fr) 300px; }
+.ib-grid.ib-idle:has(.ib-paste-fold[open]) .ib-rail { display: grid; }
+.ib-choices > .field, .ib-choices > fieldset, .ib-notes > .ib-help { margin: 0 20px 16px; }
+.ib-channels label { display: flex; gap: 8px; align-items: center; }
+.ib-channels input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; accent-color: var(--ds-primary); }
+.ib-wrap { min-width: 260px; }
+.ib-problems { margin: 0 20px 16px; padding: 14px 16px; border-radius: 12px; background: #ffebeb; color: #7a1d1d; }
+.ib-problems h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: #c92a2a; }
+.ib-problems p { margin: 0 0 6px; font-size: 13px; }
+.ib-problems ol { margin: 0; padding-left: 20px; max-height: 320px; overflow: auto; font-size: 13px; display: grid; gap: 2px; }
+.ib-wrap .ib-item { white-space: normal; }
+@media (max-width: 960px) { .ib-steps { grid-template-columns: 1fr; } }
 @media (max-width: 960px) {
   .ib-grid { grid-template-columns: 1fr; }
   .ib-rail { position: static; }

@@ -11,6 +11,7 @@ invoiced by accident.
 import datetime
 import io
 import re
+from decimal import Decimal
 
 from django.utils import timezone
 
@@ -77,7 +78,8 @@ def examples(store, catalog=None, channels=None):
     where it has them (so the example reads like its own sales): a marketplace order of two items with Penjualan
     Bersih and ongkir, an own sale without No. Pesanan and without Penjualan (grouped, priced from the catalog), a
     mitra's sale, a Retur and a Batal."""
-    own = [row[0] for row in (catalog if catalog is not None else catalog_rows(store))][:3] or SAMPLE_SKUS
+    rows_ = catalog if catalog is not None else catalog_rows(store)
+    own = [(row[0], row[2]) for row in rows_][:3] or [(sku, None) for sku in SAMPLE_SKUS]
     skus = [own[i % len(own)] for i in range(3)]     # its own SKUs only, repeated when it has fewer than three
     channels = channels if channels is not None else channel_choices(store)
     mitra = next((c for c in channels if c not in MARKETPLACES + OTHER_CHANNELS and " " in c and
@@ -85,14 +87,22 @@ def examples(store, catalog=None, channels=None):
     today = timezone.localdate()
     day = lambda n: (today - datetime.timedelta(days=n)).strftime("%d/%m/%Y")
     stamp = (today - datetime.timedelta(days=6)).strftime("%y%m%d")
-    one, two, three = skus
+    (one, p1), (two, p2), (three, p3) = skus
+
+    def price(each, qty=1):
+        """The example's Penjualan: the SKU's own selling price × Jumlah (a sample price for an empty catalog)."""
+        return int(Decimal(each if each else 998000) * qty)
+
+    def net(amount):
+        return int(amount * 9 / 10)       # Penjualan Bersih: an example cut of 10%
+
     rows = [
         ([day(6), f"{stamp}1ABCDE", one, 1, "Budi Santoso", "Jl. Pakan Dalam No. 29", "081234567890", "Daha Utara",
-          "Kalimantan Selatan", "Shopee", "Penjualan", 1198000, 1078200, 18500],
+          "Kalimantan Selatan", "Shopee", "Penjualan", price(p1), net(price(p1)), 18500],
          ("Pesanan Shopee berisi 2 barang: No. Pesanan sama di kedua baris = satu invoice. Penjualan Bersih = yang "
          "diterima setelah potongan Shopee (selisihnya jadi biaya komisi). Ongkir ditulis sekali, di baris pertama.")),
-        ([day(6), f"{stamp}1ABCDE", two, 1, "Budi Santoso", "", "", "", "", "Shopee", "Penjualan", 998000, 898200,
-          ""], "Barang kedua dari pesanan Shopee yang sama."),
+        ([day(6), f"{stamp}1ABCDE", two, 1, "Budi Santoso", "", "", "", "", "Shopee", "Penjualan", price(p2),
+          net(price(p2)), ""], "Barang kedua dari pesanan Shopee yang sama."),
         ([day(5), "", one, 2, "Ibu Sari", "Jl. Cut Mutia No. 42", "081298765432", "Teluk Betung", "Lampung",
           "Langsung", "", "", "", ""],
          ("Penjualan langsung tanpa No. Pesanan, Status dan Penjualan: Status kosong = Penjualan, harga diambil dari "
@@ -100,12 +110,12 @@ def examples(store, catalog=None, channels=None):
         ([day(5), "", three, 1, "Ibu Sari", "", "", "", "", "Langsung", "Penjualan", "", "", ""],
          "Pembeli, tanggal dan saluran sama dengan baris di atas, tanpa No. Pesanan: digabung jadi satu invoice."),
         ([day(4), "NOTA-0012", two, 3, "CV Maju Jaya", "Jl. Gatot Subroto No. 31", "", "Comal", "Jawa Tengah",
-          mitra or "WhatsApp", "Penjualan", 2994000, 2694600 if mitra else "", ""],
+          mitra or "WhatsApp", "Penjualan", price(p2, 3), net(price(p2, 3)) if mitra else "", ""],
          (f"Penjualan lewat mitra ({mitra.split(' ', 1)[1]}): dicatat atas mitra itu; selisih Penjualan Bersih jadi "
           "diskon baris." if mitra else "Penjualan lewat WhatsApp dengan nomor nota sendiri.")),
-        ([day(3), f"{stamp}2FGHIJ", three, 1, "Dewi", "", "", "", "", "Shopee", "Retur", 1198000, "", ""],
+        ([day(3), f"{stamp}2FGHIJ", three, 1, "Dewi", "", "", "", "", "Shopee", "Retur", price(p3), "", ""],
          "Barang kembali: invoice dibuat lalu nota kredit, barang masuk stok lagi."),
-        ([day(2), f"{stamp}3KLMNO", one, 1, "Andi", "", "", "", "", "Shopee", "Batal", 1198000, "", ""],
+        ([day(2), f"{stamp}3KLMNO", one, 1, "Andi", "", "", "", "", "Shopee", "Batal", price(p1), "", ""],
          "Pesanan batal: dilewati, tidak ada invoice dan stok tidak berubah."),
     ]
     return rows
@@ -252,6 +262,14 @@ def build(store):
 SHOWN = 20
 
 
+class TemplateProblems(ValueError):
+    """The rows to fix, one text each ("Baris 15: SKU kosong"), so the page can list them one under another."""
+
+    def __init__(self, message, problems):
+        super().__init__(message)
+        self.problems = problems
+
+
 def _date(text):
     """Day/month/year as the template asks, also with a two-digit year (24/6/26) or a doubled separator
     (16//8/2026); never month/day."""
@@ -327,6 +345,6 @@ def check(rows, labels):
     if problems:
         shown = "; ".join(problems[:SHOWN]) + (f"; dan {len(problems) - SHOWN} baris lain" if len(problems) > SHOWN
                                                else "")
-        raise ValueError(f"File belum sesuai template, tidak ada yang dibuat. Perbaiki {len(problems)} baris lalu "
-                         f"unggah lagi: {shown}.")
+        raise TemplateProblems(f"File belum sesuai template, tidak ada yang dibuat. Perbaiki {len(problems)} baris "
+                               f"lalu unggah lagi: {shown}.", problems)
 
