@@ -69,3 +69,20 @@ class OpeningStockTests(TestCase):
         self.assertContains(page, "Simpan 1 baris")
         client.post(url, {"action": "save", "rows": "KAOS; Gudang Utama; 7; 40000"})
         self.assertEqual(InventoryLevel.objects.get(product=self.kaos).on_hand, 7)
+
+    def test_saldo_awal_after_the_first_sale_says_what_was_sold(self):
+        """A new company that sells before Saldo awal has HPP booked and Persediaan below zero: the page shows the
+        stock held now, the cost already sold and the amount it books, which together make Persediaan the shelf."""
+        from apps.accounting import inventory
+        from apps.accounting.ledger import post_entry
+        rows = service.plan(self.store, service.rows_from_text("KAOS; Gudang Utama; 48; 40000"))
+        service.apply(self.store, rows, actor=self.owner)
+        post_entry(self.store, date=datetime.date(2026, 12, 18), memo="HPP 2 kaos",
+            amounts={"5100": D(80000), "1400": D(-80000)}, source=("test_sale", 1))
+        figures = inventory.opening_stock(self.store)
+        self.assertEqual((figures["held"], figures["booked"], figures["to_book"]),
+            (D(1920000), D(-80000), D(2000000)))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-opening-balances")).content.decode()
+        self.assertIn("stok sekarang Rp1.920.000, sudah terjual Rp80.000", page)
+        self.assertIn("jadi dicatat Rp2.000.000", page)

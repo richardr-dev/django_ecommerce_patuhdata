@@ -103,7 +103,8 @@ def opening_stock(store):
     ``stock_valuation``, with ``shelf_value`` / ``mitra_value`` reduced and ``booked`` the part already held."""
     data = reconciliation(store)
     shelf, mitra = max(-data["difference"], ZERO), max(-data["difference_mitra"], ZERO)
-    return {**data, "booked": data["book"] + data["book_mitra"], "shelf_value": shelf, "mitra_value": mitra}
+    return {**data, "booked": data["book"] + data["book_mitra"], "shelf_value": shelf, "mitra_value": mitra,
+        "held": data["shelf_value"] + data["mitra_value"], "to_book": shelf + mitra}
 
 
 CONTRA = {"opening": (EQUITY, "Saldo awal persediaan"),
