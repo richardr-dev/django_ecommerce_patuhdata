@@ -26,8 +26,13 @@ from apps.accounting.models import EXPENSE_CATEGORIES, CashTransaction, Expense
 from apps.orders.models import Order, OrderStatusEvent
 from apps.shops import permissions
 from apps.shops.audit import log as audit_log
-from apps.tax.credit_notes import CreditNoteError, create_credit_note
-from apps.tax.models import CreditNote, InvoicePayment
+from apps.tax.credit_notes import (
+    CreditNoteError,
+    create_credit_note,
+    credited_quantity,
+    paid_per_unit,
+)
+from apps.tax.models import CreditNote, InvoiceExchange, InvoicePayment
 from apps.tax.posting import void_invoice
 from apps.tax.sales import create_sales_invoice, line_net, price_lines
 from apps.tax.services import InvoiceError, exclusive_price, record_payment, tax_profile
@@ -309,6 +314,8 @@ def void_sale(sale, *, actor, reason=""):
         raise PosError("Shift struk ini sudah ditutup. Gunakan retur/refund untuk membatalkannya.")
     if sale.cashier_id != actor.id and not permissions.can(actor, store, "pos.refund"):
         raise PosError("Anda hanya bisa membatalkan struk Anda sendiri. Minta manajer untuk struk lain.")
+    if sale.exchanged_from_id or sale.invoice.exchanges_out.exists():
+        raise PosError("Struk ini bagian dari tukar barang dan tidak bisa dibatalkan. Gunakan retur/refund.")
     try:
         void_invoice(sale.invoice, actor=actor)
     except LedgerError as exc:
@@ -325,7 +332,8 @@ def refund_sale(sale, *, actor, lines, reason=""):
     """Return goods from a paid receipt and refund the register's drawer. ``lines`` is
     ``[{"item": InvoiceItem pk, "quantity", "restock": bool}]``. Good goods go back to the
     outlet's own shelf (``create_credit_note(warehouse=)``), a size to that size's row there; damaged ones
-    stay out. An exchange at the register is not built yet."""
+    stay out. Each unit is credited at what the buyer paid for it (``paid_per_unit``: after the line's and its
+    share of the receipt's discount)."""
     sale = PosSale.objects.select_related("register__store", "register__outlet", "invoice").get(pk=sale.pk)
     store = sale.register.store
     if not permissions.can(actor, store, "pos.refund"):
@@ -339,7 +347,7 @@ def refund_sale(sale, *, actor, lines, reason=""):
         if item is None:
             raise PosError("Baris retur tidak ditemukan pada struk ini.")
         rows.append({"item": item, "description": item.description, "quantity": line.get("quantity"),
-            "unit_price": item.unit_price, "restock": bool(line.get("restock", True))})
+            "unit_price": paid_per_unit(item), "restock": bool(line.get("restock", True))})
     try:
         note = create_credit_note(sale.invoice, lines=rows, issued_on=timezone.localdate(), reason="pos_refund",
             notes=(reason or "")[:500], excess_action=CreditNote.EXCESS_REFUND,
@@ -348,6 +356,139 @@ def refund_sale(sale, *, actor, lines, reason=""):
         raise PosError(str(exc)) from exc
     audit_log(store, actor, "pos.refund", sale.shift, struk=sale.number, nota=note.number, total=note.total)
     return note
+
+
+def _shelf_paid(sale, item, quantity):
+    """What the buyer paid at the shelf (PPN included) for ``quantity`` units of a receipt line: the line's
+    total on the receipt less its share of the receipt discount. The receipt's cart lists its lines in the
+    order of the invoice's lines."""
+    items = list(sale.invoice.items.order_by("pk").values_list("pk", flat=True))
+    cart = sale.cart or []
+    index = items.index(item.pk) if item.pk in items else -1
+    if index < 0 or index >= len(cart):
+        return None
+    line = cart[index]
+    totals = [_money(row.get("total")) for row in cart]
+    whole = sum(totals, ZERO)
+    total = totals[index] - (_money(sale.discount) * totals[index] / whole if whole else ZERO)
+    qty = Decimal(str(line.get("qty") or 0))
+    return (total * Decimal(quantity) / qty) if qty else None
+
+
+@transaction.atomic
+def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="good", tenders=(), reason="",
+        idem_key=""):
+    """Swap goods from a paid receipt at the register (another size, another item), in the register's open
+    shift. The original receipt stays as issued: a credit note takes the units back (good ones to this
+    outlet's shelf, at what the buyer paid), and a new receipt sells the replacement at its shelf price, paid
+    first from that credit. A dearer replacement takes the difference in ``tenders`` (like a sale); a cheaper
+    one hands the rest back from the drawer. Both receipts and the credit note are tied by an
+    ``InvoiceExchange``, so the invoice pages show the swap. Returns the new ``PosSale``."""
+    from apps.tax.exchanges import ExchangeError, find_replacement
+    from apps.tax.receipts import ReceiptError, apply_credit, refund_credit
+
+    store, idem_key = sale.store, (idem_key or "").strip()[:64]
+    if idem_key:
+        earlier = PosSale.objects.filter(store=store, idem_key=idem_key).first()
+        if earlier:
+            return earlier
+    sale = PosSale.objects.select_for_update(of=("self",)).select_related(
+        "register__outlet", "register__cash_account", "invoice", "customer").get(pk=sale.pk)
+    register, invoice = sale.register, sale.invoice
+    if not permissions.can(actor, store, "pos.refund"):
+        raise PosError("Anda tidak berhak melakukan tukar barang di kasir. Minta manajer.")
+    if sale.status != PosSale.PAID:
+        raise PosError("Struk ini sudah dibatalkan.")
+    shift = open_shift_of(register, lock=True)
+    if shift is None:
+        raise PosError(f"Buka shift kasir {register.code} lebih dulu: selisih harga masuk atau keluar dari lacinya.")
+    item = invoice.items.filter(pk=getattr(item, "pk", item)).select_related("product", "variant").first()
+    if item is None or item.product_id is None:
+        raise PosError("Pilih barang yang ditukar dari struk ini.")
+    try:
+        quantity = Decimal(str(quantity))
+    except ArithmeticError:
+        raise PosError("Jumlah tidak terbaca.") from None
+    left = item.quantity - credited_quantity(item)
+    if quantity <= 0 or quantity != quantity.to_integral_value() or quantity > left:
+        raise PosError(f"Jumlah yang bisa ditukar 1 sampai {left:g}.")
+    if condition not in dict(InvoiceExchange.CONDITIONS):
+        raise PosError("Pilih kondisi barang yang kembali.")
+    try:
+        product, variant = find_replacement(store, replacement_code)
+    except ExchangeError as error:
+        raise PosError(str(error)) from error
+    if product.pk == item.product_id and (variant.pk if variant else None) == item.variant_id:
+        raise PosError("Barang pengganti sama dengan barang yang ditukar.")
+    outlet, today = register.outlet, timezone.localdate()
+    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}])
+    figures = quote(store, outlet, cart)
+    paid = _shelf_paid(sale, item, quantity)
+    try:
+        note = create_credit_note(invoice, lines=[{"item": item, "quantity": quantity,
+                "unit_price": paid_per_unit(item), "restock": condition == "good"}],
+            issued_on=today, reason="return", excess_action=CreditNote.EXCESS_CREDIT, warehouse=outlet,
+            actor=actor, notes=f"Tukar barang di kasir: {item.sku or item.description} ditukar dengan "
+                f"{cart[0]['sku']} (struk {sale.number})")
+    except CreditNoteError as error:
+        raise PosError(str(error)) from error
+    credit = note.total
+    # The difference is judged at the shelf, as the buyer sees it: the same price for another size is
+    # nothing to pay, whatever cents backing PPN out of each leaves.
+    difference = figures["shelf_total"] - (paid if paid is not None else credit)
+    if difference > 0:
+        owed = _round_payable(difference, settings_for(outlet).rounding_step)
+    else:
+        owed = -(-difference).quantize(Decimal(1), ROUND_HALF_UP)
+    target = credit + owed
+    if target <= 0:
+        raise PosError("Harga barang pengganti tidak wajar.")
+    cleaned, tendered = _clean_tenders(store, tenders, owed) if owed > 0 else ([], ZERO)
+    name = invoice.buyer_name or WALK_IN
+    try:
+        replacement = create_sales_invoice(store, lines=figures["lines"], buyer_name=name, issued_on=today,
+            channel="pos", customer=sale.customer, on_credit=True, due_date=today, actor=actor, warehouse=outlet,
+            number_series="POS", rounding=target - figures["invoice_total"], cost_center=outlet.cost_center,
+            notes=f"Pengganti dari struk {sale.number} (tukar barang).")
+        used = min(credit, target)
+        credit_payment = apply_credit(replacement, used, today, actor=actor)
+        change = tendered - owed if owed > 0 else -owed
+        new = PosSale.objects.create(store=store, register=register, shift=shift, invoice=replacement,
+            cashier=actor, customer=sale.customer, number=_next_number(register, today), total=target,
+            tendered=used + tendered, change=change, idem_key=idem_key, token=secrets.token_urlsafe(18),
+            exchanged_from=sale, cart=[{"name": line["name"], "sku": line["sku"], "qty": int(line["qty"]),
+                "price": str(line["unit_price"]), "discount": str(line["discount"]),
+                "total": str(line["qty"] * line["unit_price"] - line["discount"])} for line in cart])
+        PosTender.objects.create(sale=new, method=PosTender.EXCHANGE, amount=used, tendered=used,
+            reference=note.number, payment=credit_payment if isinstance(credit_payment, InvoicePayment) else None)
+        give_back = change if owed > 0 else ZERO
+        for tender in cleaned:
+            applied = tender["amount"]
+            if tender["method"] == PosTender.CASH and give_back:
+                given = min(give_back, applied)
+                applied, give_back = applied - given, give_back - given
+            payment = None
+            if applied > 0:
+                account = register.cash_account if tender["method"] == PosTender.CASH else tender["bank_account"]
+                payment = record_payment(replacement, applied, today, PAYMENT_METHOD[tender["method"]],
+                    reference=tender["reference"], note=f"Struk {new.number}", user=actor, bank_account=account)
+            PosTender.objects.create(sale=new, method=tender["method"], amount=applied, tendered=tender["amount"],
+                reference=tender["reference"], payment=payment)
+        if owed < 0:
+            refund_credit(store, sale.customer, name, -owed, today, bank_account=register.cash_account, actor=actor)
+    except (InvoiceError, ReceiptError, LedgerError) as error:
+        raise PosError(str(error)) from error
+    InvoiceExchange.objects.create(store=store, original_invoice=invoice, original_item=item, quantity=quantity,
+        condition=condition, credit_note=note, replacement_invoice=replacement, replacement_product=product,
+        replacement_variant=variant, replacement_sku=cart[0]["sku"], reason=(reason or "").strip()[:200],
+        created_by=actor)
+    replacement.refresh_from_db()  # the credit and the tenders settled it
+    Order.objects.filter(pk=replacement.order_id).update(status="completed")
+    OrderStatusEvent.objects.create(order_id=replacement.order_id, status="completed",
+        note=f"Tukar barang di kasir {register.code} · struk {new.number} (dari {sale.number})")
+    audit_log(store, actor, "pos.exchange", shift, struk=new.number, dari=sale.number, nota=note.number,
+        barang=item.sku or item.description, pengganti=cart[0]["sku"], selisih=owed)
+    return new
 
 
 def catalog(store, outlet):
@@ -391,11 +532,13 @@ def shift_summary(shift):
     by_method = {row["method"]: row for row in PosTender.objects.filter(sale__in=sales).values("method").annotate(
         amount=Sum("amount", default=ZERO), count=Count("pk"))}
     tenders = [{"method": code, "label": labels[code], "amount": by_method.get(code, {}).get("amount", ZERO),
-        "count": by_method.get(code, {}).get("count", 0)} for code, _label in PosTender.METHODS]
+        "count": by_method.get(code, {}).get("count", 0)} for code, _label in PosTender.METHODS
+        if code != PosTender.EXCHANGE or code in by_method]
     expected = drawer_balance(shift.register) if shift.is_open else shift.expected_cash
     return {"count": totals["count"], "total": totals["total"], "tenders": tenders,
         "cash_sales": by_method.get(PosTender.CASH, {}).get("amount", ZERO), "opening_float": shift.opening_float,
-        "expected_cash": expected, "voided": shift.sales.filter(status=PosSale.VOID).count()}
+        "expected_cash": expected, "voided": shift.sales.filter(status=PosSale.VOID).count(),
+        "exchanges": sales.filter(exchanged_from__isnull=False).count()}
 
 
 # ---------------------------------------------------------------------------

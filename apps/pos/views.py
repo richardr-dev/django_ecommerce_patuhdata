@@ -375,6 +375,51 @@ def merchant_pos_refund(request, sale_id):
     return render(request, "merchant/pos_refund.html", _merchant_context(request, store, sale=sale, rows=rows))
 
 
+@login_required(login_url=LOGIN)
+def merchant_pos_exchange(request, sale_id):
+    """Tukar barang at the register: one line of a paid receipt for another size or item, in the register's
+    open shift. The difference is paid (dearer) or handed back from the drawer (cheaper)."""
+    from apps.tax.credit_notes import creditable
+
+    store = _staff_store(request)
+    _require_roles(request, store, roles("pos.refund"))
+    sale = get_object_or_404(PosSale.objects.select_related("invoice", "register__outlet", "register__cash_account"),
+        pk=sale_id, store=store)
+    register = _register(request, store, sale.register_id)
+    shift = pos.open_shift_of(register)
+    posted = request.POST if request.method == "POST" else {}
+    if request.method == "POST":
+        method = request.POST.get("method") or PosTender.CASH
+        tenders = [{"method": method, "amount": request.POST.get("amount") or "0",
+            "reference": request.POST.get("reference", ""), "bank_account": _account(store, request.POST.get("account"))}]
+        try:
+            new = pos.exchange_sale(sale, actor=request.user, item=request.POST.get("item") or 0,
+                quantity=request.POST.get("quantity") or "0", replacement_code=request.POST.get("replacement", ""),
+                condition=request.POST.get("condition") or "good", tenders=tenders,
+                reason=request.POST.get("reason", ""), idem_key=request.POST.get("idem", ""))
+        except pos.PosError as error:
+            messages.error(request, str(error))
+        else:
+            if new.change and not new.tenders.exclude(method=PosTender.EXCHANGE).exists():
+                messages.success(request, f"Barang ditukar. Kembalikan {pos.rp(new.change)} dari laci ke pembeli.")
+            else:
+                messages.success(request, f"Barang ditukar: struk {new.number}.")
+            return redirect(reverse("merchant-pos-receipt", args=[new.pk]) + "?print=1")
+    rows = [row for row in creditable(sale.invoice) if row["item"].product_id and row["item"].unit_factor == 1]
+    products = pos.catalog(store, register.outlet)
+    for row in rows:
+        same = [entry for entry in products if entry["name"] == row["item"].product.name
+            and entry["sku"] != row["item"].sku and entry["variant"]]
+        row["sizes"] = same
+    config = pos.settings_for(register.outlet)
+    drawers = set(PosRegister.objects.filter(store=store).values_list("cash_account_id", flat=True))
+    return render(request, "merchant/pos_exchange.html", _merchant_context(request, store, sale=sale, rows=rows,
+        shift=shift, products=products, posted=posted, rounding=config.rounding_step,
+        methods=[m for m in PosTender.METHODS if m[0] != PosTender.EXCHANGE],
+        accounts=[a for a in bank.bank_accounts(store) if a.id not in drawers],
+        idem_key=idempotency.new_key()))
+
+
 # ---------------------------------------------------------------------------
 # /kasir/: the outlet's own app. Its own sign-in, its own look, no back-office chrome.
 # ---------------------------------------------------------------------------

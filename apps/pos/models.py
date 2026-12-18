@@ -119,6 +119,10 @@ class PosSale(models.Model):
         related_name="+")
     voided_at = models.DateTimeField(null=True, blank=True)
     void_reason = models.CharField(max_length=300, blank=True)
+    # A receipt rung up to swap goods from an earlier one (another size, another item): paid first from the
+    # credit the returned goods left, the rest in money (``pos.exchange_sale``).
+    exchanged_from = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="exchanges")
 
     class Meta:
         ordering = ["-sold_at"]
@@ -134,8 +138,10 @@ class PosSale(models.Model):
 
 class PosTender(models.Model):
     """One way a receipt was paid; a split payment has several."""
-    CASH, QRIS, EDC, TRANSFER = "cash", "qris", "edc", "transfer"
-    METHODS = [(CASH, "Tunai"), (QRIS, "QRIS"), (EDC, "Kartu debit/kredit"), (TRANSFER, "Transfer bank")]
+    CASH, QRIS, EDC, TRANSFER, EXCHANGE = "cash", "qris", "edc", "transfer", "exchange"
+    # ``exchange`` is never typed at the register: it is the part of a swap paid by the goods brought back.
+    METHODS = [(CASH, "Tunai"), (QRIS, "QRIS"), (EDC, "Kartu debit/kredit"), (TRANSFER, "Transfer bank"),
+        (EXCHANGE, "Barang ditukar")]
     sale = models.ForeignKey(PosSale, on_delete=models.CASCADE, related_name="tenders")
     method = models.CharField(max_length=10, choices=METHODS)
     amount = models.DecimalField(max_digits=14, decimal_places=2)      # applied to the receipt (cash: less the change)

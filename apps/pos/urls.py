@@ -19,4 +19,5 @@ urlpatterns = [
     path("books/pos/receipt/<uuid:sale_id>/", views.merchant_pos_receipt, name="merchant-pos-receipt"),
     path("books/pos/receipt/<uuid:sale_id>/void/", views.merchant_pos_void, name="merchant-pos-void"),
     path("books/pos/receipt/<uuid:sale_id>/refund/", views.merchant_pos_refund, name="merchant-pos-refund"),
+    path("books/pos/receipt/<uuid:sale_id>/tukar/", views.merchant_pos_exchange, name="merchant-pos-exchange"),
 ]

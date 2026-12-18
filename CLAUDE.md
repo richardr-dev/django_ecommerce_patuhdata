@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2551 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2559 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -526,7 +526,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     Kasir with one outlet sets it). Cashiers sign in at `/kasir/` (`staff_views.sign_in_url`); the invite link lands
     a cashier-only account in `/kasir/`. Kasir home leaves every outlet's drawer out of "Rekening asal modal".
     Moving to `pos.patuhdata.id` is planned, not built.
-  - Not built (phases 3 to 4): exchange at the register, outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
+  - **Tukar barang di kasir** (2026-12-18, "continue what else is missing"; `pos.exchange_sale`, page
+    `/books/pos/receipt/<id>/tukar/` `merchant-pos-exchange` (`merchant/pos_exchange.html`, "Tukar" on the receipt and
+    the shift list), permission `pos.refund`, needs the register's open shift; tests `tests/test_pos_exchange.py` with
+    the worked example). One line of a paid receipt (any qty left) for another size (chips of the product's other
+    sizes with the outlet's stock) or any SKU / barcode / alias: a credit note at what the buyer paid (`paid_per_unit`,
+    good units back to the outlet's row, damaged kept out) leaves customer credit, and a new POS receipt
+    (`PosSale.exchanged_from`, migration `pos/0003`, invoice in the POS series at the shelf price) is paid first by
+    it (`PosTender` method `exchange`, "Barang ditukar", never typed). The difference is judged at the shelf
+    (`_shelf_paid`: the receipt line less its share of the receipt discount): same price = no money; dearer = paid
+    with one tender (change from cash); cheaper = `refund_credit` from the drawer (`change` on the new receipt). An
+    `InvoiceExchange` ties them, so the invoice pages show the swap. Neither half can be voided (`void_sale` refuses:
+    use retur). `refund_sale` now credits `paid_per_unit` too (it credited the price before the receipt discount).
+  - Not built (phases 3 to 4): outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):
   one `transfer_out` movement at the warehouse and one `transfer_in` at the outlet, same quantity. No

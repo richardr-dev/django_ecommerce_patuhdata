@@ -22,6 +22,7 @@ hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
   <div class="row"><span>{{ sale.number }}</span><span>{{ sale.sold_at|date:"d/m/Y H.i" }}</span></div>
   <div class="row m"><span>Kasir: {{ sale.cashier.get_full_name|default:sale.cashier.username }}</span><span>{{ register.code }}</span></div>
   {% if sale.customer %}<div class="m">Pelanggan: {{ sale.customer.name }}</div>{% endif %}
+  {% if sale.exchanged_from %}<div class="m">Tukar barang dari struk {{ sale.exchanged_from.number }}</div>{% endif %}
   {% if sale.status == 'void' %}<div class="c" style="color:#c92a2a;font-weight:800;margin-top:6px">DIBATALKAN</div>{% endif %}
   <hr>
   {% for line in sale.cart %}<div class="item"><div>{{ line.name }}</div>
@@ -38,6 +39,6 @@ hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
   <div class="c m">{{ config.receipt_footer|default:"Terima kasih atas kunjungan Anda." }}<br>No. invoice {{ invoice.number }}</div>
 </div>
 {% if not public %}<div class="bar"><button type="button" onclick="window.print()">Cetak struk</button><a href="{% url 'pos-receipt-public' sale.token %}" target="_blank" rel="noopener">Link struk pembeli</a>
-{% if sale.status == 'paid' and can_refund %}<a href="{% url 'merchant-pos-refund' sale.pk %}">Retur/refund</a>{% endif %}</div>
+{% if sale.status == 'paid' and can_refund %}<a href="{% url 'merchant-pos-exchange' sale.pk %}">Tukar</a><a href="{% url 'merchant-pos-refund' sale.pk %}">Retur/refund</a>{% endif %}</div>
 {% if auto_print %}<script>window.addEventListener("load",function(){window.print();});</script>{% endif %}{% endif %}
 </body></html>
