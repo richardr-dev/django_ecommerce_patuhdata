@@ -6,7 +6,7 @@ tender: cash into the register's own cash account, card and QRIS into Piutang ED
 transfer into the bank account named. What the drawer should hold is therefore simply the ledger
 balance of the register's cash account, and closing a shift compares that with the count."""
 import secrets
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Count, Sum
@@ -348,14 +348,44 @@ def refund_sale(sale, *, actor, lines, reason=""):
             raise PosError("Baris retur tidak ditemukan pada struk ini.")
         rows.append({"item": item, "description": item.description, "quantity": line.get("quantity"),
             "unit_price": paid_per_unit(item), "restock": bool(line.get("restock", True))})
+    gross = _gross_paid(sale, rows)
+    register = sale.register
     try:
-        note = create_credit_note(sale.invoice, lines=rows, issued_on=timezone.localdate(), reason="pos_refund",
-            notes=(reason or "")[:500], excess_action=CreditNote.EXCESS_REFUND,
-            bank_account=sale.register.cash_account, warehouse=sale.register.outlet, actor=actor)
+        with transaction.atomic():
+            cash = drawer_balance(register)
+            note = create_credit_note(sale.invoice, lines=rows, issued_on=timezone.localdate(), reason="pos_refund",
+                notes=(reason or "")[:500], excess_action=CreditNote.EXCESS_REFUND,
+                bank_account=register.cash_account, warehouse=register.outlet, actor=actor, gross=gross)
+            if note.paid_out > cash:          # the drawer cannot hand out money it does not hold
+                raise PosError(f"Uang di laci kasir {register.code} tinggal {rp(cash)}, kurang untuk refund "
+                    f"{rp(note.paid_out)}. Catat kas masuk ke laci lebih dulu.")
     except CreditNoteError as exc:
         raise PosError(str(exc)) from exc
     audit_log(store, actor, "pos.refund", sale.shift, struk=sale.number, nota=note.number, total=note.total)
     return note
+
+
+def _cart_price(sale, item):
+    """The shelf price per unit of a receipt line, as the receipt printed it."""
+    items = list(sale.invoice.items.order_by("pk").values_list("pk", flat=True))
+    cart = sale.cart or []
+    index = items.index(item.pk) if item.pk in items else -1
+    return _money(cart[index].get("price")) if 0 <= index < len(cart) else None
+
+
+def _gross_paid(sale, rows):
+    """What the buyer paid in whole rupiah for the units in ``rows`` (``item``, ``quantity``), or None when a line
+    is not on the receipt's cart (an older receipt)."""
+    total = ZERO
+    for row in rows:
+        try:
+            paid = _shelf_paid(sale, row["item"], Decimal(str(row["quantity"] or 0)))
+        except ArithmeticError:
+            return None
+        if paid is None:
+            return None
+        total += paid.quantize(Decimal(1), ROUND_HALF_UP)
+    return total
 
 
 def _shelf_paid(sale, item, quantity):
@@ -421,12 +451,21 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
     if product.pk == item.product_id and (variant.pk if variant else None) == item.variant_id:
         raise PosError("Barang pengganti sama dengan barang yang ditukar.")
     outlet, today = register.outlet, timezone.localdate()
-    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}])
-    figures = quote(store, outlet, cart)
     paid = _shelf_paid(sale, item, quantity)
+    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}])
+    original_price = _cart_price(sale, item)
+    if product.pk == item.product_id and paid is not None and original_price == cart[0]["unit_price"]:
+        # Another size of the same article at the same shelf price keeps the discount the buyer had on it: a size
+        # swap costs nothing, as at any shop counter. Another article is priced at its shelf price.
+        carried = (cart[0]["qty"] * cart[0]["unit_price"] - paid).quantize(Decimal(1), ROUND_HALF_UP)
+        if carried > 0:
+            cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity,
+                "discount": carried}])
+    figures = quote(store, outlet, cart)
     try:
         note = create_credit_note(invoice, lines=[{"item": item, "quantity": quantity,
                 "unit_price": paid_per_unit(item), "restock": condition == "good"}],
+            gross=paid.quantize(Decimal(1), ROUND_HALF_UP) if paid is not None else None,
             issued_on=today, reason="return", excess_action=CreditNote.EXCESS_CREDIT, warehouse=outlet,
             actor=actor, notes=f"Tukar barang di kasir: {item.sku or item.description} ditukar dengan "
                 f"{cart[0]['sku']} (struk {sale.number})")
@@ -436,13 +475,19 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
     # The difference is judged at the shelf, as the buyer sees it: the same price for another size is
     # nothing to pay, whatever cents backing PPN out of each leaves.
     difference = figures["shelf_total"] - (paid if paid is not None else credit)
+    step = settings_for(outlet).rounding_step
     if difference > 0:
-        owed = _round_payable(difference, settings_for(outlet).rounding_step)
+        owed = _round_payable(difference, step)
+    elif step and step > 1:                 # handed back rounded up to the outlet's step, in the buyer's favour
+        owed = -(-difference / step).to_integral_value(ROUND_CEILING) * step
     else:
         owed = -(-difference).quantize(Decimal(1), ROUND_HALF_UP)
     target = credit + owed
     if target <= 0:
         raise PosError("Harga barang pengganti tidak wajar.")
+    if owed < 0 and -owed > drawer_balance(register):
+        raise PosError(f"Uang di laci kasir {register.code} tinggal {rp(drawer_balance(register))}, kurang untuk "
+            f"mengembalikan {rp(-owed)}. Catat kas masuk ke laci lebih dulu.")
     cleaned, tendered = _clean_tenders(store, tenders, owed) if owed > 0 else ([], ZERO)
     name = invoice.buyer_name or WALK_IN
     try:

@@ -138,6 +138,71 @@ class ExchangeAtTheRegisterTests(PosBase):
         self.assertEqual(first.pk, again.pk)
         self.assertEqual(InvoiceExchange.objects.count(), 1)
 
+    def test_a_size_swap_keeps_the_discount_and_a_swap_swaps_again_and_refunds_in_whole_rupiah(self):
+        """Two 41s at Rp500.000 with Rp100.000 off the receipt (Rp900.000 cash). One 41 for a 42: the buyer paid
+        Rp450.000 for it and pays nothing more (the discount follows the size). That 42 for the Pro (Rp650.000):
+        Rp200.000 to pay. The Pro refunded: Rp650.000 back, not a cent less. The other 41 for a Sandal: Rp250.000
+        back. Every amount is whole rupiah, so the drawer is countable and walk-in credit is empty."""
+        drawer = balance(self.store, self.drawer)
+        sale = self.sell(lines=[{"variant": self.s41, "qty": 2}], tenders=[{"method": "cash", "amount": 900_000}],
+            ticket_discount=100_000, cashier=self.owner)
+        line = sale.invoice.items.get()
+        swap = lambda receipt, item, code, **kw: pos.exchange_sale(receipt, actor=self.owner, item=item.pk,
+            quantity=1, replacement_code=code, **kw)
+        size = swap(sale, line, "LARI-42")
+        self.assertEqual((size.total, size.change, [t.method for t in size.tenders.all()]),
+            (D(450_000), 0, [PosTender.EXCHANGE]))
+        pro = swap(size, size.invoice.items.get(), "PRO-41", tenders=[{"method": "cash", "amount": 200_000}])
+        self.assertEqual((pro.total, pro.change), (D(650_000), 0))
+        note = pos.refund_sale(pro, actor=self.owner, lines=[{"item": pro.invoice.items.get().pk, "quantity": 1}])
+        self.assertEqual(note.total, D(650_000))
+        sandal = swap(sale, line, "SDL")
+        self.assertEqual((sandal.total, sandal.change), (D(200_000), D(250_000)))
+        # 900.000 + 200.000 in, 650.000 + 250.000 out: the buyer paid exactly the Sandal
+        self.assertEqual(balance(self.store, self.drawer) - drawer, D(200_000))
+        from apps.tax.receipts import credit_balance
+        self.assertEqual(credit_balance(self.store, None, pos.WALK_IN), 0)
+        self.assertEqual((at(self.s41, self.outlet), at(self.s42, self.outlet), self.shelf(self.outlet, self.pro),
+            self.shelf(self.outlet, self.sandal)), (2, 3, 2, 1))
+
+    def test_rounded_receipts_swap_and_refund_what_was_paid(self):
+        """Outlet rounding down to Rp500. A Sandal at Rp199.700 is paid Rp199.500; refunding it gives Rp199.500 (it
+        was refused as more than the invoice). The 41 (Rp500.000) for a Sandal: the change is rounded up to the
+        step, Rp300.500, in the buyer's favour like the sale."""
+        settings = pos.settings_for(self.outlet)
+        settings.rounding_step = 500
+        settings.save()
+        self.sandal.price = D(199_700)
+        self.sandal.save()
+        sold = self.sell(lines=[{"product": self.sandal, "qty": 1}], tenders=[{"method": "cash", "amount": 200_000}])
+        self.assertEqual(sold.total, D(199_500))
+        note = pos.refund_sale(sold, actor=self.owner, lines=[{"item": sold.invoice.items.get().pk, "quantity": 1}])
+        self.assertEqual(note.total, D(199_500))
+        drawer = balance(self.store, self.drawer)
+        new = self.swap("SDL")
+        self.assertEqual((new.change, new.total), (D(300_500), D(199_500)))
+        self.assertEqual(drawer - balance(self.store, self.drawer), D(300_500))
+        pos.close_shift(self.shift, counted_cash=pos.drawer_balance(self.register), actor=self.owner)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.variance, 0)
+        self.assertEqual(self.shift.counted_cash, self.shift.counted_cash.to_integral_value())
+
+    def test_the_drawer_never_hands_out_more_than_it_holds(self):
+        from apps.pos.models import PosShift
+        pos.record_paid_out(self.shift, amount=pos.drawer_balance(self.register) - 100_000, reason="Bayar sewa",
+            actor=self.owner)
+        self.assertEqual(pos.drawer_balance(self.register), D(100_000))
+        with self.assertRaises(pos.PosError) as caught:
+            self.swap("SDL")                                                  # Rp300.000 to hand back
+        self.assertIn("laci kasir", str(caught.exception))
+        with self.assertRaises(pos.PosError) as caught:
+            pos.refund_sale(self.sale, actor=self.owner, lines=[{"item": self.item.pk, "quantity": 1}])
+        self.assertIn("laci kasir", str(caught.exception))
+        self.assertFalse(InvoiceExchange.objects.exists())
+        self.assertFalse(self.sale.invoice.credit_notes.exists())             # a refused refund leaves no note
+        self.assertEqual(at(self.s41, self.outlet), 2)
+        self.assertEqual(PosShift.objects.get(pk=self.shift.pk).status, PosShift.OPEN)
+
     def test_the_page_offers_the_other_sizes_and_prints_the_new_receipt(self):
         self.client.force_login(self.owner)
         url = reverse("merchant-pos-exchange", args=[self.sale.pk])

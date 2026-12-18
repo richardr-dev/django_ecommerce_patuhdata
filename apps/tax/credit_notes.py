@@ -133,12 +133,14 @@ def _post(note, *, strict=False, actor=None):
 
 @transaction.atomic
 def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
-        excess_action=CreditNote.EXCESS_CREDIT, bank_account=None, warehouse=None, actor=None, tax=None):
+        excess_action=CreditNote.EXCESS_CREDIT, bank_account=None, warehouse=None, actor=None, tax=None, gross=None):
     """``lines`` is ``[{"item": InvoiceItem or None, "description", "quantity", "unit_price",
     "restock": bool}]``. Raises CreditNoteError when the note is not allowed. Restocked units go to
     ``warehouse`` (the store's default when not given, e.g. a register refund names its own outlet).
     ``tax`` fixes the note's PPN (never above what is left on the invoice): an amount agreed with PPN in it, such as
-    a settlement discount, whose whole-rupiah DPP + rounded-down PPN cannot reach it exactly."""
+    a settlement discount, whose whole-rupiah DPP + rounded-down PPN cannot reach it exactly. ``gross`` is what the
+    buyer paid with PPN for these units (a register's receipt in whole rupiah): the PPN takes the cents, so the note,
+    and the cash a drawer hands back, is that amount exactly instead of DPP rounded down + PPN rounded down."""
     invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
     if invoice.status in {Invoice.STATUS_DRAFT, Invoice.STATUS_VOID}:
         raise CreditNoteError("Invoice ini tidak bisa dibuatkan nota kredit.")
@@ -197,9 +199,31 @@ def create_credit_note(invoice, *, lines, issued_on, reason="return", notes="",
         finished = invoice.items.exists() and all(
             item.quantity - credited_quantity(item) - now.get(item.pk, 0) <= 0 for item in invoice.items.all())
         tax = left if finished and fixed is None else min(tax, left)
+        if gross is not None and fixed is None and not finished:
+            wanted = min(max(money(gross) - subtotal, Decimal(0)), left)
+            if abs(wanted - tax) <= sum(row["quantity"] for row in rows):     # cents of rounding, never more
+                tax = wanted
     total = subtotal + tax
     already = invoice.credit_notes.exclude(status=CreditNote.STATUS_VOID).aggregate(
         total=Sum("total", default=0))["total"]
+    rounding = Decimal(invoice.rounding or 0)
+    if rounding and fixed is None:
+        # An invoice whose total was rounded (a register's Rp100 / Rp500 rounding, the cents of a PPN-inclusive price)
+        # asked the buyer other than its lines: the note that credits the last of every line credits what was paid.
+        # Rounded down, always (before, a full return of such a receipt was refused as more than the invoice);
+        # rounded up, for a register's receipt (``gross``), so the drawer hands back what it took. The rounding stays
+        # in 4950 and the part of the line credited more or less in Penjualan, so the two cancel.
+        now = {row["item"].pk: row["quantity"] for row in rows if row.get("item") is not None}
+        finished = invoice.items.exists() and all(
+            item.quantity - credited_quantity(item) - now.get(item.pk, 0) <= 0 for item in invoice.items.all())
+        gap = invoice.total - already - total          # > 0: the note would credit less than is left
+        if finished and ((gap < 0 and -gap <= -rounding) or (gap > 0 and gross is not None and gap <= rounding)):
+            for row in reversed(rows):
+                take = max(gap, -row["line_total"])
+                row["line_total"] += take
+                subtotal, total, gap = subtotal + take, total + take, gap - take
+                if not gap:
+                    break
     if already + total > invoice.total:
         raise CreditNoteError(f"Total nota kredit (Rp{already + total:,.0f}) melebihi nilai "
             f"invoice (Rp{invoice.total:,.0f}).".replace(",", "."))

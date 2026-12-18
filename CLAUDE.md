@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2559 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2562 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -538,6 +538,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     with one tender (change from cash); cheaper = `refund_credit` from the drawer (`change` on the new receipt). An
     `InvoiceExchange` ties them, so the invoice pages show the swap. Neither half can be voided (`void_sale` refuses:
     use retur). `refund_sale` now credits `paid_per_unit` too (it credited the price before the receipt discount).
+    **Second round** (2026-12-18, "make sure this is working"; tests `test_a_size_swap_keeps_the_discount_*`,
+    `test_rounded_receipts_*`, `test_the_drawer_never_*`): another size of the same article at the same shelf price
+    keeps the receipt discount (line discount carried, nothing to pay); a register refund or swap credits what was
+    paid in **whole rupiah** (`create_credit_note(gross=)`: the PPN takes the cents), so a drawer never holds cents;
+    a receipt rounded down (Rp100/Rp500, also any invoice with negative `rounding`) can be credited in full (the
+    finishing note was refused as "melebihi nilai invoice"; it now credits `invoice.total`, and for a register
+    receipt rounded up too); a cheaper swap's change is rounded up to the outlet's step; a swap or refund needing
+    more cash than the drawer holds is refused (nothing left behind). A swap of a swap and a refund of a
+    replacement work.
   - Not built (phases 3 to 4): outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):
