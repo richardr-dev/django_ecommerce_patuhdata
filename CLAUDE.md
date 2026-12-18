@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2545 tests, 2026-12-17; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2551 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -515,6 +515,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     `create_sales_invoice` with its variant, so the size leaves the outlet's own row at the size's cost, and void /
     refund put it back there. The screen (`pos.js`) shows the size as a chip and Enter on a scanned SKU, barcode
     or alias adds that exact size.
+  - **Kasir per outlet** (2026-12-18, user: "each company have their own cashier and each outlet have their own
+    cashier"; `apps/pos/cashiers.py`, tests `tests/test_pos_cashiers.py`): a cashier is a `StoreStaff` of role
+    `cashier` with `outlet` set (sites cleared: the outlet is their one location). The Kasir (POS) page has
+    "Kasir per outlet" (`#kasir`, owner or every-site admin only, `_cashier_context`): each outlet with its registers
+    and cashiers, "+ Kasir" (`merchant-pos-cashier-new` → `cashiers.add_cashier`: name, email or WhatsApp, optional
+    password, else the invite link is shown once from the session) and "Pindah" (`merchant-staff-update`
+    `action=outlet`, `next=pos`). Staf & akses asks "Outlet kasir" when the role is Kasir (required when the company
+    has outlets), shows "Kasir · <outlet>" with Atur outlet, and a role change away from Kasir clears the outlet (to
+    Kasir with one outlet sets it). Cashiers sign in at `/kasir/` (`staff_views.sign_in_url`); the invite link lands
+    a cashier-only account in `/kasir/`. Kasir home leaves every outlet's drawer out of "Rekening asal modal".
+    Moving to `pos.patuhdata.id` is planned, not built.
   - Not built (phases 3 to 4): exchange at the register, outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):

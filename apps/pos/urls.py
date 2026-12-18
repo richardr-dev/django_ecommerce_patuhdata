@@ -8,6 +8,7 @@ urlpatterns = [
     path("kasir/login/", views.PosLoginView.as_view(), name="pos-login"),
     path("kasir/keluar/", views.pos_logout, name="pos-logout"),
     path("books/pos/", views.merchant_pos, name="merchant-pos"),
+    path("books/pos/kasir/new/", views.merchant_pos_cashier_new, name="merchant-pos-cashier-new"),
     path("books/pos/register/new/", views.merchant_pos_register_new, name="merchant-pos-register-new"),
     path("books/pos/outlet/<int:outlet_id>/settings/", views.merchant_pos_settings, name="merchant-pos-settings"),
     path("books/pos/<int:register_id>/open/", views.merchant_pos_open, name="merchant-pos-open"),

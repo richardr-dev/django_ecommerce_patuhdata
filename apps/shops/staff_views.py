@@ -54,17 +54,22 @@ class InviteForm(forms.Form):
             field.widget.attrs.setdefault("class", "control")
 
     def clean_contact(self):
-        value = self.cleaned_data["contact"].strip()
-        if "@" in value:
-            try:
-                forms.EmailField().clean(value)
-            except forms.ValidationError:
-                raise forms.ValidationError("Email tidak valid.") from None
-            return value.lower()
-        phone = login_phone(value)
-        if not phone:
-            raise forms.ValidationError("Tulis email atau nomor WhatsApp Indonesia, mis. 081234567890.")
-        return phone
+        return parse_contact(self.cleaned_data["contact"])
+
+
+def parse_contact(value):
+    """An email (lower case) or an Indonesian WhatsApp number in the login form; ValidationError otherwise."""
+    value = (value or "").strip()
+    if "@" in value:
+        try:
+            forms.EmailField().clean(value)
+        except forms.ValidationError:
+            raise forms.ValidationError("Email tidak valid.") from None
+        return value.lower()
+    phone = login_phone(value)
+    if not phone:
+        raise forms.ValidationError("Tulis email atau nomor WhatsApp Indonesia, mis. 081234567890.")
+    return phone
 
 
 def _can_manage(request, store):
@@ -122,6 +127,11 @@ def _find_user(contact):
     return user_for_phone(contact)
 
 
+def sign_in_url(role):
+    """Where this person signs in: a cashier at the outlet's own app, everyone else at the back office."""
+    return platform_url("/kasir/" if role == "cashier" else "/login/")
+
+
 def invite_link(user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     return platform_url(reverse("staff-invite-accept", args=[uid, default_token_generator.make_token(user)]))
@@ -144,6 +154,16 @@ def merchant_staff(request):
         if user is not None and user.id == store.owner_id:
             messages.info(request, "Itu akun pemilik perusahaan.")
             return redirect("merchant-staff")
+        outlet = None
+        if role == "cashier":
+            from apps.pos import cashiers
+            if cashiers.outlets(store):
+                try:
+                    outlet = cashiers._outlet(store, request.POST.get("outlet"))
+                except cashiers.CashierError as error:
+                    form.add_error(None, str(error))
+                    return render(request, "merchant/staff.html",
+                        _staff_context(request, store, form, _staff_rows(store), None))
         if password:
             from django.contrib.auth.password_validation import validate_password
             from django.core.exceptions import ValidationError
@@ -165,25 +185,27 @@ def merchant_staff(request):
                     first_name=name[:150])
                 user.set_unusable_password()
                 user.save()
-            member, _ = StoreStaff.objects.update_or_create(store=store, user=user, defaults={"role": role})
+            member, _ = StoreStaff.objects.update_or_create(store=store, user=user,
+                defaults={"role": role, "outlet": outlet})
             if password:
                 user.set_password(password)
                 user.save(update_fields=["password"])
-        if request.POST.getlist("sites"):
+        if request.POST.getlist("sites") and outlet is None:
             from apps.shops import sites
             sites.set_sites(store, member, request.POST.getlist("sites"), actor=request.user)
         AuditLog.objects.create(store=store, actor=request.user, action="staff.invited",
             object_type="User", object_id=str(user.id), details={"role": role, "new": created,
-                "password_set": bool(password)})
+                "password_set": bool(password), **({"outlet": outlet.name} if outlet else {})})
         if password:
             AuditLog.objects.create(store=store, actor=request.user, action="staff.password_set",
                 object_type="User", object_id=str(user.id), details={})
             messages.success(request, f"{name} ditambahkan. Ia masuk di "
-                f"{platform_url('/login/')} dengan {contact} dan kata sandi yang Anda buat.")
+                f"{sign_in_url(role)} dengan {contact} dan kata sandi yang Anda buat.")
             return redirect("merchant-staff")
         if created or not user.has_usable_password():
             invite = {"name": form.cleaned_data["name"], "link": invite_link(user),
-                "contact": contact, "email": "@" in contact}
+                "contact": contact, "email": "@" in contact, "cashier": role == "cashier",
+                "sign_in": sign_in_url(role)}
             if invite["email"]:
                 _email_invite(store, user, invite["link"])
             messages.success(request, f"{form.cleaned_data['name']} diundang. Kirim link di bawah "
@@ -199,7 +221,7 @@ def merchant_staff(request):
 
 def _staff_rows(store):
     from apps.shops import staff_menus
-    staff = list(store.staff_members.select_related("user").prefetch_related("sites").order_by(
+    staff = list(store.staff_members.select_related("user", "outlet").prefetch_related("sites").order_by(
         "user__first_name", "user__username"))
     for member in staff:
         chosen = set(member.menu)
@@ -216,6 +238,7 @@ def _staff_context(request, store, form, staff, invite):
     return _merchant_context(request, store,
         title="Staf", section="staff", form=form, staff=staff, invite=invite,
         locations=list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id")),
+        outlets=list(Warehouse.objects.filter(store=store, is_active=True, is_outlet=True).order_by("priority", "id")),
         roles=[(code, label, ROLE_HELP.get(code, "")) for code, label in
             StoreStaff._meta.get_field("role").choices])
 
@@ -285,12 +308,37 @@ def merchant_staff_update(request, staff_id):
             messages.error(request, str(error))
         else:
             messages.success(request, f"Menu {name}: " + (", ".join(labels) if labels else "semua menu perannya") + ".")
+    elif request.POST.get("action") == "outlet":
+        from apps.pos import cashiers
+        try:
+            outlet = cashiers.set_outlet(store, member, request.POST.get("outlet"), actor=request.user)
+        except cashiers.CashierError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"{member.user.get_full_name() or member.user.username} sekarang kasir "
+                f"di {outlet.name}.")
     elif request.POST.get("role") in ROLE_HELP:
         member.role = request.POST["role"]
-        member.save(update_fields=["role"])
+        fields = ["role"]
+        note = ""
+        if member.role != "cashier" and member.outlet_id:
+            member.outlet = None           # only a cashier is pinned to an outlet
+            fields.append("outlet")
+        elif member.role == "cashier" and not member.outlet_id:
+            from apps.pos import cashiers
+            choices = cashiers.outlets(store)
+            if len(choices) == 1:
+                member.outlet = choices[0]
+                fields.append("outlet")
+                note = f" Ia kasir di {choices[0].name}."
+            elif choices:
+                note = " Pilih outletnya dengan Atur outlet."
+        member.save(update_fields=fields)
         AuditLog.objects.create(store=store, actor=request.user, action="staff.role_changed",
             object_type="User", object_id=str(member.user_id), details={"role": member.role})
-        messages.success(request, "Peran diperbarui.")
+        messages.success(request, "Peran diperbarui." + note)
+    if request.POST.get("next") == "pos":
+        return redirect(reverse("merchant-pos") + "#kasir")
     return redirect("merchant-staff")
 
 
@@ -307,6 +355,9 @@ def staff_invite_accept(request, uidb64, token):
         form.save()
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, "Kata sandi dibuat. Selamat datang!")
+        jobs = StoreStaff.objects.filter(user=user)
+        if jobs.exists() and not jobs.exclude(role="cashier").exists():
+            return redirect("pos-app")     # a cashier only: straight to the outlet's app, never the books
         return redirect("merchant-dashboard")
     return render(request, "registration/staff_invite.html", {"form": form, "valid": valid,
         "invited": user if valid else None})

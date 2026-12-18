@@ -75,9 +75,52 @@ def merchant_pos(request):
         outlet_settings=[pos.settings_for(outlet) for outlet in {row["register"].outlet for row in rows}],
         rounding_choices=pos.PosOutletSettings.ROUNDING,
         accounts=[a for a in bank.bank_accounts(store) if a.id not in drawers],
+        **_cashier_context(request, store),
         can_settings=permissions.can(request.user, store, "pos.settings"),
         can_shift=permissions.can(request.user, store, "pos.shift"),
         can_sell=permissions.can(request.user, store, "pos.sell")))
+
+
+def _cashier_context(request, store):
+    """Kasir per outlet, for the owner or an every-site admin (the people who manage staff)."""
+    from apps.shops.staff_views import _can_manage
+    from apps.shops.tenancy import platform_url
+
+    from . import cashiers
+    if not _can_manage(request, store):
+        return {"can_staff": False}
+    rows, loose = cashiers.by_outlet(store)
+    return {"can_staff": True, "cashier_rows": rows, "loose_cashiers": loose, "kasir_url": platform_url("/kasir/"),
+        "cashier_invite": request.session.pop("pos_cashier_invite", None)}
+
+
+@login_required(login_url=LOGIN)
+@require_POST
+def merchant_pos_cashier_new(request):
+    """+ Kasir on an outlet: the account and its outlet in one step (the Staf page does the same)."""
+    from apps.shops.staff_views import _can_manage, invite_link, sign_in_url
+
+    from . import cashiers
+    store = _staff_store(request)
+    if not _can_manage(request, store):
+        raise Http404
+    try:
+        member, _created = cashiers.add_cashier(store, name=request.POST.get("name", ""),
+            contact=request.POST.get("contact", ""), outlet=request.POST.get("outlet"),
+            password=request.POST.get("password", ""), actor=request.user)
+    except cashiers.CashierError as error:
+        messages.error(request, str(error))
+        return redirect(reverse("merchant-pos") + "#kasir")
+    name, login_name = member.user.get_full_name() or member.user.username, member.user.username
+    if member.user.has_usable_password():
+        messages.success(request, f"{name} kasir di {member.outlet.name}. Ia masuk di {sign_in_url('cashier')} "
+            f"dengan {login_name}" + (" dan kata sandi yang Anda buat." if request.POST.get("password") else
+            " dan kata sandinya sendiri."))
+    else:
+        request.session["pos_cashier_invite"] = {"name": name, "outlet": member.outlet.name,
+            "link": invite_link(member.user), "contact": login_name, "email": "@" in login_name}
+        messages.success(request, f"{name} kasir di {member.outlet.name}. Kirim link undangannya.")
+    return redirect(reverse("merchant-pos") + "#kasir")
 
 
 @login_required(login_url=LOGIN)
@@ -361,7 +404,8 @@ def kasir_home(request):
         status=PosShift.OPEN)}
     rows = [{"register": register, "shift": open_shifts.get(register.id),
         "balance": pos.drawer_balance(register)} for register in registers]
-    drawers = {register.cash_account_id for register in registers}
+    # Every outlet's drawer stays out of the list, not only this person's: a cashier of one outlet never sees another's.
+    drawers = set(PosRegister.objects.filter(store=store).values_list("cash_account_id", flat=True))
     return render(request, "pos/home.html", {"merchant_store": store, "request": request, "rows": rows,
         "can_shift": permissions.can(request.user, store, "pos.shift"),
         "accounts": [a for a in bank.bank_accounts(store) if a.id not in drawers]})
