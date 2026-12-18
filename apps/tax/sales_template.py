@@ -3,7 +3,7 @@ sheet must pass.
 
 The template is the standard, not a suggestion: a company fills it in and uploads it, and every invoice, stock
 movement, HPP and journal lands in place. So the workbook stops wrong data while it is typed (SKU and Saluran picked
-from lists made from the company's own catalog and mitra, Status from three words, real date cells, Jumlah a whole
+from lists made from the company's own catalog and mitra, Status from four words, real date cells, Jumlah a whole
 number, amounts numbers), and ``check`` refuses a file that is not complete, naming each row to fix, before
 anything is planned. The sheet "Penjualan" starts empty (examples sit on "Petunjuk"), so an example is never
 invoiced by accident.
@@ -17,7 +17,7 @@ from django.utils import timezone
 
 # The columns by their names in this module; the file writes them lower case with "_" for a space (``snake``):
 # tanggal, no_pesanan, sku, jumlah, nama_pelanggan... The upload reads both ways.
-TITLES = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "Alamat", "No. HP", "Kecamatan", "Provinsi",
+TITLES = ["Tanggal", "No. Pesanan", "SKU", "Jumlah", "Nama Pelanggan", "No. HP", "Alamat", "Kecamatan", "Provinsi",
           "Saluran Penjualan", "Status", "Penjualan", "Penjualan Bersih", "Ongkir"]
 
 
@@ -28,15 +28,15 @@ def snake(title):
 
 HEAD = [snake(title) for title in TITLES]
 REQUIRED = {"Tanggal", "SKU", "Jumlah", "Nama Pelanggan", "Saluran Penjualan"}
-STATUSES = ["Penjualan", "Retur", "Batal"]
+STATUSES = ["Penjualan", "Retur", "Sample", "Batal"]
 MARKETPLACES = ["Shopee", "Tokopedia", "TikTok Shop", "Lazada"]
 OTHER_CHANNELS = ["Langsung", "WhatsApp", "Website", "Toko offline"]
 ROWS = 2000            # rows formatted and validated on the Penjualan sheet
-WIDTHS = [12, 20, 20, 8, 24, 44, 16, 18, 18, 24, 12, 14, 16, 11]
+WIDTHS = [12, 20, 20, 8, 24, 16, 44, 18, 18, 24, 12, 14, 16, 11]
 
 HELP = [
     ("Cara pakai", ("Lihat sheet Contoh dulu: setiap kasus (pesanan marketplace, penjualan langsung tanpa nomor, "
-     "mitra, retur, batal) dengan penjelasannya; sheet Contoh tidak pernah diimpor. Isi sheet Penjualan: satu baris "
+     "mitra, retur, batal, sampel) dengan penjelasannya; sheet Contoh tidak pernah diimpor. Isi sheet Penjualan: satu baris "
      "per barang. Kolom berwarna biru tua wajib diisi. SKU, Saluran "
      "Penjualan dan Status dipilih dari daftar. Boleh satu sheet per bulan (salin sheet Penjualan, beri nama "
      "bulannya, judul kolomnya tetap): semua sheet dibaca sekaligus. Simpan, lalu unggah di Penjualan › Buat baru › Impor penjualan "
@@ -52,14 +52,16 @@ HELP = [
     ("Jumlah *", "Jumlah barang, bilangan bulat 1 ke atas."),
     ("Nama Pelanggan *", ("Nama pembeli. Nama baru ditambahkan ke Pelanggan. Pembeli marketplace yang namanya "
      "disembunyikan: tulis mis. Pembeli Tokopedia.")),
-    ("Alamat, No. HP, Kecamatan, Provinsi", "Opsional. Disimpan di pelanggan baru dan dicetak di invoice."),
+    ("No. HP, Alamat, Kecamatan, Provinsi", ("Opsional. Disimpan di pelanggan baru dan dicetak di invoice. Pelanggan "
+     "lama dikenali dari No. HP (0812…, 62812… atau +62 812… sama saja).")),
     ("Saluran Penjualan *", ("Pilih dari daftar. Shopee, Tokopedia, TikTok Shop, Lazada: dibayar lewat marketplace "
      "(Piutang marketplace). Nama mitra (mis. Shopee ABShop): penjualan dicatat atas mitra itu. Langsung, "
      "WhatsApp, Website, Toko offline: penjualan sendiri.")),
-    ("Status", ("Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. Batal: "
-     "dilewati (tidak ada invoice, stok tidak berubah). Kosong = Penjualan. Tulisan lain (mis. Sample) ditampilkan "
-     "saat Periksa dan Anda memilih jadi apa; sampel dan barang yang dikirim ke mitra bukan penjualan: pilih "
-     "Dibatalkan / lewati, lalu catat lewat Penyesuaian stok (sampel) atau Mitra.")),
+    ("Status", ("Pilih dari daftar. Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. "
+     "Sample: barang diberikan gratis (sampel, endorse, hadiah): tidak ada invoice, stoknya keluar sebagai Penyesuaian "
+     "stok dan nilainya menjadi biaya sampel & promosi; kolom Penjualan diabaikan. Batal: dilewati (tidak ada "
+     "invoice, stok tidak berubah). Kosong = Penjualan. Tulisan lain tetap boleh: saat Periksa Anda memilih jadi "
+     "apa.")),
     ("Penjualan", ("Total harga jual baris itu sebelum potongan (harga satuan = Penjualan ÷ Jumlah). Boleh kosong: "
                    "harga jual produk di katalog (atau daftar harga pelanggan) × Jumlah dipakai.")),
     ("Penjualan Bersih", ("Opsional. Yang diterima setelah potongan marketplace atau mitra. Di marketplace selisihnya "
@@ -97,19 +99,19 @@ def examples(store, catalog=None, channels=None):
         return int(amount * 9 / 10)       # Penjualan Bersih: an example cut of 10%
 
     rows = [
-        ([day(6), f"{stamp}1ABCDE", one, 1, "Budi Santoso", "Jl. Pakan Dalam No. 29", "081234567890", "Daha Utara",
+        ([day(6), f"{stamp}1ABCDE", one, 1, "Budi Santoso", "081234567890", "Jl. Pakan Dalam No. 29", "Daha Utara",
           "Kalimantan Selatan", "Shopee", "Penjualan", price(p1), net(price(p1)), 18500],
          ("Pesanan Shopee berisi 2 barang: No. Pesanan sama di kedua baris = satu invoice. Penjualan Bersih = yang "
          "diterima setelah potongan Shopee (selisihnya jadi biaya komisi). Ongkir ditulis sekali, di baris pertama.")),
         ([day(6), f"{stamp}1ABCDE", two, 1, "Budi Santoso", "", "", "", "", "Shopee", "Penjualan", price(p2),
           net(price(p2)), ""], "Barang kedua dari pesanan Shopee yang sama."),
-        ([day(5), "", one, 2, "Ibu Sari", "Jl. Cut Mutia No. 42", "081298765432", "Teluk Betung", "Lampung",
+        ([day(5), "", one, 2, "Ibu Sari", "081298765432", "Jl. Cut Mutia No. 42", "Teluk Betung", "Lampung",
           "Langsung", "", "", "", ""],
          ("Penjualan langsung tanpa No. Pesanan, Status dan Penjualan: Status kosong = Penjualan, harga diambil dari "
          "harga jual produk × Jumlah.")),
         ([day(5), "", three, 1, "Ibu Sari", "", "", "", "", "Langsung", "Penjualan", "", "", ""],
          "Pembeli, tanggal dan saluran sama dengan baris di atas, tanpa No. Pesanan: digabung jadi satu invoice."),
-        ([day(4), "NOTA-0012", two, 3, "CV Maju Jaya", "Jl. Gatot Subroto No. 31", "", "Comal", "Jawa Tengah",
+        ([day(4), "NOTA-0012", two, 3, "CV Maju Jaya", "", "Jl. Gatot Subroto No. 31", "Comal", "Jawa Tengah",
           mitra or "WhatsApp", "Penjualan", price(p2, 3), net(price(p2, 3)) if mitra else "", ""],
          (f"Penjualan lewat mitra ({mitra.split(' ', 1)[1]}): dicatat atas mitra itu; selisih Penjualan Bersih jadi "
           "diskon baris." if mitra else "Penjualan lewat WhatsApp dengan nomor nota sendiri.")),
@@ -117,6 +119,9 @@ def examples(store, catalog=None, channels=None):
          "Barang kembali: invoice dibuat lalu nota kredit, barang masuk stok lagi."),
         ([day(2), f"{stamp}3KLMNO", one, 1, "Andi", "", "", "", "", "Shopee", "Batal", price(p1), "", ""],
          "Pesanan batal: dilewati, tidak ada invoice dan stok tidak berubah."),
+        ([day(1), "SAMPEL-001", two, 1, "Rina (endorse)", "081377770001", "", "", "", "Langsung", "Sample", "", "", ""],
+         ("Barang diberikan gratis (sampel, endorse, hadiah): tidak ada invoice. Stoknya keluar sebagai Penyesuaian "
+          "stok dan nilainya menjadi biaya sampel & promosi. Penjualan dikosongkan.")),
     ]
     return rows
 
@@ -219,8 +224,9 @@ def build(store):
           "Jumlah tidak benar", "Isi jumlah barang, bilangan bulat 1 ke atas.")
     check(DataValidation(type="list", formula1=f"=Pilihan!$A$2:$A${len(channels) + 1}"), "Saluran Penjualan",
           "Saluran tidak ada", "Pilih saluran dari daftar. Mitra baru: daftarkan di Mitra, lalu unduh template lagi.")
-    check(DataValidation(type="list", formula1=f"=Pilihan!$B$2:$B${len(STATUSES) + 1}"), "Status",
-          "Status tidak ada", "Pilih Penjualan, Retur atau Batal.")
+    # A warning, never a wall: another word is still read, and the page asks what it becomes.
+    check(DataValidation(type="list", formula1=f"=Pilihan!$B$2:$B${len(STATUSES) + 1}", errorStyle="warning"),
+          "Status", "Status di luar daftar", "Pilih Penjualan, Retur, Sample atau Batal. Kosong = Penjualan.")
     for name in ("Penjualan", "Penjualan Bersih", "Ongkir"):
         check(DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0"), name,
               "Angka tidak benar", "Isi angka rupiah tanpa titik atau Rp, 0 ke atas.")

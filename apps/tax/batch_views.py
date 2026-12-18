@@ -160,20 +160,26 @@ def merchant_invoice_batch(request):
                         "paid_account": post.get("paid_account") or None})
                     idempotency.finish(store, SCOPE, idem, job.pk)
                     return redirect("merchant-invoice-batch-job", job.pk)
+                samples = []
                 created = batch.create_all(store, plans, actor=request.user, warehouse=warehouse,
                     credit_check=not override, cost_account=_cost_account(store, post.get("cost_account")),
-                    paid_account=_cost_account(store, post.get("paid_account")))
+                    paid_account=_cost_account(store, post.get("paid_account")), samples=samples)
             except InvoiceError as exc:
                 idempotency.release(store, SCOPE, idem)
                 error = str(exc)
             else:
-                idempotency.finish(store, SCOPE, idem, created[-1].pk)
+                idempotency.finish(store, SCOPE, idem, created[-1].pk if created else samples[-1].pk)
                 AuditLog.objects.bulk_create(AuditLog(store=store, actor=request.user, action="invoice.created",
                     object_type="Invoice", object_id=str(invoice.pk), details={"number": invoice.number,
                         "total": str(invoice.total), "mode": "batch"}) for invoice in created)
-                first, last = created[0].number, created[-1].number
-                messages.success(request, f"{len(created)} invoice dibuat: {first}" + (f" sampai {last}."
-                    if len(created) > 1 else "."))
+                if created:
+                    first, last = created[0].number, created[-1].number
+                    messages.success(request, f"{len(created)} invoice dibuat: {first}" + (f" sampai {last}."
+                        if len(created) > 1 else "."))
+                if samples:
+                    messages.success(request, f"{len(samples)} sampel dicatat sebagai Penyesuaian stok (stok keluar, "
+                        f"biaya sampel & promosi): {', '.join(s.number for s in samples[:5])}"
+                        + (" dan lainnya." if len(samples) > 5 else "."))
                 return redirect("merchant-sales-invoices")
         if error:
             messages.error(request, error)

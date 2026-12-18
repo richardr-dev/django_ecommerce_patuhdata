@@ -100,6 +100,8 @@ class Planned:
     fee: Decimal = ZERO                            # marketplace cut (Penjualan less Penjualan bersih), a cost
     unknown: list = field(default_factory=list)    # codes that look like SKUs but are not in the catalog
     priced: int = 0                                # item rows whose price (or Penjualan) came from the file
+    sample: bool = False                           # Status Sample: goods given away, a Penyesuaian stok, no invoice
+    sample_ref: str = ""                           # its No. Pesanan, kept in the penyesuaian so it is made once
 
     @property
     def marketplace(self):
@@ -247,7 +249,7 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
     """Pasted rows → ``[Planned]`` in the order their references first appear. Each row's status becomes a
     sale, a return (invoiced, then credited back) or is left out: ``status_map`` (the person's choice per status
     text, ``status_choice.SHEET``) else the guess from the words."""
-    from apps.channels.status_choice import RETURN, SHEET_KIND, SKIP, resolve
+    from apps.channels.status_choice import RETURN, SAMPLE, SHEET_KIND, SKIP, resolve
     products, plans, order, partners = _products(store), {}, [], _partners(store)
     matcher, new_by_phone = Matcher(store), {}
     for number, raw in enumerate((text or "").splitlines(), start=1):
@@ -262,6 +264,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
         if kind == SKIP:
             continue
         key = ref or f"baris-{number}"   # a row without a reference is an invoice of its own
+        if kind == SAMPLE:
+            key += "~sampel"             # samples of an order are one penyesuaian, apart from its sale
         planned = plans.get(key)
         if planned is None:
             # customer_match: the phone number in any spelling, then name + address, then the name ("H Aman SP" is
@@ -276,6 +280,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
                 reference=ref[:100], new_customer=customer is None and bool(name),
                 phone=phone[:30], address=address, channel=channel_for(channel),
                 partner=partner_for(partners, channel), channel_text=channel[:100])
+            if kind == SAMPLE:
+                planned.sample, planned.sample_ref, planned.reference = True, ref[:100], ""
             if not name:
                 planned.errors.append(f"baris {number}: nama pelanggan wajib")
             if issued and issued_on is None:
@@ -310,6 +316,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
         planned.priced += int(bool((price or "").strip()))
         if not error and net:
             line["_net"] = _fee(net, "penjualan bersih", planned, number)
+        if not error and planned.sample and not line.get("product"):
+            error = f"sampel harus barang dengan SKU, bukan “{item}”"
         if error:
             planned.errors.append(f"baris {number}: {error}")
             if item.strip().lower() not in products and _looks_like_sku(item.strip()):
@@ -566,12 +574,29 @@ def _finish(store, plans, *, inclusive, skip_channels=()):
             _price(store, planned, inclusive=inclusive)
     _already_invoiced(store, plans)
     _from_marketplace_files(store, plans)
+    _samples_recorded(store, plans)
     for planned in plans:
-        if not planned.existing and planned.channel_key in set(skip_channels or ()):
+        if not planned.existing and not planned.sample and planned.channel_key in set(skip_channels or ()):
             planned.existing, planned.keep_reason = "-", SKIPPED_CHANNEL
 
 
 SKIPPED_CHANNEL = "saluran ini tidak dipilih untuk diimpor"
+SAMPLE_DONE = "sampel ini sudah dicatat"
+
+
+def sample_mark(ref):
+    """The text a sample's Penyesuaian stok carries, so the same No. Pesanan uploaded again is not booked twice."""
+    return f"[impor {ref}]"
+
+
+def _samples_recorded(store, plans):
+    from apps.accounting.models import StockAdjustment
+    for planned in plans:
+        if planned.sample and planned.sample_ref and not planned.existing:
+            done = (StockAdjustment.objects.filter(store=store, notes__contains=sample_mark(planned.sample_ref))
+                    .exclude(voided_at__isnull=False).values_list("number", flat=True).first())
+            if done:
+                planned.existing, planned.keep_reason = done, SAMPLE_DONE
 FROM_ORDER_FILE = "sudah masuk dari file pesanan marketplace"
 
 
@@ -633,13 +658,18 @@ def channels_in(store, plans):
 def summary(plans):
     existing = [p for p in plans if p.existing]
     plans = [p for p in plans if not p.existing]
+    samples = [p for p in plans if p.sample and p.ok]
+    plans = [p for p in plans if not p.sample]
     good = [p for p in plans if p.ok]
     return {"count": len(plans), "ready": len(good), "bad": len(plans) - len(good), "existing": len(existing),
+        "samples": len(samples), "sample_units": sum(int(line["qty"]) for p in samples for line in p.lines),
         "replaced": sum(1 for p in plans if p.replaces is not None),
-        "locked": [p for p in existing if p.keep_reason not in ("isinya sama", FROM_ORDER_FILE, SKIPPED_CHANNEL)],
+        "locked": [p for p in existing if p.keep_reason not in ("isinya sama", FROM_ORDER_FILE, SKIPPED_CHANNEL,
+                                                                 SAMPLE_DONE)],
+        "samples_done": sum(1 for p in existing if p.keep_reason == SAMPLE_DONE),
         "from_files": sum(1 for p in existing if p.keep_reason == FROM_ORDER_FILE),
         "skipped_channel": sum(1 for p in existing if p.keep_reason == SKIPPED_CHANNEL),
-        "invoiced": sum(1 for p in existing if p.keep_reason not in (FROM_ORDER_FILE, SKIPPED_CHANNEL)),
+        "invoiced": sum(1 for p in existing if p.keep_reason not in (FROM_ORDER_FILE, SKIPPED_CHANNEL, SAMPLE_DONE)),
         "shipping_cost": sum((p.shipping_cost for p in good), ZERO),
         "marketplace": sum(1 for p in good if p.marketplace), "fees": sum((p.fee for p in good), ZERO),
         "marketplace_shipping": sum((p.shipping_cost for p in good if p.marketplace), ZERO),
@@ -649,7 +679,8 @@ def summary(plans):
 
 
 @transaction.atomic
-def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, cost_account=None, paid_account=None):
+def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, cost_account=None, paid_account=None,
+               samples=None):
     """Make every planned invoice, or none: ``[Invoice]``. Raises ``BatchError`` naming the invoice that
     could not be made (stock short, credit limit, a closed period...). A customer not in the CRM yet is added
     by name. Every invoice is on credit (Piutang usaha) with its due date; receive the money afterwards.
@@ -659,7 +690,10 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
     A marketplace sale (``Planned.marketplace``) is paid through the marketplace on its date (Piutang marketplace
     1300) and what the marketplace kept, its fee and the ongkir, is booked against 1300 instead of an expense paid
     from a bank; a return on it is taken off the payout. Any other sale is paid at once into ``paid_account`` (a
-    ``BankAccount``) when one is given, a return refunded from it; else it stays on credit."""
+    ``BankAccount``) when one is given, a return refunded from it; else it stays on credit.
+
+    A sample (Status Sample, ``Planned.sample``) is no sale: its goods leave the shelf as one Penyesuaian stok
+    "Sampel & promosi" (cost to 6250) on its date, appended to ``samples`` when given."""
     if plans and all(p.existing for p in plans):
         raise BatchError("Semua pesanan di daftar ini sudah punya invoice; tidak ada yang dibuat.")
     plans = [p for p in plans if not p.existing]
@@ -672,6 +706,11 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
         raise BatchError(f"{_label(bad[0])}: {bad[0].errors[0]}.")
     created, matcher = [], Matcher(store)
     for planned in plans:
+        if planned.sample:
+            made = _post_sample(store, planned, warehouse, actor)
+            if samples is not None:
+                samples.append(made)
+            continue
         old = None
         if planned.replaces is not None:
             try:
@@ -724,6 +763,30 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
         except (InvoiceError, LedgerError, CreditNoteError) as error:
             raise BatchError(f"{_label(planned)}: {error}") from error
     return created
+
+
+def _post_sample(store, planned, warehouse, actor):
+    """Goods given away (Status Sample): a Penyesuaian stok "Sampel & promosi" on the row's date, units out at their
+    cost to 6250, from the page's warehouse else the first warehouse. Never an invoice, so no sale and no PPN."""
+    from apps.accounting.models import ApprovalRequest
+    from apps.accounting.stock_adjustments import AdjustmentError, post_adjustment
+    from apps.catalog.models import Warehouse
+    place = warehouse or (Warehouse.objects.filter(store=store, is_active=True).order_by("is_outlet", "priority", "pk")
+                          .first())
+    lines = [{"product": line["product"], "variant": line.get("variant"), "quantity": -int(line["qty"])}
+             for line in planned.lines]
+    who = f" untuk {planned.buyer_name}" if planned.buyer_name else ""
+    notes = (f"Sampel{who}" + (f" · {planned.channel_text}" if planned.channel_text else "")
+             + (f" {sample_mark(planned.sample_ref)}" if planned.sample_ref else " [impor]"))
+    try:
+        made = post_adjustment(store, warehouse=place, adjusted_on=planned.issued_on, reason="sample", lines=lines,
+                               notes=notes[:300], actor=actor)
+    except AdjustmentError as error:
+        raise BatchError(f"{_label(planned)} (sampel): {error}") from error
+    if isinstance(made, ApprovalRequest):
+        raise BatchError(f"{_label(planned)} (sampel): nilainya perlu persetujuan orang lain. Hapus baris itu dari "
+                         "file dan catat lewat Persediaan › Penyesuaian stok.")
+    return made
 
 
 def _retire(store, invoice, actor):
@@ -813,6 +876,8 @@ def _shipping_expense(store, invoice, amount, cost_account, actor):
 
 
 def _label(planned):
+    if planned.sample:
+        return f"Sampel {planned.sample_ref or (f'baris {planned.rows[0]}' if planned.rows else '')} ({planned.buyer_name})"
     where = f"ref {planned.reference}" if planned.reference else (
         f"baris {planned.rows[0]}" if planned.rows else planned.buyer_name)
     return f"Invoice {where} ({planned.buyer_name})" if planned.reference or planned.rows else planned.buyer_name
@@ -835,7 +900,7 @@ def queue(store, text, plans, *, options, actor=None):
         raise BatchError(f"Paling banyak {MAX_JOB} invoice sekali unggah; bagi filenya.")
     if not new:
         raise BatchError("Semua pesanan di daftar ini sudah punya invoice; tidak ada yang dibuat.")
-    if any(not p.reference for p in new):
+    if any(not (p.sample_ref if p.sample else p.reference) for p in new):
         raise BatchError(f"Lebih dari {DIRECT_LIMIT} invoice diproses bertahap di latar belakang: isi No. Pesanan di "
             "setiap baris agar yang sudah dibuat bisa dilewati bila proses diulang.")
     bad = [p for p in new if not p.ok]
@@ -879,8 +944,9 @@ def _run_job(job, deadline):
             job.save(update_fields=["status", "error", "finished_at", "updated_at"])
             return job
         job.made += len(made)
-        job.first_number = job.first_number or made[0].number
-        job.last_number = made[-1].number
+        if made:                     # a chunk of only samples makes no invoice
+            job.first_number = job.first_number or made[0].number
+            job.last_number = made[-1].number
         job.save(update_fields=["made", "first_number", "last_number", "updated_at"])
     if pending:
         # Out of time with invoices left: back in the queue, so the next worker pass carries on at once (left

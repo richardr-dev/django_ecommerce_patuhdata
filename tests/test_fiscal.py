@@ -1,5 +1,5 @@
 """Annual badan worksheet (Pasal 31E) and the tax calendar."""
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from django.urls import reverse
@@ -79,6 +79,25 @@ class CalendarTests(Base):
     def setUp(self):
         super().setUp()
         TaxProfile.objects.filter(store=self.store).update(taxpayer_type="company", pph_regime="general", is_pkp=True)
+        # A company on the books since 2025, so its 2025-2026 duties are its own (see the new-company test below).
+        type(self.store).objects.filter(pk=self.store.pk).update(created_at=datetime(2025, 1, 1, tzinfo=UTC))
+        self.store.refresh_from_db()
+
+    def test_a_new_company_is_not_told_about_duties_before_it_started(self):
+        """Installed 18 Dec 2026 with no earlier entry: October's SPT Masa PPN (due 30 Nov) is not its duty, and
+        Beranda shows nothing overdue; its first masa is December's (due 31 Jan 2027). A Saldo awal dated earlier moves the start."""
+        type(self.store).objects.filter(pk=self.store.pk).update(created_at=datetime(2026, 12, 18, 3, tzinfo=UTC))
+        self.store.refresh_from_db()
+        today = date(2026, 12, 18)
+        self.assertEqual([r for r in tax_calendar.attention(self.store, today) if r["status"] == "overdue"], [])
+        self.assertEqual([r["code"] for r in tax_calendar.obligations(self.store, 2026, 11, today)], [])
+        self.assertEqual([r["code"] for r in tax_calendar.obligations(self.store, 2026, 12, today)], [])
+        self.assertIn("ppn:2026-12", [r["code"] for r in tax_calendar.obligations(self.store, 2027, 1, today)])
+        self.assertFalse(any(r["code"].startswith("spt_tahunan") for r in
+                             tax_calendar.obligations(self.store, 2026, 4, date(2026, 4, 1))))
+        post_entry(self.store, date=date(2026, 9, 30), memo="Saldo awal", amounts={CASH: 1000, "3100": -1000},
+                   source=("opening", "balance"))
+        self.assertIn("ppn:2026-10", [r["code"] for r in tax_calendar.obligations(self.store, 2026, 11, today)])
 
     def test_a_pkp_gets_the_ppn_duty_for_last_month_due_at_month_end(self):
         rows = tax_calendar.obligations(self.store, 2026, 11, date(2026, 11, 20))

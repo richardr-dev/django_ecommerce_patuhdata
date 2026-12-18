@@ -21,6 +21,14 @@
   <link rel="stylesheet" href="{% static 'css/merchant-shell.css' %}?v={{ asset_version }}">
 </head>
 <body class="pd-body font-sans antialiased"{% if merchant_stores|length > 1 %} data-store="{{ merchant_store.id }}"{% endif %}{% if book_currency %} data-currency="{{ book_currency.code }}" data-currency-symbol="{{ book_currency.symbol }}" data-currency-decimals="{{ book_currency.decimals }}" data-currency-thousands="{{ book_currency.thousands }}" data-currency-decimal="{{ book_currency.decimal_mark }}"{% endif %}>
+<script>/* pdMoney here, not only in merchant-ui.js (deferred): a page's own script may run on a full load before it. */
+window.pdMoney = function (value) {
+  var d = document.body.dataset, places = parseInt(d.currencyDecimals || "0", 10) || 0;
+  var n = Number(value) || 0, fixed = Math.abs(n).toFixed(places).split(".");
+  var whole = fixed[0].replace(/\B(?=(\d{3})+(?!\d))/g, d.currencyThousands || ".");
+  var text = whole + (places ? (d.currencyDecimal || ",") + fixed[1] : "");
+  return (n < 0 && Number(fixed.join(".")) ? "\u2212" : "") + (d.currencySymbol || "Rp") + text;
+};</script>
 <div id="pd-progress" aria-hidden="true"></div>
 
 <aside class="pd-sidebar" id="pd-sidebar" aria-label="Menu back office">

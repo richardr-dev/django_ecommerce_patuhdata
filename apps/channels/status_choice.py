@@ -20,15 +20,18 @@ MARKETPLACE = [
     ("returned", "Retur / dikembalikan"),
     (SKIP, "Lewati (jangan diimpor)"),
 ]
-# The sales sheet (Buat banyak invoice): a sale, a sale that came back, or not a sale at all.
-SALE, RETURN = "sale", "return"
+# The sales sheet (Buat banyak invoice): a sale, a sale that came back, goods given away as a sample (no invoice:
+# a Penyesuaian stok "Sampel & promosi", stock out at cost to 6250), or not a sale at all.
+SALE, RETURN, SAMPLE = "sale", "return", "sample"
 SHEET = [
     (SALE, "Penjualan"),
     (RETURN, "Retur (invoice + nota kredit)"),
+    (SAMPLE, "Sampel / promosi (stok keluar, tanpa invoice)"),
     (SKIP, "Dibatalkan / lewati"),
 ]
 SHEET_KIND = "sheet"
 RETURN_WORDS = ("retur", "return", "dikembalikan", "pengembalian", "refund")
+SAMPLE_WORDS = ("sample", "sampel", "promosi", "promo", "hadiah", "gift", "endorse", "giveaway")
 SALE_WORDS = {"", "sales", "sale", "penjualan", "selesai", "lunas", "terjual", "completed", "berhasil"}
 
 
@@ -46,6 +49,8 @@ def sheet_guess(text):
         return RETURN
     if word in SALE_WORDS:
         return SALE
+    if any(part in word for part in SAMPLE_WORDS):
+        return SAMPLE
     # A sale word typed with two letters swapped ("Slaes") or, in a long word, one letter off ("Penjulan"): still a
     # sale. Never looser: "Sample" (a free pair) is one letter from nothing but must not become a sale.
     for sale in SALE_WORDS:

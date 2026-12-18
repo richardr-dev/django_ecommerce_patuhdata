@@ -24,6 +24,20 @@ def _last(year, month):
     return date(year, month, calendar.monthrange(year, month)[1])
 
 
+def started(store):
+    """The first day the company's books cover: the earliest of the day it was installed and its first journal entry
+    (a Saldo awal or a back-dated document counts). Duties for months before it are not the company's to file here:
+    a company installed on 18 December is never told October's SPT Masa PPN is overdue."""
+    from django.utils import timezone
+
+    from apps.accounting.models import JournalEntry
+    days = [timezone.localdate(store.created_at)] if getattr(store, "created_at", None) else []
+    first = JournalEntry.objects.filter(store=store).order_by("date").values_list("date", flat=True).first()
+    if first:
+        days.append(first)
+    return min(days) if days else None
+
+
 def obligations(store, year, month, today):
     from apps.accounting.models import Withholding
 
@@ -32,6 +46,9 @@ def obligations(store, year, month, today):
     profile = tax_profile(store)
     py, pm = _prev(year, month)
     period = f"{py}-{pm:02d}"
+    start = started(store)
+    if start and (py, pm) < (start.year, start.month):
+        return []          # the activity month is before the company's books begin
     done = {f.code: f for f in TaxFiling.objects.filter(store=store).filter(
         Q(code__endswith=period) | Q(code__startswith="spt_tahunan") | Q(code__startswith="pph25"))}
     auto_done = set()
@@ -65,9 +82,10 @@ def obligations(store, year, month, today):
         sheet = spt.worksheet(store, py, pm)
         add(f"ppn:{period}", "Setor dan lapor SPT Masa PPN", _last(year, month), sheet["to_pay"], reverse("merchant-spt-ppn") + f"?month={period}",
             "Lebih bayar dikompensasikan ke masa berikutnya." if sheet["overpaid"] else "")
-    if month == 3:
+    annual = not start or year - 1 >= start.year      # no annual return for a year before the books begin
+    if month == 3 and annual:
         add(f"spt_tahunan:op:{year - 1}", "Lapor SPT Tahunan orang pribadi", date(year, 3, 31), None, reverse("merchant-spt-tahunan") + f"?year={year - 1}")
-    if month == 4:
+    if month == 4 and annual:
         add(f"spt_tahunan:badan:{year - 1}", "Lapor SPT Tahunan badan (PPh 29 disetor sebelum lapor)", date(year, 4, 30), None,
             reverse("merchant-spt-tahunan") + f"?year={year - 1}")
     items.sort(key=lambda i: i["due"])

@@ -478,8 +478,10 @@ def invoice_rows(store, upload):
             notes.append("File menyebut total sudah termasuk PPN: centang “Harga sudah termasuk PPN” bila benar.")
     else:
         rows = _sales_sheets(store, upload, notes)
+        from apps.channels.status_choice import SAMPLE, sheet_guess
         order_col = ORDER_KEY
         unpriced = sum(1 for row in rows if (row.get("sku") or "").strip()
+                       and sheet_guess(row.get("status") or "") != SAMPLE
                        and not (_first(row, "unit price", "harga satuan", "harga") or row.get("sales")))
         if unpriced:
             notes.append(f"{unpriced} baris tanpa Penjualan: harganya diambil dari harga jual produk di katalog "
@@ -518,11 +520,14 @@ def invoice_rows(store, upload):
                         _phone(_first(row, "phone number", "telepon", "phone")), place,
                         _first(row, "sales channel", "saluran"), _first(row, "ongkir ditagih"),
                         _first(row, "ongkir", "ongkos kirim", "ongkir dibayar"), status, net])
-        from apps.channels.status_choice import RETURN, SKIP, sheet_guess
+        from apps.channels.status_choice import RETURN, SKIP
         guessed = [sheet_guess(row.get("status", "")) for row in rows]
         if guessed.count(SKIP):
-            notes.append(f"{guessed.count(SKIP)} baris dengan Status selain Sales atau Retur (mis. Batal) akan dilewati. "
-                         "Ubah di “Status di file” bila perlu, lalu periksa lagi.")
+            notes.append(f"{guessed.count(SKIP)} baris dengan Status selain Penjualan, Retur atau Sample (mis. Batal) "
+                         "akan dilewati. Ubah di “Pilihan untuk file ini” bila perlu, lalu periksa lagi.")
+        if guessed.count(SAMPLE):
+            notes.append(f"{guessed.count(SAMPLE)} baris Sample: tanpa invoice; barangnya keluar dari stok sebagai "
+                         "Penyesuaian stok “Sampel & promosi” (biaya 6250) pada tanggalnya.")
         if guessed.count(RETURN):
             notes.append(f"{guessed.count(RETURN)} baris Retur: penjualannya dibuat lalu langsung dibuatkan nota kredit "
                          "(barang kembali ke stok, ongkirnya tetap dicatat sebagai biaya).")

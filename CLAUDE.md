@@ -247,6 +247,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   "Pilihan untuk file ini" panel, and a refused file lists each row on the page (`sales_template.TemplateProblems.problems`
   → `file_problems`). The Contoh sheet prices each SKU at its own catalog price × Jumlah; a phone Excel stored as a
   number gets its leading 0 back (`sheet_import._phone`).
+  **Status Sample, no_hp before alamat** (2026-12-18, user: Excel refused "Sample" in Status, "switch the position for
+  alamat and no hp"; `test_a_sample_row_takes_the_goods_out_of_stock_without_an_invoice`): Status choices are Penjualan
+  / Retur / Sample / Batal and the Status validation is only a warning. `status_choice.SAMPLE` (`SAMPLE_WORDS`: sample,
+  sampel, promosi, endorse, hadiah, gift, giveaway) makes `Planned.sample` (key `<ref>~sampel`, `sample_ref`): no
+  invoice, `create_all` posts a Penyesuaian stok reason "sample" (6250 at cost, units out of the page's warehouse,
+  else the first active one) with notes `[impor <ref>]` (`sample_mark`); the same ref again is "sampel ini sudah
+  dicatat" (`SAMPLE_DONE`, `_samples_recorded`); a sample needs a SKU; above the stock_adjustment approval threshold
+  Buat is refused. Samples are not counted as invoices or in the total (`summary["samples"]`), never left out by the
+  channel choice, and not in the "tanpa Penjualan" note. A saved status map choosing "lewati" for Sample still wins.
+  Template columns: ... nama_pelanggan, no_hp, alamat, kecamatan ... (old files read by header name either way).
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker
@@ -1659,6 +1669,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   The sidebar hides the rest and Beranda (and the short/full switch), Buat baru drops closed entries, and **the
   topbar search lists only results whose page opens** (`page_visible`: menu, sites and the role's REFUSED links; it
   had no role filter before). The owner, a superuser and one's own account are never limited.
+- **Kalender pajak starts with the company** (2026-12-18, found checking a newly installed company:
+  `tax_calendar.started` = the earlier of `Store.created_at` and the first journal entry; `obligations` lists no duty
+  for a masa before it and no SPT Tahunan before its first full year; test
+  `test_a_new_company_is_not_told_about_duties_before_it_started`). `window.pdMoney` is also defined inline at the top of
+  `base.html`, because `merchant-ui.js` is deferred and page scripts running at load called it before it existed.
 - **Verifikasi dua langkah** (2026-12-18, back-office improvement 1, user: "continue these"; `apps/shops/two_factor.py`,
   `security_views.py`, models `TwoFactor` / `SignInEvent`, `Store.require_two_factor` (migration `shops/0049`), page
   Keamanan akun `/books/akun/keamanan/` `merchant-account-security` (account menu), code page `/login/verifikasi/`

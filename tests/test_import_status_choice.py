@@ -114,6 +114,6 @@ class SheetStatusTests(Base):
 
 
 def test_a_sale_word_typed_wrong_is_still_a_sale():
-    from apps.channels.status_choice import RETURN, SALE, SKIP, sheet_guess
+    from apps.channels.status_choice import RETURN, SALE, SAMPLE, SKIP, sheet_guess
     assert [sheet_guess(w) for w in ("Slaes", "Penjulan", "Sample", "Batal", "Retur", "Sale", "Terjual")] == [
-        SALE, SALE, SKIP, SKIP, RETURN, SALE, SALE]
+        SALE, SALE, SAMPLE, SKIP, RETURN, SALE, SALE]

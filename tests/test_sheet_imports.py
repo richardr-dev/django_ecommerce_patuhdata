@@ -51,7 +51,7 @@ class InvoiceSheetTests(Base):
             ["04/08/2026", "P-3", "LMP", 1, "Joko", "", "", "", "", "Manual", "Batal", 50000, "", ""],
             ["05/08/2026", "P-4", "LMP", 1, "Sari", "", "", "", "", "Manual", "Sales", 50000, "", ""]]))
         self.assertEqual(len(text.splitlines()), 4)     # every row travels; the Batal row is left out when planned
-        self.assertTrue(any("Retur" in n for n in notes) and any("selain Sales" in n for n in notes))
+        self.assertTrue(any("Retur" in n for n in notes) and any("selain Penjualan" in n for n in notes))
         plans = batch.parse_paste(self.store, text)
         self.assertEqual([(p.buyer_name, p.channel, p.phone, p.ok, bool(p.returned)) for p in plans],
             [("Budi Baru", "shopee", "08123", True, False), ("Marulak", "manual", "082115", True, True),
@@ -350,17 +350,17 @@ class InvoiceSheetTests(Base):
         response = self.client.get(reverse("merchant-invoice-batch-template"))
         book = load_workbook(io.BytesIO(response.content))
         self.assertEqual([c.value for c in book["Penjualan"][1]], ["tanggal", "no_pesanan", "sku", "jumlah",
-            "nama_pelanggan", "alamat", "no_hp", "kecamatan", "provinsi", "saluran_penjualan", "status", "penjualan",
+            "nama_pelanggan", "no_hp", "alamat", "kecamatan", "provinsi", "saluran_penjualan", "status", "penjualan",
             "penjualan_bersih", "ongkir"])
         self.assertEqual(book["Penjualan"]["E1"].font.color.rgb[-6:], "FFFFFF")     # required: white on dark blue
         self.assertIn("nama_pelanggan *", [c.value for c in book["Petunjuk"]["A"]])
         self.assertEqual(book.sheetnames, ["Penjualan", "Contoh", "Daftar SKU", "Pilihan", "Petunjuk"])
         self.assertEqual(book["Penjualan"].max_row, 2001)            # empty rows, formatted: no example to invoice
         sample = [[c.value for c in row] for row in book["Contoh"].iter_rows(min_row=2)]
-        self.assertEqual(len(sample), 7)
+        self.assertEqual(len(sample), 8)
         self.assertEqual({row[2] for row in sample}, {"KBL", "LMP"})   # only its own SKUs, never a made-up one
         self.assertEqual([row[10] for row in sample], ["Penjualan", "Penjualan", None, "Penjualan", "Penjualan",
-                                                       "Retur", "Batal"])
+                                                       "Retur", "Batal", "Sample"])
         self.assertIn("KBL", [c.value for c in book["Daftar SKU"]["A"]])
         rules = {str(rule.sqref).split(":")[0]: rule for rule in book["Penjualan"].data_validations.dataValidation}
         self.assertEqual((rules["C2"].type, rules["D2"].type, rules["K2"].type), ("list", "whole", "list"))
@@ -391,8 +391,9 @@ class InvoiceSheetTests(Base):
         text, notes = sheet_import.invoice_rows(self.store, SimpleUploadedFile("t.xlsx", buffer.getvalue()))
         plans = batch.parse_paste(self.store, text)
         kept = [p for p in plans if p.lines]
-        self.assertEqual([p.errors for p in kept], [[], [], [], []])
-        self.assertEqual(len(kept), 4)          # Shopee order, Ibu Sari's two rows as one, the nota, the retur
+        self.assertEqual([p.errors for p in kept], [[], [], [], [], []])
+        # Shopee order, Ibu Sari's two rows as one, the nota, the retur, and the sample (no invoice)
+        self.assertEqual([p.sample for p in kept], [False, False, False, False, True])
         sari = next(p for p in kept if p.buyer_name == "Ibu Sari")
         self.assertEqual((len(sari.lines), sari.reference[:5]), (2, "AUTO-"))
         self.assertTrue(any("2 baris tanpa Penjualan" in n for n in notes))
@@ -451,6 +452,39 @@ class InvoiceSheetTests(Base):
         page = self.client.post(reverse("merchant-invoice-batch"), {"action": "upload", "file": bad})
         self.assertContains(page, "1 baris perlu diperbaiki")
         self.assertContains(page, "Baris 2: Tanggal 14/11/2099 belum terjadi, SKU kosong")
+
+    def test_a_sample_row_takes_the_goods_out_of_stock_without_an_invoice(self):
+        """Status Sample (2026-12-18, user: "please add sample to this template… does the status affect my data"):
+        no invoice, no sale, no PPN; the units leave the shelf as one Penyesuaian stok "Sampel & promosi" at cost
+        (Dr 6250 / Cr 1400) on the row's date. The same file again books nothing twice."""
+        from apps.accounting.ledger import account_balances
+        from apps.accounting.models import StockAdjustment
+        from apps.catalog.models import InventoryLevel
+        rows = [SALES_HEAD,
+                ["03/08/2026", "P-1", "KBL", 2, "Budi", "", "", "", "", "Langsung", "Penjualan", 200000, "", ""],
+                ["03/08/2026", "S-1", "KBL", 3, "Rina endorse", "", "", "", "", "Langsung", "Sample", "", "", ""],
+                ["03/08/2026", "S-1", "LMP", 1, "Rina endorse", "", "", "", "", "Langsung", "Sample", "", "", ""]]
+        text, notes = sheet_import.invoice_rows(self.store, xlsx(rows))
+        self.assertTrue(any("1 baris Sample" in n or "2 baris Sample" in n for n in notes))
+        plans = batch.parse_paste(self.store, text)
+        self.assertEqual([(p.sample, p.sample_ref, len(p.lines)) for p in plans], [(False, "", 1), (True, "S-1", 2)])
+        summary = batch.summary(plans)
+        self.assertEqual((summary["count"], summary["samples"], summary["sample_units"]), (1, 1, 4))
+        samples = []
+        made = batch.create_all(self.store, plans, samples=samples)
+        self.assertEqual(len(made), 1)
+        adjustment = StockAdjustment.objects.get(pk=samples[0].pk)
+        self.assertEqual((adjustment.reason, str(adjustment.adjusted_on)), ("sample", "2026-08-03"))
+        self.assertIn("[impor S-1]", adjustment.notes)
+        self.assertEqual(InventoryLevel.objects.get(product=self.kabel).on_hand, 95)    # 2 sold, 3 given away
+        self.assertEqual(InventoryLevel.objects.get(product=self.lampu).on_hand, 99)
+        balances = {a.code: a.balance for a in account_balances(self.store)}
+        self.assertEqual(balances.get("6250"), D(3 * 60000 + 30000))                    # at cost, never at price
+        again = batch.parse_paste(self.store, sheet_import.invoice_rows(self.store, xlsx(rows))[0])
+        self.assertEqual([p.keep_reason for p in again], ["isinya sama", batch.SAMPLE_DONE])
+        with self.assertRaises(batch.BatchError):
+            batch.create_all(self.store, again)
+        self.assertEqual(StockAdjustment.objects.filter(store=self.store, reason="sample").count(), 1)
 
     def stock_keluar(self, rows, title=None):
         """The owner's own Stock Keluar layout: rows 1-2 empty, English titles on row 3 (with "Adress" and
