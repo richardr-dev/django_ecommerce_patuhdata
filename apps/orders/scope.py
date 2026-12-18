@@ -20,3 +20,10 @@ def website_orders(store):
     """Everything made in the system: online shop, manual, POS, TV shopping, reseller."""
     return Order.objects.filter(store=store).exclude(order_type="opening").exclude(
         pk__in=marketplace_orders(store).values("pk"))
+
+
+def kept_out(orders):
+    """Orders the person who imported them chose not to show on Pesanan: a marketplace file imported with
+    "Tampil di Pesanan: Tidak", or an Excel sales sheet without "Tampilkan juga di Pesanan"."""
+    from django.db.models import Q
+    return orders.filter(Q(channel_order__batch__show_in_orders=False) | Q(show_in_orders=False))

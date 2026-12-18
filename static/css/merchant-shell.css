@@ -1315,6 +1315,7 @@ input.peer:focus-visible + .bb-chip { outline: 2px solid var(--ds-primary, #0b6f
 .ib-rail .btn, .ib-rail .btn-primary { width: 100%; justify-content: center; }
 .ib-check { display: flex; gap: 10px; align-items: center; font-size: 14px; cursor: pointer; }
 .ib-check input { width: 18px; height: 18px; accent-color: var(--ds-primary); }
+.ib-check-help { display: block; margin: -4px 0 4px 28px; font-size: 12px; }
 .ib-sum { display: grid; gap: 6px; padding: 12px 14px; border-radius: 16px; background: #f7fafd; font-variant-numeric: tabular-nums; }
 .ib-sum div { display: flex; justify-content: space-between; font-size: 13px; color: var(--ds-muted); }
 .ib-sum div b { color: var(--ds-ink); }

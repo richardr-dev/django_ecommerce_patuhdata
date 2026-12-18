@@ -148,6 +148,9 @@ class Order(models.Model):
     external_order_id = models.CharField(max_length=100, blank=True, db_index=True)
     # Raw status string from marketplace (e.g. "Selesai", "Dikirim")
     marketplace_status = models.CharField(max_length=60, blank=True)
+    # False for a sale imported from an Excel sheet whose importer did not tick "Tampilkan juga di Pesanan": it
+    # is an invoice in the books already, not a parcel waiting to be checked or packed, so Pesanan leaves it out.
+    show_in_orders = models.BooleanField(default=True)
     # Tracks whether this the mitra reseller sell-in has been invoiced to them
     abshop_billing_status = models.CharField(max_length=30, choices=ABSHOP_BILLING_STATUSES,
         default="unbilled")

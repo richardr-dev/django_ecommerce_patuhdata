@@ -247,6 +247,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   "Pilihan untuk file ini" panel, and a refused file lists each row on the page (`sales_template.TemplateProblems.problems`
   → `file_problems`). The Contoh sheet prices each SKU at its own catalog price × Jumlah; a phone Excel stored as a
   number gets its leading 0 back (`sheet_import._phone`).
+  **Not on Pesanan unless ticked** (2026-12-18, user: imported sales showed on Pesanan as "Menunggu pembayaran";
+  `test_imported_sales_stay_off_pesanan_unless_ticked`): the rail's "Tampilkan juga di Pesanan" (unticked by default,
+  `create_all(show_in_orders=)`, job option `show_in_orders`) leaves `Order.show_in_orders` False (migration
+  `orders/0057`, which also set it False for every earlier sheet sale: invoice with `import_fingerprint`, no
+  ChannelOrder). `orders/scope.kept_out` (that flag, or a marketplace batch imported with "Tidak") is what Pesanan
+  hides behind "Tampilkan juga" (`?sumber=semua`) and what Beranda's queue counts (to_ship, pending) leave out.
   **Status Sample, no_hp before alamat** (2026-12-18, user: Excel refused "Sample" in Status, "switch the position for
   alamat and no hp"; `test_a_sample_row_takes_the_goods_out_of_stock_without_an_invoice`): Status choices are Penjualan
   / Retur / Sample / Batal and the Status validation is only a warning. `status_choice.SAMPLE` (`SAMPLE_WORDS`: sample,

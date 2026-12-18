@@ -157,13 +157,15 @@ def merchant_invoice_batch(request):
                         "credit_check": not override, "warehouse": post.get("warehouse") or None,
                         "skip_channels": list(_skipped(post)),
                         "cost_account": post.get("cost_account") or None,
-                        "paid_account": post.get("paid_account") or None})
+                        "paid_account": post.get("paid_account") or None,
+                        "show_in_orders": post.get("show_in_orders") == "1"})
                     idempotency.finish(store, SCOPE, idem, job.pk)
                     return redirect("merchant-invoice-batch-job", job.pk)
                 samples = []
                 created = batch.create_all(store, plans, actor=request.user, warehouse=warehouse,
                     credit_check=not override, cost_account=_cost_account(store, post.get("cost_account")),
-                    paid_account=_cost_account(store, post.get("paid_account")), samples=samples)
+                    paid_account=_cost_account(store, post.get("paid_account")), samples=samples,
+                    show_in_orders=post.get("show_in_orders") == "1")
             except InvoiceError as exc:
                 idempotency.release(store, SCOPE, idem)
                 error = str(exc)

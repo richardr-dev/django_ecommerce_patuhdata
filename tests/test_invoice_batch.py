@@ -134,6 +134,22 @@ class BatchPageTests(Base):
         self.client.post(self.url, data)                       # pressed twice
         self.assertEqual(Invoice.objects.count(), 2)
 
+    def test_imported_sales_stay_off_pesanan_unless_ticked(self):
+        """An imported sale is an invoice in the books, not a parcel to check or pack: left unticked, "Tampilkan
+        juga di Pesanan" keeps its order off Pesanan (and Beranda's queue); ticked, it is listed as before."""
+        from apps.orders.models import Order
+        from apps.orders.scope import kept_out
+        self.assertContains(self.client.get(self.url), "Tampilkan juga di Pesanan")
+        self.client.post(self.url, {"cara": "tempel", "rows": PASTE, "action": "create", "idem": "k-off"})
+        self.assertEqual(Order.objects.filter(show_in_orders=False).count(), 2)
+        self.assertEqual(kept_out(Order.objects.all()).count(), 2)
+        listed = self.client.get(reverse("merchant-orders") + "?tab=all").content.decode()
+        self.assertIn("2 pesanan dari impor", listed)
+        other = PASTE.replace("PO-1", "PO-11").replace("PO-2", "PO-12")
+        self.client.post(self.url, {"cara": "tempel", "rows": other, "action": "create", "idem": "k-on",
+            "show_in_orders": "1"})
+        self.assertEqual(Order.objects.filter(show_in_orders=True).count(), 2)
+
     def test_new_invoice_page_links_here(self):
         self.assertContains(self.client.get(reverse("merchant-invoice-new")), self.url)
 

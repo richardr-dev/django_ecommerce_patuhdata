@@ -1122,7 +1122,9 @@ def merchant_dashboard(request):
     low_stock_count = low_stock_products.count()
     low_stock = list(low_stock_products.order_by("stock_available", "name")[:8])
     recent = Order.objects.filter(store=store).order_by("-created_at")[:8]
-    fulfillment = {status: store.orders.filter(status=status).count() for status in
+    from .scope import kept_out
+    queue = store.orders.exclude(pk__in=kept_out(store.orders.all()).values("pk"))
+    fulfillment = {status: queue.filter(status=status).count() for status in
         ("paid", "confirmed", "allocated", "picking", "packed", "shipped")}
     now = timezone.now()
     today = timezone.localdate()
@@ -1181,7 +1183,7 @@ def merchant_dashboard(request):
         finance_todo=(todo_items(store, today, request.user) if everything else []) + (
             marketplace_todo(store, today, full_books=everything)
             if permissions.can(request.user, store, "channels.income") else []), live_state=live_state, revenue=revenue, order_count=order_count, average_order=(revenue / order_count if order_count else 0),
-        customer_count=store.customers.count(), pending_count=store.orders.filter(status="pending").count(),
+        customer_count=store.customers.count(), pending_count=queue.filter(status="pending").count(),
         daily_sales=daily, top_products=top_products, low_stock=low_stock,
         low_stock_count=low_stock_count, recent_orders=recent,
         fulfillment=fulfillment, failed_integrations=failed_integrations,
@@ -1196,7 +1198,7 @@ def merchant_dashboard(request):
         subscription_status=subscription_status(store),
         to_ship=sum(fulfillment.values()), problem_count=payment_errors + reconciliation_mismatches
             + failed_integrations + shipping_problems,
-        transfers_to_confirm=store.orders.filter(status="pending",
+        transfers_to_confirm=queue.filter(status="pending",
             payment_provider="bank_transfer").count(),
         month_revenue=sum((row["revenue"] for row in daily), Decimal(0))))
 
@@ -1265,7 +1267,8 @@ def merchant_orders(request):
     all_orders = website_orders(store) if web_only else Order.objects.filter(store=store).exclude(order_type="opening")
     hidden_imports = 0
     if not web_only and sumber != "semua":
-        kept_out = all_orders.filter(channel_order__batch__show_in_orders=False)
+        from .scope import kept_out as kept_out_of
+        kept_out = kept_out_of(all_orders)
         hidden_imports = kept_out.count()
         all_orders = all_orders.exclude(pk__in=kept_out.values("pk"))
     # Old clean-ups renamed superseded copies of an order to "<id>~dibersihkan": cancelled leftovers that were

@@ -680,7 +680,7 @@ def summary(plans):
 
 @transaction.atomic
 def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, cost_account=None, paid_account=None,
-               samples=None):
+               samples=None, show_in_orders=True):
     """Make every planned invoice, or none: ``[Invoice]``. Raises ``BatchError`` naming the invoice that
     could not be made (stock short, credit limit, a closed period...). A customer not in the CRM yet is added
     by name. Every invoice is on credit (Piutang usaha) with its due date; receive the money afterwards.
@@ -693,7 +693,10 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
     ``BankAccount``) when one is given, a return refunded from it; else it stays on credit.
 
     A sample (Status Sample, ``Planned.sample``) is no sale: its goods leave the shelf as one Penyesuaian stok
-    "Sampel & promosi" (cost to 6250) on its date, appended to ``samples`` when given."""
+    "Sampel & promosi" (cost to 6250) on its date, appended to ``samples`` when given.
+
+    ``show_in_orders`` False ("Tampilkan juga di Pesanan" left unticked) keeps the invoices' orders off Pesanan:
+    they are sales in the books already, not parcels to check or pack."""
     if plans and all(p.existing for p in plans):
         raise BatchError("Semua pesanan di daftar ini sudah punya invoice; tidak ada yang dibuat.")
     plans = [p for p in plans if not p.existing]
@@ -740,6 +743,9 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
             invoice = created[-1]
             invoice.import_fingerprint = planned.fingerprint or fingerprint(planned)
             invoice.save(update_fields=["import_fingerprint"])
+            if not show_in_orders:
+                from apps.orders.models import Order
+                Order.objects.filter(pk=invoice.order_id).update(show_in_orders=False)
             if old is not None:
                 _link_replacement(store, old, invoice, actor)
             if planned.marketplace:
@@ -938,7 +944,7 @@ def _run_job(job, deadline):
         chunk, pending = pending[:CHUNK], pending[CHUNK:]
         try:
             made = create_all(job.store, chunk, actor=job.created_by, credit_check=options.get("credit_check", True),
-                **accounts)
+                show_in_orders=options.get("show_in_orders", True), **accounts)
         except InvoiceError as error:
             job.status, job.error, job.finished_at = InvoiceBatchJob.FAILED, str(error)[:2000], timezone.now()
             job.save(update_fields=["status", "error", "finished_at", "updated_at"])
