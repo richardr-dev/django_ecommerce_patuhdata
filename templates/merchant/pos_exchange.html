@@ -1,6 +1,23 @@
-{% extends "merchant/base.html" %}{% load books %}
-{% block title %}Tukar barang struk {{ sale.number }}{% endblock %}
-{% block content %}
+{% load icons books static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tukar barang struk {{ sale.number }} · {{ merchant_store.name }}</title>
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/merchant-shell.css' %}?v={{ asset_version }}">
+<link rel="stylesheet" href="{% static 'css/pos.css' %}">
+<style>
+body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;overflow:auto;height:auto;min-height:100vh}
+.ka-top{display:flex;align-items:center;gap:14px;padding:16px 20px;background:#fff;border-bottom:1px solid rgba(11,111,184,.08)}
+.ka-top a{color:var(--ds-primary,#0b6fb8);text-decoration:none;font-weight:700}
+.pd-main{max-width:1100px;margin:0 auto;padding:24px 20px 60px}
+</style></head>
+<body class="pd-body">
+<!-- Standalone like the shift page and the receipt: it is done at the register, so no back-office sidebar (it opens
+     on the cashier's own host, POS_HOST). -->
+<header class="ka-top"><a href="{% url 'merchant-pos-receipt' sale.pk %}">← Struk {{ sale.number }}</a><span style="color:var(--ds-muted)">·</span><span>{{ sale.register.outlet.name }} · {{ sale.register.name|default:sale.register.code }}</span></header>
+<main class="pd-main">
+{% if messages %}<div class="pd-messages">{% for message in messages %}<div class="pd-message {{ message.tags }}" role="status">{% if message.tags == 'error' %}{% icon "alert" %}{% else %}{% icon "check-circle" %}{% endif %}<span>{{ message }}</span></div>{% endfor %}</div>{% endif %}
 <div class="pg-head"><div><span class="pg-kicker">Kasir (POS) › {{ sale.register.outlet.name }}</span><h1>Tukar barang struk {{ sale.number }}</h1>
   <p>Barang yang kembali masuk lagi ke rak {{ sale.register.outlet.name }}, barang pengganti keluar dari rak yang sama. Struk lama tetap; tukar barang membuat nota kredit dan struk baru.</p></div></div>
 
@@ -80,4 +97,10 @@
 })();
 </script>
 {% endif %}
-{% endblock %}
+</main>
+<dialog id="pd-confirm" aria-labelledby="pd-confirm-title">
+  <form method="dialog"><div class="body"><h2 id="pd-confirm-title">Konfirmasi</h2><p data-confirm-text></p></div>
+    <footer><button type="submit" value="cancel" class="btn">Batal</button><button type="submit" value="ok" data-confirm-ok>Ya, lanjutkan</button></footer></form>
+</dialog>
+<script src="{% static 'js/merchant-ui.js' %}?v={{ asset_version }}" defer></script>
+</body></html>

@@ -10,11 +10,12 @@
     {% if row.shift %}<div><dt>Penjualan shift ini</dt><dd>{{ row.summary.total|rp }} <small>· {{ row.summary.count }} struk</small></dd></div>
     <div><dt>Dibuka</dt><dd>{{ row.shift.opened_at|date:"d M H.i" }} <small>· {{ row.shift.opened_by.get_full_name|default:row.shift.opened_by.username }}</small></dd></div>{% endif %}
   </dl>
-  <footer>{% if row.shift %}{% if can_sell %}<a class="btn-primary" data-no-soft href="{% url 'merchant-pos-sell' row.register.pk %}">{% icon "cash" %} Masuk kasir</a>{% endif %}
+  <footer>{% if row.shift %}{% if can_sell %}<a class="btn-primary" data-no-soft {% if pos_base %}target="_blank" rel="noopener" {% endif %}href="{{ pos_base }}{% url 'merchant-pos-sell' row.register.pk %}">{% icon "cash" %} Masuk kasir</a>{% endif %}
     <a class="btn" href="{% url 'merchant-pos-shift' row.shift.pk %}">Laporan &amp; tutup shift</a>
+    {% elif can_shift and pos_base %}<a class="btn-primary" data-no-soft target="_blank" rel="noopener" href="{{ pos_base }}{% url 'pos-app' %}">Buka shift di kasir</a>
     {% elif can_shift %}<button type="button" class="btn-primary" data-open="open-{{ row.register.pk }}">Buka shift</button>{% else %}<span class="pos-muted">Shift belum dibuka.</span>{% endif %}</footer>
 </section>
-{% if can_shift and not row.shift %}<dialog id="open-{{ row.register.pk }}" class="pd-dialog" aria-labelledby="open-title-{{ row.register.pk }}" style="max-width:480px">
+{% if can_shift and not row.shift and not pos_base %}<dialog id="open-{{ row.register.pk }}" class="pd-dialog" aria-labelledby="open-title-{{ row.register.pk }}" style="max-width:480px">
   <form method="post" action="{% url 'merchant-pos-open' row.register.pk %}">{% csrf_token %}
     <header><h2 id="open-title-{{ row.register.pk }}">Buka shift · {{ row.register.name }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div>

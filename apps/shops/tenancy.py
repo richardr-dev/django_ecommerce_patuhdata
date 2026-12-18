@@ -24,13 +24,15 @@ def platform_host(host):
     domain = settings.PLATFORM_DOMAIN
     if not domain:
         return False
-    return host in {domain, f"www.{domain}", urlsplit(settings.PUBLIC_BASE_URL).hostname}
+    # The cashier app's own host (POS_HOST) is the system's too, never a shop's address.
+    return host in {domain, f"www.{domain}", urlsplit(settings.PUBLIC_BASE_URL).hostname,
+        getattr(settings, "POS_HOST", "") or domain}
 
 
 def subdomain_slug(host):
     """The store slug for <slug>.PLATFORM_DOMAIN, or None for any other host."""
     domain = settings.PLATFORM_DOMAIN
-    if not domain or not host.endswith(f".{domain}"):
+    if not domain or not host.endswith(f".{domain}") or host == getattr(settings, "POS_HOST", ""):
         return None
     slug = host[:-len(domain) - 1]
     return slug if slug and "." not in slug and slug != "www" else None

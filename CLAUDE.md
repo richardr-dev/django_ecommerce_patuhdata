@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2562 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2567 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -525,7 +525,18 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     has outlets), shows "Kasir · <outlet>" with Atur outlet, and a role change away from Kasir clears the outlet (to
     Kasir with one outlet sets it). Cashiers sign in at `/kasir/` (`staff_views.sign_in_url`); the invite link lands
     a cashier-only account in `/kasir/`. Kasir home leaves every outlet's drawer out of "Rekening asal modal".
-    Moving to `pos.patuhdata.id` is planned, not built.
+    **The cashier app at its own address** (2026-12-18, user: "make the cashier separated to pos.patuhdata.id, later
+    commerce.patuhdata.id only manage the back office"; `apps/pos/hosts.py`, setting `POS_HOST` (empty = unchanged,
+    the app stays at `/kasir/`), `PosHostMiddleware` right after WhiteNoise; tests `tests/test_pos_host.py`). On that
+    host only `SELLING` (`/kasir/…`, a register's open / sell) and `ALSO` (shift, receipt incl. refund / void / tukar,
+    `/struk/`, static, media, healthz, tls-ask) are served; `/` → `/kasir/`, `/login/` → `/kasir/login/`, any other GET
+    → the same path on the back office (`books_url`), any other POST 404. The back office redirects `SELLING` GETs to
+    the cashier host (`pos_url`); Kasir (POS) links "Masuk kasir" / "Buka shift di kasir" there (no open-shift dialog
+    on the back office), `sign_in_url("cashier")` is the cashier host, and a cashier-only invite ends signed out on
+    the books and sent to the cashier host's sign-in. Each host has its own session (cookie per host, never shared
+    with `.patuhdata.id`). Templates get `books_base` / `pos_base` (`hosts.context`) for cross-host links. The host
+    counts as `platform_host` (never a shop, never `subdomain_slug`, certificate approved by tls-ask) and is added to
+    `ALLOWED_HOSTS` by settings. The Tukar page is standalone now (no sidebar), like shift and receipt.
   - **Tukar barang di kasir** (2026-12-18, "continue what else is missing"; `pos.exchange_sale`, page
     `/books/pos/receipt/<id>/tukar/` `merchant-pos-exchange` (`merchant/pos_exchange.html`, "Tukar" on the receipt and
     the shift list), permission `pos.refund`, needs the register's open shift; tests `tests/test_pos_exchange.py` with

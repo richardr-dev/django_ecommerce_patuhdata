@@ -74,6 +74,8 @@ MIDDLEWARE = [
     "apps.shops.views.TLSAskMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # The cashier app's own host (POS_HOST): only its pages there, its selling pages never on the back office.
+    "apps.pos.hosts.PosHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -101,7 +103,7 @@ TEMPLATES = [{
     "OPTIONS": {"context_processors": [
         "django.template.context_processors.request", "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages", "apps.shops.context.store_context",
-        "apps.shops.context.platform_context",
+        "apps.shops.context.platform_context", "apps.pos.hosts.context",
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
@@ -247,6 +249,13 @@ PLATFORM_DOMAIN = os.getenv("PLATFORM_DOMAIN", "").strip().lower()
 # The store-address suffix shown to sellers; lets a local copy show "lakuin.store" while its
 # real links stay on PLATFORM_DOMAIN (localhost).
 PLATFORM_DISPLAY_DOMAIN = os.getenv("PLATFORM_DISPLAY_DOMAIN", "").strip().lower()
+# The outlets' cashier app at its own address (2026-12-18, user: "make the cashier separated to pos.patuhdata.id, the
+# back office host only manages the back office"; apps/pos/hosts.py). Empty = the cashier app stays at /kasir/ of the
+# back office. Set: that host serves only the cashier app, the back office sends its selling pages there, and each
+# host keeps its own sign-in (the session cookie is per host).
+POS_HOST = os.getenv("POS_HOST", "").strip().lower()
+if POS_HOST and POS_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(POS_HOST)
 PLATFORM_NAME = os.getenv("PLATFORM_NAME", "Patuhdata")
 PLATFORM_TAGLINE = os.getenv("PLATFORM_TAGLINE", "Biar Jualan Makin Laku")
 # Scheme and port for links to the platform and store subdomains. Defaults to PUBLIC_BASE_URL;

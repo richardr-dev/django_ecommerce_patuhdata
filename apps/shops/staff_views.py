@@ -3,8 +3,9 @@ so nobody shares the owner's password. A new person gets a one-time link to set 
 password (Django's password-reset token: single use, expires after PASSWORD_RESET_TIMEOUT);
 someone who already has a Lakuin account is simply added to the store."""
 from django import forms
+from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.tokens import default_token_generator
@@ -129,7 +130,8 @@ def _find_user(contact):
 
 def sign_in_url(role):
     """Where this person signs in: a cashier at the outlet's own app, everyone else at the back office."""
-    return platform_url("/kasir/" if role == "cashier" else "/login/")
+    from apps.pos.hosts import pos_url
+    return pos_url("/kasir/") if role == "cashier" else platform_url("/login/")
 
 
 def invite_link(user):
@@ -357,6 +359,10 @@ def staff_invite_accept(request, uidb64, token):
         messages.success(request, "Kata sandi dibuat. Selamat datang!")
         jobs = StoreStaff.objects.filter(user=user)
         if jobs.exists() and not jobs.exclude(role="cashier").exists():
+            from apps.pos.hosts import pos_url
+            if settings.POS_HOST:          # the cashier app has its own address and sign-in: go there
+                logout(request)
+                return redirect(pos_url("/kasir/login/"))
             return redirect("pos-app")     # a cashier only: straight to the outlet's app, never the books
         return redirect("merchant-dashboard")
     return render(request, "registration/staff_invite.html", {"form": form, "valid": valid,

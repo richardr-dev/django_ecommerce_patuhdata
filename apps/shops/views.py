@@ -1,6 +1,7 @@
 """Platform plumbing that is not a page of its own: the favicon and Caddy's TLS check.
 
 Stores are not opened from the web: a partner installs them (``provisioning.py``, ``/registration/``)."""
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.templatetags.static import static
@@ -33,7 +34,7 @@ class TLSAskMiddleware:
 
 
 def _serves(domain):
-    if platform_host(domain):
+    if platform_host(domain) or (settings.POS_HOST and domain == settings.POS_HOST):   # also without PLATFORM_DOMAIN
         return True
     slug = subdomain_slug(domain)
     if slug:

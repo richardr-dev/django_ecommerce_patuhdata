@@ -17,7 +17,7 @@
       <label class="ln-field"><span>Kata sandi</span><span class="ln-input has-toggle"><input type="password" name="password" id="ln-password" autocomplete="current-password" required placeholder="Kata sandi"><button type="button" class="ln-toggle" id="ln-toggle" aria-controls="ln-password" aria-pressed="false">Lihat</button></span></label>
       <button class="ln-btn" id="ln-submit">Masuk &amp; mulai jualan</button>
     </form>
-    <p class="ln-alt">Bukan kasir? <a href="/login/">Masuk ke pembukuan</a></p>
+    <p class="ln-alt">Bukan kasir? <a href="{{ books_base }}/login/">Masuk ke pembukuan</a></p>
   </div>
   {% include "registration/_legal_foot.html" with consent=True %}
 </main>
