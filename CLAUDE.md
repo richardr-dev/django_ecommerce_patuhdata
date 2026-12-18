@@ -2106,7 +2106,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   column "Atribut: X" merges into `attributes`). Sizes come in with `sku_induk` rows (see the SKU rule).
 - **Siapkan pembukuan** (`orders/onboarding.py:books_setup_steps`, Beranda; tests `tests/test_books_setup.py`): five steps in a
   shop's order (tax profile, kas & bank, products with cost price, saldo awal, first sale), each ticked from data with a hint
-  saying what is missing. The automatic "Kas & bank utama" alone does not tick the bank step. The CSV product import
+  saying what is missing. The automatic "Kas & bank utama" alone does not tick the bank step. A sale made before
+  Saldo awal turns the Saldo awal hint into "stok senilai Rp… belum masuk buku" (`inventory.opening_stock["to_book"]`;
+  the Saldo awal page itself shows stok sekarang / sudah terjual / dicatat; 2026-12-18). The CSV product import
   (`setup_views.import_products(actor=)`) leaves an `adjust` movement for every stock change, like Kelola stok; once the
   books run it also records Penyesuaian stok documents (`stock_adjustments.book_moved`) that book the value.
 - **Beli tunai** (`accounting/cash_purchase.py:buy_for_cash`, page Pembelian › Beli tunai at `/books/accounting/beli-tunai/`,

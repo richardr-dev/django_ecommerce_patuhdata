@@ -83,6 +83,21 @@ def books_setup_steps(store):
     else:
         product_hint = "Semua produk punya harga pokok."
 
+    sold = Invoice.objects.filter(store=store).exists()
+    opened = opening.existing(store) is not None
+    opening_hint = ("Uang di kas dan bank, nilai stok, piutang, dan utang pada hari Anda "
+        "mulai memakai pembukuan.")
+    if sold and not opened:
+        # Selling before Saldo awal books HPP for stock the books never received: Persediaan runs below zero
+        # until Saldo awal books the stock, so say it here instead of only on Tutup buku & kontrol.
+        from apps.accounting.inventory import opening_stock
+        from apps.shops.currency import for_store
+        missing = opening_stock(store)["to_book"]
+        if missing > 0:
+            opening_hint = (f"Sudah ada penjualan, tetapi stok senilai {for_store(store).format(missing)} belum "
+                "masuk buku, jadi Persediaan dan laba belum benar. Isi saldo awal sekarang: nilai stoknya "
+                "dihitung otomatis.")
+
     return [
         SetupStep("Periksa profil pajak", tax_hint, bool(profile and profile.npwp),
             reverse("merchant-tax"), "Isi profil pajak"),
@@ -91,10 +106,9 @@ def books_setup_steps(store):
             reverse("merchant-bank-accounts"), "Tambah rekening"),
         SetupStep("Masukkan produk dan harga pokok", product_hint,
             products.exists() and not no_cost, reverse("merchant-product-import"), "Impor produk"),
-        SetupStep("Isi saldo awal", "Uang di kas dan bank, nilai stok, piutang, dan utang pada hari Anda "
-            "mulai memakai pembukuan.", opening.existing(store) is not None,
+        SetupStep("Isi saldo awal", opening_hint, opened,
             reverse("merchant-opening-balances"), "Isi saldo awal"),
         SetupStep("Catat penjualan pertama", "Dari kasir, invoice, atau impor pesanan marketplace; "
-            "penjualan, HPP, dan stok tercatat otomatis.", Invoice.objects.filter(store=store).exists(),
+            "penjualan, HPP, dan stok tercatat otomatis.", sold,
             reverse("merchant-invoice-new"), "Buat invoice"),
     ]

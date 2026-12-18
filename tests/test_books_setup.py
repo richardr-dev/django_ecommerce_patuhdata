@@ -61,6 +61,20 @@ class BooksSetupTests(TestCase):
 
         self.assertEqual([step.done for step in books_setup_steps(self.store)], [True] * 5)
 
+    def test_selling_before_saldo_awal_says_the_stock_is_not_in_the_books(self):
+        import_products(self.store, parse_import_rows([row(stock="12", cost="9000")]))
+        self.assertIn("pada hari Anda mulai", self.steps()["Isi saldo awal"].hint)
+        create_sales_invoice(self.store, lines=[{"product": Product.objects.get(), "qty": 2,
+            "unit_price": Decimal(12_000)}], buyer_name="Umum", issued_on=timezone.localdate())
+        step = self.steps()["Isi saldo awal"]
+        self.assertFalse(step.done)
+        # 12 x 9.000 held before the sale; Saldo awal books it all, the sale already took 2 x 9.000 out
+        self.assertIn("stok senilai Rp108.000 belum masuk buku", step.hint)
+        main = bank.bank_accounts(self.store)[0]
+        opening.post_opening(self.store, date=timezone.localdate(), banks={main: Decimal(500_000)},
+            stock=(Decimal(108_000), Decimal(0)))
+        self.assertTrue(self.steps()["Isi saldo awal"].done)
+
     def test_products_without_cost_are_named_in_the_hint(self):
         import_products(self.store, parse_import_rows([row(cost=""), row(sku="KOP-2")]))
         step = self.steps()["Masukkan produk dan harga pokok"]
