@@ -1,0 +1,78 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Keamanan akun{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Akun Anda</span><h1>Keamanan akun</h1>
+  <p>Verifikasi dua langkah: setelah kata sandi, masuk juga butuh kode 6 angka dari aplikasi di ponsel Anda. Kata sandi yang bocor saja tidak cukup untuk membuka pembukuan.</p></div></div>
+
+{% if must %}<div class="notice warn"><span><b>Perusahaan Anda mewajibkan verifikasi dua langkah.</b> Aktifkan sekarang untuk melanjutkan ke pembukuan.</span></div>{% endif %}
+
+{% if shown_codes %}<section class="panel"><header class="panel-head"><div><h2>Kode pemulihan</h2><p class="muted" style="margin:2px 0 0">Simpan di tempat aman (cetak, atau simpan di pengelola kata sandi). Setiap kode bisa dipakai sekali bila ponsel hilang. Kode ini hanya tampil sekarang.</p></div></header>
+  <div class="sec-pad"><ol class="sec-codes">{% for code in shown_codes %}<li><code>{{ code }}</code></li>{% endfor %}</ol>
+  <div class="sec-actions"><button type="button" class="btn" data-copy="{{ shown_codes|join:' ' }}">{% icon "copy" %} Salin</button><button type="button" class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button></div></div>
+</section>{% endif %}
+
+<section class="panel"><header class="panel-head"><div><h2>Verifikasi dua langkah</h2></div>
+  <span class="pill {% if active %}pill-paid{% else %}pill-draft{% endif %}">{% if active %}Aktif{% else %}Belum aktif{% endif %}</span></header>
+<div class="sec-pad">
+{% if secret %}
+  <div class="sec-setup">
+    <div class="sec-qr" aria-label="Kode QR untuk aplikasi autentikator">{{ qr|safe }}</div>
+    <div>
+      <ol class="sec-steps">
+        <li>Pasang aplikasi autentikator di ponsel: Google Authenticator, Microsoft Authenticator atau Authy.</li>
+        <li>Di aplikasi, pilih tambah akun → pindai kode QR ini. Tidak bisa memindai? Ketik kunci: <code class="sec-key">{{ secret_spaced }}</code></li>
+        <li>Ketik 6 angka yang muncul di aplikasi.</li>
+      </ol>
+      <form method="post" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="confirm">
+        <label class="field"><span>Kode 6 angka</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus placeholder="123456"></label>
+        <button class="btn-primary">Aktifkan</button></form>
+    </div>
+  </div>
+{% elif active %}
+  <p style="margin:0 0 12px">Setiap kali masuk Anda diminta kode dari aplikasi. Sisa kode pemulihan: <b>{{ codes_left }}</b>{% if codes_left < 3 %} <span class="pill pill-overdue">buat yang baru</span>{% endif %}.</p>
+  <div class="sec-grid">
+    <form method="post" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="codes">
+      <h3>Buat kode pemulihan baru</h3>
+      <label class="field"><span>Kata sandi</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="field"><span>Kode dari aplikasi</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
+      <button class="btn">Buat kode baru</button></form>
+    <form method="post" action="" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="start">
+      <h3>Pindah ke ponsel baru</h3><p class="muted" style="margin:0">Pindai kode QR baru dengan ponsel yang baru; kode lama berlaku sampai yang baru aktif.</p>
+      <button class="btn">Pasang di ponsel baru</button></form>
+    {% if not required %}<form method="post" class="sec-form" data-confirm="Matikan verifikasi dua langkah? Masuk cukup dengan kata sandi lagi." data-confirm-ok="Matikan">{% csrf_token %}<input type="hidden" name="action" value="off">
+      <h3>Matikan</h3>
+      <label class="field"><span>Kata sandi</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="field"><span>Kode dari aplikasi</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
+      <button class="btn btn-danger">Matikan</button></form>{% endif %}
+  </div>
+{% else %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="start"><button class="btn-primary">{% icon "lock" %} Aktifkan verifikasi dua langkah</button></form>
+{% endif %}
+</div></section>
+
+{% if can_require %}<section class="panel"><header class="panel-head"><div><h2>Wajibkan untuk tim {{ merchant_store.name }}</h2>
+  <p class="muted" style="margin:2px 0 0">Pemilik, admin, manajer dan keuangan harus memakai verifikasi dua langkah. Yang belum memasangnya diminta memasang saat masuk berikutnya. Kasir dan gudang tidak diwajibkan.</p></div>
+  <span class="pill {% if merchant_store.require_two_factor %}pill-paid{% else %}pill-draft{% endif %}">{% if merchant_store.require_two_factor %}Wajib{% else %}Tidak wajib{% endif %}</span></header>
+  <div class="sec-pad"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="require"><input type="hidden" name="on" value="{% if merchant_store.require_two_factor %}0{% else %}1{% endif %}">
+    <button class="btn">{% if merchant_store.require_two_factor %}Jadikan tidak wajib{% else %}Wajibkan verifikasi dua langkah{% endif %}</button></form></div>
+</section>{% endif %}
+
+<section class="panel"><header class="panel-head"><div><h2>Riwayat masuk</h2><p class="muted" style="margin:2px 0 0">25 terakhir. Ada yang tidak Anda kenal? Ganti kata sandi dan aktifkan verifikasi dua langkah.</p></div></header>
+{% if events %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Kejadian</th><th>Alamat IP</th><th>Situs</th><th>Perangkat</th></tr></thead><tbody>
+{% for e in events %}<tr><td>{{ e.at|date:"d M Y H.i" }}</td><td>{% if e.kind == "failed" or e.kind == "code_failed" %}<span class="pill pill-overdue">{{ e.get_kind_display }}</span>{% else %}{{ e.get_kind_display }}{% endif %}</td><td>{{ e.ip|default:"-" }}</td><td>{{ e.host|default:"-" }}</td><td class="muted" title="{{ e.user_agent }}">{{ e.user_agent|truncatechars:60|default:"-" }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty-box"><b>Belum ada catatan.</b></div>{% endif %}
+</section>
+<style>
+.sec-pad{padding:14px 22px 20px}
+.sec-setup{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:start}
+.sec-qr svg{display:block;width:200px;height:200px;border:1px solid var(--ds-line,#d6e6f0);border-radius:10px;background:#fff}
+.sec-steps{margin:0 0 14px;padding-left:18px;display:grid;gap:8px}
+.sec-key{font-size:14px;letter-spacing:.04em;background:#eaf7fe;padding:2px 6px;border-radius:6px;word-break:break-all}
+.sec-form{display:grid;gap:10px;max-width:320px}.sec-form h3{margin:0;font-size:15px}
+.sec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}
+.sec-codes{columns:2;max-width:360px;margin:0 0 12px;padding-left:22px;font-size:16px;line-height:1.9}
+.sec-actions{display:flex;gap:8px}
+@media (max-width:640px){.sec-setup{grid-template-columns:1fr}}
+@media print{.pd-side,.pd-top,.sec-actions,form{display:none!important}}
+</style>
+{% endblock %}

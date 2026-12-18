@@ -1,0 +1,23 @@
+{% load static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kode verifikasi · {{ platform_name }}</title><meta name="robots" content="noindex">
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/login.css' %}"></head>
+<body class="ln"><main class="ln-wrap">
+  <div class="ln-card">
+    <div class="ln-brand"><img class="ln-logo" src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }} Accounting" width="180" height="44"></div>
+    <h1>Verifikasi dua langkah</h1>
+    <p class="ln-sub">Buka aplikasi autentikator di ponsel Anda (Google Authenticator, Microsoft Authenticator, Authy) dan ketik 6 angka untuk {{ platform_name }}.</p>
+    {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}
+      <label class="ln-field"><span>Kode 6 angka</span><span class="ln-input"><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autofocus required maxlength="12" placeholder="123456"></span></label>
+      <div class="ln-row"><span>Ponsel hilang? Ketik salah satu kode pemulihan (mis. 7KQ2-M9XD).</span></div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="ln-btn">Lanjutkan</button>
+    </form>
+    <form method="post" action="{{ logout_url }}">{% csrf_token %}<p class="ln-alt">Bukan Anda? <button type="submit" style="background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0">Keluar</button></p></form>
+  </div>
+  {% include "registration/_legal_foot.html" %}
+</main></body></html>

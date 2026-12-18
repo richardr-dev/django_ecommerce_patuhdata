@@ -86,6 +86,9 @@ MATRIX = {
     "settings.manage": ("Pengaturan", "Mengubah pengaturan toko dan pengiriman", {"admin", "manager"}),
     "billing.manage": ("Pengaturan", "Mengelola langganan dan tagihan platform", {"admin", "finance"}),
     "staff.manage": ("Pengaturan", "Mengundang staf dan mengubah peran", {"admin"}),
+    # Not an action: the roles a company's "Wajibkan verifikasi dua langkah" applies to (with the owner).
+    "security.two_factor": ("Pengaturan", "Wajib verifikasi dua langkah bila perusahaan mewajibkannya",
+        {"admin", "manager", "finance"}),
     "api.manage": ("Pengaturan", "Membuat dan mencabut kunci API integrasi", {"admin"}),
 }
 

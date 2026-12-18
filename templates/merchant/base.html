@@ -90,6 +90,7 @@
         <div class="menu-panel">
           <div class="pd-user-head"><strong>{{ request.user.username }}</strong><small>{{ merchant_role_label|default:merchant_role|title }} · {{ merchant_store.name }}</small></div>
           <a href="{% url 'merchant-billing' %}">{% icon "wallet" %}<span>Paket langganan{% if plan_term %}<small class="pd-plan-term{% if plan_term.soon or plan_term.ended %} is-soon{% endif %}">{{ plan_term.name }} · {% if plan_term.ended %}berakhir{% else %}aktif s.d.{% endif %} {{ plan_term.ends_at|date:"d M Y" }}{% if plan_term.soon %} ({{ plan_term.days_left }} hari lagi){% endif %}</small>{% endif %}</span></a>
+          <a href="{% url 'merchant-account-security' %}">{% icon "lock" %}<span>Keamanan akun</span></a>
           {% if request.user.is_superuser %}<a href="{% url 'partner-install' %}" data-no-soft>{% icon "store" %}<span>Instalasi perusahaan (partner)</span></a>{% endif %}
           <button type="button" data-density-toggle>{% icon "layers" %}<span>Tampilan rapat / nyaman</span></button>
           <button type="button" data-open-keys>{% icon "command" %}<span>Pintasan keyboard <kbd>?</kbd></span></button>

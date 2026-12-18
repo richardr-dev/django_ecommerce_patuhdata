@@ -81,6 +81,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    # A session signed in with the password waits here for the second step (apps/shops/two_factor.py).
+    "apps.shops.two_factor.TwoFactorMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.shops.middleware.StoreResolverMiddleware",
     "apps.shops.middleware.StorefrontGateMiddleware",

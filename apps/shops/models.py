@@ -54,6 +54,8 @@ class Store(models.Model):
     # longer change; a mistake is corrected by a credit note or by cancelling and issuing again. Off in the model so
     # older tests keep their editable invoices; every installed company has it on (``provisioning.install``, migration).
     lock_issued_invoices = models.BooleanField(default=False, verbose_name="Kunci invoice setelah terbit")
+    # Owner, admin, manager and finance must sign in with a second step (apps/shops/two_factor.py); checked at sign-in.
+    require_two_factor = models.BooleanField(default=False, verbose_name="Wajibkan verifikasi dua langkah")
     # How many days before today an invoice may be dated by someone without ``sales.backdate``; empty = no limit
     # (model default, so older tests stay as they were; 7 for every installed company).
     invoice_backdate_days = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -556,3 +558,36 @@ class PlatformLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise AuditImmutable("Riwayat platform tidak boleh dihapus.")
+
+
+class TwoFactor(models.Model):
+    """A person's second sign-in step (2026-12-18): a TOTP key for an authenticator app (Google Authenticator,
+    Microsoft Authenticator, Authy…), kept encrypted, and one-time recovery codes kept as SHA-256 hashes. A row
+    without ``confirmed_at`` is a key being set up and does not count."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="two_factor")
+    secret = models.TextField()                                  # encrypted (apps.integrations.secrets)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    last_step = models.BigIntegerField(default=0)                # the newest 30-second step used: never twice
+    recovery_codes = models.JSONField(default=list)              # sha256 hex of each unused code
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def active(self):
+        return self.confirmed_at is not None
+
+
+class SignInEvent(models.Model):
+    """Every sign-in and failed attempt, for the person's own Keamanan akun page."""
+    PASSWORD, CODE, RECOVERY, FAILED, CODE_FAILED = "password", "code", "recovery", "failed", "code_failed"
+    KINDS = [(PASSWORD, "Masuk"), (CODE, "Masuk dengan kode"), (RECOVERY, "Masuk dengan kode pemulihan"),
+        (FAILED, "Kata sandi salah"), (CODE_FAILED, "Kode salah")]
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.CASCADE, related_name="sign_ins")
+    username = models.CharField(max_length=150, blank=True)
+    kind = models.CharField(max_length=12, choices=KINDS)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    ip = models.CharField(max_length=64, blank=True)
+    host = models.CharField(max_length=120, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "-at"])]

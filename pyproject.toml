@@ -18,6 +18,7 @@ dependencies = [
   "whitenoise>=6.8,<7",
   "openpyxl>=3.1,<4",
   "weasyprint>=60,<71",
+  "segno>=1.6,<2",
 ]
 
 [project.optional-dependencies]

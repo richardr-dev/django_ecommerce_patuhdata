@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2567 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2572 tests, 2026-12-18; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -1651,6 +1651,22 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   The sidebar hides the rest and Beranda (and the short/full switch), Buat baru drops closed entries, and **the
   topbar search lists only results whose page opens** (`page_visible`: menu, sites and the role's REFUSED links; it
   had no role filter before). The owner, a superuser and one's own account are never limited.
+- **Verifikasi dua langkah** (2026-12-18, back-office improvement 1, user: "continue these"; `apps/shops/two_factor.py`,
+  `security_views.py`, models `TwoFactor` / `SignInEvent`, `Store.require_two_factor` (migration `shops/0049`), page
+  Keamanan akun `/books/akun/keamanan/` `merchant-account-security` (account menu), code page `/login/verifikasi/`
+  `two-factor-verify` (`registration/two_factor.html`); dependency `segno` for the QR; tests `tests/test_two_factor.py`).
+  TOTP written here (RFC 6238 vectors pinned: SHA-1, 6 digits, 30 s, ±1 step), key encrypted with
+  `integrations.secrets`, a step never used twice (`last_step`), ten one-time recovery codes kept as SHA-256. Enforced
+  for **every** way of signing in (back office, kasir, `/platform-admin/`, invite link): the `user_logged_in` signal sets
+  `session["tf_pending"]` when the account has it, and `TwoFactorMiddleware` (after MessageMiddleware) lets that session
+  open only `OPEN_WHILE_PENDING` (code page, sign-outs, static) until the code; five wrong codes sign out. A company's
+  "Wajibkan" (owner or every-site admin, only with their own two-step on; audit `security.two_factor_required` /
+  `_optional`) applies to the owner and `roles("security.two_factor")` (admin, manager, finance; cashier and warehouse
+  never): `session["tf_setup"]` at sign-in sends their `/books/` pages to Keamanan akun until set up, and they cannot
+  switch it off. Both flags are decided at sign-in (no query per page), so the requirement reaches people at their next
+  sign-in. Turning off or new recovery codes need password + code. Staf & akses "Reset dua langkah" (lost phone; only
+  where the owner may set the password, `may_set_password`; audit `staff.two_factor_reset`). Every sign-in, failed
+  password (`user_login_failed`) and failed code is a `SignInEvent` (IP, host, device), last 25 on Keamanan akun.
 - **The owner sets a staff password** (2026-12-13, user: "add the password so that the owner can add the password";
   `staff_views.may_set_password` / `set_staff_password`, tests `tests/test_staff_passwords.py`): Undang staf has an
   optional "Kata sandi" (filled: the account gets it at once, no invite link; empty: the invite link as before), and

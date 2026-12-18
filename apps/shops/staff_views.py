@@ -225,7 +225,11 @@ def _staff_rows(store):
     from apps.shops import staff_menus
     staff = list(store.staff_members.select_related("user", "outlet").prefetch_related("sites").order_by(
         "user__first_name", "user__username"))
+    from .models import TwoFactor
+    with_two_step = set(TwoFactor.objects.filter(user__in=[m.user_id for m in staff], confirmed_at__isnull=False)
+        .values_list("user_id", flat=True))
     for member in staff:
+        member.two_factor = member.user_id in with_two_step
         chosen = set(member.menu)
         member.menu_groups = [{"label": group["label"], "links": [(key, label, bool(chosen & set(key.split())))
             for key, label in group["links"]]} for group in staff_menus.choices(store, member.role)]
@@ -297,6 +301,18 @@ def merchant_staff_update(request, staff_id):
         else:
             messages.success(request, f"Kata sandi {member.user.get_full_name() or member.user.username} disimpan. "
                 f"Ia masuk dengan {member.user.username}.")
+    elif request.POST.get("action") == "two_factor_reset":
+        # A lost phone: the owner (or an every-site admin) clears the second step of an account that is this
+        # company's alone; the person sets it up again at the next sign-in when the company requires it.
+        if member.user_id == request.user.id or not may_set_password(store, member.user):
+            messages.error(request, "Verifikasi dua langkah akun ini hanya bisa diatur oleh orangnya sendiri.")
+        else:
+            from . import two_factor
+            two_factor.turn_off(member.user)
+            AuditLog.objects.create(store=store, actor=request.user, action="staff.two_factor_reset",
+                object_type="User", object_id=str(member.user_id), details={})
+            messages.success(request, f"Verifikasi dua langkah {member.user.get_full_name() or member.user.username} "
+                "direset. Ia masuk dengan kata sandi lalu memasang aplikasi lagi.")
     elif request.POST.get("action") == "menu":
         from apps.shops import staff_menus
         keys = [] if request.POST.get("all") else request.POST.getlist("menu")

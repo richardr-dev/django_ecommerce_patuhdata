@@ -17,7 +17,7 @@ from apps.shops.tenancy import _base, platform_url
 SELLING = re.compile(r"^/(kasir/.*|books/pos/\d+/(open|sell)/)$")
 # Also served there: what a register's pages link to, and what every page needs.
 ALSO = re.compile(r"^/(struk/.+|books/pos/shift/\d+/.*|books/pos/receipt/[0-9a-f-]+/.*|static/.*|media/.*|"
-    r"favicon\.ico|robots\.txt|healthz/|internal/tls-ask/)$")
+    r"favicon\.ico|robots\.txt|healthz/|internal/tls-ask/|login/verifikasi/)$")
 
 
 def pos_host():
