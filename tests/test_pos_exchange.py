@@ -151,6 +151,7 @@ class ExchangeAtTheRegisterTests(PosBase):
             fetch_redirect_response=False)
         receipt = self.client.get(reverse("merchant-pos-receipt", args=[new.pk]))
         self.assertContains(receipt, f"Tukar barang dari struk {self.sale.number}")
+        self.assertContains(receipt, f"Barang ditukar: struk {new.number}.")           # the message shows here
         self.assertContains(receipt, "Barang ditukar")
         shift = self.client.get(reverse("merchant-pos-shift", args=[self.shift.pk]))
         self.assertContains(shift, "tukar")

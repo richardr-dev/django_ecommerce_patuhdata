@@ -11,8 +11,11 @@ hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
 .bar{display:flex;gap:8px;justify-content:center;margin:14px auto;width:302px;max-width:100%}
 .bar button,.bar a{border:0;border-radius:999px;padding:9px 18px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;background:#0b6fb8;color:#fff;text-decoration:none}
 .bar a{background:#eaf7fe;color:#0b6fb8}
-@media print{body{background:#fff}.r{box-shadow:none;border-radius:0;margin:0;width:100%;padding:0 2mm}.bar{display:none}@page{size:80mm auto;margin:3mm}}
+.note-bar{width:302px;max-width:100%;margin:16px auto 0}.note{border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;background:#eaf7fe;color:#095f9e;border:1px solid #bfe8fb}
+.note-error{background:#ffebeb;color:#c92a2a;border-color:#f5c2c2}
+@media print{.note-bar{display:none}body{background:#fff}.r{box-shadow:none;border-radius:0;margin:0;width:100%;padding:0 2mm}.bar{display:none}@page{size:80mm auto;margin:3mm}}
 </style></head><body>
+{% if not public and messages %}<div class="note-bar">{% for m in messages %}<div class="note note-{{ m.tags }}">{{ m }}</div>{% endfor %}</div>{% endif %}
 <div class="r">
   <div class="c">{% if b.logo_url %}<img class="logo" src="{{ b.logo_url }}" alt="">{% endif %}<h1>{{ b.name }}</h1>
     <div class="m">{{ register.outlet.name }}{% if register.outlet.address %}<br>{{ register.outlet.address }}{% endif %}{% if register.outlet.phone %}<br>{{ register.outlet.phone }}{% endif %}</div>
