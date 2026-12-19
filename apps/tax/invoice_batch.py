@@ -103,6 +103,7 @@ class Planned:
     sample: bool = False                           # Status Sample: goods given away, a Penyesuaian stok, no invoice
     sample_ref: str = ""                           # its No. Pesanan, kept in the penyesuaian so it is made once
     catalog_priced: list = field(default_factory=list)   # indexes of lines priced from the catalog (no price in file)
+    price_basis: dict = field(default_factory=dict)      # index -> where that price came from (mitra, list, retail)
 
     @property
     def marketplace(self):
@@ -179,8 +180,9 @@ def _looks_like_sku(text):
         and any(ch.isdigit() or ch in "-_./" for ch in text))
 
 
-def _line(text, qty, price, discount, *, products, customer):
-    """One line from its typed cells: ``(line, error)``."""
+def _line(text, qty, price, discount, *, products, customer, partner=None):
+    """One line from its typed cells: ``(line, error)``. Without a price a mitra's sale takes the mitra's price
+    (as "Jual ke mitra" on the invoice form), else the customer's price list, else retail."""
     text = (text or "").strip()
     product, variant = products.get(text.lower()), None
     if isinstance(product, ProductVariant):
@@ -190,13 +192,19 @@ def _line(text, qty, price, discount, *, products, customer):
     qty_value = parse_amount(qty) if (qty or "").strip() else Decimal(1)
     if qty_value is None or qty_value <= 0:
         return None, f"jumlah “{qty}” tidak terbaca"
+    basis = ""
     if (price or "").strip():
         unit_price = parse_amount(price)
         if unit_price is None:
             return None, f"harga “{price}” tidak terbaca"
     elif product is not None:
-        listed = customer_price(customer, product, variant)   # None: the list says nothing, sell at retail
-        unit_price = Decimal(listed if listed is not None else (variant.effective_price if variant else product.price))
+        from apps.settlements.pricing import partner_price
+        listed, basis = partner_price(partner, product, variant), f"Harga mitra {getattr(partner, 'name', '')}"
+        if listed is None:
+            listed, basis = customer_price(customer, product, variant), "Daftar harga pelanggan"
+        if listed is None:   # the lists say nothing: sell at retail
+            listed, basis = (variant.effective_price if variant else product.price), "Harga jual"
+        unit_price = Decimal(listed)
     elif _looks_like_sku(text):
         return None, (f"SKU “{text}” belum ada di katalog: cocokkan di daftar “SKU belum dikenal” di bawah, "
             "atau tambahkan produknya")
@@ -211,7 +219,7 @@ def _line(text, qty, price, discount, *, products, customer):
     if line_discount is None:
         return None, f"diskon “{discount}” tidak terbaca"
     return {"product": product, "variant": variant, "description": "" if product else text, "qty": qty_value,
-        "unit_price": unit_price, "discount": line_discount}, ""
+        "unit_price": unit_price, "discount": line_discount, "_basis": basis}, ""
 
 
 def _price(store, planned, *, inclusive):
@@ -314,7 +322,8 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
         if not item:
             planned.errors.append(f"baris {number}: isi barang (SKU) atau nama jasa")
             continue
-        line, error = _line(item, qty, price, discount, products=products, customer=planned.customer)
+        line, error = _line(item, qty, price, discount, products=products, customer=planned.customer,
+            partner=planned.partner)
         planned.priced += int(bool((price or "").strip()))
         if not error and net:
             line["_net"] = _fee(net, "penjualan bersih", planned, number)
@@ -327,7 +336,9 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
         else:
             if kind == RETURN:
                 planned.returned.append(len(planned.lines))
+            basis = line.pop("_basis", "")
             if not (price or "").strip() and line.get("product"):
+                planned.price_basis[len(planned.lines)] = basis
                 planned.catalog_priced.append(len(planned.lines))
             planned.lines.append(line)
     found = [plans[key] for key in order]
@@ -350,6 +361,7 @@ def for_customers(store, customers, *, items, issued_on, due_date=None, referenc
             if error:
                 planned.errors.append(error)
             else:
+                line.pop("_basis", None)
                 planned.lines.append(line)
         found.append(planned)
     _finish(store, found, inclusive=inclusive)
@@ -627,8 +639,8 @@ def leave_bad(plans):
 
 
 def price_rows(plans):
-    """The catalog prices the run will use where the file has no price, one row per SKU: ``[{"sku", "name",
-    "product_id", "qty", "low", "high", "value"}]``, biggest value first. Shown before Buat, because a wrong
+    """The catalog prices the run will use where the file has no price, one row per SKU and price basis (mitra
+    price, customer's list, retail): ``[{"sku", "basis", "name", "product_id", "qty", "low", "high", "value"}]``, biggest value first. Shown before Buat, because a wrong
     catalog price would otherwise end up on every invoice of the file."""
     rows = {}
     for planned in plans:
@@ -641,9 +653,10 @@ def price_rows(plans):
             product, variant = line.get("product"), line.get("variant")
             if product is None:
                 continue
-            key = ("v", variant.pk) if variant else ("p", product.pk)
+            basis = planned.price_basis.get(index, "")
+            key = ("v", variant.pk, basis) if variant else ("p", product.pk, basis)
             price = Decimal(line["unit_price"])
-            row = rows.setdefault(key, {"sku": (variant.sku if variant else product.sku),
+            row = rows.setdefault(key, {"sku": (variant.sku if variant else product.sku), "basis": basis,
                 "name": product.name + (f" · {variant.name}" if variant else ""), "product_id": product.pk,
                 "qty": ZERO, "low": price, "high": price, "value": ZERO})
             row["qty"] += Decimal(line["qty"])

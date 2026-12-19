@@ -14,6 +14,7 @@ from django.urls import reverse
 from test_sales_docs import Base
 
 from apps.catalog.models import InventoryLevel, Product
+from apps.settlements.models import ConsignmentPartner, PartnerProductPrice
 from apps.shops.models import StoreStaff
 from apps.tax import invoice_batch as batch
 from apps.tax.models import Invoice, InvoiceBatchJob
@@ -145,3 +146,21 @@ class PartialImportTests(Base):
         self.assertEqual(list(Invoice.objects.values_list("order__external_order_id", flat=True)), ["A"])
         Product.objects.filter(store=self.store, sku="M2602-40").update(cost_price=D(200_000))
         self.assertContains(self.post(rows), "Buat 1 invoice")
+
+    def test_a_mitra_sale_without_a_price_takes_the_mitra_price(self):
+        """FUFUFAFA's sheet has no Penjualan; its mitra ABShop's orders were priced at retail. Like "Jual ke mitra"
+        on the invoice form, a mitra's sale takes the mitra's own price, else the product's Harga mitra."""
+        partner = ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+        PartnerProductPrice.objects.create(partner=partner, product=self.kabel, price=D(70_000))
+        Product.objects.filter(pk=self.lampu.pk).update(ab_shop_price=D(35_000))
+        rows = "A;Budi;;;KBL;2;\nA;Budi;;;LMP;1;\nB;Sari;;;KBL;1;\nC;Rina;;;KBL;1;\n"
+        rows = rows.replace("A;Budi;;;KBL;2;", "A;Budi;;;KBL;2;;;;;Shopee ABShop").replace(
+            "A;Budi;;;LMP;1;", "A;Budi;;;LMP;1;;;;;Shopee ABShop").replace("C;Rina;;;KBL;1;", "C;Rina;;;KBL;1;;;;;TV AB Shop")
+        plans = {p.reference: p for p in batch.parse_paste(self.store, rows)}
+        self.assertEqual([D(line["unit_price"]) for line in plans["A"].lines], [D(70_000), D(35_000)])
+        self.assertEqual(D(plans["B"].lines[0]["unit_price"]), D(100_000))       # no mitra: retail
+        self.assertEqual(D(plans["C"].lines[0]["unit_price"]), D(70_000))        # "AB Shop" spelled apart
+        prices = {(r["sku"], r["basis"]): r["high"] for r in batch.price_rows(plans.values())}
+        self.assertEqual(prices, {("KBL", "Harga mitra ABShop"): D(70_000), ("LMP", "Harga mitra ABShop"): D(35_000),
+            ("KBL", "Harga jual"): D(100_000)})
+        self.assertContains(self.post(rows), "Harga mitra ABShop")
