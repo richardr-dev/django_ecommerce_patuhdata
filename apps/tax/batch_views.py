@@ -32,11 +32,16 @@ def _skipped(post):
     return tuple(post.getlist("channel_off"))
 
 
+def _dates(post):
+    """The "Tanggal yang diimpor" range (either end may be empty)."""
+    return parse_date(post.get("date_from", "")), parse_date(post.get("date_to", ""))
+
+
 def _plan(store, post, mode, status_map=None):
     inclusive = post.get("prices_include_tax") == "1"
     if mode == "tempel":
         return batch.parse_paste(store, post.get("rows", ""), inclusive=inclusive, status_map=status_map,
-            skip_channels=_skipped(post))
+            skip_channels=_skipped(post), dates=_dates(post))
     ids = [value for value in post.getlist("customer[]") if value]
     customers = list(Customer.objects.filter(store=store, pk__in=ids).order_by("name")) if ids else []
     if not customers:
@@ -100,13 +105,23 @@ def merchant_invoice_batch(request):
         status_choice.remember(request.user, store, status_choice.SHEET_KIND, posted)
         status_map.update(posted)
     if post is not None and post.get("action") == "aliases":
-        # Unknown SKUs matched to catalog items: remembered for this and every later file, then checked again.
-        pairs = [(post.get(f"alias_from_{n}", ""), post.get(f"alias_to_{n}", "")) for n in range(500)
-            if f"alias_from_{n}" in post]
+        # Unknown SKUs matched to catalog items (remembered for this and every later file) or added as new
+        # products, then checked again. A row with a catalog SKU is matched; its new-product boxes are ignored.
+        numbers = [n for n in range(500) if f"alias_from_{n}" in post]
+        pairs = [(post.get(f"alias_from_{n}", ""), post.get(f"alias_to_{n}", "")) for n in numbers]
+        new = [(post.get(f"alias_from_{n}", ""), post.get(f"new_name_{n}", ""), post.get(f"new_price_{n}", ""),
+            post.get(f"new_cost_{n}", "")) for n in numbers if not post.get(f"alias_to_{n}", "").strip()]
         try:
+            if any(name.strip() for _code, name, *_rest in new) and not can(request.user, store, "catalog.edit"):
+                raise InvoiceError("Anda belum boleh menambah produk; minta admin menambahkannya di Produk.")
             saved = batch.save_aliases(store, pairs, actor=request.user)
+            made = batch.add_products(store, new, actor=request.user)
             if saved:
                 messages.success(request, f"{saved} SKU dicocokkan dan diingat untuk file berikutnya.")
+            if made:
+                messages.success(request, f"{len(made)} produk baru ditambahkan: "
+                    + ", ".join(p.sku for p in made[:8]) + (" dan lainnya." if len(made) > 8 else ".")
+                    + " Stoknya 0: terima barang dulu, atau izinkan stok minus.")
         except InvoiceError as exc:
             messages.error(request, str(exc))
         post = post.copy()
@@ -124,7 +139,7 @@ def merchant_invoice_batch(request):
             post = post.copy()
             post.setlist("channel_off", off)
             post["channels_seen"] = "1"
-            if post.get("action") == "create":
+            if post.get("action") in ("create", "create_ready"):
                 post["action"] = "preview"     # show what was left out before anything is made
     if post is not None:
         try:
@@ -137,9 +152,11 @@ def merchant_invoice_batch(request):
             warehouse = _warehouse(store, post.get("warehouse"))
             stock = batch.stock_check(store, plans, actor=request.user, warehouse=warehouse)
             unknown = batch.unknown_rows(store, plans)
+            if post.get("action") == "create_ready":
+                batch.leave_bad(plans)      # "Buat yang siap": the orders to fix wait for the next upload
         except InvoiceError as exc:
             error = str(exc)
-        if plans is not None and not error and post.get("action") == "create":
+        if plans is not None and not error and post.get("action") in ("create", "create_ready"):
             idem = post.get("idem", "")
             earlier = idempotency.claim(store, SCOPE, idem)
             if earlier is not None:
@@ -156,6 +173,8 @@ def merchant_invoice_batch(request):
                         "inclusive": post.get("prices_include_tax") == "1", "status_map": status_map,
                         "credit_check": not override, "warehouse": post.get("warehouse") or None,
                         "skip_channels": list(_skipped(post)),
+                        "dates": [d.isoformat() if d else None for d in _dates(post)],
+                        "skip_bad": post.get("action") == "create_ready",
                         "cost_account": post.get("cost_account") or None,
                         "paid_account": post.get("paid_account") or None,
                         "show_in_orders": post.get("show_in_orders") == "1"})
@@ -198,6 +217,8 @@ def merchant_invoice_batch(request):
         modes=MODES, mode=mode, plans=plans, file_notes=file_notes, file_problems=file_problems, summary=batch.summary(plans) if plans else None,
         channel_rows=channel_rows, skipped_channel=batch.SKIPPED_CHANNEL, from_order_file=batch.FROM_ORDER_FILE,
         stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
+        may_add_products=can(request.user, store, "catalog.edit"), price_rows=batch.price_rows(plans or []),
+        out_of_range=batch.OUT_OF_RANGE, left_to_fix=batch.LEFT_TO_FIX,
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),
             status_map) if post is not None and mode == "tempel" else [],
         status_choices=status_choice.SHEET,

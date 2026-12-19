@@ -52,7 +52,10 @@
     </details>
     {% if file_notes %}<section class="panel ib-notes"><header><div><h2>Catatan dari file Anda</h2><p>Bukan kesalahan: cara baris-baris ini dibaca.</p></div></header>
       <ul class="ib-help">{% for note in file_notes %}<li>{{ note }}</li>{% endfor %}</ul></section>{% endif %}
-    {% if status_rows or channel_rows %}<section class="panel ib-choices"><header><div><h2>Pilihan untuk file ini</h2><p>Sudah diisi sesuai tebakan sistem. Ubah bila perlu, lalu tekan Periksa.</p></div></header>
+    {% if status_rows or channel_rows or post.rows %}<section class="panel ib-choices"><header><div><h2>Pilihan untuk file ini</h2><p>Sudah diisi sesuai tebakan sistem. Ubah bila perlu, lalu tekan Periksa.</p></div></header>
+      <fieldset class="field ib-dates" style="border:0;padding:0;margin-top:4px"><legend style="font-weight:600">Tanggal yang diimpor</legend>
+        <p class="dp-help" style="margin:2px 0 8px">{% if summary.first_date %}File berisi penjualan {{ summary.first_date|date:"d M Y" }} sampai {{ summary.last_date|date:"d M Y" }}. {% endif %}Kosongkan untuk mengimpor semuanya, atau batasi, misalnya sampai akhir Oktober. Pesanan di luar tanggal ini dilewati.</p>
+        <div class="bb-range"><label class="field"><span>Dari</span><input type="date" name="date_from" value="{{ post.date_from }}"></label><label class="field"><span>Sampai</span><input type="date" name="date_to" value="{{ post.date_to }}"></label></div></fieldset>
         {% if status_rows %}<div class="field" style="margin-top:4px"><span style="font-weight:600">Status di file</span>
         {% include "merchant/_import_status_map.html" with rows=status_rows choices=status_choices kind="sheet" problems=None picked=True %}</div>{% endif %}
       {% if channel_rows %}<fieldset class="field ib-channels" style="margin-top:8px;border:0;padding:0"><legend style="font-weight:600">Saluran yang diimpor dari file ini</legend><input type="hidden" name="channels_seen" value="1">
@@ -112,6 +115,7 @@
       <div><span>Invoice</span><b>{{ summary.count }}</b></div>
       <div><span>Siap dibuat</span><b>{{ summary.ready }}</b></div>
       {% if summary.bad %}<div class="bad"><span>Perlu diperbaiki</span><b>{{ summary.bad }}</b></div>{% endif %}
+      {% if summary.out_of_range %}<div><span>Di luar tanggal dipilih</span><b>{{ summary.out_of_range }}</b></div>{% endif %}
       <div class="total"><span>Total tagihan</span><b>{{ summary.total|rp }}</b></div>
       {% if summary.returns %}<div><span>Retur (nota kredit)</span><b>{{ summary.returns }} · −{{ summary.returned_total|rp }}</b></div>{% endif %}
       {% if summary.shipping_cost %}<div><span>Biaya ongkir dibayar</span><b>{{ summary.shipping_cost|rp }}</b></div>{% endif %}
@@ -122,19 +126,34 @@
     <button class="btn{% if not summary or summary.bad %}-primary{% endif %}" name="action" value="preview" id="ib-check">{% icon "search" %} Periksa</button>
     {% if summary and not summary.bad and summary.count or summary and not summary.bad and summary.samples %}<button class="btn-primary" name="action" value="create" data-confirm="Buat {{ summary.count }} invoice dengan total {{ summary.total|rp }}?{% if summary.samples %} {{ summary.samples }} sampel dicatat sebagai Penyesuaian stok.{% endif %}{% if summary.new_customers %} {{ summary.new_customers|length }} pelanggan baru ditambahkan.{% endif %}" data-confirm-ok="Buat" data-confirm-tone="neutral" id="ib-make">{% icon "check" %} Buat {{ summary.count }} invoice{% if summary.samples %} &amp; {{ summary.samples }} sampel{% endif %}{% if summary.count > direct_limit %} (bertahap){% endif %}</button>
     <p class="dp-help" id="ib-stale" hidden>Isian berubah: periksa lagi sebelum membuat invoice.</p>{% endif %}
+    {% if summary and summary.bad and summary.ready %}<button class="btn" name="action" value="create_ready" data-confirm="Buat {{ summary.ready }} invoice yang siap{% if summary.samples %} dan {{ summary.samples }} sampel{% endif %}? {{ summary.bad }} pesanan yang perlu diperbaiki dilewati dulu. Setelah diperbaiki, unggah file yang sama lagi: yang sudah dibuat tidak dibuat dua kali." data-confirm-ok="Buat yang siap" data-confirm-tone="neutral" id="ib-make-ready">{% icon "check" %} Buat {{ summary.ready }} yang siap, lewati {{ summary.bad }}{% if summary.ready > direct_limit %} (bertahap){% endif %}</button>
+    <p class="dp-help">Yang perlu diperbaiki dibuat nanti: perbaiki di Excel, lalu unggah file yang sama lagi.</p>{% endif %}
   </aside>
 </form>
 
 {% if unknown %}
 <section class="panel" id="ib-unknown">
-  <header><div><h2>SKU belum dikenal ({{ unknown|length }})</h2><p>Kode di file ini tidak ada di Produk. Samakan dengan SKU di katalog (diingat untuk file berikutnya), atau tambahkan produknya dulu.</p></div>
+  <header><div><h2>SKU belum dikenal ({{ unknown|length }})</h2><p>Kode di file ini tidak ada di Produk. Samakan dengan SKU di katalog (diingat untuk file berikutnya){% if may_add_products %}, atau isi nama dan harga jual untuk menambahkannya sebagai produk baru (stok 0: terima barang dulu, atau izinkan stok minus){% else %}, atau minta admin menambahkan produknya{% endif %}.</p></div>
     <a class="btn" href="{% url 'merchant-product-import' %}">{% icon "upload" %} Impor produk</a></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU di file</th><th class="num">Baris</th><th>Samakan dengan SKU katalog</th></tr></thead><tbody>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU di file</th><th class="num">Baris</th><th>Samakan dengan SKU katalog</th>{% if may_add_products %}<th>atau produk baru: nama</th><th class="num">Harga jual</th><th class="num">Harga pokok</th>{% endif %}</tr></thead><tbody>
   {% for u in unknown %}<tr><td><b>{{ u.code }}</b><input type="hidden" name="alias_from_{{ forloop.counter0 }}" value="{{ u.code }}" form="ib-form"></td><td class="num">{{ u.rows }}</td>
-    <td data-no-row><input name="alias_to_{{ forloop.counter0 }}" value="{{ u.suggested }}" list="ib-catalog" form="ib-form" autocomplete="off" placeholder="ketik SKU atau nama" aria-label="SKU katalog untuk {{ u.code }}">{% if u.suggested %} <span class="pill pill-info">saran</span>{% endif %}</td></tr>{% endfor %}
+    <td data-no-row><input name="alias_to_{{ forloop.counter0 }}" value="{{ u.suggested }}" list="ib-catalog" form="ib-form" autocomplete="off" placeholder="ketik SKU atau nama" aria-label="SKU katalog untuk {{ u.code }}">{% if u.suggested %} <span class="pill pill-info">saran</span>{% endif %}</td>
+    {% if may_add_products %}<td data-no-row><input name="new_name_{{ forloop.counter0 }}" form="ib-form" maxlength="200" placeholder="nama produk" aria-label="Nama produk baru untuk {{ u.code }}"></td>
+    <td data-no-row class="num"><input name="new_price_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="wajib" aria-label="Harga jual {{ u.code }}" style="max-width:130px"></td>
+    <td data-no-row class="num"><input name="new_cost_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="opsional" aria-label="Harga pokok {{ u.code }}" style="max-width:130px"></td>{% endif %}</tr>{% endfor %}
   </tbody></table></div>
   <datalist id="ib-catalog">{% for sku, label in catalog_codes %}<option value="{{ sku }}">{{ label }}</option>{% endfor %}</datalist>
-  <footer><button class="btn-primary" name="action" value="aliases" form="ib-form">{% icon "check" %} Simpan pencocokan dan periksa lagi</button></footer>
+  <footer><button class="btn-primary" name="action" value="aliases" form="ib-form">{% icon "check" %} Simpan{% if may_add_products %} pencocokan &amp; produk baru{% else %} pencocokan{% endif %}, lalu periksa lagi</button></footer>
+</section>
+{% endif %}
+
+{% if price_rows %}
+<section class="panel" id="ib-prices">
+  <header><div><h2>Harga dari katalog ({{ price_rows|length }} SKU)</h2><p>Baris ini tidak punya kolom penjualan di file, jadi harganya diambil dari harga jual produk (atau daftar harga pelanggan). Periksa sebelum membuat invoice: harga yang salah akan ikut ke setiap invoice. Ubah harganya di produk, lalu tekan Periksa lagi.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU</th><th>Barang</th><th class="num">Unit</th><th class="num">Harga dipakai</th><th class="num">Nilai</th></tr></thead><tbody>
+  {% for r in price_rows %}<tr><td><a href="{% url 'merchant-entity-edit' 'products' r.product_id %}" target="_blank" rel="noopener">{{ r.sku }}</a></td><td>{{ r.name }}</td><td class="num">{{ r.qty|floatformat:"-2" }}</td>
+    <td class="num">{% if r.high == 0 %}<span class="pill pill-overdue">{{ r.high|rp }}</span>{% elif r.low == r.high %}{{ r.low|rp }}{% else %}{{ r.low|rp }} – {{ r.high|rp }}{% endif %}</td><td class="num">{{ r.value|rp }}</td></tr>{% endfor %}
+  </tbody></table></div>
 </section>
 {% endif %}
 
@@ -150,7 +169,7 @@
 
 {% if plans %}
 <section class="panel">
-  <header><div><h2>Pratinjau</h2><p>{% if summary.replaced %}{{ summary.replaced }} no. pesanan sudah punya invoice dengan isi lain: invoice lamanya dibatalkan dan diganti isi baru saat Anda menekan Buat. {% endif %}{% if summary.from_files %}{{ summary.from_files }} pesanan sudah masuk dari file pesanan marketplace dan dilewati (penjualannya tidak dicatat dua kali). {% endif %}{% if summary.skipped_channel %}{{ summary.skipped_channel }} pesanan dari saluran yang tidak dicentang dilewati. {% endif %}{% if summary.invoiced %}{{ summary.invoiced }} pesanan sudah punya invoice dan dilewati{% if summary.locked %} ({{ summary.locked|length }} tidak bisa diganti, lihat alasannya){% endif %}. {% endif %}{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi. Tidak ada invoice yang dibuat sebelum semuanya benar.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
+  <header><div><h2>Pratinjau</h2><p>{% if summary.replaced %}{{ summary.replaced }} no. pesanan sudah punya invoice dengan isi lain: invoice lamanya dibatalkan dan diganti isi baru saat Anda menekan Buat. {% endif %}{% if summary.from_files %}{{ summary.from_files }} pesanan sudah masuk dari file pesanan marketplace dan dilewati (penjualannya tidak dicatat dua kali). {% endif %}{% if summary.skipped_channel %}{{ summary.skipped_channel }} pesanan dari saluran yang tidak dicentang dilewati. {% endif %}{% if summary.out_of_range %}{{ summary.out_of_range }} pesanan di luar tanggal yang dipilih dilewati. {% endif %}{% if summary.invoiced %}{{ summary.invoiced }} pesanan sudah punya invoice dan dilewati{% if summary.locked %} ({{ summary.locked|length }} tidak bisa diganti, lihat alasannya){% endif %}. {% endif %}{% if summary.bad %}Perbaiki baris yang ditandai, lalu periksa lagi{% if summary.ready %}, atau tekan "Buat {{ summary.ready }} yang siap" dan buat sisanya nanti dengan mengunggah file yang sama setelah diperbaiki{% endif %}.{% else %}Semua invoice siap. Tekan "Buat {{ summary.count }} invoice" untuk membuatnya.{% endif %}</p></div></header>
   <div class="scroll-x"><table class="tbl">
     <thead><tr><th>Ref</th><th>Pelanggan</th><th>Tanggal</th><th>Jatuh tempo</th><th>Isi</th><th class="num">DPP</th><th class="num">PPN</th><th class="num">Total</th><th>Status</th></tr></thead>
     <tbody>{% for p in plans %}<tr>
@@ -162,7 +181,7 @@
       <td class="num">{% if p.ok and not p.existing and not p.sample %}{{ p.subtotal|rp }}{% endif %}</td>
       <td class="num">{% if p.ok and not p.existing and not p.sample %}{{ p.tax|rp }}{% endif %}</td>
       <td class="num"><b>{% if p.ok and not p.existing and not p.sample %}{{ p.total|rp }}{% endif %}</b></td>
-      <td>{% if p.sample and p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">Sampel ini sudah dicatat di {{ p.existing }}; dilewati.</div>{% elif p.sample and p.ok %}<span class="pill pill-info">sampel</span><div class="ib-item">Tanpa invoice: stok keluar sebagai Penyesuaian stok (biaya sampel &amp; promosi).</div>{% elif p.keep_reason == skipped_channel %}<span class="pill pill-draft">dilewati</span><div class="ib-item">Saluran ini tidak dicentang.</div>{% elif p.keep_reason == from_order_file %}<span class="pill pill-draft">dari file pesanan</span><div class="ib-item">Sudah masuk dari file pesanan marketplace{% if p.existing != "-" %} ({{ p.existing }}){% endif %}; dilewati agar tidak tercatat dua kali.</div>{% elif p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">{% if p.keep_reason == "isinya sama" %}Sama dengan {{ p.existing }}; dilewati.{% else %}Sudah diinvoice di {{ p.existing }} dan tidak diganti: {{ p.keep_reason }}.{% endif %}</div>{% elif p.ok and p.replaces %}<span class="pill pill-partial">ganti</span><div class="ib-item">Menggantikan {{ p.replaces.number }} (dibatalkan saat Buat; pembeli, barang dan jumlah mengikuti file).</div>{% elif p.ok %}<span class="pill pill-paid">siap</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% endif %}</td>
+      <td>{% if p.sample and p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">Sampel ini sudah dicatat di {{ p.existing }}; dilewati.</div>{% elif p.sample and p.ok %}<span class="pill pill-info">sampel</span><div class="ib-item">Tanpa invoice: stok keluar sebagai Penyesuaian stok (biaya sampel &amp; promosi).</div>{% elif p.keep_reason == skipped_channel %}<span class="pill pill-draft">dilewati</span><div class="ib-item">Saluran ini tidak dicentang.</div>{% elif p.keep_reason == out_of_range %}<span class="pill pill-draft">dilewati</span><div class="ib-item">Di luar tanggal yang dipilih.</div>{% elif p.keep_reason == left_to_fix %}<span class="pill pill-overdue">nanti</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% elif p.keep_reason == from_order_file %}<span class="pill pill-draft">dari file pesanan</span><div class="ib-item">Sudah masuk dari file pesanan marketplace{% if p.existing != "-" %} ({{ p.existing }}){% endif %}; dilewati agar tidak tercatat dua kali.</div>{% elif p.existing %}<span class="pill pill-draft">sudah ada</span><div class="ib-item">{% if p.keep_reason == "isinya sama" %}Sama dengan {{ p.existing }}; dilewati.{% else %}Sudah diinvoice di {{ p.existing }} dan tidak diganti: {{ p.keep_reason }}.{% endif %}</div>{% elif p.ok and p.replaces %}<span class="pill pill-partial">ganti</span><div class="ib-item">Menggantikan {{ p.replaces.number }} (dibatalkan saat Buat; pembeli, barang dan jumlah mengikuti file).</div>{% elif p.ok %}<span class="pill pill-paid">siap</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% for e in p.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
   <p class="dp-help" style="padding:0 20px 16px">Stok dan batas kredit diperiksa lagi saat invoice dibuat.</p>
@@ -190,11 +209,12 @@
       if (rows.length > 1) row.remove(); else row.querySelectorAll("input").forEach(function (i) { i.value = i.name === "qty[]" ? "1" : ""; });
     });
   }
-  var make = main.querySelector("#ib-make");
+  var make = main.querySelector("#ib-make") || main.querySelector("#ib-make-ready");
   if (make) {   // a change after the preview: the count and total shown are no longer what would be made
     var stale = function () {
-      make.hidden = true;
-      main.querySelector("#ib-stale").hidden = false;
+      main.querySelectorAll("#ib-make, #ib-make-ready").forEach(function (b) { b.hidden = true; });
+      var note = main.querySelector("#ib-stale");
+      if (note) note.hidden = false;
       main.querySelector("#ib-check").className = "btn-primary";
     };
     make.form.addEventListener("input", function (event) { if (event.target.id !== "ib-find") stale(); });

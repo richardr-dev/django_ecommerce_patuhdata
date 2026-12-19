@@ -263,6 +263,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   Buat is refused. Samples are not counted as invoices or in the total (`summary["samples"]`), never left out by the
   channel choice, and not in the "tanpa Penjualan" note. A saved status map choosing "lewati" for Sample still wins.
   Template columns: ... nama_pelanggan, no_hp, alamat, kecamatan ... (old files read by header name either way).
+  **Partial runs, date range, new products, catalog prices** (2026-12-19, user: "continue improving this" after
+  FUFUFAFA's June-October file was held back by 14 unknown SKUs in 26 of 320 orders; tests `tests/test_batch_partial.py`):
+  "Tanggal yang diimpor" Dari / Sampai (`parse_paste(dates=)`, reason `OUT_OF_RANGE`, job option `dates`; the panel says
+  the file's first and last date, `summary["first_date"/"last_date"]`); **"Buat n yang siap, lewati m"** (action
+  `create_ready`, `invoice_batch.leave_bad`: orders still with errors get `LEFT_TO_FIX` and wait; the corrected file
+  uploaded again makes them, the made ones skipped as "isinya sama"; job option `skip_bad` re-runs `stock_check` +
+  `leave_bad` in the worker); the "SKU belum dikenal" table adds a new product per code (nama, harga jual, optional
+  harga pokok; `add_products`, all or nothing, SKU unique across products and sizes, an empty `InventoryLevel` at the
+  first warehouse so it is counted, audit `product.created` source `invoice_batch`; only with `catalog.edit`); "Harga
+  dari katalog" lists per SKU the price used where the file had none (`Planned.catalog_priced`, `price_rows`). Reasons
+  left out this time (`NOT_THIS_TIME`) never count as invoiced or locked.
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

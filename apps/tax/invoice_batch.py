@@ -102,6 +102,7 @@ class Planned:
     priced: int = 0                                # item rows whose price (or Penjualan) came from the file
     sample: bool = False                           # Status Sample: goods given away, a Penyesuaian stok, no invoice
     sample_ref: str = ""                           # its No. Pesanan, kept in the penyesuaian so it is made once
+    catalog_priced: list = field(default_factory=list)   # indexes of lines priced from the catalog (no price in file)
 
     @property
     def marketplace(self):
@@ -245,10 +246,11 @@ def statuses_in(text):
     return found
 
 
-def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=()):
+def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=(), dates=None):
     """Pasted rows → ``[Planned]`` in the order their references first appear. Each row's status becomes a
     sale, a return (invoiced, then credited back) or is left out: ``status_map`` (the person's choice per status
-    text, ``status_choice.SHEET``) else the guess from the words."""
+    text, ``status_choice.SHEET``) else the guess from the words. ``dates`` ``(first, last)``, either None: orders
+    dated outside are left out (``OUT_OF_RANGE``), so a whole year's file can be imported up to a cut-off."""
     from apps.channels.status_choice import RETURN, SAMPLE, SHEET_KIND, SKIP, resolve
     products, plans, order, partners = _products(store), {}, [], _partners(store)
     matcher, new_by_phone = Matcher(store), {}
@@ -325,9 +327,11 @@ def parse_paste(store, text, *, inclusive=False, status_map=None, skip_channels=
         else:
             if kind == RETURN:
                 planned.returned.append(len(planned.lines))
+            if not (price or "").strip() and line.get("product"):
+                planned.catalog_priced.append(len(planned.lines))
             planned.lines.append(line)
     found = [plans[key] for key in order]
-    _finish(store, found, inclusive=inclusive, skip_channels=skip_channels)
+    _finish(store, found, inclusive=inclusive, skip_channels=skip_channels, dates=dates)
     return found
 
 
@@ -561,7 +565,7 @@ def _split_net(planned):
             line["discount"] = Decimal(line.get("discount") or 0) + cut
 
 
-def _finish(store, plans, *, inclusive, skip_channels=()):
+def _finish(store, plans, *, inclusive, skip_channels=(), dates=None):
     for planned in plans:
         _split_net(planned)
         if not planned.lines and not planned.errors:
@@ -575,13 +579,110 @@ def _finish(store, plans, *, inclusive, skip_channels=()):
     _already_invoiced(store, plans)
     _from_marketplace_files(store, plans)
     _samples_recorded(store, plans)
+    first, last = dates or (None, None)
     for planned in plans:
-        if not planned.existing and not planned.sample and planned.channel_key in set(skip_channels or ()):
+        if planned.existing:
+            continue
+        if (first and planned.issued_on < first) or (last and planned.issued_on > last):
+            planned.existing, planned.keep_reason = "-", OUT_OF_RANGE
+        elif not planned.sample and planned.channel_key in set(skip_channels or ()):
             planned.existing, planned.keep_reason = "-", SKIPPED_CHANNEL
 
 
 SKIPPED_CHANNEL = "saluran ini tidak dipilih untuk diimpor"
 SAMPLE_DONE = "sampel ini sudah dicatat"
+OUT_OF_RANGE = "di luar rentang tanggal yang dipilih"
+LEFT_TO_FIX = "perlu diperbaiki; dibuat setelah diperbaiki dan diunggah lagi"
+# Orders left out on purpose this time, not because an invoice already exists.
+NOT_THIS_TIME = (SKIPPED_CHANNEL, OUT_OF_RANGE, LEFT_TO_FIX)
+
+
+def leave_bad(plans):
+    """"Buat yang siap": the orders that still need fixing are left out of this run (``LEFT_TO_FIX``), so one
+    unknown SKU no longer holds back every other order. Uploading the corrected file later makes them; the orders
+    made now are skipped then as already invoiced. Returns how many were left out."""
+    left = 0
+    for planned in plans:
+        if not planned.existing and not planned.ok:
+            planned.existing, planned.keep_reason = "-", LEFT_TO_FIX
+            left += 1
+    return left
+
+
+def price_rows(plans):
+    """The catalog prices the run will use where the file has no price, one row per SKU: ``[{"sku", "name",
+    "product_id", "qty", "low", "high", "value"}]``, biggest value first. Shown before Buat, because a wrong
+    catalog price would otherwise end up on every invoice of the file."""
+    rows = {}
+    for planned in plans:
+        if planned.existing or planned.sample or not planned.ok:
+            continue
+        for index in planned.catalog_priced:
+            if index >= len(planned.lines):
+                continue
+            line = planned.lines[index]
+            product, variant = line.get("product"), line.get("variant")
+            if product is None:
+                continue
+            key = ("v", variant.pk) if variant else ("p", product.pk)
+            price = Decimal(line["unit_price"])
+            row = rows.setdefault(key, {"sku": (variant.sku if variant else product.sku),
+                "name": product.name + (f" · {variant.name}" if variant else ""), "product_id": product.pk,
+                "qty": ZERO, "low": price, "high": price, "value": ZERO})
+            row["qty"] += Decimal(line["qty"])
+            row["low"], row["high"] = min(row["low"], price), max(row["high"], price)
+            row["value"] += Decimal(line["qty"]) * price - Decimal(line.get("discount") or 0)
+    return sorted(rows.values(), key=lambda row: (-row["value"], row["sku"]))
+
+
+def add_products(store, rows, *, actor=None):
+    """Unknown SKUs added to the catalog from the import page: ``rows`` ``[(sku, name, price, cost)]`` as typed;
+    a row without a name is skipped. All or nothing; returns the products made. Each gets an empty stock row at the
+    first warehouse (so it is a counted item, never an untracked one sold without stock or HPP). Raises BatchError
+    naming the SKU when its name, price or cost cannot be read, or the SKU is already taken."""
+    from django.utils.text import slugify
+
+    from apps.catalog.models import InventoryLevel, Warehouse
+    wanted = []
+    for sku, name, price, cost in rows:
+        sku, name = " ".join((sku or "").split()), " ".join((name or "").split())
+        if not name:
+            continue
+        if not sku:
+            raise BatchError(f"Produk “{name}” belum punya SKU.")
+        price_value = parse_amount(price) if (price or "").strip() else None
+        if price_value is None or price_value <= 0:
+            raise BatchError(f"{sku}: isi harga jual produk barunya.")
+        cost_value = parse_amount(cost) if (cost or "").strip() else None
+        if (cost or "").strip() and (cost_value is None or cost_value < 0):
+            raise BatchError(f"{sku}: harga pokok “{cost}” tidak terbaca.")
+        if Product.objects.filter(store=store, sku__iexact=sku).exists() or ProductVariant.objects.filter(
+                product__store=store, sku__iexact=sku).exists():
+            raise BatchError(f"SKU {sku} sudah ada di katalog.")
+        if any(sku.lower() == other.lower() for other, *_rest in wanted):
+            raise BatchError(f"SKU {sku} ditulis dua kali.")
+        wanted.append((sku, name[:200], price_value, cost_value))
+    if not wanted:
+        return []
+    warehouse = Warehouse.objects.filter(store=store, is_active=True).order_by("is_outlet", "priority", "pk").first()
+    made = []
+    with transaction.atomic():
+        for sku, name, price_value, cost_value in wanted:
+            base = slugify(name)[:45] or slugify(sku)[:45] or "produk"
+            slug, n = base, 2
+            while Product.objects.filter(store=store, slug=slug).exists():
+                slug, n = f"{base}-{n}", n + 1
+            product = Product.objects.create(store=store, sku=sku, name=name, slug=slug, price=price_value,
+                cost_price=cost_value, is_active=True)
+            if warehouse is not None:
+                InventoryLevel.objects.get_or_create(warehouse=warehouse, product=product)
+            made.append(product)
+        if actor is not None:
+            from apps.shops.models import AuditLog
+            AuditLog.objects.bulk_create(AuditLog(store=store, actor=actor, action="product.created",
+                object_type="Product", object_id=str(product.pk), details={"label": f"{product.sku} · {product.name}",
+                    "source": "invoice_batch"}) for product in made)
+    return made
 
 
 def sample_mark(ref):
@@ -656,6 +757,7 @@ def channels_in(store, plans):
 
 
 def summary(plans):
+    dated = [p.issued_on for p in plans if p.issued_on]
     existing = [p for p in plans if p.existing]
     plans = [p for p in plans if not p.existing]
     samples = [p for p in plans if p.sample and p.ok]
@@ -664,12 +766,15 @@ def summary(plans):
     return {"count": len(plans), "ready": len(good), "bad": len(plans) - len(good), "existing": len(existing),
         "samples": len(samples), "sample_units": sum(int(line["qty"]) for p in samples for line in p.lines),
         "replaced": sum(1 for p in plans if p.replaces is not None),
-        "locked": [p for p in existing if p.keep_reason not in ("isinya sama", FROM_ORDER_FILE, SKIPPED_CHANNEL,
-                                                                 SAMPLE_DONE)],
+        "locked": [p for p in existing if p.keep_reason not in ("isinya sama", FROM_ORDER_FILE, SAMPLE_DONE,
+                                                                 *NOT_THIS_TIME)],
         "samples_done": sum(1 for p in existing if p.keep_reason == SAMPLE_DONE),
         "from_files": sum(1 for p in existing if p.keep_reason == FROM_ORDER_FILE),
         "skipped_channel": sum(1 for p in existing if p.keep_reason == SKIPPED_CHANNEL),
-        "invoiced": sum(1 for p in existing if p.keep_reason not in (FROM_ORDER_FILE, SKIPPED_CHANNEL, SAMPLE_DONE)),
+        "out_of_range": sum(1 for p in existing if p.keep_reason == OUT_OF_RANGE),
+        "left_to_fix": sum(1 for p in existing if p.keep_reason == LEFT_TO_FIX),
+        "first_date": min(dated) if dated else None, "last_date": max(dated) if dated else None,
+        "invoiced": sum(1 for p in existing if p.keep_reason not in (FROM_ORDER_FILE, SAMPLE_DONE, *NOT_THIS_TIME)),
         "shipping_cost": sum((p.shipping_cost for p in good), ZERO),
         "marketplace": sum(1 for p in good if p.marketplace), "fees": sum((p.fee for p in good), ZERO),
         "marketplace_shipping": sum((p.shipping_cost for p in good if p.marketplace), ZERO),
@@ -936,10 +1041,15 @@ def _run_job(job, deadline):
     job.status = InvoiceBatchJob.RUNNING
     job.save(update_fields=["status", "updated_at"])
     options = job.options or {}
+    dates = tuple(parse_date(value) if value else None for value in (options.get("dates") or (None, None)))
     plans = parse_paste(job.store, job.rows, inclusive=bool(options.get("inclusive")),
-        status_map=options.get("status_map") or {}, skip_channels=options.get("skip_channels") or ())
-    pending = [p for p in plans if not p.existing]
+        status_map=options.get("status_map") or {}, skip_channels=options.get("skip_channels") or (), dates=dates)
     accounts = _job_accounts(job.store, options)
+    if options.get("skip_bad"):
+        # "Buat yang siap": the same orders the page left out are left out again (stock counted the same way).
+        stock_check(job.store, plans, actor=job.created_by, warehouse=accounts["warehouse"])
+        leave_bad(plans)
+    pending = [p for p in plans if not p.existing]
     while pending and time.monotonic() < deadline:
         chunk, pending = pending[:CHUNK], pending[CHUNK:]
         try:

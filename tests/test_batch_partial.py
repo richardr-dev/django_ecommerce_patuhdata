@@ -1,0 +1,107 @@
+"""Impor penjualan dari Excel, made easier for a real file (user, 2026-12-19: "continue improving this", after
+FUFUFAFA's June-October file was held back by 14 unknown SKUs in 26 of 320 orders):
+
+- "Tanggal yang diimpor" takes a date range, so a whole year's file goes in up to a cut-off;
+- "Buat yang siap" makes the orders that are ready and leaves the ones to fix for the next upload of the same file
+  (made orders are then skipped as already invoiced);
+- an unknown SKU can be added as a new product from the page (name, price, optional cost);
+- the catalog prices used where the file has no price are listed per SKU before Buat."""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.urls import reverse
+from test_sales_docs import Base
+
+from apps.catalog.models import InventoryLevel, Product
+from apps.shops.models import StoreStaff
+from apps.tax import invoice_batch as batch
+from apps.tax.models import Invoice, InvoiceBatchJob
+
+D = Decimal
+
+
+class PartialImportTests(Base):
+    url = reverse("merchant-invoice-batch")
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.owner)
+
+    def day(self, days_ago):
+        return (self.today - timedelta(days=days_ago)).strftime("%d/%m/%Y")
+
+    def post(self, rows, action="preview", **extra):
+        return self.client.post(self.url, {"cara": "tempel", "rows": rows, "action": action,
+            "idem": f"k-{action}-{Invoice.objects.count()}-{len(extra)}", **extra})
+
+    def test_only_the_orders_inside_the_dates_chosen_are_made(self):
+        rows = f"A;Budi;{self.day(40)};;KBL;1;100000\nB;Budi;{self.day(5)};;KBL;1;100000\n"
+        cut = (self.today - timedelta(days=10)).isoformat()
+        plans = batch.parse_paste(self.store, rows, dates=(None, self.today - timedelta(days=10)))
+        self.assertEqual([(p.reference, p.keep_reason) for p in plans], [("A", ""), ("B", batch.OUT_OF_RANGE)])
+        summary = batch.summary(plans)
+        self.assertEqual((summary["count"], summary["out_of_range"], summary["invoiced"]), (1, 1, 0))
+        self.assertEqual(summary["first_date"], self.today - timedelta(days=40))
+        page = self.post(rows, date_to=cut)
+        self.assertContains(page, "Tanggal yang diimpor")
+        self.assertContains(page, "di luar tanggal yang dipilih dilewati")
+        self.post(rows, action="create", date_to=cut)
+        self.assertEqual(list(Invoice.objects.values_list("order__external_order_id", flat=True)), ["A"])
+
+    def test_the_ready_orders_are_made_and_the_rest_wait_for_the_corrected_file(self):
+        """One unknown SKU used to hold back every order. "Buat yang siap" makes A; B waits. The SKU is then added
+        as a product from the page, and the same file again makes B only."""
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        rows = "A;Budi;;;KBL;2;\nB;Sari;;;M2602-40;1;\n"
+        page = self.post(rows)
+        self.assertContains(page, "Buat 1 yang siap, lewati 1")
+        self.assertNotContains(page, 'id="ib-make"')          # the all-or-nothing button stays hidden
+        self.assertContains(page, "atau produk baru: nama")
+        self.post(rows, action="create_ready")
+        self.assertEqual(list(Invoice.objects.values_list("order__external_order_id", flat=True)), ["A"])
+        self.post(rows, action="aliases", alias_from_0="M2602-40", alias_to_0="", new_name_0="Sepatu M2602 40",
+            new_price_0="350000", new_cost_0="200000")
+        shoe = Product.objects.get(store=self.store, sku="M2602-40")
+        self.assertEqual((shoe.name, shoe.price, shoe.cost_price), ("Sepatu M2602 40", D(350_000), D(200_000)))
+        self.assertTrue(InventoryLevel.objects.filter(product=shoe).exists())   # counted, never untracked
+        page = self.post(rows)
+        self.assertContains(page, "Buat 1 invoice")
+        self.post(rows, action="create")
+        self.assertEqual(sorted(Invoice.objects.values_list("order__external_order_id", flat=True)), ["A", "B"])
+        self.assertEqual(Invoice.objects.get(order__external_order_id="B").items.get().product, shoe)
+
+    def test_a_large_run_leaves_the_orders_to_fix_in_the_worker_too(self):
+        rows = "\n".join(f"R-{n:03d};Budi;;;KBL;1;100000" for n in range(45)) + "\nR-999;Budi;;;ZZ-9;1;\n"
+        self.post(rows, action="create_ready")
+        job = InvoiceBatchJob.objects.get()
+        self.assertTrue(job.options["skip_bad"])
+        batch.run_jobs(seconds=120)
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.made), ("done", 45))
+        self.assertFalse(Invoice.objects.filter(order__external_order_id="R-999").exists())
+
+    def test_the_catalog_prices_used_are_listed_before_buat(self):
+        rows = "A;Budi;;;KBL;2;\nB;Budi;;;KBL;1;\nC;Budi;;;LMP;3;45000\n"
+        found = batch.price_rows(batch.parse_paste(self.store, rows))
+        self.assertEqual([(r["sku"], r["qty"], r["low"], r["value"]) for r in found],
+            [("KBL", D(3), D(100_000), D(300_000))])           # LMP had its price in the file
+        self.assertContains(self.post(rows), "Harga dari katalog (1 SKU)")
+
+    def test_a_new_product_is_refused_whole_when_one_row_is_wrong(self):
+        with self.assertRaisesMessage(batch.BatchError, "isi harga jual"):
+            batch.add_products(self.store, [("N-1", "Baru", "50000", ""), ("N-2", "Tanpa harga", "", "")])
+        with self.assertRaisesMessage(batch.BatchError, "sudah ada"):
+            batch.add_products(self.store, [("kbl", "Kabel lagi", "1000", "")])
+        self.assertFalse(Product.objects.filter(sku__startswith="N-").exists())
+
+    def test_only_people_who_may_edit_products_add_one(self):
+        finance = User.objects.create_user("sd-finance", password="x")
+        StoreStaff.objects.create(store=self.store, user=finance, role="finance")
+        self.client.force_login(finance)
+        rows = "B;Sari;;;M2602-40;1;\n"
+        self.assertEqual(self.client.get(self.url).status_code, 200)   # finance imports sales (sales.edit)
+        self.assertNotContains(self.post(rows), "atau produk baru: nama")
+        self.post(rows, action="aliases", alias_from_0="M2602-40", new_name_0="X", new_price_0="1000")
+        self.assertFalse(Product.objects.filter(sku="M2602-40").exists())
