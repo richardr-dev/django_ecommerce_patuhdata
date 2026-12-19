@@ -128,3 +128,20 @@ class PartialImportTests(Base):
         self.assertEqual((sold.product, sold.variant.sku, sold.quantity), (shoe, "M2602-38", 2))
         with self.assertRaisesMessage(batch.BatchError, "sudah dipakai"):
             batch.add_sized_products(self.store, [("M2602", [("41", "M2602-41")], "Lagi", "1000", "")])
+
+    def test_an_item_without_a_cost_sold_beyond_the_shelf_is_named_in_periksa(self):
+        """Stok minus needs a harga pokok, so Buat refused the whole file for a new product added without one
+        after Periksa had said it was ready. Periksa now marks that invoice; "Buat yang siap" makes the rest."""
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        rows = "A;Budi;;;KBL;1;100000\nB;Sari;;;M2602-40;1;\n"
+        self.post(rows, action="aliases", alias_from_0="M2602-40", alias_to_0="", new_name_0="Sepatu M2602 40",
+            new_price_0="350000")
+        page = self.post(rows)
+        self.assertContains(page, "harga pokok belum diisi, jadi tidak bisa dijual melebihi stok: Sepatu M2602 40")
+        self.assertContains(page, "tanpa harga pokok")
+        self.assertContains(page, "Buat 1 yang siap, lewati 1")
+        self.post(rows, action="create_ready")
+        self.assertEqual(list(Invoice.objects.values_list("order__external_order_id", flat=True)), ["A"])
+        Product.objects.filter(store=self.store, sku="M2602-40").update(cost_price=D(200_000))
+        self.assertContains(self.post(rows), "Buat 1 invoice")

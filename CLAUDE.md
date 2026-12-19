@@ -275,7 +275,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   product SKU = the model, varian "Standar", each size's SKU = the file's code; one name and price per model), SKU unique across products and sizes, an empty `InventoryLevel` at the
   first warehouse so it is counted, audit `product.created` source `invoice_batch`; only with `catalog.edit`); "Harga
   dari katalog" lists per SKU the price used where the file had none (`Planned.catalog_priced`, `price_rows`). Reasons
-  left out this time (`NOT_THIS_TIME`) never count as invoiced or locked.
+  left out this time (`NOT_THIS_TIME`) never count as invoiced or locked. With stok minus on, `stock_check` also marks an invoice whose
+  item sold beyond the shelf has no harga pokok (`no_cost`; Buat used to refuse the whole file after Periksa said ready).
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

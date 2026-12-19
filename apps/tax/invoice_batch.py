@@ -529,23 +529,40 @@ def stock_check(store, plans, *, actor=None, warehouse=None):
     live = [p for p in plans if p.ok and not p.existing]
     lines = [line for planned in live for line in planned.lines if line.get("product")]
     if not lines:
-        return {"short": [], "allowed": False}
+        return {"short": [], "allowed": False, "no_cost": [], "no_cost_skus": set()}
     short_products = stock_shortages(store, _wants(lines), warehouse)
     short_sizes = _variant_shortages(lines, warehouse)
     short = [(p.name, p.sku, wanted, available) for p, wanted, available in short_products] + [
         (str(v), v.sku, wanted, available) for v, wanted, available in short_sizes]
     allowed = bool(short) and may_sell_short(store, actor)
     if short and not allowed:
-        product_ids = {p.pk for p, *_rest in short_products}
-        variant_ids = {v.pk for v, *_rest in short_sizes}
-        for planned in live:
-            names = sorted({str(line["variant"]) if line.get("variant") else line["product"].name
-                for line in planned.lines if line.get("product") and (
-                    (line.get("variant") and line["variant"].pk in variant_ids)
-                    or (not line.get("variant") and line["product"].pk in product_ids))})
-            if names:
-                planned.errors.append("stok tidak cukup untuk seluruh file: " + ", ".join(names))
-    return {"short": short, "allowed": allowed}
+        _mark_short(live, {p.pk for p, *_rest in short_products}, {v.pk for v, *_rest in short_sizes},
+            "stok tidak cukup untuk seluruh file: ")
+    no_cost = []
+    if allowed:
+        # Stok minus records the units beyond the shelf at the cost known now, so an item without a harga pokok
+        # is refused by Buat (the whole file). Said here, per invoice, so "Buat yang siap" leaves those waiting.
+        bare_products = {p.pk for p, *_rest in short_products if p.cost_price is None}
+        bare_sizes = {v.pk for v, *_rest in short_sizes
+            if v.cost_price is None and v.product.cost_price is None}
+        no_cost = [row for row in short if row[1] in (
+            {p.sku for p, *_rest in short_products if p.pk in bare_products}
+            | {v.sku for v, *_rest in short_sizes if v.pk in bare_sizes})]
+        _mark_short(live, bare_products, bare_sizes,
+            "harga pokok belum diisi, jadi tidak bisa dijual melebihi stok: ")
+    return {"short": short, "allowed": allowed, "no_cost": no_cost, "no_cost_skus": {row[1] for row in no_cost}}
+
+
+def _mark_short(live, product_ids, variant_ids, message):
+    if not product_ids and not variant_ids:
+        return
+    for planned in live:
+        names = sorted({str(line["variant"]) if line.get("variant") else line["product"].name
+            for line in planned.lines if line.get("product") and (
+                (line.get("variant") and line["variant"].pk in variant_ids)
+                or (not line.get("variant") and line["product"].pk in product_ids))})
+        if names:
+            planned.errors.append(message + ", ".join(names))
 
 
 def _split_net(planned):

@@ -133,7 +133,7 @@
 
 {% if unknown %}
 <section class="panel" id="ib-unknown">
-  <header><div><h2>SKU belum dikenal ({{ unknown|length }})</h2><p>Kode di file ini tidak ada di Produk. Samakan dengan SKU di katalog (diingat untuk file berikutnya){% if may_add_products %}, atau isi nama dan harga jual untuk menambahkannya sebagai produk baru (stok 0: terima barang dulu, atau izinkan stok minus){% else %}, atau minta admin menambahkan produknya{% endif %}.</p></div>
+  <header><div><h2>SKU belum dikenal ({{ unknown|length }})</h2><p>Kode di file ini tidak ada di Produk. Samakan dengan SKU di katalog (diingat untuk file berikutnya){% if may_add_products %}, atau isi nama dan harga jual untuk menambahkannya sebagai produk baru (stok 0: terima barang dulu, atau izinkan stok minus; dengan stok minus harga pokok wajib diisi){% else %}, atau minta admin menambahkan produknya{% endif %}.</p></div>
     <a class="btn" href="{% url 'merchant-product-import' %}">{% icon "upload" %} Impor produk</a></header>
   {% if may_add_products and size_groups %}<div class="ib-sized">
     <h3>Kode ukuran: buat satu produk berukuran</h3>
@@ -143,7 +143,7 @@
       <td>{% for size, code in g.sizes %}<span class="bb-pill" title="{{ code }}">{{ size }}</span> {% endfor %}</td>
       <td data-no-row><input name="grp_name_{{ forloop.counter0 }}" form="ib-form" maxlength="200" placeholder="nama produk" aria-label="Nama produk model {{ g.parent }}"></td>
       <td data-no-row class="num"><input name="grp_price_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="wajib" aria-label="Harga jual model {{ g.parent }}" style="max-width:130px"></td>
-      <td data-no-row class="num"><input name="grp_cost_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="opsional" aria-label="Harga pokok model {{ g.parent }}" style="max-width:130px"></td></tr>{% endfor %}
+      <td data-no-row class="num"><input name="grp_cost_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="isi untuk stok minus" aria-label="Harga pokok model {{ g.parent }}" style="max-width:130px"></td></tr>{% endfor %}
     </tbody></table></div>
     <h3>Atau per kode</h3>
   </div>{% endif %}
@@ -152,7 +152,7 @@
     <td data-no-row><input name="alias_to_{{ forloop.counter0 }}" value="{{ u.suggested }}" list="ib-catalog" form="ib-form" autocomplete="off" placeholder="ketik SKU atau nama" aria-label="SKU katalog untuk {{ u.code }}">{% if u.suggested %} <span class="pill pill-info">saran</span>{% endif %}</td>
     {% if may_add_products %}<td data-no-row><input name="new_name_{{ forloop.counter0 }}" form="ib-form" maxlength="200" placeholder="nama produk" aria-label="Nama produk baru untuk {{ u.code }}"></td>
     <td data-no-row class="num"><input name="new_price_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="wajib" aria-label="Harga jual {{ u.code }}" style="max-width:130px"></td>
-    <td data-no-row class="num"><input name="new_cost_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="opsional" aria-label="Harga pokok {{ u.code }}" style="max-width:130px"></td>{% endif %}</tr>{% endfor %}
+    <td data-no-row class="num"><input name="new_cost_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="isi untuk stok minus" aria-label="Harga pokok {{ u.code }}" style="max-width:130px"></td>{% endif %}</tr>{% endfor %}
   </tbody></table></div>
   <datalist id="ib-catalog">{% for sku, label in catalog_codes %}<option value="{{ sku }}">{{ label }}</option>{% endfor %}</datalist>
   <footer><button class="btn-primary" name="action" value="aliases" form="ib-form">{% icon "check" %} Simpan{% if may_add_products %} pencocokan &amp; produk baru{% else %} pencocokan{% endif %}, lalu periksa lagi</button></footer>
@@ -171,10 +171,10 @@
 
 {% if stock.short %}
 <section class="panel">
-  <header><div><h2>Stok tidak cukup untuk seluruh file</h2><p>{% if stock.allowed %}Stok minus diizinkan: barang ini tetap terjual dan kekurangannya tercatat sebagai stok minus sampai barang diterima.{% else %}Invoice yang memuat barang ini ditandai. Terima barang atau impor stok dulu, atau izinkan stok minus di Stok &amp; Produk › Stok minus.{% endif %}</p></div>
+  <header><div><h2>Stok tidak cukup untuk seluruh file</h2><p>{% if stock.allowed %}Stok minus diizinkan: barang ini tetap terjual dan kekurangannya tercatat sebagai stok minus sampai barang diterima.{% if stock.no_cost %} <strong>{{ stock.no_cost|length }} barang belum punya harga pokok</strong>, jadi invoice yang memuatnya ditandai: isi harga pokoknya di halaman produk, lalu periksa lagi.{% endif %}{% else %}Invoice yang memuat barang ini ditandai. Terima barang atau impor stok dulu, atau izinkan stok minus di Stok &amp; Produk › Stok minus.{% endif %}</p></div>
     <span class="pill {% if stock.allowed %}pill-warn{% else %}pill-overdue{% endif %}">{{ stock.short|length }} barang</span></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th>SKU</th><th class="num">Dibutuhkan</th><th class="num">Tersedia</th></tr></thead><tbody>
-  {% for name, sku, wanted, available in stock.short %}<tr><td>{{ name }}</td><td>{{ sku }}</td><td class="num">{{ wanted }}</td><td class="num">{{ available }}</td></tr>{% endfor %}
+  {% for name, sku, wanted, available in stock.short %}<tr><td>{{ name }}{% if stock.allowed and sku in stock.no_cost_skus %} <span class="pill pill-overdue">tanpa harga pokok</span>{% endif %}</td><td>{{ sku }}</td><td class="num">{{ wanted }}</td><td class="num">{{ available }}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endif %}
