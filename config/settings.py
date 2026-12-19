@@ -206,15 +206,20 @@ LOGGING = {
             "filters": ["request_id"]},
         "mail_admins": {"class": "django.utils.log.AdminEmailHandler", "level": "ERROR",
             "filters": ["require_debug_false"]},
+        # Every ERROR is kept as an ErrorReport: Konsol partner › Galat sistem, emailed to the partner.
+        "error_report": {"class": "config.error_log.ErrorReportHandler", "level": "ERROR",
+            "filters": ["request_id"]},
     },
-    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "root": {"handlers": ["console", "error_report"], "level": LOG_LEVEL},
     "loggers": {
-        "django.request": {"handlers": ["console", "mail_admins"], "level": "WARNING",
+        "django.request": {"handlers": ["console", "mail_admins", "error_report"], "level": "WARNING",
             "propagate": False},
-        "niagakit": {"handlers": ["console", "mail_admins"], "level": LOG_LEVEL,
+        "niagakit": {"handlers": ["console", "mail_admins", "error_report"], "level": LOG_LEVEL,
             "propagate": False},
     },
 }
+# Off in the test suite (tests/conftest.py), whose tests log errors on purpose.
+ERROR_REPORTS = os.getenv("ERROR_REPORTS", "1") == "1"
 
 # "db" shares cache entries (rate-limit counters) across every worker and container; the
 # per-process memory cache suits tests and single-process runserver only.

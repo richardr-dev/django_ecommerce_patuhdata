@@ -499,7 +499,9 @@ def platform_home(request):
     if not request.user.is_superuser:
         messages.error(request, "Konsol partner hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
-    return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user), "active": "home"})
+    from . import error_watch
+    return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user), "active": "home",
+        "errors_open": error_watch.open_count(), "loops_stopped": len(error_watch.stopped_loops())})
 
 
 @login_required(login_url="/login/")

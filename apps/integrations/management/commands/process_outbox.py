@@ -170,6 +170,9 @@ def run_cycle(batch_size):
         _run_task("renewal_watch", send_digest, errors)   # the partner's daily "masa aktif" email (once a day)
     from apps.shops.segments import send_broadcast_batch
     _run_task("email_broadcasts", lambda: send_broadcast_batch(limit=min(batch_size, 50)), errors)
+    if _due("error_alerts", 300):
+        from apps.shops.error_watch import send_alerts
+        _run_task("error_alerts", lambda: send_alerts(watch=["run_books"]), errors)   # Galat sistem email
     if _due("prune_sign_ins", 86400):
         from apps.orders.tokens import prune_sign_ins
         _run_task("prune_sign_ins", prune_sign_ins, errors)

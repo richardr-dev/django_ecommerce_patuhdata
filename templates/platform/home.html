@@ -11,6 +11,7 @@
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=locked"><span>Terkunci</span><b>{{ d.counts.locked }}</b><small>{{ d.counts.inactive }} nonaktif</small></a>
   <div class="pa-tile"><span>Pendapatan bulanan (perkiraan)</span><b>{{ d.mrr|rp }}</b><small>langganan berbayar aktif</small></div>
   <a class="pa-tile" href="#onboarding"><span>Perlu bantuan onboarding</span><b>{{ d.need_help }}</b><small>{{ d.ready }} perusahaan siap dan rapi</small></a>
+  <a class="pa-tile" href="{% url 'platform-errors' %}"><span>Galat sistem</span><b>{{ errors_open }}</b><small>{% if loops_stopped %}{{ loops_stopped }} pekerja berhenti{% else %}belum selesai, 7 hari terakhir{% endif %}</small></a>
   <a class="pa-tile" href="{% url 'platform-users' %}"><span>Pengguna aktif</span><b>{{ d.users }}</b><small>semua perusahaan</small></a>
 </div>
 

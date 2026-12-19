@@ -1790,6 +1790,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   without automatic renewal** gets no bill, so `renewals.send_end_notices` (inside `run_renewals`) emails the owner
   and support address `END_NOTICE_DAYS` (7 and 1) days before the end, once each (AuditLog `billing.end_notice` with
   the end date), saying whether the back office then locks; Masa aktif says so in the row's step (`EndNoticeTests`).
+- **Galat sistem** (2026-12-19, user: "what else is needed for this software as a service", alerts first;
+  `config/error_log.ErrorReportHandler` on root / `django.request` / `niagakit` at ERROR, `shops.ErrorReport`
+  (migration `shops/0050`), `apps/shops/error_watch.py`, page Konsol partner › Galat sistem `/platform/galat/`
+  `platform-errors` (`error_views.py`), tile on Ringkasan; tests `tests/test_error_reports.py`). Every ERROR log (a 500,
+  a failed worker task, `run_books` failing) is kept once per kind (`fingerprint` = logger + exception type + innermost
+  frame in our code), counted, with path, user id, request id and traceback (never the request body). `send_alerts`
+  emails every active superuser the kinds new or repeated since their last email (worker step `error_alerts`, every
+  5 min) and a stopped loop once a day (`STALE`: outbox 15 min, run_books 14 h; PlatformLog `system.worker_stopped`):
+  the outbox worker checks run_books and run_books checks the outbox worker. "Selesai" closes a kind; it opens again
+  when it returns. Setting `ERROR_REPORTS` (off in `tests/conftest.py`; a test enables it in `setUp`). The handler
+  never raises. Sentry (`SENTRY_DSN`) and `ADMINS` stay optional.
 - **Akses partner & onboarding** (2026-12-13, user: "help the client to onboard, the products they add and the sales
   invoice"; `shops/partner_access.py`, `shops/client_health.py`, card `#akses` first on the Konsol partner company page,
   sections `partner_open` / `partner_close` in `install_views.platform_company`; tests `tests/test_partner_access.py`). A

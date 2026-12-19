@@ -1,0 +1,34 @@
+{% extends "platform/admin.html" %}
+{% block title %}Galat sistem{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>Galat sistem</h1>
+  <p>Kesalahan server yang dialami pengguna atau pekerja latar, dikelompokkan per jenis. Galat baru dikirim ke email akun partner{% if recipients %} ({{ recipients|length }} alamat){% endif %} paling lama 5 menit setelah terjadi; pekerja yang berhenti dikirim sekali sehari.</p></div>
+  {% if counts.open %}<form method="post" data-confirm="Tandai semua {{ counts.open }} jenis galat sebagai selesai? Yang muncul lagi akan terbuka dan dikirim lagi." data-confirm-tone="neutral">{% csrf_token %}<input type="hidden" name="action" value="resolve_all"><button class="pa-btn" type="submit">Tandai semua selesai</button></form>{% endif %}
+</div>
+{% if not recipients %}<section class="pa-card"><p><span class="pa-pill bad">Tidak terkirim</span> Belum ada akun partner dengan alamat email, jadi galat tidak dikirim ke mana pun. Isi email akun Anda di <a href="{% url 'platform-users' %}">Pengguna</a>.</p></section>{% endif %}
+
+<section class="pa-card">
+  <div class="pa-card-head"><div><h2>Pekerja latar</h2><p>Impor besar, posting jurnal, email, dan pembukuan harian berjalan di sini. Bila berhenti, pekerjaan itu menunggu.</p></div></div>
+  <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Pekerja</th><th>Terakhir jalan</th><th>Status</th><th>Catatan terakhir</th></tr></thead><tbody>
+  {% for loop in loops %}<tr><td><b>{{ loop.label }}</b></td><td>{% if loop.last_seen %}{{ loop.last_seen|date:"d M Y H:i" }}{% else %}belum pernah{% endif %}</td>
+    <td>{% if loop.stopped %}<span class="pa-pill bad">Berhenti</span>{% else %}<span class="pa-pill ok">Berjalan</span>{% endif %}</td>
+    <td><small style="white-space:normal">{{ loop.error|default:"-"|truncatechars:200 }}</small></td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="pa-card">
+  <div class="pa-filters"><span class="pa-filter-label">Status</span><div class="pa-chips">
+    {% for key, label in states %}<a class="pa-chip{% if state == key %} on{% endif %}" href="?status={{ key }}">{{ label }} <em>{% for k, n in counts.items %}{% if k == key %}{{ n }}{% endif %}{% endfor %}</em></a>{% endfor %}
+  </div></div>
+  {% if reports %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Galat</th><th class="num">Kali</th><th>Terakhir</th><th>Halaman</th><th></th></tr></thead><tbody>
+  {% for r in reports %}<tr>
+    <td style="white-space:normal;max-width:560px"><b>{{ r.title }}</b><small>{{ r.location|default:r.logger }}</small>
+      {% if r.traceback %}<details><summary style="font-size:12px;cursor:pointer;color:#5b7186">Jejak lengkap</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:320px;overflow:auto;background:#f4f8fb;padding:8px;border-radius:8px">{{ r.traceback }}</pre></details>{% endif %}</td>
+    <td class="num">{{ r.count }}</td>
+    <td>{{ r.last_seen|date:"d M Y H:i" }}<small>pertama {{ r.first_seen|date:"d M H:i" }}</small></td>
+    <td><small style="white-space:normal">{% if r.last_path %}{{ r.last_method }} {{ r.last_host }}{{ r.last_path }}{% else %}{% if r.kind == "worker" %}pekerja latar{% else %}-{% endif %}{% endif %}{% if r.last_user_id %}<br>pengguna #<a href="{% url 'platform-user' r.last_user_id %}">{{ r.last_user_id }}</a>{% endif %}{% if r.request_id and r.request_id != "-" %}<br>ID {{ r.request_id }}{% endif %}</small></td>
+    <td class="actions">{% if r.resolved_at %}<span class="pa-pill off">Selesai</span>{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}"><button class="pa-btn sm" type="submit">Selesai</button></form>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="pa-empty">{% if state == "open" %}Tidak ada galat yang belum selesai.{% else %}Belum ada galat.{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

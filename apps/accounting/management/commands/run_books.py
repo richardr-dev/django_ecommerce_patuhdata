@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand
@@ -20,6 +21,18 @@ class Command(BaseCommand):
         "any number of times.")
 
     def handle(self, *args, **options):
+        try:
+            self._run()
+        except Exception:
+            logging.getLogger("niagakit.worker").exception("run_books failed")   # kept in Galat sistem
+            raise
+        from apps.shops.error_watch import send_alerts
+        try:
+            send_alerts(watch=["process_outbox"])   # this loop watches the outbox worker, which watches it back
+        except Exception:  # the books are done; a failed alert email is itself logged
+            logging.getLogger("niagakit.worker").exception("error alert email failed")
+
+    def _run(self):
         today = timezone.localdate()
         posted = post_everything()
         issued = len(run_due(today))

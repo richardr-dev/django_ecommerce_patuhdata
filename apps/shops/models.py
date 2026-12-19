@@ -591,3 +591,30 @@ class SignInEvent(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["user", "-at"])]
+
+
+class ErrorReport(models.Model):
+    """A server error seen on the platform (2026-12-19, user: "what else is needed for this software as a
+    service", alerts first): one row per kind of error (``fingerprint``: logger, exception type and the place in our
+    code), counted each time it happens again. Filled by ``config.error_log.ErrorReportHandler`` for every ERROR
+    log (an unhandled page error, a worker task that failed), shown on Konsol partner › Galat sistem and emailed to
+    the partner by ``error_watch.send_alerts``. No request body or form data is kept."""
+    fingerprint = models.CharField(max_length=40, unique=True)
+    kind = models.CharField(max_length=20, default="log")       # request / worker / log
+    title = models.CharField(max_length=300)
+    logger = models.CharField(max_length=120, blank=True)
+    location = models.CharField(max_length=300, blank=True)    # file:line in our code, innermost
+    count = models.PositiveIntegerField(default=1)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField(db_index=True)
+    last_path = models.CharField(max_length=300, blank=True)
+    last_method = models.CharField(max_length=10, blank=True)
+    last_user_id = models.IntegerField(null=True, blank=True)
+    last_host = models.CharField(max_length=120, blank=True)
+    request_id = models.CharField(max_length=64, blank=True)
+    traceback = models.TextField(blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    alerted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-last_seen"]

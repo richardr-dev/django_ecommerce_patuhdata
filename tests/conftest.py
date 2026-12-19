@@ -28,6 +28,12 @@ def _home_is_storefront(settings):
     settings.HOME_IS_LOGIN = False
 
 
+@pytest.fixture(autouse=True)
+def _no_error_reports(settings):
+    """Tests log errors on purpose; Galat sistem has its own tests (test_error_reports.py)."""
+    settings.ERROR_REPORTS = False
+
+
 # --- A row lock outside a transaction fails the test, as it fails in production -------------------------------
 # Pages and workers run in autocommit, where ``select_for_update`` raises TransactionManagementError. Django's
 # TestCase wraps every test in transactions of its own, which hid this twice (the invoice number on a marketplace
