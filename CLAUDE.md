@@ -270,7 +270,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `create_ready`, `invoice_batch.leave_bad`: orders still with errors get `LEFT_TO_FIX` and wait; the corrected file
   uploaded again makes them, the made ones skipped as "isinya sama"; job option `skip_bad` re-runs `stock_check` +
   `leave_bad` in the worker); the "SKU belum dikenal" table adds a new product per code (nama, harga jual, optional
-  harga pokok; `add_products`, all or nothing, SKU unique across products and sizes, an empty `InventoryLevel` at the
+  harga pokok; `add_products`, all or nothing; codes that read as one model's sizes, M2602-36 … M2602-41, are
+  offered first as **one product with sizes** (`size_groups` via `variant_merge.split_sku`, `add_sized_products`:
+  product SKU = the model, varian "Standar", each size's SKU = the file's code; one name and price per model), SKU unique across products and sizes, an empty `InventoryLevel` at the
   first warehouse so it is counted, audit `product.created` source `invoice_batch`; only with `catalog.edit`); "Harga
   dari katalog" lists per SKU the price used where the file had none (`Planned.catalog_priced`, `price_rows`). Reasons
   left out this time (`NOT_THIS_TIME`) never count as invoiced or locked.

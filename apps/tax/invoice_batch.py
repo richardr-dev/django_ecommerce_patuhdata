@@ -635,6 +635,64 @@ def price_rows(plans):
     return sorted(rows.values(), key=lambda row: (-row["value"], row["sku"]))
 
 
+def size_groups(codes):
+    """Unknown codes that read as one model's sizes (``M2602-36`` … ``M2602-41`` → model ``M2602``, sizes 36-41):
+    ``[{"parent", "sizes": [(size, code)]}]``, sizes in size order. A model with a single size is a group too (more
+    sizes come later). Codes without a size part are left out (they are added as products of their own)."""
+    from apps.catalog.variant_merge import _size_order, parent_sku_for, split_sku
+    found = {}
+    for code in codes:
+        key, size = split_sku(code)
+        if key is None:
+            continue
+        found.setdefault(parent_sku_for(key).upper(), {}).setdefault(size, code)
+    return [{"parent": parent, "sizes": sorted(sizes.items(), key=lambda item: _size_order(item[0]))}
+        for parent, sizes in sorted(found.items())]
+
+
+def add_sized_products(store, groups, *, actor=None):
+    """One product with a size per code (the SKU rule: the item sold and counted is the size, the product's own SKU
+    is the model's and never sold): ``groups`` ``[(parent SKU, [(size, code)], name, price, cost)]``; a group without
+    a name is skipped. Each size keeps the file's code as its SKU, stock 0, in varian "Standar" (rename it, or add
+    colours, on the product page). Returns the products made; raises BatchError naming the model."""
+    from django.utils.text import slugify
+
+    from apps.catalog.variant_groups import VariantGroupError, create_group, sku_owner
+    made = []
+    for parent, sizes, name, price, cost in groups:
+        name = " ".join((name or "").split())[:200]
+        if not name or not sizes:
+            continue
+        price_value = parse_amount(price) if (price or "").strip() else None
+        if price_value is None or price_value <= 0:
+            raise BatchError(f"{parent}: isi harga jual produk barunya.")
+        cost_value = parse_amount(cost) if (cost or "").strip() else None
+        if (cost or "").strip() and (cost_value is None or cost_value < 0):
+            raise BatchError(f"{parent}: harga pokok “{cost}” tidak terbaca.")
+        owner = sku_owner(store.pk, parent)
+        if owner:
+            raise BatchError(f"SKU induk {parent} sudah dipakai {owner}: tambahkan ukurannya di halaman produk itu, "
+                "atau samakan kodenya dengan SKU katalog.")
+        base = slugify(name)[:45] or slugify(parent)[:45] or "produk"
+        slug, n = base, 2
+        while Product.objects.filter(store=store, slug=slug).exists():
+            slug, n = f"{base}-{n}", n + 1
+        product = Product.objects.create(store=store, sku=parent, name=name, slug=slug, price=price_value,
+            cost_price=cost_value, is_active=True)
+        try:
+            create_group(product, name="Standar", sizes=[size for size, _code in sizes],
+                size_skus=dict(sizes), price=price_value)
+        except VariantGroupError as error:
+            raise BatchError(f"{parent}: {error}") from error
+        made.append(product)
+    if made and actor is not None:
+        from apps.shops.models import AuditLog
+        AuditLog.objects.bulk_create(AuditLog(store=store, actor=actor, action="product.created",
+            object_type="Product", object_id=str(product.pk), details={"label": f"{product.sku} · {product.name}",
+                "source": "invoice_batch", "sizes": [v.sku for v in product.variants.all()]}) for product in made)
+    return made
+
+
 def add_products(store, rows, *, actor=None):
     """Unknown SKUs added to the catalog from the import page: ``rows`` ``[(sku, name, price, cost)]`` as typed;
     a row without a name is skipped. All or nothing; returns the products made. Each gets an empty stock row at the

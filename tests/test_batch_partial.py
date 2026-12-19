@@ -105,3 +105,26 @@ class PartialImportTests(Base):
         self.assertNotContains(self.post(rows), "atau produk baru: nama")
         self.post(rows, action="aliases", alias_from_0="M2602-40", new_name_0="X", new_price_0="1000")
         self.assertFalse(Product.objects.filter(sku="M2602-40").exists())
+
+    def test_a_models_size_codes_become_one_product_with_sizes(self):
+        """FUFUFAFA's unknown codes were sizes (M2602-36 … M2602-41): one product M2602 with a size per code, each
+        keeping the file's code as its SKU, is the SKU rule; a code without a size part is added on its own."""
+        self.store.allow_negative_stock = True
+        self.store.save(update_fields=["allow_negative_stock"])
+        self.assertEqual(batch.size_groups(["M2602-40", "M2602-38", "W2901-39", "ZZ"]),
+            [{"parent": "M2602", "sizes": [("38", "M2602-38"), ("40", "M2602-40")]},
+             {"parent": "W2901", "sizes": [("39", "W2901-39")]}])
+        rows = "A;Budi;;;M2602-40;1;\nB;Sari;;;M2602-38;2;\n"
+        page = self.post(rows)
+        self.assertContains(page, "buat satu produk berukuran")
+        self.post(rows, action="aliases", alias_from_0="M2602-40", alias_from_1="M2602-38",
+            grp_codes_0="M2602-38|M2602-40", grp_name_0="Sepatu M2602", grp_price_0="350000", grp_cost_0="200000")
+        shoe = Product.objects.get(store=self.store, sku="M2602")
+        self.assertEqual(sorted(shoe.variants.values_list("sku", "price")),
+            [("M2602-38", D(350_000)), ("M2602-40", D(350_000))])
+        self.assertEqual(Product.objects.filter(store=self.store, sku__startswith="M2602-").count(), 0)
+        self.post(rows, action="create")
+        sold = Invoice.objects.get(order__external_order_id="B").items.get()
+        self.assertEqual((sold.product, sold.variant.sku, sold.quantity), (shoe, "M2602-38", 2))
+        with self.assertRaisesMessage(batch.BatchError, "sudah dipakai"):
+            batch.add_sized_products(self.store, [("M2602", [("41", "M2602-41")], "Lagi", "1000", "")])

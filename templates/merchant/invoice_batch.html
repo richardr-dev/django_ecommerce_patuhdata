@@ -135,6 +135,18 @@
 <section class="panel" id="ib-unknown">
   <header><div><h2>SKU belum dikenal ({{ unknown|length }})</h2><p>Kode di file ini tidak ada di Produk. Samakan dengan SKU di katalog (diingat untuk file berikutnya){% if may_add_products %}, atau isi nama dan harga jual untuk menambahkannya sebagai produk baru (stok 0: terima barang dulu, atau izinkan stok minus){% else %}, atau minta admin menambahkan produknya{% endif %}.</p></div>
     <a class="btn" href="{% url 'merchant-product-import' %}">{% icon "upload" %} Impor produk</a></header>
+  {% if may_add_products and size_groups %}<div class="ib-sized">
+    <h3>Kode ukuran: buat satu produk berukuran</h3>
+    <p class="dp-help">Kode ini terbaca sebagai ukuran satu model (mis. M2602-40 = model M2602 ukuran 40). Isi nama dan harga sekali per model: produknya dibuat dengan satu SKU per ukuran, persis kode di file, seperti di marketplace. Warna/varian diberi nama <b>Standar</b>; ubah atau tambah warna di halaman produk.</p>
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>Model (SKU induk)</th><th>Ukuran</th><th>Nama produk</th><th class="num">Harga jual</th><th class="num">Harga pokok</th></tr></thead><tbody>
+    {% for g in size_groups %}<tr><td><b>{{ g.parent }}</b><input type="hidden" name="grp_codes_{{ forloop.counter0 }}" value="{% for size, code in g.sizes %}{{ code }}{% if not forloop.last %}|{% endif %}{% endfor %}" form="ib-form"></td>
+      <td>{% for size, code in g.sizes %}<span class="bb-pill" title="{{ code }}">{{ size }}</span> {% endfor %}</td>
+      <td data-no-row><input name="grp_name_{{ forloop.counter0 }}" form="ib-form" maxlength="200" placeholder="nama produk" aria-label="Nama produk model {{ g.parent }}"></td>
+      <td data-no-row class="num"><input name="grp_price_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="wajib" aria-label="Harga jual model {{ g.parent }}" style="max-width:130px"></td>
+      <td data-no-row class="num"><input name="grp_cost_{{ forloop.counter0 }}" form="ib-form" inputmode="numeric" data-rupiah placeholder="opsional" aria-label="Harga pokok model {{ g.parent }}" style="max-width:130px"></td></tr>{% endfor %}
+    </tbody></table></div>
+    <h3>Atau per kode</h3>
+  </div>{% endif %}
   <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU di file</th><th class="num">Baris</th><th>Samakan dengan SKU katalog</th>{% if may_add_products %}<th>atau produk baru: nama</th><th class="num">Harga jual</th><th class="num">Harga pokok</th>{% endif %}</tr></thead><tbody>
   {% for u in unknown %}<tr><td><b>{{ u.code }}</b><input type="hidden" name="alias_from_{{ forloop.counter0 }}" value="{{ u.code }}" form="ib-form"></td><td class="num">{{ u.rows }}</td>
     <td data-no-row><input name="alias_to_{{ forloop.counter0 }}" value="{{ u.suggested }}" list="ib-catalog" form="ib-form" autocomplete="off" placeholder="ketik SKU atau nama" aria-label="SKU katalog untuk {{ u.code }}">{% if u.suggested %} <span class="pill pill-info">saran</span>{% endif %}</td>

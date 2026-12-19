@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
@@ -109,13 +110,28 @@ def merchant_invoice_batch(request):
         # products, then checked again. A row with a catalog SKU is matched; its new-product boxes are ignored.
         numbers = [n for n in range(500) if f"alias_from_{n}" in post]
         pairs = [(post.get(f"alias_from_{n}", ""), post.get(f"alias_to_{n}", "")) for n in numbers]
+        matched = {code.lower() for code, target in pairs if target.strip()}
+        # A model's sizes made as one product (M2602 with sizes 36-41): its codes are not added one by one too.
+        groups, grouped = [], set()
+        for n in range(200):
+            if f"grp_codes_{n}" not in post or not post.get(f"grp_name_{n}", "").strip():
+                continue
+            codes = [c for c in post.get(f"grp_codes_{n}", "").split("|") if c and c.lower() not in matched]
+            for found in batch.size_groups(codes):
+                groups.append((found["parent"], found["sizes"], post.get(f"grp_name_{n}", ""),
+                    post.get(f"grp_price_{n}", ""), post.get(f"grp_cost_{n}", "")))
+                grouped |= {code.lower() for _size, code in found["sizes"]}
         new = [(post.get(f"alias_from_{n}", ""), post.get(f"new_name_{n}", ""), post.get(f"new_price_{n}", ""),
-            post.get(f"new_cost_{n}", "")) for n in numbers if not post.get(f"alias_to_{n}", "").strip()]
+            post.get(f"new_cost_{n}", "")) for n in numbers if not post.get(f"alias_to_{n}", "").strip()
+            and post.get(f"alias_from_{n}", "").lower() not in grouped]
         try:
-            if any(name.strip() for _code, name, *_rest in new) and not can(request.user, store, "catalog.edit"):
+            if (groups or any(name.strip() for _code, name, *_rest in new)) and not can(request.user, store,
+                    "catalog.edit"):
                 raise InvoiceError("Anda belum boleh menambah produk; minta admin menambahkannya di Produk.")
-            saved = batch.save_aliases(store, pairs, actor=request.user)
-            made = batch.add_products(store, new, actor=request.user)
+            with transaction.atomic():      # matches and new products are saved together, or none
+                saved = batch.save_aliases(store, pairs, actor=request.user)
+                made = batch.add_sized_products(store, groups, actor=request.user)
+                made += batch.add_products(store, new, actor=request.user)
             if saved:
                 messages.success(request, f"{saved} SKU dicocokkan dan diingat untuk file berikutnya.")
             if made:
@@ -218,6 +234,7 @@ def merchant_invoice_batch(request):
         channel_rows=channel_rows, skipped_channel=batch.SKIPPED_CHANNEL, from_order_file=batch.FROM_ORDER_FILE,
         stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
         may_add_products=can(request.user, store, "catalog.edit"), price_rows=batch.price_rows(plans or []),
+        size_groups=batch.size_groups([u["code"] for u in unknown]) if unknown else [],
         out_of_range=batch.OUT_OF_RANGE, left_to_fix=batch.LEFT_TO_FIX,
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),
             status_map) if post is not None and mode == "tempel" else [],
