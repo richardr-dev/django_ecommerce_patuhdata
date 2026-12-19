@@ -2809,3 +2809,11 @@ a.sg-tile:hover { border-color: #0b6fb8; }
 .sc-scan-last{color:#5b7186;font-size:13px}
 .sc-scan-last.bad{color:#c92a2a;font-weight:600}
 tr.sc-hit td{background:#eaf7fe;transition:background .2s}
+
+/* Rekonsiliasi penjualan */
+.sr-issues { list-style: none; margin: 0; padding: 4px 20px 16px; display: grid; gap: 8px; }
+.sr-issues li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.sr-bad, .sr-warn { display: block; font-size: 12px; font-weight: 600; }
+.sr-bad { color: #c92a2a; }
+.sr-warn { color: #b85d00; }
+tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }

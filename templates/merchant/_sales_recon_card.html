@@ -1,0 +1,8 @@
+{% load books %}{% if recon_card %}<section class="panel sr-card">
+  <header><div><h2>Rekonsiliasi penjualan · {{ recon_card.month|date:"F Y" }}</h2><p>Marketplace, mitra dan penjualan langsung sampai ke uangnya.{% if recon_card.issues %} <b class="{% if recon_card.bad %}sr-bad{% else %}sr-warn{% endif %}" style="display:inline">{{ recon_card.issues }} hal perlu dicek.</b>{% endif %}</p></div>
+    <a class="btn" href="{% url 'merchant-sales-recon' %}">Buka rekonsiliasi →</a></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Kelompok</th><th class="num">Invoice</th><th class="num">Penjualan bersih</th><th class="num">Uangnya</th></tr></thead><tbody>
+  {% for g in recon_card.groups %}<tr><td><a href="{% url 'merchant-sales-recon' %}#sr-{{ g.key }}">{{ g.label }}</a></td><td class="num">{{ g.total.count }}</td><td class="num">{{ g.total.net|rp }}</td>
+    <td class="num">{% if g.key == "marketplace" %}{{ g.total.released|rp }} cair · {{ g.total.at_marketplace|rp }} masih di marketplace{% else %}{{ g.total.received|rp }} diterima · {{ g.total.outstanding|rp }} belum dibayar{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>{% endif %}

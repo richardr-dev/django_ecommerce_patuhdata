@@ -135,6 +135,7 @@ urlpatterns = [
         name="merchant-customer-quick-add"),
     path("books/sales/export/", report_views.merchant_sales_export,
         name="merchant-sales-export"),
+    path("books/sales/rekonsiliasi/", report_views.merchant_sales_recon, name="merchant-sales-recon"),
     path("books/sales/channels/", report_views.merchant_channel_recap,
         name="merchant-channel-recap"),
     path("books/sales/channel-stock/", views.merchant_channel_stock, name="merchant-channel-stock"),

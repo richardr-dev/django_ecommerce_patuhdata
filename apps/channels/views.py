@@ -17,7 +17,7 @@ from apps.catalog.views import paginate
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import sites
 from apps.shops.models import AuditLog
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 
 from . import shopee_api
 from .adapters import PLATFORMS
@@ -568,6 +568,11 @@ def merchant_sales(request):
     data = summary(store, request.GET)
     data["recent_batches"] = (ImportBatch.objects.filter(store=store, imported_at__date__gte=data["date_from"],
         imported_at__date__lte=data["date_to"]).select_related("channel").order_by("-imported_at")[:10])
+    from django.utils import timezone
+
+    from . import sales_recon
+    if can(request.user, store, "reports.view"):
+        data["recon_card"] = sales_recon.card(store, timezone.localdate())
     return render(request, "merchant/sales.html", _merchant_context(request, store, **data))
 
 

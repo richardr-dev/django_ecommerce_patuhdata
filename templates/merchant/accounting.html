@@ -18,6 +18,8 @@
   <a class="tile" href="{% url 'merchant-profit-loss' %}"><small>Laba bulan ini</small><strong>{{ pl.totals.net.amount|rp }}</strong><span>{% if pl.totals.net.change is not None %}<b class="{% if pl.totals.net.change >= 0 %}up{% else %}down{% endif %}">{% if pl.totals.net.change >= 0 %}▲{% else %}▼{% endif %} {{ pl.totals.net.change|abs }}%</b> dari bulan lalu{% else %}Pendapatan {{ pl.totals.revenue.amount|rp }}{% endif %}</span></a>
 </div>
 
+{% include "merchant/_sales_recon_card.html" %}
+
 <div class="dp-grid">
   <div class="dp-stack">
     <section class="panel" style="margin:0">

@@ -288,6 +288,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   finishes it because orders already invoiced are skipped, so every row needs a No. Pesanan in this mode (an upload's AUTO- numbers count; refused
   otherwise); a running job idle for `STALE_AFTER` (120 s) is taken over. Max `MAX_JOB` (5000) per upload; the "same
   lines to many customers" mode stays at 40.
+- **Rekonsiliasi penjualan** (2026-12-19, user: "how do I reconcile … marketplace … mitra … manual sales. The mitra
+  have special price", then "add this to the financial and also the sales dashboard"; `channels/sales_recon.py`,
+  `report_views.merchant_sales_recon`, `/books/sales/rekonsiliasi/` `merchant-sales-recon` (`?bulan=YYYY-MM`, CSV),
+  sidebar Penjualan (CORE), card `_sales_recon_card.html` (`sales_recon.card`, this month, no books checks) on
+  Ringkasan penjualan and Akuntansi › Ringkasan for `reports.view`; tests `tests/test_sales_recon.py` with the worked
+  example). One month's live invoices (void and opening out) in three groups by `source_of`: **marketplace** (channel
+  shopee/tokopedia/tiktok_shop/lazada, no mitra: sold, retur, kept = income-report fees + `MarketplaceSaleCost`,
+  released, at marketplace = net − kept − released − still open on the invoice, orders waiting for their income
+  report; the sheet's all-time `owed_by_marketplace` below), **mitra** (`consignment_partner`: sold at the mitra price,
+  `retail` = goods at today's catalog price, `given` = retail − line totals; lines above `partner_price` and products
+  without one are named and listed in "Yang perlu dicek"; open Rekening mitra), **langsung** (every other channel:
+  received, owed, overdue). With full books, "Cocok dengan pembukuan?" runs `BOOK_CHECKS` from `controls` (1250, 1300,
+  per invoice, unposted, marketplace). Starter sees no links to locked pages. Reads only.
 - **Penjual & komisi, Laporan penjualan rinci** (2026-12-07, user: "match Accurate / SAP"; tests
   `tests/test_salespeople.py` with the worked example). `tax.Salesperson` (name unique per company in any case, code,
   commission %, optional `accounting.Employee`; migration `tax/0028`), `Invoice.salesperson` and `Customer.salesperson`
@@ -1790,6 +1803,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   without automatic renewal** gets no bill, so `renewals.send_end_notices` (inside `run_renewals`) emails the owner
   and support address `END_NOTICE_DAYS` (7 and 1) days before the end, once each (AuditLog `billing.end_notice` with
   the end date), saying whether the back office then locks; Masa aktif says so in the row's step (`EndNoticeTests`).
+- **Ekspor semua data** (2026-12-19, user chose it for the Konsol; `apps/shops/data_export.py`, card `#ekspor` on the
+  Konsol company page, section `export`; tests `tests/test_data_export.py`): one ZIP, a CSV per table of `TABLES`
+  (accounts, journals, cash, customers, invoices, credit notes, orders, suppliers, bills, expenses, assets, products,
+  variants, stock per warehouse, movements, adjustments, mitra and their prices, AuditLog) plus README.txt with row
+  counts; each model reaches its company through `store_path` (`store`, else one FK to a model with `store`); columns
+  holding `SECRET_WORDS` are never written. Needs a reason; logged `data.exported` (company) and
+  `company.data_exported` (platform). A new table worth handing over is added to `TABLES`.
 - **Galat sistem** (2026-12-19, user: "what else is needed for this software as a service", alerts first;
   `config/error_log.ErrorReportHandler` on root / `django.request` / `niagakit` at ERROR, `shops.ErrorReport`
   (migration `shops/0050`), `apps/shops/error_watch.py`, page Konsol partner › Galat sistem `/platform/galat/`

@@ -71,6 +71,7 @@ NAV = [
             Link("Daftar harga", "merchant-price-lists", match=("/books/sales/price-lists/",)),
             Link("Penjual & komisi", "merchant-salespeople"),
             Link("Retur & penukaran", "merchant-returns"),
+            Link("Rekonsiliasi penjualan", "merchant-sales-recon"),
             Link("Rekap produksi", "merchant-production-recap"),
             Link("Impor data", "merchant-import-hub"),
         ]),
@@ -254,7 +255,8 @@ NAV = [
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
     "Analisis": {"Dasbor analisis", "Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
-    "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
+    "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Rekonsiliasi penjualan",
+        "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},
     "Kas & bank": {"Kas & bank", "Posisi uang", "Biaya operasional", "Pencairan dana"},

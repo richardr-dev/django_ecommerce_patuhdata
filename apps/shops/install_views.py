@@ -274,6 +274,18 @@ def platform_company(request, store_id):
             return redirect(f"{reverse('platform-company', args=[store.pk])}#akses")
         messages.success(request, f"Akses ke {store.name} dibuka. Anda sekarang bekerja di perusahaan ini.")
         return redirect(f"{reverse('merchant-dashboard')}?store={store.pk}")
+    elif section == "export":
+        from django.http import HttpResponse
+
+        from . import data_export
+        try:
+            filename, content = data_export.export(store, actor=request.user, reason=request.POST.get("reason", ""))
+        except data_export.ExportError as problem:
+            messages.error(request, str(problem))
+            return redirect(f"{reverse('platform-company', args=[store.pk])}#ekspor")
+        response = HttpResponse(content, content_type="application/zip")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
     elif section == "add_user":
         from . import platform_users
         try:

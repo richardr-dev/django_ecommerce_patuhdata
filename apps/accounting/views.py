@@ -15,7 +15,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.models import AuditLog
-from apps.shops.permissions import maker_may_not_check, roles
+from apps.shops.permissions import can, maker_may_not_check, roles
 
 from . import approvals, idempotency
 from .attachments import for_record as attachment_list
@@ -105,8 +105,9 @@ def merchant_accounting(request):
     _, ar = receivables_aging(store, today)
     _, ap = payables_aging(store, today)
     unmatched = BankStatementLine.objects.filter(store=store, status="unmatched").count()
+    from apps.channels import sales_recon
     return render(request, "merchant/accounting.html", _merchant_context(request, store,
-        pl=pl, cash_total=cash_total, ar=ar, ap=ap, bills_soon=due_soon(store, today)[:5],
+        recon_card=sales_recon.card(store, today) if can(request.user, store, "reports.view") else None, pl=pl, cash_total=cash_total, ar=ar, ap=ap, bills_soon=due_soon(store, today)[:5],
         unmatched=unmatched, trend=reports.monthly_profit(store, 6, today=today),
         account_counts=account_counts, total_accounts=total_accounts,
         recent_expenses=recent_expenses, recent_journal_count=recent_journal_count,

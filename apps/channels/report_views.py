@@ -85,6 +85,48 @@ def merchant_sales_overview(request):
 
 
 @login_required(login_url="/login/")
+def merchant_sales_recon(request):
+    """Rekonsiliasi penjualan: one month of marketplace, mitra and direct sales followed to where the money is
+    (``sales_recon.build``)."""
+    from apps.billing.modules import full_books
+
+    from . import sales_recon
+    store = _staff_store(request)
+    _require_roles(request, store, REPORT_ROLES)
+    today = timezone.localdate()
+    month = today.replace(day=1)
+    picked = request.GET.get("bulan", "")
+    if len(picked) == 7 and picked[4] == "-" and picked.replace("-", "").isdigit():
+        year, number = int(picked[:4]), int(picked[5:])
+        if 2000 <= year <= 2100 and 1 <= number <= 12:
+            month = date(year, number, 1)
+    end = (month + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    books = full_books(store)
+    data = sales_recon.build(store, month, end, today=today, full_books=books)
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="rekonsiliasi-penjualan-{month:%Y-%m}.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Kelompok", "Sumber", "Invoice", "Penjualan", "Retur", "Bersih", "Potongan marketplace",
+            "Dana cair", "Masih di marketplace", "Nilai harga jual (mitra)", "Potongan harga mitra", "Diterima",
+            "Belum dibayar", "Lewat jatuh tempo", "Sisa rekening mitra"])
+        for group in data["groups"]:
+            for r in group["rows"]:
+                mitra = r["group"] == "mitra"
+                writer.writerow([group["label"], r["label"], r["count"], r["sold"], r["returned"], r["net"],
+                    r["kept"], r["released"], r.get("at_marketplace", ""), r["retail"] if mitra else "",
+                    r["given"] if mitra else "", r["received"], r["outstanding"], r["overdue"],
+                    r["account_open"] if r["account_open"] is not None else ""])
+        return response
+    months, cursor = [], today.replace(day=1)
+    for _ in range(12):
+        months.append(cursor)
+        cursor = (cursor - timedelta(days=1)).replace(day=1)
+    return render(request, "merchant/sales_recon.html", _merchant_context(request, store, data=data, month=month,
+        months=months, full_books=books))
+
+
+@login_required(login_url="/login/")
 def merchant_channel_recap(request):
     """Rekap invoice per channel: Shopee, Tokopedia, TikTok Shop, Lazada, mitra, toko online…"""
     from apps.accounting import reports as period_tools

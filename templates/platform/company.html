@@ -159,6 +159,13 @@
   </form>
 </section>
 <div>
+<section class="pa-card" id="ekspor">
+  <div class="pa-card-head"><div><h2>Ekspor semua data</h2><p>Satu file ZIP berisi CSV per tabel: akun dan jurnal, kas &amp; bank, pelanggan, invoice, nota kredit, pesanan, supplier, tagihan, biaya, aset, produk dan varian, stok per gudang, mutasi stok, mitra dan harga mitra, riwayat aktivitas. Kunci, token dan kata sandi tidak ikut. Untuk klien yang berhenti berlangganan, auditor, atau arsip klien sendiri. Tercatat di riwayat perusahaan dan riwayat platform.</p></div></div>
+  <form method="post" data-no-loading>{% csrf_token %}<input type="hidden" name="section" value="export">
+    <label class="ln-field"><span>Alasan</span><span class="ln-input"><input name="reason" minlength="5" maxlength="200" required placeholder="mis. permintaan pemilik untuk arsip tahun 2026"></span></label>
+    <button class="ln-btn" type="submit">Unduh ZIP</button>
+  </form>
+</section>
 <section class="pa-card" id="api">
   <div class="pa-card-head"><div><h2>API integrasi</h2><p>Hanya perusahaan yang diaktifkan di sini yang bisa memakai API baca-saja. Mematikan langsung menolak semua kuncinya; kunci tidak dihapus.</p></div>
     <span class="pa-pill {% if api_access %}paid{% else %}plain off{% endif %}">{% if api_access %}Aktif{% else %}Belum aktif{% endif %}</span></div>

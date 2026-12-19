@@ -15,6 +15,8 @@
 
 {% include "merchant/sales_stats_partial.html" %}
 
+{% include "merchant/_sales_recon_card.html" %}
+
 <section class="panel"><header><div><h2>Tren harian</h2><p>{{ date_from|date:"d M" }} – {{ date_to|date:"d M Y" }}</p></div></header><div class="dp-card-body">
   {% if daily %}<div class="bb-cols">{% for row in daily %}<div data-tip="{{ row.day|date:'d M' }}: {{ row.revenue|rp }} · {{ row.orders }} pesanan"><i style="height:{{ row.pct }}%"></i>{% if daily|length <= 31 %}<small>{{ row.day|date:"d" }}</small>{% endif %}</div>{% endfor %}</div>
   {% else %}<p class="dp-empty">Belum ada penjualan pada periode ini.</p>{% endif %}
