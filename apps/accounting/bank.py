@@ -286,9 +286,40 @@ def _column(headers, field):
     return None
 
 
-def parse_statement(content):
-    """Rows of a bank CSV (BCA, Mandiri, BRI, BNI, Jago, or any file with a date, a description
-    and either an amount or debit/credit columns) as dicts. Rows before the header are skipped."""
+def _excel_cell(value):
+    """A spreadsheet cell as the text a CSV would hold: dates d/m/Y, whole numbers without decimals."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.strftime("%d/%m/%Y %H:%M:%S") if (value.hour or value.minute) else value.strftime("%d/%m/%Y")
+    if isinstance(value, Date):
+        return value.strftime("%d/%m/%Y")
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float, Decimal)):
+        number = Decimal(str(value))
+        return str(int(number)) if number == number.to_integral_value() else f"{number:.2f}"
+    return str(value)
+
+
+def _statement_rows(content):
+    """The file's rows as lists of text: an Excel workbook (.xlsx, read sheet by sheet until one has the
+    statement's columns) or a CSV in any common encoding and separator."""
+    if isinstance(content, bytes) and content[:2] == b"PK":
+        from openpyxl import load_workbook
+        try:
+            book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except Exception as error:  # any unreadable workbook gets the same message
+            raise BankError("File Excel tidak bisa dibaca. Simpan ulang sebagai .xlsx atau unduh CSV.") from error
+        sheets = [[[_excel_cell(cell) for cell in row] for row in sheet.iter_rows(values_only=True)]
+            for sheet in book.worksheets]
+        book.close()
+        for rows in sheets:
+            if any(_has_header(row) for row in rows[:30]):
+                return rows
+        return sheets[0] if sheets else []
+    if isinstance(content, bytes) and content[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        raise BankError("File Excel lama (.xls) belum bisa dibaca. Buka di Excel, simpan sebagai .xlsx, lalu impor.")
     if isinstance(content, bytes):
         for encoding in ("utf-8-sig", "cp1252", "latin-1"):
             try:
@@ -296,24 +327,38 @@ def parse_statement(content):
                 break
             except UnicodeDecodeError:
                 continue
-    sample = content[:4096]
     try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        dialect = csv.Sniffer().sniff(content[:4096], delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
-    rows = list(csv.reader(io.StringIO(content), dialect))
+    return list(csv.reader(io.StringIO(content), dialect))
+
+
+def _head(cell):
+    """A column title as the aliases spell it: "Debet (IDR)" and "Tanggal:" read as "debet" and "tanggal"."""
+    return " ".join(re.sub(r"\(.*?\)", " ", str(cell or "")).lower().replace("\n", " ").split()).strip(" .:")
+
+
+def _has_header(row):
+    headers = [_head(cell) for cell in row]
+    return _column(headers, "date") is not None and _column(headers, "description") is not None and (
+        _column(headers, "amount") is not None or _column(headers, "debit") is not None
+        or _column(headers, "credit") is not None)
+
+
+def parse_statement(content):
+    """Rows of a bank CSV (BCA, Mandiri, BRI, BNI, Jago, or any file with a date, a description
+    and either an amount or debit/credit columns) as dicts. Rows before the header are skipped."""
+    rows = _statement_rows(content)
     header_at = None
     for index, row in enumerate(rows[:30]):
-        headers = [cell.strip().lower() for cell in row]
-        if _column(headers, "date") is not None and _column(headers, "description") is not None and (
-                _column(headers, "amount") is not None or _column(headers, "debit") is not None
-                or _column(headers, "credit") is not None):
+        if _has_header(row):
             header_at = index
             break
     if header_at is None:
         raise BankError("Kolom tanggal, keterangan, dan jumlah (atau debit/kredit) tidak "
-            "ditemukan. Unduh mutasi dalam format CSV dari internet banking.")
-    headers = [cell.strip().lower() for cell in rows[header_at]]
+            "ditemukan. Unduh mutasi dalam format CSV atau Excel (.xlsx) dari internet banking.")
+    headers = [_head(cell) for cell in rows[header_at]]
     cols = {field: _column(headers, field) for field in _HEADERS}
     parsed, skipped = [], 0
 

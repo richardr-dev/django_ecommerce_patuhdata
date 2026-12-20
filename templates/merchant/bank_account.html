@@ -164,7 +164,7 @@
     {% if summary.matched_count %}
     <strong>✓ Semua mutasi sudah cocok</strong>Pembukuan rekening ini sesuai dengan catatan bank.
     {% else %}
-    <strong>Belum ada mutasi bank</strong>Unduh mutasi rekening (CSV) dari KlikBCA, Livin' by Mandiri, BRImo, BNI, atau bank lain, lalu impor di sini.
+    <strong>Belum ada mutasi bank</strong>Unduh mutasi rekening (CSV atau Excel) dari KlikBCA, Livin' by Mandiri, BRImo, BNI, atau bank lain, lalu impor di sini.
     {% if can_edit %}<br><button type="button" class="btn-primary" data-open="import-dialog">{% icon "upload" %} Impor mutasi</button>{% endif %}
     {% endif %}
   </div>
@@ -259,7 +259,7 @@
     {% csrf_token %}<input type="hidden" name="action" value="import"><input type="hidden" name="tab" value="match">
     <header><h2 id="import-title">Impor mutasi rekening</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div>
-      <label class="field"><span>File CSV mutasi</span><input type="file" name="file" accept=".csv,.txt,text/csv" required style="padding-top:7px"></label>
+      <label class="field"><span>File mutasi (CSV atau Excel .xlsx)</span><input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required style="padding-top:7px"></label>
       <p class="dp-help">Format yang dikenali: KlikBCA (CSV), Livin' by Mandiri, BRI, BNI, Jago, dan file apa pun yang memiliki kolom tanggal, keterangan, dan jumlah (atau debit/kredit). Mutasi yang sudah pernah diimpor dilewati, jadi aman mengimpor periode yang tumpang tindih.</p>
     </div>
     <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">{% icon "upload" %} Impor</button></footer>

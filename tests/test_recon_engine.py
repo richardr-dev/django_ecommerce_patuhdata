@@ -265,3 +265,28 @@ class ReconCenterTests(Base):
             BankStatementLine.objects.filter(pk=line.pk).update(balance=D(running))
         labels = [item["label"] for item in todo_items(self.store, self.today)]
         self.assertTrue(any("saldo mutasi bank yang putus" in label for label in labels))
+
+
+class ExcelStatementTests(Base):
+    def test_an_excel_statement_with_title_rows_and_real_dates_is_read(self):
+        import io
+        from datetime import datetime
+
+        from openpyxl import Workbook
+        book = Workbook()
+        sheet = book.active
+        sheet.append(["Mutasi Rekening"])
+        sheet.append(["No. Rekening", "1234567890"])
+        sheet.append([])
+        sheet.append(["Tanggal", "Keterangan", "Debet (IDR)", "Kredit (IDR)", "Saldo (IDR)"])
+        sheet.append([datetime(2026, 12, 1, 9, 30), "TRF DARI BUDI", None, 111000.0, 1111000.0])
+        sheet.append([datetime(2026, 12, 2), "BIAYA ADMIN", 6500, None, 1104500.5])
+        sheet.append(["Saldo akhir", None, None, None, 1104500.5])
+        buffer = io.BytesIO()
+        book.save(buffer)
+        rows, skipped = bank.parse_statement(buffer.getvalue())
+        self.assertEqual([(r["date"].isoformat(), r["amount"], r["balance"]) for r in rows],
+            [("2026-12-01", D(111000), D(1111000)), ("2026-12-02", D(-6500), D("1104500.50"))])
+        self.assertEqual(skipped, 1)
+        with self.assertRaisesMessage(bank.BankError, ".xls"):
+            bank.parse_statement(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 50)

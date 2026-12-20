@@ -216,7 +216,7 @@ def _reconcile_action(request, store, bank):
     if action == "import":
         upload = request.FILES.get("file")
         if not upload:
-            messages.error(request, "Pilih file CSV mutasi rekening.")
+            messages.error(request, "Pilih file mutasi rekening (CSV atau Excel).")
             return back
         if upload.size > 5 * 1024 * 1024:
             messages.error(request, "File terlalu besar (maksimal 5 MB).")

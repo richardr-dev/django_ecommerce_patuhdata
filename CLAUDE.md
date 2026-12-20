@@ -933,6 +933,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   balances (previous + lines since = this balance, both orders within a day tried) and lists each break (a missing
   line or a file imported twice): a fail on Pusat rekonsiliasi, a notice on the rekening's page and a Beranda row
   (`todo.py`; the unmatched-lines row now opens Pusat rekonsiliasi).
+  **Excel statements** (2026-12-20, `ExcelStatementTests`): `bank.parse_statement` reads an .xlsx (`_statement_rows`:
+  the first sheet with the statement's titles; real dates and numbers turned into the CSV text the reader expects,
+  `_excel_cell`) as well as a CSV; titles are compared without "(IDR)" and trailing colons (`_head`); an old .xls is
+  refused with "simpan sebagai .xlsx".
 - **Posisi uang** (2026-12-10, user: "calculate the cash on hand"; `accounting/money_position.py:build`, page Kas & bank ›
   Posisi uang `/books/accounting/bank/posisi-uang/` `views_money.merchant_money_position`, `books.view`; tests
   `tests/test_money_position.py` with the worked example). Reads only: Kas & bank (money accounts that are neither a POS
