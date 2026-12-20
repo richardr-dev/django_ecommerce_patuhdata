@@ -550,12 +550,37 @@ def platform_home(request):
         messages.error(request, "Konsol partner hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
     partner = resellers.partner_of(request.user)
+    demos = resellers.companies(request.user).filter(is_demo=True).order_by("-created_at")[:10]
     if partner is not None:
         return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user, reseller=partner),
-            "active": "home", "reseller": partner, "commission": resellers.summary(partner)})
+            "active": "home", "reseller": partner, "commission": resellers.summary(partner), "demos": demos})
     from . import error_watch
     return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user), "active": "home",
-        "errors_open": error_watch.open_count(), "loops_stopped": len(error_watch.stopped_loops())})
+        "errors_open": error_watch.open_count(), "loops_stopped": len(error_watch.stopped_loops()), "demos": demos})
+
+
+@login_required(login_url="/login/")
+def platform_demo(request):
+    """POST /platform/demo/: make a demo company (``demo_company.build``) for a sales call and open it with the
+    partner's logged Akses partner, as a reseller's own client when a reseller makes it."""
+    from django.http import HttpResponseNotAllowed
+
+    from . import demo_company, partner_access, platform_log, resellers
+    if not resellers.is_console(request.user):
+        messages.error(request, "Perusahaan demo hanya untuk akun partner platform.")
+        return redirect("merchant-dashboard")
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    name = " ".join(request.POST.get("name", "").split())[:60] or "Demo Sport"
+    try:
+        store = demo_company.build(name=name, actor=request.user, reseller=resellers.partner_of(request.user))
+    except demo_company.DemoError as problem:
+        messages.error(request, str(problem))
+        return redirect("platform-home")
+    partner_access.open_access(store, request.user, "admin", "Perusahaan demo untuk calon klien")
+    platform_log.log(request.user, "company.demo_built", "store", store.name, store=store)
+    messages.success(request, f"Perusahaan demo {store.name} siap. Data contoh 75 hari terakhir sudah terisi.")
+    return redirect(f"{reverse('merchant-dashboard')}?store={store.pk}")
 
 
 @login_required(login_url="/login/")

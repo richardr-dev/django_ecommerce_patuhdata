@@ -46,6 +46,9 @@ class Store(models.Model):
     # platform's own client.
     reseller = models.ForeignKey("shops.ResellerPartner", on_delete=models.SET_NULL, related_name="clients",
         null=True, blank=True)
+    # A sample company a partner shows on a sales call (``demo_company.build``): kept out of revenue, renewals and
+    # onboarding counts, and marked "Perusahaan demo" in the back office.
+    is_demo = models.BooleanField(default=False)
     name = models.CharField(max_length=120)
     logo = models.FileField(upload_to=StoreUploadPath("branding"), blank=True,
         validators=[FileExtensionValidator(["png", "jpg", "jpeg", "webp"])],

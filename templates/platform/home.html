@@ -19,6 +19,18 @@
   <a class="pa-tile" href="{% url 'platform-users' %}"><span>Pengguna aktif</span><b>{{ d.users }}</b><small>semua perusahaan</small></a>{% endif %}
 </div>
 
+<section class="pa-card" id="demo" style="margin-bottom:20px">
+  <div class="pa-card-head"><div><h2>Perusahaan demo</h2><p>Untuk presentasi ke calon klien: toko sepatu &amp; kaos dengan varian ukuran, mitra, penjualan Shopee, TikTok Shop, WhatsApp dan B2B 75 hari terakhir, tagihan pembelian, dan mutasi BCA yang siap dicocokkan di Pusat rekonsiliasi. Dibuat dalam ±1 menit, langsung dibuka untuk Anda.</p></div></div>
+  <form method="post" action="{% url 'platform-demo' %}" style="display:grid;grid-template-columns:minmax(200px,320px) auto;gap:8px;align-items:end">{% csrf_token %}
+    <label><small>Nama perusahaan demo</small><input class="pa-input" name="name" maxlength="60" placeholder="Demo Sport"></label>
+    <button class="pa-btn primary" data-confirm="Buat perusahaan demo baru dengan data contoh? Butuh sekitar satu menit." data-confirm-ok="Buat demo">Buat perusahaan demo</button>
+  </form>
+  {% if demos %}<div class="pa-table-wrap" style="margin-top:14px"><table class="pa-table"><thead><tr><th>Demo</th><th>Dibuat</th><th class="actions"></th></tr></thead><tbody>
+  {% for s in demos %}<tr><td><b>{{ s.name }}</b><small>{{ s.slug }}</small></td><td>{{ s.created_at|date:"d M Y H:i" }}</td>
+    <td class="actions"><a class="pa-btn sm" href="{% url 'merchant-dashboard' %}?store={{ s.pk }}">Masuk</a> <a class="pa-btn sm ghost" href="{% url 'platform-company' s.pk %}">Kelola</a></td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
+
 <section class="pa-card" id="onboarding" style="margin-bottom:20px">
   <div class="pa-card-head"><div><h2>Onboarding klien</h2><p>Kesiapan pembukuan, produk dan invoice tiap perusahaan aktif. Yang paling perlu dibantu di atas. Klik "Bantu" untuk membuka akses partner dan melihat rinciannya.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua perusahaan →</a></div>
   {% if d.onboarding %}<div class="pa-table-wrap"><table class="pa-table pa-onb"><thead><tr><th>Perusahaan</th><th>Kesiapan</th><th class="num">Produk</th><th class="num">Invoice</th><th>Perlu dicek</th><th>Aktivitas terakhir</th><th class="actions"></th></tr></thead><tbody>

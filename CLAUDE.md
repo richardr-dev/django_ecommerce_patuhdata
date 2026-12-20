@@ -1906,6 +1906,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   owner. Commission = `commission_pct` × paid subscription bills of its clients in the month paid
   (`commission_of`, `summary`); a finished month is paid once (`record_payout`, `ResellerPayout`, reference needed).
   Every change is in the platform log (`reseller.*`, `company.reseller_set`).
+- **Perusahaan demo** (2026-12-20, user: "what else needed, continue develop" after the demo was proposed for
+  partners' sales calls; `apps/shops/demo_company.build`, POST `/platform/demo/` `platform-demo` (superuser or reseller,
+  card `#demo` on Konsol Ringkasan with the last 10 demos), `manage.py make_demo_company`, `Store.is_demo` (migration
+  `shops/0052`); tests `tests/test_demo_company.py`). Installs "Demo Sport" (UMKM, Pro plan, reseller = the maker's
+  partner) and fills 75 days back from today **only through the services**: Impor produk with sizes, Harga mitra,
+  a mitra and a B2B customer on 30 days, Saldo awal (BCA, kas, stock), the sales sheet (Shopee / TikTok Shop with
+  Penjualan bersih, WhatsApp paid into BCA, mitra and B2B on credit; fixed seed, so the same company every time),
+  three bills (two paid), rent / salary / Iklan Shopee, 70% of what the marketplaces owe received, and the BCA
+  statement of those moves (running balance, monthly admin fee, a B2B transfer quoting its invoice) waiting
+  unmatched, so "Cocokkan otomatis" matches nearly all of it on the call. The maker lands in it through Akses partner
+  (admin, logged). The demo's digest is off; Konsol counts, MRR, onboarding and Masa aktif leave demos out; the back
+  office shows a "Perusahaan demo" notice with where to start. Its books tie (balanced, stock = Persediaan, no
+  FAIL check), pinned by the test.
 - **Mulai di sini** (2026-12-20, user: "set the onboarding so the client can onboard themselves like maybe the
   tutorial with the indonesian step by step"; `apps/orders/start_guide.py`, `start_views.merchant_start_guide`,
   `/books/mulai/` `merchant-start-guide`, `templates/merchant/start_guide.html`, CSS block "Mulai di sini" `ms-*`;

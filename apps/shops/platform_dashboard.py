@@ -18,7 +18,8 @@ def build(partner=None, *, reseller=None):
     from apps.billing.plans import plan_amount
 
     now = timezone.now()
-    scope = Store.objects.filter(reseller=reseller) if reseller is not None else Store.objects.all()
+    scope = (Store.objects.filter(reseller=reseller) if reseller is not None else Store.objects.all()).exclude(
+        is_demo=True)   # a demo is no client
     stores = list(scope.select_related("owner", "subscription__plan").order_by("-created_at"))
     counts = {key: 0 for key, _ in platform_companies.STATUSES}
     ending = []

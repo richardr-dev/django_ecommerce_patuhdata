@@ -60,7 +60,7 @@ def rows(now=None, *, days=WINDOW_DAYS, state=""):
     from .models import Store
     now = now or timezone.now()
     found = []
-    for store in Store.objects.filter(is_active=True).select_related("owner", "subscription__plan"):
+    for store in Store.objects.filter(is_active=True, is_demo=False).select_related("owner", "subscription__plan"):
         row = _row(store, now)
         if row is None or row["days_left"] > days or row["days_left"] < -ENDED_SHOWN_DAYS:
             continue

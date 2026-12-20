@@ -21,6 +21,7 @@ urlpatterns = [
     path("platform/users/<int:user_id>/", install_views.platform_user_detail, name="platform-user"),
     path("platform/companies/", install_views.platform_companies, name="platform-companies"),
     path("platform/companies/<int:store_id>/", install_views.platform_company, name="platform-company"),
+    path("platform/demo/", install_views.platform_demo, name="platform-demo"),
     path("platform/masa-aktif/", install_views.platform_renewals, name="platform-renewals"),
     path("platform/galat/", error_views.platform_errors, name="platform-errors"),
     path("platform/partner/", reseller_views.platform_resellers, name="platform-resellers"),
