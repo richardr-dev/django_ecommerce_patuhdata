@@ -16,6 +16,11 @@
 {% include "merchant/sales_stats_partial.html" %}
 
 {% include "merchant/_sales_recon_card.html" %}
+{% if sales_digest %}{% url 'merchant-analysis-overview' as analysis_url %}
+<section class="panel" id="email-ringkasan"><header><div><h2>Email ringkasan penjualan</h2>
+  <p>{% if sales_digest.enabled %}Aktif: dikirim {% if sales_digest.frequency == "monthly" %}setiap tanggal 1 untuk sebulan sebelumnya{% else %}setiap {{ sales_digest.get_weekday_display }} untuk 7 hari sebelumnya{% endif %} ke {{ sales_digest.emails|join:", " }}.{% else %}Belum aktif. Setiap tanggal 1, pemilik bisa menerima penjualan bulan lalu per marketplace, mitra dan penjualan langsung, dibanding bulan sebelumnya, dan uangnya ada di mana.{% endif %}</p></div>
+  <a class="btn{% if not sales_digest.enabled %} btn-primary{% endif %}" href="{{ analysis_url }}#ringkasan-mingguan">{% if sales_digest.enabled %}Ubah{% else %}Aktifkan email bulanan{% endif %}</a></header></section>
+{% endif %}
 
 <section class="panel"><header><div><h2>Tren harian</h2><p>{{ date_from|date:"d M" }} – {{ date_to|date:"d M Y" }}</p></div></header><div class="dp-card-body">
   {% if daily %}<div class="bb-cols">{% for row in daily %}<div data-tip="{{ row.day|date:'d M' }}: {{ row.revenue|rp }} · {{ row.orders }} pesanan"><i style="height:{{ row.pct }}%"></i>{% if daily|length <= 31 %}<small>{{ row.day|date:"d" }}</small>{% endif %}</div>{% endfor %}</div>

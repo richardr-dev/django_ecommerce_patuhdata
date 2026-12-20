@@ -573,6 +573,9 @@ def merchant_sales(request):
     from . import sales_recon
     if can(request.user, store, "reports.view"):
         data["recon_card"] = sales_recon.card(store, timezone.localdate())
+    if can(request.user, store, "analysis.digest"):
+        from . import digest
+        data["sales_digest"] = digest.settings_for(store)
     return render(request, "merchant/sales.html", _merchant_context(request, store, **data))
 
 

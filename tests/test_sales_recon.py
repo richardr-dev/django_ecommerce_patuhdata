@@ -82,3 +82,36 @@ class SalesReconTests(Base):
         self.assertEqual(self.client.get(reverse("merchant-sales-recon"), {"bulan": "2026-13"}).status_code, 200)
         self.assertContains(self.client.get(reverse("merchant-sales")), "Buka rekonsiliasi")
         self.assertContains(self.client.get(reverse("merchant-accounting")), "Buka rekonsiliasi")
+
+    def test_the_monthly_email_carries_the_sales_by_source_and_where_the_money_is(self):
+        """User (2026-12-20): "can it be scheduled email to the user if it turned on? so summary for the monthly
+        sales". The month before had one direct sale of 111.000, so this month's 477.300 is +330%."""
+        from django.core import mail
+
+        from apps.channels import digest
+        from apps.channels.models import AnalysisDigest
+        create_sales_invoice(self.store, lines=[{"product": self.kabel, "qty": 1, "unit_price": D(100_000)}],
+            buyer_name="Budi", issued_on=self.month - timedelta(days=10))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-sales"))
+        self.assertContains(page, "Aktifkan email bulanan")
+        starting = digest.settings_for(self.store)                       # unsaved: monthly, to the owner
+        self.assertEqual((starting.pk, starting.frequency, starting.recipients), (None, "monthly", self.owner.email))
+        digest.save_settings(self.store, enabled=True, recipients="pemilik@toko.id", weekday=0, frequency="monthly")
+        self.assertContains(self.client.get(reverse("merchant-sales")), "setiap tanggal 1")
+        first = self.end + timedelta(days=1)
+        self.assertEqual(digest.run_all(first), 1)
+        message = mail.outbox[-1]
+        self.assertEqual(message.subject, f"Ringkasan penjualan bulanan · {self.store.name}")
+        body = message.body
+        self.assertIn("Penjualan (nilai invoice setelah retur): Rp477.300 (3 invoice), +330%", body)
+        self.assertIn("- Marketplace: Rp222.000 · Shopee Rp222.000", body)
+        self.assertIn("- Mitra: Rp144.300 · ABShop Rp144.300", body)
+        self.assertIn("Uang: diterima Rp0, belum dibayar Rp255.300 (lewat jatuh tempo Rp111.000), masih di marketplace "
+            "Rp190.800, dipotong marketplace Rp31.200", body)          # 0 + 255.300 + 190.800 + 31.200 = 477.300
+        self.assertIn("lewat jatuh tempo Rp111.000", body)
+        self.assertIn("Perlu dicek: ABShop: 1 baris dijual di atas harga mitra", body)
+        html = message.alternatives[0][0]
+        self.assertIn("Uangnya ada di mana", html)
+        self.assertIn("Rp190.800", html)
+        self.assertEqual(AnalysisDigest.objects.get().last_sent_on, first)

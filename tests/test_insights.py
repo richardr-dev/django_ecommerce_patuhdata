@@ -182,8 +182,8 @@ class InsightTests(Base):
         self.client.post(url, {"action": "digest_send"})
         self.assertEqual(len(mail.outbox), 1)
         message = mail.outbox[0]
-        self.assertIn("Ringkasan analisis", message.subject)
-        self.assertIn("Penjualan bersih: Rp", message.body)
+        self.assertIn("Ringkasan penjualan", message.subject)
+        self.assertIn("Penjualan bersih sebelum PPN: Rp", message.body)
         self.assertIn("Rp", message.alternatives[0][0])
         mail.outbox.clear()
         import io

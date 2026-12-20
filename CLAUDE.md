@@ -301,6 +301,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   without one are named and listed in "Yang perlu dicek"; open Rekening mitra), **langsung** (every other channel:
   received, owed, overdue). With full books, "Cocok dengan pembukuan?" runs `BOOK_CHECKS` from `controls` (1250, 1300,
   per invoice, unposted, marketplace). Starter sees no links to locked pages. Reads only.
+  **Monthly email to the owner** (2026-12-20, user: "can it be scheduled email to the user if it turned on? so
+  summary for the monthly sales"; test `test_the_monthly_email_carries_the_sales_by_source_and_where_the_money_is`):
+  the Ringkasan analisis email (`channels/digest.py`, `AnalysisDigest`) now opens with `digest.sales` from
+  `sales_recon.build` for its period: net per source and per channel / mitra (top 5), change vs the span before
+  (`_before`: the month before for a whole month), and "Uangnya ada di mana" (received = buyers' payments + what a
+  marketplace released; belum dibayar, lewat jatuh tempo, masih di marketplace, dipotong marketplace: they add up to
+  the net; the mitra's whole open account) and up to 5 "Perlu dicek"; the analysis figures follow as "Analisis
+  (sebelum PPN)". Subject "Ringkasan penjualan bulanan|mingguan · <company>". An unsaved setting starts monthly to
+  the owner's email; Ringkasan penjualan has a panel `#email-ringkasan` (status, "Aktifkan email bulanan" →
+  Ringkasan analisis `#ringkasan-mingguan`) for `analysis.digest`. Nothing is sent until someone saves it switched on.
 - **Penjual & komisi, Laporan penjualan rinci** (2026-12-07, user: "match Accurate / SAP"; tests
   `tests/test_salespeople.py` with the worked example). `tax.Salesperson` (name unique per company in any case, code,
   commission %, optional `accounting.Employee`; migration `tax/0028`), `Invoice.salesperson` and `Customer.salesperson`

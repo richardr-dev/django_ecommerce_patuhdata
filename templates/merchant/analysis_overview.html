@@ -10,7 +10,7 @@
 <div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_overview_body.html" %}</div>
 
 <section class="panel" id="ringkasan-mingguan">
-  <header><div><h2>Ringkasan lewat email</h2><p>Penjualan, laba, produk dan ukuran terlaris, stok yang perlu dipesan, dan pelanggan yang mulai pergi: setiap minggu (7 hari sebelumnya) atau setiap tanggal 1 (sebulan penuh sebelumnya), bisa dengan Paket analisis terlampir.</p></div>
+  <header><div><h2>Ringkasan lewat email</h2><p>Penjualan per marketplace, mitra dan penjualan langsung dibanding periode sebelumnya, uangnya ada di mana, laba, produk dan ukuran terlaris, stok yang perlu dipesan, dan pelanggan yang mulai pergi: setiap minggu (7 hari sebelumnya) atau setiap tanggal 1 (sebulan penuh sebelumnya), bisa dengan Paket analisis terlampir.</p></div>
     <a class="btn" href="{{ wa_link }}" target="_blank" rel="noopener" data-no-soft>Kirim tampilan ini lewat WhatsApp</a></header>
   {% if can_digest %}
   <form method="post" class="an-digest">{% csrf_token %}
