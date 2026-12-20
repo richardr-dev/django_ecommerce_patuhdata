@@ -916,7 +916,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   direction, account (never a control or money account), auto or only offered; "Ingat untuk mutasi berikutnya" on
   "Catat & cocokkan" saves one). Foreign-currency invoices and bills are left to their pages. `auto_reconcile`
   (Cocokkan otomatis and every statement import / feed import through the page) does only what needs no choice:
-  unique ledger pairs, then a quoted invoice or bill owing exactly the amount when no recorded ledger line of that
+  unique ledger pairs, then a quoted invoice or bill (bills only with a person, never from the Brick feed worker,
+  which also runs it) owing exactly the amount when no recorded ledger line of that
   amount is near (a recorded payment is never paid twice), then auto rules. **Pusat rekonsiliasi**: per money
   account the last bank balance, books, unmatched on each side since statements started and the **selisih belum
   terjelaskan** = bank balance − (books + unmatched bank lines − unmatched book lines) on the statement date (≠ 0 =

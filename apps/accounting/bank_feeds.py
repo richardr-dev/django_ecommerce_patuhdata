@@ -162,7 +162,8 @@ def sync(feed, *, today=None, actor=None):
         feed.save(update_fields=["status", "last_error"])
         raise FeedError(f"Brick menolak: {error}") from error
     added, _ = bank.import_statement(feed.bank_account, rows)
-    matched = bank.auto_match(feed.bank_account, actor=actor) if added else 0
+    from .recon_engine import auto_reconcile
+    matched = sum(auto_reconcile(feed.bank_account, actor=actor).values()) if added else 0
     feed.status, feed.last_error, feed.last_added = BankFeed.CONNECTED, "", added
     feed.last_synced_at, feed.synced_through = timezone.now(), today
     feed.save(update_fields=["status", "last_error", "last_added", "last_synced_at", "synced_through"])

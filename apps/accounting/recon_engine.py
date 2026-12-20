@@ -259,7 +259,7 @@ def pay(statement_line, bills, *, actor=None):
             "pembelian, lalu cocokkan.")
     if approvals.required(line.store, "bill_payment", -line.amount, actor):
         raise BankError("Pembayaran sebesar ini perlu persetujuan. Bayar dari halaman tagihan, lalu cocokkan.")
-    for bill in bills:
+    for bill in bills if actor is not None else []:
         if maker_may_not_check(line.store, actor, bill.created_by, "books.edit"):
             raise BankError("Orang yang membuat tagihan tidak boleh membayarnya sendiri.")
     left, sources = -line.amount, []
@@ -298,7 +298,8 @@ def apply_rule(statement_line, rule, *, actor=None):
 
 
 def auto_reconcile(bank_account, *, actor=None):
-    """Everything that needs no choice, in order of certainty. Returns counts per kind."""
+    """Everything that needs no choice, in order of certainty. Returns counts per kind. Without ``actor`` (the
+    bank feed's worker) no bill is paid: only ledger pairs, quoted invoices and rules."""
     from .bank import auto_match
     done = {"ledger": auto_match(bank_account, actor=actor), "invoices": 0, "bills": 0, "rules": 0}
     lines = list(BankStatementLine.objects.filter(bank_account=bank_account, status=BankStatementLine.UNMATCHED))
@@ -310,7 +311,9 @@ def auto_reconcile(bank_account, *, actor=None):
     for line in lines:
         if _has_ledger_pair(line):
             continue  # a recorded payment may be this line: a person chooses
-        docs = invoice_candidates(line, invoices) if line.amount > 0 else bill_candidates(line, bills)
+        # Money out is paid against bills only when a person pressed the button (approvals, maker-checker).
+        docs = invoice_candidates(line, invoices) if line.amount > 0 else (
+            bill_candidates(line, bills) if actor is not None else [])
         sure = [c for c in docs if c["quoted"] and c["exact"]]
         try:
             if len(sure) == 1:
