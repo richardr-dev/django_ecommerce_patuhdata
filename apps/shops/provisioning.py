@@ -107,6 +107,11 @@ def install(*, store_name, slug, owner_name, owner_email="", owner_phone="", leg
         is_pkp=is_pkp, taxpayer_type=taxpayer_type)
     from apps.tax.services import ensure_vat_rate
     ensure_vat_rate(store, is_pkp)   # a PKP company charges PPN from its first invoice
+    # The owner gets the monthly sales summary from the start (user decision 2026-12-20, "owner email defaults"):
+    # on the 1st, last month by marketplace, mitra and direct sale; switched off or changed on Ringkasan analisis.
+    from apps.channels.models import AnalysisDigest
+    AnalysisDigest.objects.create(store=store, enabled=bool(owner_email or owner_phone), frequency="monthly",
+        recipients=owner_email, whatsapp=owner_phone)
     AuditLog.objects.create(store=store, actor=installed_by, action="store.installed", object_type="Store",
         object_id=str(store.id), details={"owner": owner.username, "owner_created": created,
             "organization": organization.slug, "is_pkp": is_pkp})

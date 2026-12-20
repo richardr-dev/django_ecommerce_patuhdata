@@ -24,6 +24,7 @@ KINDS = {
     "invoice": "Invoice",
     "invoice_reminder": "Pengingat invoice",
     "quote": "Penawaran",
+    "sales_summary": "Ringkasan penjualan",
     "test": "Tes",
 }
 

@@ -1854,6 +1854,34 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (`platform_users.PARTNER_HINT` points to Akses partner). A company without a `TaxProfile` opened a 500 on its
   Konsol page (filter argument on None); the view now passes an unsaved `TaxProfile(store=store)`. Every Konsol page
   and form (1.561 posts, typed and junk) was crawled locally without an error page after these fixes.
+- **Partner reseller** (2026-12-20, user: "i want to do the partner program", chose reseller partners;
+  `apps/shops/resellers.py`, `reseller_views.py`, models `ResellerPartner` / `ResellerMember` / `ResellerPayout`,
+  `Store.reseller` (migration `shops/0051`); pages Konsol partner › Partner reseller `/platform/partner/` (+ `<id>/`,
+  superuser) and Komisi saya `/platform/komisi/` (reseller); tests `tests/test_resellers.py` with the worked example).
+  A reseller is a partner company with members (accounts, never a superuser, one partner each; added with an invite
+  link). A member signs in to the Konsol (`resellers.is_console`) and sees **only its own clients**
+  (`resellers.companies(user)`, every company view does `get_object_or_404` over it): Ringkasan, Klien saya, Masa
+  aktif, Pasang perusahaan (the new company gets `reseller` and the platform's trial; no trial buttons), the company
+  page's sections `RESELLER_SECTIONS` (Akses partner open/close, add a client user). Owner-only stays superuser:
+  plans, bills, trials, deactivate, delete, API, export, reseller assignment (company page card `#partner`).
+  `partner_access.open_access` uses `may_see`, so a reseller helps its client with the logged Akses partner like the
+  owner. Commission = `commission_pct` × paid subscription bills of its clients in the month paid
+  (`commission_of`, `summary`); a finished month is paid once (`record_payout`, `ResellerPayout`, reference needed).
+  Every change is in the platform log (`reseller.*`, `company.reseller_set`).
+- **Mulai di sini** (2026-12-20, user: "set the onboarding so the client can onboard themselves like maybe the
+  tutorial with the indonesian step by step"; `apps/orders/start_guide.py`, `start_views.merchant_start_guide`,
+  `/books/mulai/` `merchant-start-guide`, `templates/merchant/start_guide.html`, CSS block "Mulai di sini" `ms-*`;
+  tests `tests/test_start_guide.py`): a step-by-step tutorial (profil, pajak, kas & bank, produk, marketplace, saldo
+  awal, penjualan pertama, staf, ringkasan bulanan), each with why, numbered how-to, a button and a tip, ticked from
+  data; full-books steps hidden for Starter, and every step filtered by the plan (`modules.allows`) and the person's
+  menu (`staff_menus.page_visible`); progress bar and FAQ. Linked from Beranda's Siapkan pembukuan, a "Baru mulai?"
+  notice on an empty Beranda, and the account menu. A new onboarding step goes in `steps`.
+- **The monthly summary starts on, by email and WhatsApp** (2026-12-20, user chose "owner email defaults" and "by
+  WhatsApp too"; test `OwnerSummaryDefaultTests` in `tests/test_start_guide.py`): `provisioning.install` saves an
+  `AnalysisDigest` switched on, monthly, to the owner's email and phone. `AnalysisDigest.whatsapp` (migration
+  `channels/0023`, max 10 numbers, `msisdn`-checked) is sent through the company's own WhatsApp account
+  (`StoreWhatsAppSettings.ready`, kind `sales_summary`) with the summary text and the Rekonsiliasi penjualan link;
+  without a connected account only the email goes and `last_error` says so; nothing at all → `DigestError`.
 - **API integrasi** (2026-12-04, user decision: for client integrations, read-only first; `apps/api` (app label
   `books_api`), DRF, `/books/api/v1/` (the shop's `/api/` is a different, switched-off API); tests
   `tests/test_books_api.py`). **Who may use it** (2026-12-05, user: "not everyone can access this API"), all checked

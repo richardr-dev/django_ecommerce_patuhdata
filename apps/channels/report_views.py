@@ -630,7 +630,8 @@ def _analysis_post(request, store, page):
             saved = digest.save_settings(store, enabled=request.POST.get("enabled") == "1",
                 recipients=request.POST.get("recipients", ""), weekday=request.POST.get("weekday"),
                 frequency=request.POST.get("frequency", "weekly"), attach_xlsx=request.POST.get("attach_xlsx") == "1",
-                attach_pdf=request.POST.get("attach_pdf") == "1", actor=request.user)
+                attach_pdf=request.POST.get("attach_pdf") == "1", whatsapp=request.POST.get("whatsapp", ""),
+                actor=request.user)
             messages.success(request, f"Ringkasan {saved.get_frequency_display().lower()} "
                 + ("aktif." if saved.enabled else "disimpan (belum aktif)."))
         elif action == "digest_send":
@@ -638,7 +639,7 @@ def _analysis_post(request, store, page):
             count = digest.send(store, settings, actor=request.user,
                 base_url=request.build_absolute_uri("/").rstrip("/"))
             what = "bulan lalu" if settings.frequency == "monthly" else "7 hari terakhir"
-            messages.success(request, f"Ringkasan {what} dikirim ke {count} alamat email.")
+            messages.success(request, f"Ringkasan {what} dikirim ke {count} penerima.")
     except digest.DigestError as error:
         messages.error(request, str(error))
     return redirect(reverse("merchant-analysis-overview") + "#ringkasan-mingguan")
@@ -680,7 +681,7 @@ def merchant_analysis(request, page):
         extra = {"digest": digest.settings_for(store), "weekdays": AnalysisDigest.WEEKDAYS,
             "frequencies": AnalysisDigest.FREQUENCIES,
             "can_digest": can(request.user, store, "analysis.digest"),
-            "wa_link": digest.whatsapp_link(store, data)}
+            "wa_link": digest.whatsapp_link(store, data), "wa_ready": digest.whatsapp_account(store) is not None}
     if page == "dashboard":
         from apps.catalog.models import Category, Warehouse
 

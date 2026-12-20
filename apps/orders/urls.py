@@ -23,6 +23,7 @@ from . import (
     manual_views,
     search,
     setup_views,
+    start_views,
     stock_request_views,
     views,
 )
@@ -35,6 +36,7 @@ urlpatterns = [
     path("books/quick-defaults/", setup_views.merchant_quick_defaults, name="merchant-quick-defaults"),
     path("books/products/<int:product_id>/hapus/", views.merchant_product_delete, name="merchant-product-delete"),
     path("books/products/label/", views.merchant_product_labels, name="merchant-product-labels"),
+    path("books/mulai/", start_views.merchant_start_guide, name="merchant-start-guide"),
     path("books/products/import/", setup_views.merchant_product_import, name="merchant-product-import"),
     path("books/products/import/marketplace/", marketplace_product_views.merchant_marketplace_product_import,
         name="merchant-product-import-marketplace"),

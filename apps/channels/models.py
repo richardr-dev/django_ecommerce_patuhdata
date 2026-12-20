@@ -460,6 +460,9 @@ class AnalysisDigest(models.Model):
     frequency = models.CharField(max_length=10, choices=FREQUENCIES, default="weekly")
     attach_xlsx = models.BooleanField(default=False, help_text="Attach the Paket analisis workbook.")
     attach_pdf = models.BooleanField(default=False, help_text="Attach the Paket analisis PDF report.")
+    # WhatsApp numbers that get the same summary as text, through the company's own WhatsApp account
+    # (Pengaturan › WhatsApp); comma separated, 08… or 628….
+    whatsapp = models.CharField(max_length=200, blank=True)
     last_sent_on = models.DateField(null=True, blank=True)
     last_error = models.CharField(max_length=300, blank=True)
 

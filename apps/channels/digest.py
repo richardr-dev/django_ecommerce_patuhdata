@@ -4,6 +4,7 @@ Paket analisis (Excel workbook and / or PDF report of the same period) attached 
 "Kirim contoh sekarang" calls `send`. Each company is sent once a day at most; a failure is kept on the settings
 (`last_error`) and never stops the worker. The same text is offered as a WhatsApp share link."""
 import datetime
+import re
 from urllib.parse import quote
 
 from django.core.exceptions import ValidationError
@@ -32,11 +33,24 @@ def settings_for(store):
     if saved:
         return saved
     owner = getattr(store, "owner", None)
-    return AnalysisDigest(store=store, frequency="monthly", recipients=getattr(owner, "email", "") or "")
+    return AnalysisDigest(store=store, frequency="monthly", recipients=getattr(owner, "email", "") or "",
+        whatsapp=store.support_phone or "")
+
+
+def whatsapp_numbers(digest):
+    from apps.integrations.whatsapp import msisdn
+    return [msisdn(n) for n in re.split(r"[\s,;]+", digest.whatsapp or "") if n and msisdn(n)]
+
+
+def whatsapp_account(store):
+    """The company's own WhatsApp sender when it is connected (Pengaturan › WhatsApp), else None."""
+    from apps.integrations.models import StoreWhatsAppSettings
+    account = StoreWhatsAppSettings.objects.filter(store=store).first()
+    return account if account and account.ready else None
 
 
 def save_settings(store, *, enabled, recipients, weekday, frequency="weekly", attach_xlsx=False, attach_pdf=False,
-        actor=None):
+        whatsapp=None, actor=None):
     digest = settings_for(store)
     digest.recipients = "\n".join(dict.fromkeys(e.strip().lower() for e in
         AnalysisDigest(recipients=recipients).emails()))
@@ -48,8 +62,17 @@ def save_settings(store, *, enabled, recipients, weekday, frequency="weekly", at
             raise DigestError(f"Alamat email tidak valid: {email}") from None
     if len(emails) > MAX_RECIPIENTS:
         raise DigestError(f"Paling banyak {MAX_RECIPIENTS} penerima.")
-    if enabled and not emails:
-        raise DigestError("Isi minimal satu alamat email penerima.")
+    if whatsapp is not None:
+        from apps.integrations.whatsapp import msisdn
+        typed = [n for n in re.split(r"[\s,;]+", whatsapp) if n]
+        wrong = [n for n in typed if not msisdn(n)]
+        if wrong:
+            raise DigestError(f"Nomor WhatsApp tidak valid: {wrong[0]}")
+        if len(typed) > MAX_RECIPIENTS:
+            raise DigestError(f"Paling banyak {MAX_RECIPIENTS} nomor WhatsApp.")
+        digest.whatsapp = ", ".join(dict.fromkeys(typed))
+    if enabled and not emails and not whatsapp_numbers(digest):
+        raise DigestError("Isi minimal satu alamat email atau nomor WhatsApp penerima.")
     try:
         weekday = int(weekday)
     except (TypeError, ValueError):
@@ -59,6 +82,7 @@ def save_settings(store, *, enabled, recipients, weekday, frequency="weekly", at
     digest.attach_xlsx, digest.attach_pdf = bool(attach_xlsx), bool(attach_pdf)
     digest.save()
     log(store, actor, "analysis.digest_set", digest, enabled=digest.enabled, recipients=", ".join(emails),
+        whatsapp=digest.whatsapp or "-",
         weekday=dict(AnalysisDigest.WEEKDAYS)[digest.weekday], frequency=digest.get_frequency_display(),
         attachments=", ".join(n for n, on in (("Excel", digest.attach_xlsx), ("PDF", digest.attach_pdf)) if on) or "-")
     return digest
@@ -197,8 +221,15 @@ def send(store, digest=None, *, today=None, actor=None, base_url=""):
     """Email the summary to the company's recipients now. Raises DigestError when nobody is set or sending fails."""
     digest = digest or settings_for(store)
     emails = digest.emails()
-    if not emails:
-        raise DigestError("Belum ada alamat email penerima.")
+    numbers = whatsapp_numbers(digest)
+    account = whatsapp_account(store) if numbers else None
+    if not emails and not numbers:
+        raise DigestError("Belum ada alamat email atau nomor WhatsApp penerima.")
+    if not emails and account is None:
+        if digest.pk:
+            AnalysisDigest.objects.filter(pk=digest.pk).update(last_error="WhatsApp perusahaan belum terhubung.")
+        raise DigestError("Ringkasan lewat WhatsApp dikirim dari nomor WhatsApp perusahaan: hubungkan dulu di "
+            "Pengaturan › WhatsApp, atau isi alamat email.")
     today = today or timezone.localdate()
     data = build(store, today, digest)
     body = text(store, data)
@@ -213,20 +244,42 @@ def send(store, digest=None, *, today=None, actor=None, base_url=""):
         "groups": groups,
         "base_url": base_url, "digest": digest})
     kind = "bulanan" if digest.frequency == "monthly" else "mingguan"
-    message = EmailMultiAlternatives(subject=f"Ringkasan penjualan {kind} · {store.name}", body=body, to=emails)
-    message.attach_alternative(html, "text/html")
-    try:
-        for filename, content, mimetype in attachments(store, digest, data, today, base_url):
-            message.attach(filename, content, mimetype)
-        message.send(fail_silently=False)
-    except Exception as error:
-        if digest.pk:
-            AnalysisDigest.objects.filter(pk=digest.pk).update(last_error=str(error)[:300])
-        raise DigestError(f"Email gagal dikirim: {error}") from error
+    problems, sent = [], 0
+    if emails:
+        message = EmailMultiAlternatives(subject=f"Ringkasan penjualan {kind} · {store.name}", body=body, to=emails)
+        message.attach_alternative(html, "text/html")
+        try:
+            for filename, content, mimetype in attachments(store, digest, data, today, base_url):
+                message.attach(filename, content, mimetype)
+            message.send(fail_silently=False)
+            sent += len(emails)
+        except Exception as error:   # noqa: BLE001 - any mail failure is kept on the settings, never raised raw
+            problems.append(f"Email gagal dikirim: {error}")
+    if numbers:
+        if account is None:
+            problems.append("WhatsApp belum terhubung (Pengaturan › WhatsApp), jadi hanya email yang dikirim.")
+        else:
+            from apps.integrations.whatsapp import ProviderError
+            from apps.integrations.whatsapp import send as wa_send
+            link = f"\n\nRincian: {base_url}/books/sales/rekonsiliasi/?bulan={data['start']:%Y-%m}" if base_url else ""
+            for number in numbers:
+                try:
+                    if wa_send(account, kind="sales_summary", to=number, text=body + link).status == "sent":
+                        sent += 1
+                    else:
+                        problems.append(f"WhatsApp ke {number} ditolak.")
+                except ProviderError as error:
+                    problems.append(f"WhatsApp ke {number} gagal: {error}")
+    if problems and digest.pk:
+        AnalysisDigest.objects.filter(pk=digest.pk).update(last_error=" ".join(problems)[:300])
+    if not sent:
+        raise DigestError(" ".join(problems) or "Tidak ada yang terkirim.")
     if digest.pk:
-        AnalysisDigest.objects.filter(pk=digest.pk).update(last_sent_on=today, last_error="")
-    log(store, actor, "analysis.digest_sent", digest if digest.pk else store, recipients=", ".join(emails))
-    return len(emails)
+        AnalysisDigest.objects.filter(pk=digest.pk).update(last_sent_on=today,
+            **({} if problems else {"last_error": ""}))
+    log(store, actor, "analysis.digest_sent", digest if digest.pk else store,
+        recipients=", ".join(emails + numbers))
+    return sent
 
 
 def run_all(today=None, base_url=""):

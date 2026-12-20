@@ -1,0 +1,41 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Mulai di sini{% endblock %}
+{% block content %}
+<div class="pg-head">
+  <div><span class="pg-kicker">Panduan</span><h1>Mulai di sini</h1>
+    <p>Langkah demi langkah menyiapkan {{ merchant_store.name }}. Setiap langkah tercentang sendiri begitu datanya ada.</p></div>
+</div>
+
+<section class="panel ms-progress">
+  <header><div><h2>{% if done == required %}Semua langkah utama selesai{% else %}{{ done }} dari {{ required }} langkah utama selesai{% endif %}</h2>
+    <p>{% if upcoming %}Berikutnya: <b>{{ upcoming.title }}</b>.{% else %}Pembukuan Anda siap dipakai setiap hari.{% endif %} Langkah bertanda "pilihan" boleh dilewati.</p></div>
+    {% if upcoming %}<a class="btn btn-primary" href="{{ upcoming.url }}">{{ upcoming.action }} →</a>{% endif %}</header>
+  <div class="dp-card-body"><div class="ms-bar" role="progressbar" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Kemajuan"><i style="width:{{ pct|stringformat:'s' }}%"></i></div></div>
+</section>
+
+<ol class="ms-steps">
+  {% for s in steps %}
+  <li class="panel ms-step{% if s.done %} is-done{% endif %}{% if s == upcoming %} is-next{% endif %}">
+    <details{% if s == upcoming %} open{% endif %}>
+      <summary>
+        <span class="ms-num" aria-hidden="true">{% if s.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+        <span class="ms-title"><b>{{ s.title }}</b>{% if s.optional %} <span class="pill">pilihan</span>{% endif %}<small>{{ s.why }}</small></span>
+        <span class="pill {% if s.done %}pill-paid{% elif s == upcoming %}pill-info{% else %}pill-draft{% endif %}">{% if s.done %}Selesai{% elif s == upcoming %}Berikutnya{% else %}Belum{% endif %}</span>
+      </summary>
+      <div class="ms-body">
+        <p class="ms-label">Caranya:</p>
+        <ol class="ms-how">{% for line in s.how %}<li>{{ line }}</li>{% endfor %}</ol>
+        {% if s.tip %}<p class="notice ms-tip">{{ s.tip }}</p>{% endif %}
+        <div class="ms-actions"><a class="btn{% if not s.done %} btn-primary{% endif %}" href="{{ s.url }}">{% if s.done %}Buka lagi{% else %}{{ s.action }}{% endif %} →</a>
+          {% for label, url in s.links %}<a class="btn" href="{{ url }}">{{ label }}</a>{% endfor %}</div>
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ol>
+
+<section class="panel">
+  <header><div><h2>Pertanyaan yang sering muncul</h2></div></header>
+  <div class="dp-card-body ms-faq">{% for q, a in faq %}<details><summary>{{ q }}</summary><p>{{ a }}</p></details>{% endfor %}</div>
+</section>
+{% endblock %}

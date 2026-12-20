@@ -18,7 +18,7 @@
 {% include "merchant/_sales_recon_card.html" %}
 {% if sales_digest %}{% url 'merchant-analysis-overview' as analysis_url %}
 <section class="panel" id="email-ringkasan"><header><div><h2>Email ringkasan penjualan</h2>
-  <p>{% if sales_digest.enabled %}Aktif: dikirim {% if sales_digest.frequency == "monthly" %}setiap tanggal 1 untuk sebulan sebelumnya{% else %}setiap {{ sales_digest.get_weekday_display }} untuk 7 hari sebelumnya{% endif %} ke {{ sales_digest.emails|join:", " }}.{% else %}Belum aktif. Setiap tanggal 1, pemilik bisa menerima penjualan bulan lalu per marketplace, mitra dan penjualan langsung, dibanding bulan sebelumnya, dan uangnya ada di mana.{% endif %}</p></div>
+  <p>{% if sales_digest.enabled %}Aktif: dikirim {% if sales_digest.frequency == "monthly" %}setiap tanggal 1 untuk sebulan sebelumnya{% else %}setiap {{ sales_digest.get_weekday_display }} untuk 7 hari sebelumnya{% endif %} ke {{ sales_digest.emails|join:", " }}{% if sales_digest.whatsapp %}{% if sales_digest.emails %} dan {% endif %}WhatsApp {{ sales_digest.whatsapp }}{% endif %}.{% else %}Belum aktif. Setiap tanggal 1, pemilik bisa menerima penjualan bulan lalu per marketplace, mitra dan penjualan langsung, dibanding bulan sebelumnya, dan uangnya ada di mana.{% endif %}</p></div>
   <a class="btn{% if not sales_digest.enabled %} btn-primary{% endif %}" href="{{ analysis_url }}#ringkasan-mingguan">{% if sales_digest.enabled %}Ubah{% else %}Aktifkan email bulanan{% endif %}</a></header></section>
 {% endif %}
 

@@ -18,6 +18,7 @@
     <label class="field"><span>Seberapa sering</span><select name="frequency">{% for code, label in frequencies %}<option value="{{ code }}"{% if digest.frequency == code %} selected{% endif %}>{{ label }}{% if code == "monthly" %} (tanggal 1){% endif %}</option>{% endfor %}</select></label>
     <label class="field"><span>Hari (mingguan)</span><select name="weekday">{% for n, label in weekdays %}<option value="{{ n }}"{% if digest.weekday == n %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label class="field an-wide"><span>Email penerima (satu per baris, maks. 10)</span><textarea name="recipients" rows="3" placeholder="pemilik@perusahaan.co.id">{{ digest.recipients }}</textarea></label>
+    <label class="field an-wide"><span>Nomor WhatsApp penerima (pisahkan dengan koma){% if not wa_ready %} · dikirim setelah WhatsApp perusahaan terhubung di Pengaturan › WhatsApp{% endif %}</span><input name="whatsapp" value="{{ digest.whatsapp }}" placeholder="081234567890"></label>
     <div class="an-wide an-attach"><span>Lampirkan Paket analisis</span>
       <label class="an-check"><input type="checkbox" name="attach_pdf" value="1"{% if digest.attach_pdf %} checked{% endif %}> Laporan PDF</label>
       <label class="an-check"><input type="checkbox" name="attach_xlsx" value="1"{% if digest.attach_xlsx %} checked{% endif %}> Excel lengkap</label></div>

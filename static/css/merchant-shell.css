@@ -2817,3 +2817,28 @@ tr.sc-hit td{background:#eaf7fe;transition:background .2s}
 .sr-bad { color: #c92a2a; }
 .sr-warn { color: #b85d00; }
 tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
+
+/* Mulai di sini (start_guide.html): the step-by-step setup tutorial. */
+.ms-bar{height:10px;border-radius:999px;background:#eaf7fe;overflow:hidden}
+.ms-bar i{display:block;height:100%;background:#0b6fb8;border-radius:999px}
+.ms-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ms-step details>summary{display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;list-style:none}
+.ms-step details>summary::-webkit-details-marker{display:none}
+.ms-num{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#eaf7fe;color:#0b6fb8}
+.ms-step.is-done .ms-num{background:#e6f7ee;color:#0d7a3e}
+.ms-step.is-next{box-shadow:0 0 0 2px #0b6fb8}
+.ms-step.is-next .ms-num{background:#0b6fb8;color:#fff}
+.ms-title{flex:1;min-width:0}
+.ms-title small{display:block;color:#5b7186;margin-top:2px}
+.ms-body{padding:0 20px 18px 68px}
+.ms-label{margin:0 0 6px;font-weight:600;font-size:13px;color:#012441}
+.ms-how{margin:0 0 12px;padding-left:22px;line-height:1.7;list-style:decimal}
+.ms-how li{padding-left:4px}
+.ms-steps .ms-step{margin:0}
+.ms-tip{margin:0 0 12px}
+.ms-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ms-faq details{border-top:1px solid #d6e6f0;padding:10px 0}
+.ms-faq details:first-child{border-top:0}
+.ms-faq summary{cursor:pointer;font-weight:600}
+.ms-faq p{margin:6px 0 0;color:#5b7186}
+@media (max-width:640px){.ms-body{padding:0 16px 16px}.ms-step details>summary{padding:14px 16px}}
