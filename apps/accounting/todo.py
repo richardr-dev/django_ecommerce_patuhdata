@@ -87,7 +87,13 @@ def todo_items(store, today, user=None):
     add(len(bills), "tagihan supplier jatuh tempo dalam 7 hari", reverse("merchant-payables"),
         "Bayar →", "truck")
     add(BankStatementLine.objects.filter(store=store, status="unmatched").count(),
-        "mutasi bank belum dicocokkan", reverse("merchant-bank-accounts"), "Cocokkan →", "bank")
+        "mutasi bank belum dicocokkan", reverse("merchant-recon-center"), "Cocokkan →", "bank")
+    from .models import BankAccount
+    from .recon_center import running_breaks
+    broken = sum(1 for account in BankAccount.objects.filter(store=store, statement_lines__isnull=False).distinct()
+        if running_breaks(account))
+    add(broken, "rekening dengan saldo mutasi bank yang putus (ada mutasi belum diimpor)",
+        reverse("merchant-recon-center"), "Periksa →", "bank", "warn")
     add(RecurringInvoice.objects.filter(store=store, is_active=True, next_run__lte=today).count(),
         "invoice berulang siap diterbitkan", reverse("merchant-recurring"), "Terbitkan →", "file")
     add(UnmappedSku.objects.filter(store=store, resolved=False).count(),

@@ -931,7 +931,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   the bank's fee on top (`pay(fee=)`). These are never done by `auto_reconcile`; the server re-checks that what is
   owed − PPh − fee equals the bank line. **Running balance**: `recon_center.running_breaks` walks the bank's own
   balances (previous + lines since = this balance, both orders within a day tried) and lists each break (a missing
-  line or a file imported twice): a fail on Pusat rekonsiliasi and a notice on the rekening's page.
+  line or a file imported twice): a fail on Pusat rekonsiliasi, a notice on the rekening's page and a Beranda row
+  (`todo.py`; the unmatched-lines row now opens Pusat rekonsiliasi).
 - **Posisi uang** (2026-12-10, user: "calculate the cash on hand"; `accounting/money_position.py:build`, page Kas & bank ›
   Posisi uang `/books/accounting/bank/posisi-uang/` `views_money.merchant_money_position`, `books.view`; tests
   `tests/test_money_position.py` with the worked example). Reads only: Kas & bank (money accounts that are neither a POS
@@ -2791,7 +2792,7 @@ interface, Celery/Redis, microservices, the `core/ master_data/ ...` folder layo
 4. ~~Variant stock per warehouse~~ (built 2026-11-22; stok opname and stock requests for variants 2026-11-23).
 5. Database-level tenant isolation (RLS or composite keys); branches as an entity under a company.
 6. Consolidation: group reports with intercompany elimination; PPN on intercompany sales.
-7. Monitoring (Sentry needs a DSN; `ADMINS` error e-mails and the SNS alert topic have no recipient yet, by decision 2026-11-30; HSTS is on in production since then). S3 media is
+7. Monitoring (Sentry needs a DSN; `ADMINS` error e-mails and the SNS alert topic (disk ≥ 85%, no backup in 26 h, from `deploy/aws/offsite-backup.sh`, hourly `lakuin-offsite.timer`; backups reach S3 daily, checked 2026-12-20) have no recipient yet, by decision 2026-11-30; HSTS is on in production since then). S3 media is
    in production. Backup restore drill: `docker/restore-drill.sh` (run in the backup container: restores the newest
    dump into a scratch database `restore_drill`, compares rows created up to the dump's time, drops it; passed on
    production 2026-11-30 with the 2026-11-29 dump, 181/181 tables, 0 differences).

@@ -257,3 +257,11 @@ class ReconCenterTests(Base):
         row = next(a for a in recon_center.build(self.store)["accounts"] if a.account == self.main)
         self.assertEqual(row.status, "fail")
         self.assertIn("putus di 1 tempat", " ".join(row.notes))
+
+    def test_beranda_says_when_the_running_balance_breaks(self):
+        from apps.accounting.todo import todo_items
+        for amount, running in ((100_000, 100_000), (50_000, 160_000)):
+            line = self.line(amount)
+            BankStatementLine.objects.filter(pk=line.pk).update(balance=D(running))
+        labels = [item["label"] for item in todo_items(self.store, self.today)]
+        self.assertTrue(any("saldo mutasi bank yang putus" in label for label in labels))
