@@ -6,6 +6,9 @@ Worked example (PT Sales, PKP 11%, every invoice 1 kabel = 111.000):
 * Budi transfers 150.000 quoting invoice 3: it is paid (111.000) and 39.000 becomes his credit (2400).
 * Two receipts already recorded (50.000 + 70.000) arrive as one deposit of 120.000: matched as a group.
 * A supplier bill of 300.000 is paid by a bank line "BAYAR FKT-778": paid and matched.
+* Budi pays an invoice of 111.000 with 109.000 (PPh 23 2% of 100.000 held back): settled, 2.000 to 1520.
+* Budi's bank takes 6.500: 104.500 quoting the invoice settles it, 6.500 to 8100 biaya bank.
+* We pay a 300.000 bill and the bank takes 6.500 on top: one line of −306.500, bill paid, fee to 8100.
 * "BIAYA ADMIN" -6.500 every month: the first is booked to 8100 with "Ingat", the next books itself.
 """
 from datetime import timedelta
@@ -165,6 +168,54 @@ class ReconEngineTests(Base):
         self.assertContains(self.client.get(url + "?tab=rules"), "bunga")
 
 
+    def test_pph_held_back_by_the_buyer_settles_the_invoice(self):
+        invoice = self.invoice(kabel=1)  # 100.000 + PPN 11.000
+        line = self.line(109_000, "TRANSFER PT BUDI")
+        found = recon_engine.invoice_candidates(line, recon_engine.open_invoices(self.store))
+        pph = next(c for c in found if c["withheld"])
+        self.assertEqual((pph["withheld"], pph["exact"]), (D(2_000), True))
+        self.assertIn("PPh 23 2%", pph["why"])
+        self.assertEqual(recon_engine.auto_reconcile(self.main, actor=self.owner)["invoices"], 0)  # a person decides
+        self.client.force_login(self.owner)
+        self.client.post(reverse("merchant-bank-account", args=[self.main.pk]),
+            {"action": "receive", "line": line.pk, "doc": [invoice.pk], "withheld": "2000.00"})
+        invoice.refresh_from_db()
+        line.refresh_from_db()
+        self.assertEqual((invoice.status, line.status), (Invoice.STATUS_PAID, "matched"))
+        self.assertEqual(balance(self.store, "1520"), D(2_000))
+        self.assertEqual(balance(self.store, RECEIVABLE), 0)
+
+    def test_a_transfer_fee_on_a_quoted_invoice_goes_to_bank_charges(self):
+        invoice = self.invoice(kabel=1)
+        line = self.line(104_500, f"TRF {invoice.number}")
+        fee = next(c for c in recon_engine.invoice_candidates(line, recon_engine.open_invoices(self.store))
+            if c["fee"])
+        self.assertEqual(fee["fee"], D(6_500))
+        recon_engine.receive(line, fee["docs"], fee=fee["fee"], actor=self.owner)
+        invoice.refresh_from_db()
+        line.refresh_from_db()
+        self.assertEqual((invoice.status, line.status), (Invoice.STATUS_PAID, "matched"))
+        self.assertEqual(balance(self.store, "8100"), D(6_500))
+        self.assertEqual(balance(self.store, self.main.account.code), D(104_500))
+        # A gap the figures do not explain is refused, nothing saved.
+        other = self.invoice(kabel=1)
+        with self.assertRaisesMessage(bank.BankError, "harus sama"):
+            recon_engine.receive(self.line(100_000, other.number), [other], fee=D(6_500), actor=self.owner)
+        other.refresh_from_db()
+        self.assertEqual(other.status, Invoice.STATUS_ISSUED)
+
+    def test_the_bank_fee_on_a_bill_payment(self):
+        bill = self.bill()
+        line = self.line(-306_500, "BAYAR FKT-778")
+        found = recon_engine.bill_candidates(line, recon_engine.open_bills(self.store))
+        self.assertEqual(found[0]["fee"], D(6_500))
+        recon_engine.pay(line, found[0]["docs"], fee=found[0]["fee"], actor=self.owner)
+        bill.refresh_from_db()
+        line.refresh_from_db()
+        self.assertEqual((bill.status, line.status), (Bill.STATUS_PAID, "matched"))
+        self.assertEqual(balance(self.store, "8100"), D(6_500))
+
+
 class ReconCenterTests(Base):
     def setUp(self):
         super().setUp()
@@ -195,3 +246,14 @@ class ReconCenterTests(Base):
         page = self.client.get(reverse("merchant-recon-center"))
         self.assertContains(page, "Selisih belum terjelaskan")
         self.assertContains(page, "Skor rekonsiliasi")
+
+    def test_a_missing_statement_line_breaks_the_running_balance(self):
+        from apps.accounting import recon_center
+        for amount, running in ((100_000, 100_000), (-20_000, 80_000), (50_000, 160_000)):  # +30.000 is missing
+            line = self.line(amount)
+            BankStatementLine.objects.filter(pk=line.pk).update(balance=D(running))
+        breaks = recon_center.running_breaks(self.main)
+        self.assertEqual([(b["expected"], b["gap"]) for b in breaks], [(D(130_000), D(30_000))])
+        row = next(a for a in recon_center.build(self.store)["accounts"] if a.account == self.main)
+        self.assertEqual(row.status, "fail")
+        self.assertIn("putus di 1 tempat", " ".join(row.notes))

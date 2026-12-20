@@ -20,7 +20,7 @@ from apps.shops.permissions import roles
 
 from . import assets as asset_service
 from . import bank as bank_service
-from . import idempotency, recon_engine, reports
+from . import idempotency, recon_center, recon_engine, reports
 from .attachments import for_record as attachment_list
 from .ledger import (
     ACCUMULATED_DEPRECIATION,
@@ -163,8 +163,18 @@ def merchant_bank_account(request, account_id):
     return render(request, "merchant/bank_account.html", _merchant_context(request, store,
         bank=bank, tab=tab, lines=shown, open_lines=open_lines, summary=summary,
         rules=recon_engine.rules_for(bank) if tab == "rules" else [], directions=BankRule.DIRECTIONS,
+        breaks=recon_center.running_breaks(bank)[:5],
         accounts=_grouped(_posting_accounts(store)), can_edit=_can_edit(request, store),
         today=timezone.localdate().isoformat(), feed=getattr(bank, "feed", None), feed_ready=_feed_ready(bank)))
+
+
+def _plain_amount(request, name):
+    """A figure the page itself put in a hidden field ("6500.00"); anything else is refused, never guessed."""
+    from decimal import InvalidOperation
+    try:
+        return Decimal(request.POST.get(name) or 0)
+    except InvalidOperation as error:
+        raise bank_service.BankError("Jumlah tidak terbaca.") from error
 
 
 def _done_text(done):
@@ -259,7 +269,8 @@ def _reconcile_action(request, store, bank):
             from apps.tax.models import Invoice
             invoices = list(Invoice.objects.filter(store=store, pk__in=request.POST.getlist("doc"))
                 .select_related("order__customer").prefetch_related("payments", "credit_notes"))
-            receipt = recon_engine.receive(statement, invoices, actor=request.user)
+            receipt = recon_engine.receive(statement, invoices, withheld=_plain_amount(request, "withheld"),
+                fee=_plain_amount(request, "fee"), actor=request.user)
             _audit(request, store, "bank_statement.invoice_received", bank, line=statement.pk,
                 receipt=receipt.number, invoices=[i.number for i in invoices])
             messages.success(request, f"Penerimaan {receipt.number} dicatat untuk "
@@ -268,7 +279,7 @@ def _reconcile_action(request, store, bank):
             from .models import Bill
             bills = list(Bill.objects.filter(store=store, pk__in=request.POST.getlist("doc"))
                 .select_related("supplier").prefetch_related("payments"))
-            count = recon_engine.pay(statement, bills, actor=request.user)
+            count = recon_engine.pay(statement, bills, fee=_plain_amount(request, "fee"), actor=request.user)
             _audit(request, store, "bank_statement.bill_paid", bank, line=statement.pk, payments=count)
             messages.success(request, f"{count} tagihan dibayar dan dicocokkan.")
         elif action == "apply_rule":

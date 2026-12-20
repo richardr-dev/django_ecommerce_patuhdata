@@ -30,6 +30,10 @@ GROUP_POOL = 18     # the nearest this many lines are searched (subset sum stays
 GROUP_MAX = 4       # at most this many lines in one group
 PARTY_MAX = 12      # a customer or supplier with more open documents than this is not searched for sums
 MIN_NUMBER = 4      # a document number shorter than this is never "quoted"
+FEE_MAX = Decimal(30_000)  # a gap up to this (and under a quarter of what is owed) may be a transfer fee
+# PPh a buyer may hold back, on the invoice before PPN: (percent, label).
+PPH_RATES = [(Decimal(2), "PPh 23 2%"), (Decimal("1.5"), "PPh 22 1,5%"), (Decimal(10), "PPh 4(2) 10%"),
+    (Decimal("0.5"), "PPh final 0,5%"), (Decimal(4), "PPh 23 4% (tanpa NPWP)")]
 
 
 def squash(text):
@@ -101,20 +105,48 @@ def _party(invoice):
     return ("c", invoice.order.customer_id) if invoice.order.customer_id else ("n", invoice.buyer_name.strip().lower())
 
 
-def _candidates(line, docs, *, party, label):
+def fee_cap(owed):
+    return min(FEE_MAX, owed / 4)
+
+
+def _gaps(line, docs, quoted, *, money_in):
+    """A document the bank line pays less (money in) or more (money out) than owed, explained by PPh the buyer held
+    back (exact to the rupiah, any document) or a transfer fee (quoted documents, or the only one that close)."""
+    target = abs(line.amount)
+    found = []
+    close = [doc for doc in docs if 0 < (doc.amount_due - target if money_in else target - doc.amount_due)
+        <= fee_cap(doc.amount_due)]
+    for doc in docs:
+        gap = doc.amount_due - target if money_in else target - doc.amount_due
+        if gap <= 0:
+            continue
+        if money_in:
+            base = doc.subtotal - doc.discount
+            for rate, name in PPH_RATES:
+                if abs((base * rate / 100).quantize(Decimal(1), rounding="ROUND_HALF_UP") - gap) <= 1:
+                    found.append((doc, {"withheld": gap}, f"{name} dipotong pembeli ({gap:,.0f})"))
+                    break
+        if gap <= fee_cap(doc.amount_due) and (doc in quoted or close == [doc]):
+            found.append((doc, {"fee": gap}, f"Selisih {gap:,.0f} sebagai biaya transfer"))
+    return [(doc, extra, why.replace(",", ".")) for doc, extra, why in found]
+
+
+def _candidates(line, docs, *, party, label, money_in=True):
     """What open ``docs`` (invoices or bills) this bank line may pay, best first: the documents it quotes, one
     document owing exactly the amount, then two to four documents of one party adding up to it."""
     target = abs(line.amount)
     out, seen = [], set()
 
-    def add(chosen, why, quoted=False):
-        key = tuple(sorted(str(doc.pk) for doc in chosen))
+    def add(chosen, why, quoted=False, withheld=Decimal(0), fee=Decimal(0)):
+        key = (tuple(sorted(str(doc.pk) for doc in chosen)), withheld, fee)
         if key in seen:
             return
         seen.add(key)
         total = sum((doc.amount_due for doc in chosen), Decimal(0))
-        out.append({"docs": chosen, "total": total, "why": why, "quoted": quoted, "rest": target - total,
-            "exact": total == target})
+        net = total - withheld - fee if money_in else total + fee
+        out.append({"docs": chosen, "total": total, "why": why, "quoted": quoted,
+            "rest": target - total if not (withheld or fee) else Decimal(0),
+            "exact": net == target, "withheld": withheld, "fee": fee})
 
     quoted = [doc for doc in docs if doc.number and quotes(line, doc.number)]
     if quoted:
@@ -125,12 +157,14 @@ def _candidates(line, docs, *, party, label):
             for doc in quoted:
                 if doc.amount_due == target:
                     add([doc], f"{label} disebut di mutasi, jumlahnya pas", True)
-            if total > target or len(quoted) == 1:
+            if total > target or (len(quoted) == 1 and money_in):
                 add(quoted, f"{label} disebut di mutasi, " + ("bayar sebagian" if total > target else
                     "sisanya jadi kredit"), True)
     for doc in docs:
         if doc.amount_due == target:
             add([doc], "Sisa tagihan sama dengan mutasi")
+    for doc, extra, why in _gaps(line, docs, quoted, money_in=money_in):
+        add([doc], why, doc in quoted, **extra)
     by_party = {}
     for doc in docs:
         if doc.amount_due < target:
@@ -139,7 +173,7 @@ def _candidates(line, docs, *, party, label):
         if 2 <= len(group) <= PARTY_MAX:
             for chosen in _subsets(group, target, lambda d: d.amount_due, limit=1):
                 add(chosen, f"{len(chosen)} {label.lower()} dari satu pihak, jumlahnya pas")
-    return out[:4]
+    return out[:5]
 
 
 def invoice_candidates(line, invoices):
@@ -151,7 +185,7 @@ def invoice_candidates(line, invoices):
 def bill_candidates(line, bills):
     if line.amount >= 0:
         return []
-    return _candidates(line, bills, party=lambda bill: bill.supplier_id, label="Tagihan")
+    return _candidates(line, bills, party=lambda bill: bill.supplier_id, label="Tagihan", money_in=False)
 
 
 # --- rules ----------------------------------------------------------------------------------------------------------
@@ -201,13 +235,35 @@ def _fresh(line):
     return line
 
 
+def _gap_amount(value, name):
+    value = Decimal(str(value or 0))
+    if value < 0:
+        raise BankError(f"{name} tidak boleh negatif.")
+    return value
+
+
+def _fee_entry(line, fee, memo):
+    """The transfer fee the bank took, as Kirim uang to Biaya administrasi bank from the same account."""
+    from .bank import record_cash_transaction
+    from .ledger import BANK_CHARGES
+    from .models import CashTransaction
+    txn = record_cash_transaction(line.store, kind=CashTransaction.SPEND, bank_account=line.bank_account,
+        date=line.date, lines=[(BANK_CHARGES, memo, fee)], reference=line.reference[:120], description=memo)
+    return ("cash", str(txn.pk))
+
+
 @transaction.atomic
-def receive(statement_line, invoices, *, actor=None):
+def receive(statement_line, invoices, *, withheld=0, fee=0, actor=None):
     """Record the buyer's transfer against ``invoices`` (oldest first, up to the amount; any rest is customer
-    credit) and match it to the bank line in the same transaction."""
+    credit) and match it to the bank line in the same transaction.
+
+    One invoice may be paid short by PPh the buyer held back (``withheld``: settles the invoice, booked to PPh
+    dibayar di muka with a bukti potong) and / or a transfer fee (``fee``: the receipt is for the whole, the fee is a
+    Kirim uang to Biaya administrasi bank); then the bank line must be exactly what is owed less both."""
     from apps.tax.receipts import ReceiptError, receive_payment
     line = _fresh(statement_line)
     invoices = list(invoices)
+    withheld, fee = _gap_amount(withheld, "PPh dipotong"), _gap_amount(fee, "Biaya transfer")
     if line.amount <= 0:
         raise BankError("Hanya uang masuk yang bisa menjadi pembayaran invoice.")
     if not invoices:
@@ -216,16 +272,25 @@ def receive(statement_line, invoices, *, actor=None):
         raise BankError("Invoice yang dipilih milik pembeli yang berbeda. Satu transfer untuk satu pembeli.")
     if any(invoice.store_id != line.store_id or invoice.currency for invoice in invoices):
         raise BankError("Invoice valas diterima dari halaman invoicenya.")
-    left, allocations = line.amount, []
-    for invoice in sorted(invoices, key=lambda i: (i.due_date or i.issued_on, i.issued_on)):
-        part = min(invoice.amount_due, left)
-        if part > 0:
-            allocations.append((invoice, part))
-            left -= part
     first = invoices[0]
+    if withheld or fee:
+        if len(invoices) > 1:
+            raise BankError("PPh dipotong dan biaya transfer dicatat untuk satu invoice saja.")
+        if fee > fee_cap(first.amount_due):
+            raise BankError("Selisih itu terlalu besar untuk biaya transfer.")
+        if first.amount_due - withheld - fee != line.amount:
+            raise BankError("Sisa tagihan dikurangi PPh dan biaya transfer harus sama dengan mutasi bank.")
+        money, allocations = first.amount_due - withheld, [(first, first.amount_due - withheld, withheld)]
+    else:
+        money, left, allocations = line.amount, line.amount, []
+        for invoice in sorted(invoices, key=lambda i: (i.due_date or i.issued_on, i.issued_on)):
+            part = min(invoice.amount_due, left)
+            if part > 0:
+                allocations.append((invoice, part))
+                left -= part
     try:
         receipt = receive_payment(line.store, customer=first.order.customer, buyer_name=first.buyer_name,
-            date=line.date, amount=line.amount, method="transfer", allocations=allocations,
+            date=line.date, amount=money, method="transfer", allocations=allocations,
             reference=(line.reference or line.description)[:120], bank_account=line.bank_account,
             note="Dari mutasi bank", keep_rest=True, actor=actor)
     except (ReceiptError, LedgerError) as error:
@@ -233,14 +298,17 @@ def receive(statement_line, invoices, *, actor=None):
     sources = [("invoice_payment", str(payment.pk)) for payment in receipt.allocations.all()]
     if receipt.deposit:
         sources.append(("receipt_deposit", str(receipt.pk)))
+    if fee:
+        sources.append(_fee_entry(line, fee, f"Biaya transfer {first.number}"))
     match_group(line, _lines_of(line, sources), actor=actor)
     return receipt
 
 
 @transaction.atomic
-def pay(statement_line, bills, *, actor=None):
+def pay(statement_line, bills, *, fee=0, actor=None):
     """Pay ``bills`` (soonest due first) with the money that left the bank and match the payments to it. The whole
-    amount must go to the bills: more than they owe is refused (record it as Uang muka pembelian instead)."""
+    amount must go to the bills: more than they owe is refused (record it as Uang muka pembelian instead), unless
+    it is the bank's transfer fee on one bill (``fee``, a Kirim uang to Biaya administrasi bank)."""
     from apps.shops.permissions import maker_may_not_check
 
     from . import approvals
@@ -253,8 +321,11 @@ def pay(statement_line, bills, *, actor=None):
         raise BankError("Pilih tagihan yang dibayar.")
     if any(bill.store_id != line.store_id or bill.currency for bill in bills):
         raise BankError("Tagihan valas dibayar dari halaman tagihannya.")
+    fee = _gap_amount(fee, "Biaya transfer")
     owed = sum((bill.amount_due for bill in bills), Decimal(0))
-    if owed < -line.amount:
+    if fee and (len(bills) > 1 or owed + fee != -line.amount or fee > fee_cap(owed)):
+        raise BankError("Biaya transfer dicatat untuk satu tagihan, dan tagihan + biaya harus sama dengan mutasi.")
+    if owed < -line.amount - fee:
         raise BankError("Mutasi lebih besar dari sisa tagihan yang dipilih. Catat kelebihannya sebagai Uang muka "
             "pembelian, lalu cocokkan.")
     if approvals.required(line.store, "bill_payment", -line.amount, actor):
@@ -262,7 +333,7 @@ def pay(statement_line, bills, *, actor=None):
     for bill in bills if actor is not None else []:
         if maker_may_not_check(line.store, actor, bill.created_by, "books.edit"):
             raise BankError("Orang yang membuat tagihan tidak boleh membayarnya sendiri.")
-    left, sources = -line.amount, []
+    left, sources = -line.amount - fee, []
     for bill in sorted(bills, key=lambda b: (b.due_date or b.bill_date, b.bill_date)):
         part = min(bill.amount_due, left)
         if part <= 0:
@@ -274,6 +345,8 @@ def pay(statement_line, bills, *, actor=None):
             raise BankError(f"{bill.number or bill.supplier.name}: {error}") from error
         sources.append(("bill_payment", str(payment.pk)))
         left -= part
+    if fee:
+        sources.append(_fee_entry(line, fee, f"Biaya transfer {bills[0].number or bills[0].supplier.name}"))
     match_group(line, _lines_of(line, sources), actor=actor)
     return len(sources)
 
@@ -314,7 +387,7 @@ def auto_reconcile(bank_account, *, actor=None):
         # Money out is paid against bills only when a person pressed the button (approvals, maker-checker).
         docs = invoice_candidates(line, invoices) if line.amount > 0 else (
             bill_candidates(line, bills) if actor is not None else [])
-        sure = [c for c in docs if c["quoted"] and c["exact"]]
+        sure = [c for c in docs if c["quoted"] and c["exact"] and not c["withheld"] and not c["fee"]]
         try:
             if len(sure) == 1:
                 if line.amount > 0:

@@ -50,6 +50,7 @@ class AccountRow:
     lines: int
     url: str
     unexplained: Decimal | None = None
+    breaks: list = field(default_factory=list)
     status: str = "ok"
     notes: list = field(default_factory=list)
 
@@ -85,6 +86,12 @@ def _account_row(bank, book, today):
         open_then = sum((j.debit - j.credit for j in open_lines if j.entry.date <= row.statement_date), ZERO)
         waiting = unmatched.filter(date__lte=row.statement_date).aggregate(t=Sum("amount", default=0))["t"]
         row.unexplained = row.statement - (book_then + waiting - open_then)
+    row.breaks = running_breaks(bank)
+    if row.breaks:
+        row.status = "fail"
+        first = row.breaks[0]
+        row.notes.append(f"Saldo berjalan bank putus di {len(row.breaks)} tempat (pertama {first['date']:%d/%m/%Y}, "
+            f"selisih {first['gap']:,.0f}): ada mutasi yang belum diimpor atau terimpor dua kali.".replace(",", "."))
     if row.unexplained:
         row.status = "fail"
         row.notes.append("Saldo bank tidak bisa dijelaskan oleh mutasi yang belum cocok: ada mutasi yang belum "
@@ -97,6 +104,32 @@ def _account_row(bank, book, today):
         row.status = "warn" if row.status == "ok" else row.status
         row.notes.append(f"Mutasi terakhir diimpor {(timezone.now() - row.last_import).days} hari lalu.")
     return row
+
+
+def running_breaks(bank):
+    """Where the bank's own running balance does not follow from the lines before it (previous balance + the
+    lines since ≠ this balance): a statement line missing there, or a file imported twice. Banks list a day's
+    lines in either order, so both orders within a day are tried and the one with fewer breaks kept."""
+    lines = list(BankStatementLine.objects.filter(bank_account=bank).order_by("date", "id")
+        .values("id", "date", "amount", "balance"))
+    if sum(1 for line in lines if line["balance"] is not None) < 2:
+        return []
+
+    def walk(ordered):
+        found, previous, carried = [], None, ZERO
+        for line in ordered:
+            if previous is None:
+                previous = line["balance"]
+                continue
+            carried += line["amount"]
+            if line["balance"] is not None:
+                if previous + carried != line["balance"]:
+                    found.append({"date": line["date"], "expected": previous + carried, "bank": line["balance"],
+                        "gap": line["balance"] - previous - carried})
+                previous, carried = line["balance"], ZERO
+        return found
+    reverse = sorted(lines, key=lambda line: (line["date"], -line["id"]))
+    return min(walk(lines), walk(reverse), key=len)
 
 
 ORDER = {"fail": 0, "error": 0, "warn": 1, "none": 2, "info": 3, "ok": 4}

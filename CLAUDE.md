@@ -922,6 +922,16 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   account the last bank balance, books, unmatched on each side since statements started and the **selisih belum
   terjelaskan** = bank balance − (books + unmatched bank lines − unmatched book lines) on the statement date (≠ 0 =
   a missing or doubled line), the `RECON_CHECKS` from `controls`, a score, links to the marketplace and sales recon.
+  **Short and long payments** (2026-12-20, "go"; tests `test_pph_held_back_*`, `test_a_transfer_fee_*`,
+  `test_the_bank_fee_on_a_bill_payment`): `_gaps` offers one invoice paid short by **PPh the buyer held back**
+  (the gap equals `PPH_RATES` x (subtotal − discount) to the rupiah: 2%, 1,5%, 10%, 0,5%, 4%; `receive(withheld=)`
+  → the receipt's `withheld`, booked to 1520) or by a **transfer fee** (gap ≤ `fee_cap` = min(Rp30.000, a quarter
+  of what is owed), only for a quoted document or the only one that close; `receive(fee=)` records the receipt for
+  the whole and a Kirim uang to 8100 Biaya administrasi bank, both matched to the bank line), and a bill paid with
+  the bank's fee on top (`pay(fee=)`). These are never done by `auto_reconcile`; the server re-checks that what is
+  owed − PPh − fee equals the bank line. **Running balance**: `recon_center.running_breaks` walks the bank's own
+  balances (previous + lines since = this balance, both orders within a day tried) and lists each break (a missing
+  line or a file imported twice): a fail on Pusat rekonsiliasi and a notice on the rekening's page.
 - **Posisi uang** (2026-12-10, user: "calculate the cash on hand"; `accounting/money_position.py:build`, page Kas & bank ›
   Posisi uang `/books/accounting/bank/posisi-uang/` `views_money.merchant_money_position`, `books.view`; tests
   `tests/test_money_position.py` with the worked example). Reads only: Kas & bank (money accounts that are neither a POS

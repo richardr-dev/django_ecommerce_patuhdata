@@ -52,7 +52,10 @@
 {% endif %}
 
 <nav class="tabs">
-  <a href="?tab=match" class="{% if tab == 'match' %}on{% endif %}">Cocokkan <span class="count">{{ summary.unmatched_count }}</span></a>
+  <a href="?tab=match" class="{% if breaks %}
+<div class="notice warn"><strong>Saldo berjalan bank putus.</strong> Saldo di mutasi tidak mengikuti mutasi sebelumnya{% for b in breaks %}{% if forloop.first %}: {% else %}; {% endif %}{{ b.date|date:"d M Y" }} (seharusnya {{ b.expected|rp }}, bank {{ b.bank|rp }}){% endfor %}. Biasanya ada mutasi yang belum diimpor di sekitar tanggal itu, atau satu file terimpor dua kali.</div>
+{% endif %}
+{% if tab == 'match' %}on{% endif %}">Cocokkan <span class="count">{{ summary.unmatched_count }}</span></a>
   <a href="?tab=all" class="{% if tab == 'all' %}on{% endif %}">Semua mutasi bank</a>
   <a href="?tab=book" class="{% if tab == 'book' %}on{% endif %}">Belum ada di bank <span class="count">{{ summary.open_ledger_count }}</span></a>
   <a href="?tab=rules" class="{% if tab == 'rules' %}on{% endif %}">Aturan mutasi</a>
@@ -97,20 +100,23 @@
       {% endfor %}
       {% for c in line.invoices %}
       <form method="post" class="rec-option">{% csrf_token %}
-        <input type="hidden" name="action" value="receive"><input type="hidden" name="line" value="{{ line.id }}">
+        <input type="hidden" name="action" value="receive"><input type="hidden" name="line" value="{{ line.id }}">{% if c.withheld %}<input type="hidden" name="withheld" value="{{ c.withheld|stringformat:'s' }}">{% endif %}{% if c.fee %}<input type="hidden" name="fee" value="{{ c.fee|stringformat:'s' }}">{% endif %}
         {% for doc in c.docs %}<input type="hidden" name="doc" value="{{ doc.id }}">{% endfor %}
         <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-paid{% else %}pill-info{% endif %}">{{ c.why }}</span>
           {% for doc in c.docs %}<small>{{ doc.number }} · {{ doc.buyer_name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}
-          {% if c.rest > 0 %}<small>Sisa {{ c.rest|rp }} menjadi kredit pelanggan</small>{% endif %}</div>
+          {% if c.rest > 0 %}<small>Sisa {{ c.rest|rp }} menjadi kredit pelanggan</small>{% endif %}
+          {% if c.withheld %}<small>PPh {{ c.withheld|rp }} dicatat sebagai PPh dibayar di muka: minta bukti potongnya.</small>{% endif %}
+          {% if c.fee %}<small>Biaya transfer {{ c.fee|rp }} dicatat ke biaya bank.</small>{% endif %}</div>
         {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Terima & cocokkan</button>{% endif %}
       </form>
       {% endfor %}
       {% for c in line.bills %}
       <form method="post" class="rec-option">{% csrf_token %}
-        <input type="hidden" name="action" value="pay"><input type="hidden" name="line" value="{{ line.id }}">
+        <input type="hidden" name="action" value="pay"><input type="hidden" name="line" value="{{ line.id }}">{% if c.fee %}<input type="hidden" name="fee" value="{{ c.fee|stringformat:'s' }}">{% endif %}
         {% for doc in c.docs %}<input type="hidden" name="doc" value="{{ doc.id }}">{% endfor %}
         <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-paid{% else %}pill-info{% endif %}">{{ c.why }}</span>
-          {% for doc in c.docs %}<small>{{ doc.number|default:"Tagihan" }} · {{ doc.supplier.name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}</div>
+          {% for doc in c.docs %}<small>{{ doc.number|default:"Tagihan" }} · {{ doc.supplier.name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}
+          {% if c.fee %}<small>Biaya transfer {{ c.fee|rp }} dicatat ke biaya bank.</small>{% endif %}</div>
         {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Bayar & cocokkan</button>{% endif %}
       </form>
       {% endfor %}
