@@ -42,6 +42,10 @@ class Store(models.Model):
     trial_ends_at = models.DateTimeField(null=True, blank=True, db_index=True)
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="stores",
         null=True, blank=True)
+    # The reseller partner who sells and looks after this company (Konsol partner, ``resellers.py``); empty = the
+    # platform's own client.
+    reseller = models.ForeignKey("shops.ResellerPartner", on_delete=models.SET_NULL, related_name="clients",
+        null=True, blank=True)
     name = models.CharField(max_length=120)
     logo = models.FileField(upload_to=StoreUploadPath("branding"), blank=True,
         validators=[FileExtensionValidator(["png", "jpg", "jpeg", "webp"])],
@@ -618,3 +622,48 @@ class ErrorReport(models.Model):
 
     class Meta:
         ordering = ["-last_seen"]
+
+
+class ResellerPartner(models.Model):
+    """A reseller partner (2026-12-20, user: "I want to do the partner program", reseller partners): sells the
+    system, installs and looks after its own clients from the Konsol partner, which shows its members only those
+    clients, and earns ``commission_pct`` of what its clients pay for their subscription (``resellers.py``)."""
+    name = models.CharField(max_length=120)
+    code = models.SlugField(max_length=40, unique=True)
+    contact_name = models.CharField(max_length=120, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    commission_pct = models.DecimalField(max_digits=5, decimal_places=2, default=20)
+    bank_account = models.CharField(max_length=200, blank=True, help_text="Where commission is paid.")
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class ResellerMember(models.Model):
+    """A person working for a reseller partner: signs in to the Konsol partner for that partner's clients only."""
+    partner = models.ForeignKey(ResellerPartner, on_delete=models.CASCADE, related_name="members")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="reseller_member")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ResellerPayout(models.Model):
+    """Commission paid to a partner for one month of its clients' paid subscription bills."""
+    partner = models.ForeignKey(ResellerPartner, on_delete=models.PROTECT, related_name="payouts")
+    month = models.DateField(help_text="First day of the month the commission was earned in.")
+    earned = models.DecimalField(max_digits=14, decimal_places=0)
+    amount = models.DecimalField(max_digits=14, decimal_places=0)
+    reference = models.CharField(max_length=120)
+    paid_on = models.DateField()
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-month"]
+        constraints = [models.UniqueConstraint(fields=["partner", "month"], name="one_payout_per_partner_month")]

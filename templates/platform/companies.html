@@ -1,7 +1,7 @@
 {% extends "platform/admin.html" %}
 {% block title %}Perusahaan{% endblock %}
 {% block content %}
-<div class="pa-head"><div><h1>Perusahaan{% if plan_name %} di paket {{ plan_name }}{% endif %}</h1>
+<div class="pa-head"><div><h1>{% if request.user.is_superuser %}Perusahaan{% else %}Klien saya{% endif %}{% if plan_name %} di paket {{ plan_name }}{% endif %}</h1>
   <p>Setiap klien yang dipasang. Klik baris untuk detail: data, paket (naik / turun), uji coba, pengguna dan riwayat.</p></div>
   </div>
 
@@ -21,9 +21,14 @@
     <a class="pa-chip{% if plan == '-' %} on{% endif %}" href="?plan=-{% if q %}&q={{ q|urlencode }}{% endif %}{% if status %}&status={{ status }}{% endif %}">Tanpa paket</a>
   </div></div>
 
+  {% if resellers %}<div class="pa-filters"><span class="pa-filter-label">Partner</span><div class="pa-chips">
+    <a class="pa-chip{% if not partner_code %} on{% endif %}" href="?{% if q %}q={{ q|urlencode }}{% endif %}">Semua</a>
+    <a class="pa-chip{% if partner_code == '-' %} on{% endif %}" href="?partner=-{% if q %}&q={{ q|urlencode }}{% endif %}">Klien platform sendiri</a>
+    {% for r in resellers %}<a class="pa-chip{% if partner_code == r.code %} on{% endif %}" href="?partner={{ r.code }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ r.name }}</a>{% endfor %}
+  </div></div>{% endif %}
   <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Pemilik</th><th>Paket</th><th>Status</th><th>Onboarding</th><th class="num">Produk</th><th class="num">Invoice</th><th>Berakhir</th><th class="actions">Tindakan</th></tr></thead><tbody>
   {% for s in companies %}<tr data-href="{% url 'platform-company' s.pk %}">
-    <td><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.slug }}{% if s.legal %} · {{ s.legal }}{% endif %}</small></td>
+    <td><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.slug }}{% if s.legal %} · {{ s.legal }}{% endif %}{% if request.user.is_superuser and s.reseller %} · partner {{ s.reseller.name }}{% endif %}</small></td>
     <td>{{ s.owner.get_full_name|default:s.owner.username }}<small>{{ s.owner.email|default:s.owner.username }}</small></td>
     <td>{% if s.subscription %}<b>{{ s.subscription.plan.name }}</b>{% if s.subscription.renew_months == 12 %}<small>tahunan</small>{% else %}<small>bulanan</small>{% endif %}{% else %}<span class="pa-pill plain off">Tanpa paket</span>{% endif %}</td>
     <td><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span>{% if s.health.access %}<small>akses partner terbuka</small>{% endif %}</td>
@@ -32,11 +37,11 @@
     <td class="num"><b>{{ s.health.invoices }}</b>{% if s.health.last_invoice %}<small>{{ s.health.last_invoice|date:"d M Y" }}</small>{% endif %}</td>
     <td>{% if s.trial %}{{ s.trial.ends_at|date:"d M Y" }}{% else %}<small>—</small>{% endif %}</td>
     <td class="actions">
-      <a class="pa-btn sm" href="{% url 'platform-company' s.pk %}#paket">Ubah paket</a>
+      {% if request.user.is_superuser %}<a class="pa-btn sm" href="{% url 'platform-company' s.pk %}#paket">Ubah paket</a>{% endif %}
       <details class="pa-menu"><summary class="pa-btn sm" aria-label="Tindakan lain untuk {{ s.name }}">⋯</summary><div class="pa-menu-pop">
         <a href="{% url 'platform-company' s.pk %}">Buka detail</a>
         {% if s.health.access %}<a href="{% url 'merchant-dashboard' %}?store={{ s.pk }}">Masuk ke back office</a>{% else %}<a href="{% url 'platform-company' s.pk %}#akses">Bantu onboarding (buka akses)</a>{% endif %}
-        <div class="pa-menu-label">Masa uji coba</div>
+        {% if request.user.is_superuser %}<div class="pa-menu-label">Masa uji coba</div>
         <form method="post" class="pa-inline">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}"><input type="hidden" name="trial_action" value="set">
           <input type="date" name="date" value="{{ s.trial.ends_at|date:'Y-m-d' }}" aria-label="Tanggal akhir uji coba {{ s.name }}" required><button>Atur tanggal</button></form>
         <form method="post">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}">
@@ -45,7 +50,7 @@
         <hr>
         <form method="post">{% csrf_token %}<input type="hidden" name="store" value="{{ s.pk }}">{% if s.is_active %}
           <button class="bad" name="action" value="deactivate" data-confirm="{{ s.name }} dinonaktifkan: pengguna tidak bisa membuka back office dan kasir. Data tetap tersimpan dan bisa diaktifkan lagi." data-confirm-ok="Nonaktifkan">Nonaktifkan perusahaan</button>{% else %}
-          <button name="action" value="activate">Aktifkan lagi</button>{% endif %}</form>
+          <button name="action" value="activate">Aktifkan lagi</button>{% endif %}</form>{% endif %}
       </div></details>
     </td></tr>
   {% empty %}<tr><td colspan="9"><p class="pa-empty">{% if q or status or plan %}Tidak ada perusahaan yang cocok dengan filter.{% else %}Belum ada perusahaan. <a href="{% url 'partner-install' %}">Pasang perusahaan pertama</a>.{% endif %}</p></td></tr>{% endfor %}

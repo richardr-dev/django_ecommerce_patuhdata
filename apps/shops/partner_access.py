@@ -23,14 +23,23 @@ def has_access(user, store):
 
 
 def is_partner_visit(user, store):
-    """A superuser working in a company that is not their own: the back office shows a banner."""
-    return bool(store and getattr(user, "is_superuser", False) and store.owner_id != user.pk)
+    """A superuser, or a reseller partner's member in one of its clients, working in a company that is not their
+    own: the back office shows a banner."""
+    from .resellers import partner_of
+    if not store or store.owner_id == user.pk:
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+    partner = partner_of(user)
+    return bool(partner and store.reseller_id == partner.pk)
 
 
 @transaction.atomic
 def open_access(store, partner, role, reason):
-    if not getattr(partner, "is_superuser", False):
-        raise PartnerAccessError("Hanya akun partner platform yang bisa membuka perusahaan klien.")
+    from .resellers import may_see
+    if not may_see(partner, store):
+        raise PartnerAccessError("Hanya akun partner platform, atau partner yang memegang klien ini, yang bisa "
+            "membuka perusahaan klien.")
     if store.owner_id == partner.pk:
         raise PartnerAccessError("Anda pemilik perusahaan ini.")
     if role not in ACCESS_KINDS:

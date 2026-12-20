@@ -72,23 +72,28 @@ def _trial_action(request):
 
 @login_required(login_url="/login/")
 def partner_install(request):
-    if not request.user.is_superuser:
+    from . import resellers
+    if not resellers.is_console(request.user):
         messages.error(request, "Instalasi perusahaan hanya bisa dilakukan oleh akun partner platform. "
             "Anda masuk sebagai akun toko.")
         return redirect("merchant-dashboard")
     result, error = None, ""
     from . import trial
-    if request.method == "POST" and request.POST.get("trial_action"):
+    partner = resellers.partner_of(request.user)
+    if request.method == "POST" and request.POST.get("trial_action") and request.user.is_superuser:
         _trial_action(request)
         return redirect("partner-install")
     values = {name: request.POST.get(name, "") for name in FIELDS}
-    if request.method != "POST":
-        from .models import PlatformSettings
-        default_days = PlatformSettings.get().default_trial_days
+    from .models import PlatformSettings
+    default_days = PlatformSettings.get().default_trial_days
+    if request.method != "POST" or partner is not None:
+        # A reseller installs with the platform's own trial length; only the platform owner sets another.
         values["trial_days"] = str(default_days) if default_days else ""
     values["is_pkp"] = request.POST.get("is_pkp") == "1"
     if request.method == "POST":
-        organization = (Organization.objects.filter(pk=values["organization"]).first() if values["organization"].isdigit() else None)
+        organizations = Organization.objects.all() if partner is None else Organization.objects.filter(
+            stores__reseller=partner).distinct()
+        organization = (organizations.filter(pk=values["organization"]).first() if values["organization"].isdigit() else None)
         try:
             result = install(store_name=values["store_name"], slug=values["slug"], owner_name=values["owner_name"],
                 owner_email=values["owner_email"], owner_phone=values["owner_phone"],
@@ -100,16 +105,21 @@ def partner_install(request):
             error = str(problem)
         else:
             from . import platform_log
+            if partner is not None:
+                Store.objects.filter(pk=result["store"].pk).update(reseller=partner)
             platform_log.log(request.user, "store.installed", "Store", result["store"].name,
                 {"pemilik": ["", result["owner"].username], "uji_coba_hari": ["", values["trial_days"]]},
                 store=result["store"])
             result["emailed"] = _email_owner(result)
             values = dict.fromkeys(FIELDS, "") | {"is_pkp": False}
-    stores = list(Store.objects.select_related("owner", "organization").order_by("-id")[:100])
+    stores = list(resellers.companies(request.user).select_related("owner", "organization").order_by("-id")[:100])
     for company in stores:
         company.trial = trial.trial_state(company)
+    organizations = Organization.objects.select_related("owner").order_by("name")
+    if partner is not None:
+        organizations = organizations.filter(stores__reseller=partner).distinct()
     return render(request, "platform/install.html", {"v": values, "result": result, "error": error,
-        "stores": stores, "organizations": Organization.objects.select_related("owner").order_by("name")})
+        "stores": stores, "organizations": organizations, "reseller": partner})
 
 
 def _email_invite(user, link):
@@ -230,14 +240,25 @@ def platform_company(request, store_id):
     from apps.tax.models import TaxProfile
 
     from . import platform_companies as service
+    from . import resellers
     from .models import StoreStaff
-
-    if not request.user.is_superuser:
+    if not resellers.is_console(request.user):
         messages.error(request, "Halaman perusahaan hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
-    store = get_object_or_404(Store.objects.select_related("owner", "organization"), pk=store_id)
+    store = get_object_or_404(resellers.companies(request.user).select_related("owner", "organization"),
+        pk=store_id)
+    owner_only = request.user.is_superuser
     error, sub_error, user_error, invite = "", "", "", None
     section = request.POST.get("section", "") if request.method == "POST" else ""
+    if section and not owner_only and section not in RESELLER_SECTIONS:
+        messages.error(request, "Itu diatur oleh pemilik platform. Hubungi mereka untuk paket, tagihan atau "
+            "uji coba klien Anda.")
+        return redirect("platform-company", store_id=store.pk)
+    if section == "reseller":
+        partner = resellers.ResellerPartner.objects.filter(pk=request.POST.get("reseller") or 0).first()
+        resellers.assign(store, partner, actor=request.user)
+        messages.success(request, f"Partner {store.name}: {partner.name if partner else 'tanpa partner'}.")
+        return redirect("platform-company", store_id=store.pk)
     if section == "change_plan":
         from apps.billing import platform_subscriptions as subscriptions
         try:
@@ -353,7 +374,9 @@ def platform_company(request, store_id):
                 support_phone=post.get("support_phone", ""), legal_name=post.get("legal_name", ""),
                 npwp=post.get("npwp", ""), address=post.get("address", ""),
                 taxpayer_type=post.get("taxpayer_type", "company"), is_pkp=post.get("is_pkp") == "1",
-                trial_end=post.get("trial_end", ""), actor=request.user)
+                trial_end=post.get("trial_end", "") if owner_only else (
+                    timezone.localtime(store.trial_ends_at).date().isoformat() if store.trial_ends_at else ""),
+                actor=request.user)
         except service.CompanyError as problem:
             error = str(problem)
         else:
@@ -388,7 +411,13 @@ def platform_company(request, store_id):
         "staff_roles": StoreStaff._meta.get_field("role").choices,
         "partner_row": StoreStaff.objects.filter(store=store, user=request.user).first(),
         "partner_roles": partner_access.ACCESS_KINDS, "is_owner_self": store.owner_id == request.user.pk,
+        "owner_only": owner_only, "resellers": resellers.ResellerPartner.objects.all() if owner_only else [],
         "post": request.POST if (error or sub_error) else None})
+
+
+# What a reseller partner may do on its client's page; everything else (plans, bills, trials, switching off,
+# deleting, the API, the data export, assigning a partner) is the platform owner's.
+RESELLER_SECTIONS = ("", "company", "partner_open", "partner_close", "add_user")
 
 
 def _api_state(store):
@@ -439,9 +468,8 @@ def platform_settings(request):
 @login_required(login_url="/login/")
 def platform_companies(request):
     """/platform/companies/: every company with its trial, and the trial buttons."""
-    from . import trial
-
-    if not request.user.is_superuser:
+    from . import resellers, trial
+    if not resellers.is_console(request.user):
         messages.error(request, "Halaman perusahaan hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
     from django.db.models import Q
@@ -451,6 +479,9 @@ def platform_companies(request):
 
     from . import platform_companies as service
 
+    if request.method == "POST" and not request.user.is_superuser:
+        messages.error(request, "Uji coba dan status perusahaan diatur oleh pemilik platform.")
+        return redirect("platform-companies")
     if request.method == "POST":
         action = request.POST.get("action", "")
         company = Store.objects.filter(pk=request.POST.get("store") or 0).first()
@@ -466,7 +497,8 @@ def platform_companies(request):
             return redirect("platform-company", store_id=company.pk)
         return redirect("platform-companies")
     query = request.GET.get("q", "").strip()
-    companies = Store.objects.select_related("owner", "organization", "subscription__plan").order_by("-id")
+    companies = resellers.companies(request.user).select_related("owner", "organization", "subscription__plan",
+        "reseller").order_by("-id")
     if query:
         legal = TaxProfile.objects.filter(legal_name__icontains=query).values("store_id")
         companies = companies.filter(Q(name__icontains=query) | Q(slug__icontains=query)
@@ -476,6 +508,11 @@ def platform_companies(request):
         companies = companies.filter(subscription__isnull=True)
     elif plan:
         companies = companies.filter(subscription__plan__code=plan)
+    reseller_code = request.GET.get("partner", "").strip() if request.user.is_superuser else ""
+    if reseller_code == "-":
+        companies = companies.filter(reseller__isnull=True)
+    elif reseller_code:
+        companies = companies.filter(reseller__code=reseller_code)
     legal_names = dict(TaxProfile.objects.values_list("store_id", "legal_name"))
     rows = []
     for company in companies[:500]:
@@ -500,17 +537,22 @@ def platform_companies(request):
         company.health = health[company.pk]
     return render(request, "platform/companies.html", {"companies": rows, "q": query, "plan": plan,
         "plan_name": plan_name, "status": status, "plans": plans, "total": sum(counts.values()),
-        "status_counts": [(key, label, counts[key]) for key, label in service.STATUSES], "active": "companies"})
+        "status_counts": [(key, label, counts[key]) for key, label in service.STATUSES], "active": "companies",
+        "partner_code": reseller_code, "resellers": resellers.ResellerPartner.objects.all()
+            if request.user.is_superuser else []})
 
 
 @login_required(login_url="/login/")
 def platform_home(request):
     """/platform/: the partner's overview of every company, plan and trial."""
-    from . import platform_dashboard
-
-    if not request.user.is_superuser:
+    from . import platform_dashboard, resellers
+    if not resellers.is_console(request.user):
         messages.error(request, "Konsol partner hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
+    partner = resellers.partner_of(request.user)
+    if partner is not None:
+        return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user, reseller=partner),
+            "active": "home", "reseller": partner, "commission": resellers.summary(partner)})
     from . import error_watch
     return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user), "active": "home",
         "errors_open": error_watch.open_count(), "loops_stopped": len(error_watch.stopped_loops())})
@@ -520,14 +562,16 @@ def platform_home(request):
 def platform_renewals(request):
     """/platform/masa-aktif/: companies whose paid period or trial ends within 30 days or has ended, with what
     renewing each one waits on (``renewal_watch``)."""
-    from . import renewal_watch
-
-    if not request.user.is_superuser:
+    from . import renewal_watch, resellers
+    if not resellers.is_console(request.user):
         messages.error(request, "Halaman masa aktif hanya untuk akun partner platform.")
         return redirect("merchant-dashboard")
     state = request.GET.get("status", "")
     state = state if state in dict(renewal_watch.STATES) else ""
     found = renewal_watch.rows()
+    if not request.user.is_superuser:
+        mine = set(resellers.companies(request.user).values_list("pk", flat=True))
+        found = [row for row in found if row["store"].pk in mine]
     return render(request, "platform/renewals.html", {"active": "renewals", "rows": [r for r in found if not state
         or r["state"] == state], "counts": renewal_watch.counts(found), "states": renewal_watch.STATES,
         "state": state, "total": len(found), "window": renewal_watch.WINDOW_DAYS})

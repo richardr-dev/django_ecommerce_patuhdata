@@ -12,9 +12,11 @@
   <span class="pa-tag">Konsol partner</span>
   <nav class="pa-nav">
     <a href="{% url 'platform-home' %}"{% if n == 'platform-home' %} class="on" aria-current="page"{% endif %}><i>◧</i>Ringkasan</a>
-    <a href="{% url 'platform-companies' %}"{% if n in 'platform-companies platform-company' %} class="on" aria-current="page"{% endif %}><i>▦</i>Perusahaan</a>
+    <a href="{% url 'platform-companies' %}"{% if n in 'platform-companies platform-company' %} class="on" aria-current="page"{% endif %}><i>▦</i>{% if request.user.is_superuser %}Perusahaan{% else %}Klien saya{% endif %}</a>
     <a href="{% url 'platform-renewals' %}"{% if n == 'platform-renewals' %} class="on" aria-current="page"{% endif %}><i>◷</i>Masa aktif</a>
     <a href="{% url 'partner-install' %}"{% if n == 'partner-install' %} class="on" aria-current="page"{% endif %}><i>＋</i>Pasang perusahaan</a>
+    {% if request.user.is_superuser %}
+    <a href="{% url 'platform-resellers' %}"{% if n in 'platform-resellers platform-reseller' %} class="on" aria-current="page"{% endif %}><i>◎</i>Partner reseller</a>
     <a href="{% url 'platform-plans' %}"{% if n in 'platform-plans platform-plan platform-plan-new' %} class="on" aria-current="page"{% endif %}><i>◇</i>Paket &amp; harga</a>
     <a href="{% url 'platform-users' %}"{% if n in 'platform-users platform-user' %} class="on" aria-current="page"{% endif %}><i>◉</i>Pengguna</a>
     <a href="{% url 'platform-log' %}"{% if n == 'platform-log' %} class="on" aria-current="page"{% endif %}><i>☰</i>Riwayat</a>
@@ -23,10 +25,13 @@
     <a href="{% url 'platform-integrations' %}"{% if n == 'platform-integrations' %} class="on" aria-current="page"{% endif %}><i>⇄</i>Integrasi</a>
     <a href="{% url 'platform-marketplace-fees' %}"{% if n == 'platform-marketplace-fees' %} class="on" aria-current="page"{% endif %}><i>%</i>Tarif marketplace</a>
     <a href="{% url 'platform-settings' %}"{% if n == 'platform-settings' %} class="on" aria-current="page"{% endif %}><i>⚙</i>Pengaturan</a>
+    {% else %}
+    <a href="{% url 'platform-commission' %}"{% if n == 'platform-commission' %} class="on" aria-current="page"{% endif %}><i>◎</i>Komisi saya</a>
+    {% endif %}
   </nav>
   <div class="pa-side-foot">
     <a class="pa-back" href="{% url 'merchant-dashboard' %}">Ke back office →</a>
-    <div class="pa-me"><span class="pa-avatar">{{ request.user.username|slice:":1"|upper }}</span><span><b>{{ request.user.get_full_name|default:request.user.username }}</b><small>Partner platform</small></span></div>
+    <div class="pa-me"><span class="pa-avatar">{{ request.user.username|slice:":1"|upper }}</span><span><b>{{ request.user.get_full_name|default:request.user.username }}</b><small>{% if request.user.is_superuser %}Pemilik platform{% else %}Partner reseller{% endif %}</small></span></div>
     <form method="post" action="{% url 'merchant-logout' %}">{% csrf_token %}<button type="submit" class="pa-logout">Keluar</button></form>
     <p class="pa-legal"><a href="{{ privacy_url }}" target="_blank" rel="noopener">Kebijakan Privasi</a> · <a href="{{ terms_url }}" target="_blank" rel="noopener">Syarat &amp; Ketentuan</a></p>
   </div>

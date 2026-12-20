@@ -4,10 +4,10 @@
 {% block content %}
 <div class="pa-head"><div style="display:flex;gap:14px;align-items:center"><span class="pa-co-avatar" style="width:48px;height:48px;font-size:20px">{{ store.name|slice:":1"|upper }}</span>
   <div><h1>{{ store.name }} <span class="pa-pill {{ status_key }}" style="vertical-align:middle">{{ status_label }}</span></h1>
-  <p>Kode {{ store.slug }} · pemilik {{ store.owner.username }} · organisasi {{ store.organization.name }} · dipasang {{ store.created_at|date:"d M Y" }}</p></div></div>
-  <div class="pa-head-actions"><a class="pa-btn primary" href="#akses">{% if partner_row %}Masuk ke perusahaan{% else %}Bantu onboarding{% endif %}</a><a class="pa-btn" href="#paket">Ubah paket</a></div></div>
+  <p>Kode {{ store.slug }} · pemilik {{ store.owner.username }} · organisasi {{ store.organization.name }} · dipasang {{ store.created_at|date:"d M Y" }}{% if store.reseller %} · partner {{ store.reseller.name }}{% endif %}</p></div></div>
+  <div class="pa-head-actions"><a class="pa-btn primary" href="#akses">{% if partner_row %}Masuk ke perusahaan{% else %}Bantu onboarding{% endif %}</a>{% if owner_only %}<a class="pa-btn" href="#paket">Ubah paket</a>{% endif %}</div></div>
 
-<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#akses" class="on">Akses &amp; onboarding</a><a href="#paket">Paket</a><a href="#data">Data perusahaan</a><a href="#api">API</a><a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a><a href="#bahaya">Zona bahaya</a></nav>
+<nav class="pa-tabs" aria-label="Bagian halaman"><a href="#akses" class="on">Akses &amp; onboarding</a>{% if owner_only %}<a href="#paket">Paket</a>{% endif %}<a href="#data">Data perusahaan</a>{% if owner_only %}<a href="#api">API</a>{% endif %}<a href="#pengguna">Pengguna</a><a href="#riwayat">Riwayat</a>{% if owner_only %}<a href="#bahaya">Zona bahaya</a>{% endif %}</nav>
 
 <div class="pa-tiles">
   <div class="pa-tile accent"><span>Paket</span><b style="font-size:20px">{% if subscription %}{{ subscription.plan.name }}{% else %}Tanpa paket{% endif %}</b><small>{% if subscription.current_period_end %}berlaku sampai {{ subscription.current_period_end|date:"d M Y" }}{% elif subscription %}tanpa tanggal akhir{% else %}dikelola platform, tanpa batas{% endif %}</small></div>
@@ -71,7 +71,7 @@
   </div>
 </section>
 
-<section class="pa-card" id="paket">
+{% if owner_only %}<section class="pa-card" id="paket">
   <div class="pa-card-head"><div><h2>Paket</h2><p>Naikkan atau turunkan paket dengan satu klik. Periode berbayar yang berjalan tetap; pindah ke paket berbayar tanpa periode memulai periode dari hari ini. Tidak membuat tagihan.</p></div></div>
   {% if sub_error %}<p class="ln-msg bad" role="alert">{{ sub_error }}</p>{% endif %}
   <div class="pa-plans">
@@ -105,9 +105,9 @@
       <p class="ln-sub">Untuk perusahaan yang sedang uji coba atau berlangganan, tanggal berlaku sampai juga menjadi tanggal kunci.</p>
       <button class="ln-btn">Simpan langganan</button>
     </form></details>
-</section>
+</section>{% endif %}
 
-<section class="pa-card" id="tagihan" style="margin-top:20px">
+{% if owner_only %}<section class="pa-card" id="tagihan" style="margin-top:20px">
   <div class="pa-card-head"><div><h2>Tagihan langganan</h2><p>Tagihan perpanjangan dibuat otomatis {{ renewal_days }} hari sebelum masa aktif berakhir dan dikirim ke email pemilik; dibayar lewat halaman pembayaran, masa aktif bertambah sendiri. Bila perusahaan mentransfer ke rekening Anda, tandai lunas di sini.</p></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pa-btn sm primary" data-open="paid-period">Catat pembayaran langganan</button>
     {% if subscription and subscription.plan.is_paid and subscription.current_period_end %}<form method="post">{% csrf_token %}<input type="hidden" name="section" value="bill_next"><button class="pa-btn sm">Buat tagihan berikutnya</button></form>{% endif %}</div></div>
@@ -136,7 +136,7 @@
         <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn primary">Tandai lunas</button></div>
       </form></dialog>{% elif inv.checkout_url and inv.status == 'pending' %}<a class="pa-btn sm ghost" href="{{ inv.checkout_url }}" target="_blank" rel="noopener">Link bayar</a>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>{% else %}<p class="ln-sub">Belum ada tagihan.</p>{% endif %}
-</section>
+</section>{% endif %}
 
 <div class="pa-grid two" style="margin-top:20px">
 <section class="pa-card" id="data">
@@ -151,7 +151,7 @@
       <label class="ln-field"><span>NPWP</span><span class="ln-input"><input name="npwp" value="{{ post.npwp|default:profile.npwp }}" inputmode="numeric" placeholder="16 digit"></span></label>
       <label class="ln-field"><span>Jenis wajib pajak</span><span class="ln-input"><select name="taxpayer_type"><option value="company"{% if profile.taxpayer_type != "individual" %} selected{% endif %}>Badan usaha</option><option value="individual"{% if profile.taxpayer_type == "individual" %} selected{% endif %}>Orang pribadi</option></select></span></label>
       <label class="ln-field ln-span"><span>Alamat (sesuai NPWP)</span><span class="ln-input"><input name="address" value="{{ post.address|default:profile.address }}"></span></label>
-      <label class="ln-field"><span>Uji coba berakhir pada</span><span class="ln-input"><input type="date" name="trial_end" value="{% if post %}{{ post.trial_end }}{% elif store.trial_ends_at %}{{ store.trial_ends_at|date:'Y-m-d' }}{% endif %}"></span></label>
+      {% if owner_only %}<label class="ln-field"><span>Uji coba berakhir pada</span><span class="ln-input"><input type="date" name="trial_end" value="{% if post %}{{ post.trial_end }}{% elif store.trial_ends_at %}{{ store.trial_ends_at|date:'Y-m-d' }}{% endif %}"></span></label>{% endif %}
       <label class="ln-check"><input type="checkbox" name="is_pkp" value="1"{% if post %}{% if post.is_pkp %} checked{% endif %}{% elif profile.is_pkp %} checked{% endif %}> Pengusaha Kena Pajak (memungut PPN)</label>
     </div>
     <p class="ln-sub">Tanggal uji coba kosong berarti akses penuh. {% if trial %}{% if trial.expired %}Uji coba sudah berakhir: perusahaan ini terkunci.{% else %}Sisa {{ trial.days_left }} hari.{% endif %}{% endif %}</p>
@@ -159,14 +159,20 @@
   </form>
 </section>
 <div>
-<section class="pa-card" id="ekspor">
+{% if owner_only %}<section class="pa-card" id="partner">
+  <div class="pa-card-head"><div><h2>Partner reseller</h2><p>Partner yang memegang klien ini melihatnya di Konsol mereka, boleh membantu onboarding dan mendapat komisi dari tagihan langganannya.</p></div></div>
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">{% csrf_token %}<input type="hidden" name="section" value="reseller">
+    <select class="pa-input" name="reseller" aria-label="Partner reseller" style="flex:1;min-width:180px;width:auto;height:32px"><option value="">Klien platform sendiri (tanpa partner)</option>{% for r in resellers %}<option value="{{ r.pk }}"{% if store.reseller_id == r.pk %} selected{% endif %}>{{ r.name }} · {{ r.commission_pct|floatformat:"-2" }}%</option>{% endfor %}</select>
+    <button class="pa-btn sm primary">Simpan</button></form>
+</section>{% endif %}
+{% if owner_only %}<section class="pa-card" id="ekspor">
   <div class="pa-card-head"><div><h2>Ekspor semua data</h2><p>Satu file ZIP berisi CSV per tabel: akun dan jurnal, kas &amp; bank, pelanggan, invoice, nota kredit, pesanan, supplier, tagihan, biaya, aset, produk dan varian, stok per gudang, mutasi stok, mitra dan harga mitra, riwayat aktivitas. Kunci, token dan kata sandi tidak ikut. Untuk klien yang berhenti berlangganan, auditor, atau arsip klien sendiri. Tercatat di riwayat perusahaan dan riwayat platform.</p></div></div>
   <form method="post" data-no-loading>{% csrf_token %}<input type="hidden" name="section" value="export">
     <label class="ln-field"><span>Alasan</span><span class="ln-input"><input name="reason" minlength="5" maxlength="200" required placeholder="mis. permintaan pemilik untuk arsip tahun 2026"></span></label>
     <button class="ln-btn" type="submit">Unduh ZIP</button>
   </form>
-</section>
-<section class="pa-card" id="api">
+</section>{% endif %}
+{% if owner_only %}<section class="pa-card" id="api">
   <div class="pa-card-head"><div><h2>API integrasi</h2><p>Hanya perusahaan yang diaktifkan di sini yang bisa memakai API baca-saja. Mematikan langsung menolak semua kuncinya; kunci tidak dihapus.</p></div>
     <span class="pa-pill {% if api_access %}paid{% else %}plain off{% endif %}">{% if api_access %}Aktif{% else %}Belum aktif{% endif %}</span></div>
   <p style="margin:0 0 10px">{{ api_live_keys }} kunci aktif{% if api_access_row.changed_by %} · terakhir diubah {{ api_access_row.changed_at|date:"d M Y H:i" }} oleh {{ api_access_row.changed_by.username }}{% endif %}{% if api_access_row.note %} · {{ api_access_row.note }}{% endif %}</p>
@@ -175,22 +181,22 @@
     <button class="pa-btn sm danger" data-confirm="Matikan API untuk {{ store.name }}? Semua sistem yang memakai kuncinya langsung ditolak." data-confirm-ok="Matikan API">Matikan API</button>
     {% else %}<input type="hidden" name="section" value="api_on"><input class="pa-input" name="note" maxlength="200" placeholder="Catatan (opsional), mis. untuk Power BI" aria-label="Catatan" style="flex:1;min-width:180px;width:auto;height:32px">
     <button class="pa-btn sm primary">Aktifkan API</button>{% endif %}</form>
-</section>
-<section class="pa-card">
+</section>{% endif %}
+{% if owner_only %}<section class="pa-card">
   <div class="pa-card-head"><h2>Masa uji coba</h2></div>
   <form method="post" action="{% url 'platform-companies' %}" style="display:flex;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="store" value="{{ store.pk }}"><input type="hidden" name="next" value="company">
     <button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button>{% if trial %}<button class="pa-btn sm" name="trial_action" value="activate">Akses penuh</button>{% endif %}
     <button class="pa-btn sm danger" name="trial_action" value="end" data-confirm="Uji coba {{ store.name }} diakhiri sekarang dan perusahaan langsung terkunci." data-confirm-ok="Akhiri sekarang">Akhiri sekarang</button></form>
-</section>
+</section>{% endif %}
 <section class="pa-card" id="pengguna">
-  <div class="pa-card-head"><div><h2>Pengguna</h2><p>Tambahkan staf klien. Akun baru dibuat tanpa kata sandi; orangnya memasang sendiri lewat link sekali pakai.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola →</a></div>
+  <div class="pa-card-head"><div><h2>Pengguna</h2><p>Tambahkan staf klien. Akun baru dibuat tanpa kata sandi; orangnya memasang sendiri lewat link sekali pakai.</p></div>{% if owner_only %}<a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola →</a>{% endif %}</div>
   {% if invite %}<div class="ln-msg ok" role="status"><b>{{ invite.user.first_name|default:invite.user.username }}</b> {% if invite.created %}dibuat{% else %}sudah punya akun{% endif %} dan ditambahkan ke <b>{{ store.name }}</b>.
     {% if invite.emailed %}<br>Link kata sandi dikirim ke <b>{{ invite.user.email }}</b>.{% endif %}
     {% if invite.link %}<br>{% if invite.emailed %}Salinan link{% else %}Berikan link sekali pakai ini{% endif %}:<br><input class="ln-copy" readonly value="{{ invite.link }}" onclick="this.select()" aria-label="Link kata sandi">{% else %}<br>Akun itu sudah punya kata sandi.{% endif %}</div>{% endif %}
   {% if user_error %}<div class="ln-msg bad" role="alert">{{ user_error }}</div>{% endif %}
   <div class="pa-list">
-    <div class="pa-list-row"><span class="pa-avatar">{{ store.owner.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' store.owner_id %}"><b>{{ store.owner.get_full_name|default:store.owner.username }}</b></a><small>{{ store.owner.username }}</small></div><span class="pa-pill plain">Pemilik</span></div>
-    {% for m in staff %}<div class="pa-list-row"><span class="pa-avatar">{{ m.user.username|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-user' m.user_id %}"><b>{{ m.user.get_full_name|default:m.user.username }}</b></a><small>{{ m.user.username }}{% if m.user.is_superuser %} · partner platform{% endif %}</small></div><span class="pa-pill plain off">{{ m.get_role_display }}</span></div>{% endfor %}
+    <div class="pa-list-row"><span class="pa-avatar">{{ store.owner.username|slice:":1"|upper }}</span><div class="grow"><a{% if owner_only %} href="{% url 'platform-user' store.owner_id %}"{% endif %}><b>{{ store.owner.get_full_name|default:store.owner.username }}</b></a><small>{{ store.owner.username }}</small></div><span class="pa-pill plain">Pemilik</span></div>
+    {% for m in staff %}<div class="pa-list-row"><span class="pa-avatar">{{ m.user.username|slice:":1"|upper }}</span><div class="grow"><a{% if owner_only %} href="{% url 'platform-user' m.user_id %}"{% endif %}><b>{{ m.user.get_full_name|default:m.user.username }}</b></a><small>{{ m.user.username }}{% if m.user.is_superuser %} · pemilik platform{% elif m.user.reseller_member %} · partner reseller{% endif %}</small></div><span class="pa-pill plain off">{{ m.get_role_display }}</span></div>{% endfor %}
   </div>
   <details class="pa-fold" style="margin-top:12px"{% if user_error %} open{% endif %}><summary class="pa-btn sm">+ Tambah pengguna</summary>
     <form method="post" style="display:grid;gap:8px;margin-top:10px">{% csrf_token %}<input type="hidden" name="section" value="add_user">
@@ -204,11 +210,11 @@
 </div>
 
 <section class="pa-card" id="riwayat" style="margin-top:20px">
-  <div class="pa-card-head"><h2>Riwayat perubahan perusahaan ini</h2><a class="pa-btn sm ghost" href="{% url 'platform-log' %}?q={{ store.name|urlencode }}">Lihat semua riwayat</a></div>
+  <div class="pa-card-head"><h2>Riwayat perubahan perusahaan ini</h2>{% if owner_only %}<a class="pa-btn sm ghost" href="{% url 'platform-log' %}?q={{ store.name|urlencode }}">Lihat semua riwayat</a>{% endif %}</div>
   <div class="pa-timeline">{% for e in logs %}<div><b>{{ e.action }}</b> · {{ e.actor_name|default:"sistem" }}<small>{{ e.created_at|date:"d M Y H:i" }}</small>{% for field, change in e.changes.items %}<small>{{ field }}: {{ change.0|default:"—" }} → {{ change.1|default:"—" }}</small>{% endfor %}</div>{% empty %}<p class="pa-empty">Belum ada perubahan tercatat.</p>{% endfor %}</div>
 </section>
 
-<section class="pa-card pa-danger" id="bahaya">
+{% if owner_only %}<section class="pa-card pa-danger" id="bahaya">
   <div class="pa-card-head"><h2>Zona bahaya</h2></div>
   <div class="pa-danger-row"><div><b>{% if store.is_active %}Nonaktifkan perusahaan{% else %}Aktifkan perusahaan{% endif %}</b>
     <p>{% if store.is_active %}Pengguna tidak bisa membuka back office dan kasir; data tetap tersimpan dan bisa diaktifkan lagi kapan saja.{% else %}Perusahaan ini nonaktif. Mengaktifkan mengembalikan akses semua penggunanya.{% endif %}</p></div>
@@ -227,4 +233,5 @@
   <h3>Hapus {{ store.name }}?</h3><p>Perusahaan, gudang, bagan akun dan pengaturannya dihapus. Akun pemilik tetap ada.</p>
   <label for="del-confirm">Ketik kode perusahaan <b>{{ store.slug }}</b> untuk konfirmasi</label><input id="del-confirm" class="pa-input" name="confirm" autocomplete="off" data-match="{{ store.slug }}" data-match-button="del-go">
   <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn solid-danger" id="del-go">Hapus permanen</button></div></form></dialog>{% endif %}
+{% endif %}
 {% endblock %}

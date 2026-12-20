@@ -1,0 +1,41 @@
+{% extends "platform/admin.html" %}{% load books %}
+{% block title %}Partner reseller{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>Partner reseller</h1>
+  <p>Partner menjual {{ platform_name }}, memasang dan membantu klien mereka sendiri dari Konsol ini, dan mendapat komisi dari tagihan langganan klien mereka. Paket, harga, tagihan, uji coba dan penghapusan tetap di tangan Anda.</p></div>
+  <div class="pa-head-actions"><button type="button" class="pa-btn primary" data-open="dlg-partner">+ Partner baru</button></div></div>
+
+<section class="pa-card">
+  {% if partners %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Partner</th><th>Kontak</th><th class="num">Komisi</th><th class="num">Klien</th><th class="num">Orang</th><th class="num">Komisi bulan ini</th><th class="num">Belum dibayar</th><th>Status</th></tr></thead><tbody>
+  {% for p in partners %}<tr data-href="{% url 'platform-reseller' p.pk %}">
+    <td><a href="{% url 'platform-reseller' p.pk %}"><b>{{ p.name }}</b></a><small>{{ p.code }}</small></td>
+    <td>{{ p.contact_name|default:"—" }}<small>{{ p.email|default:p.phone }}</small></td>
+    <td class="num">{{ p.commission_pct|floatformat:"-2" }}%</td>
+    <td class="num"><b>{{ p.n_clients }}</b><small>{{ p.n_active }} aktif</small></td>
+    <td class="num">{{ p.n_members }}</td>
+    <td class="num">{{ p.sum.this_month|rp }}</td>
+    <td class="num">{% if p.sum.unpaid %}<b>{{ p.sum.unpaid|rp }}</b>{% else %}—{% endif %}</td>
+    <td><span class="pa-pill {% if p.is_active %}paid{% else %}plain off{% endif %}">{% if p.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="pa-empty">Belum ada partner. Buat partner pertama, tambahkan orangnya, lalu mereka bisa memasang klien sendiri.</p>{% endif %}
+</section>
+
+<section class="pa-card" style="margin-top:20px">
+  <div class="pa-card-head"><h2>Cara kerja program partner</h2></div>
+  <ol class="pa-steps" style="margin:0;padding-left:20px;line-height:1.8">
+    <li>Buat partner dengan persen komisinya (mis. 20%).</li>
+    <li>Tambahkan orang dari partner itu: mereka mendapat link untuk membuat kata sandi dan masuk ke Konsol ini, hanya melihat klien mereka.</li>
+    <li>Partner memasang klien di <b>Pasang perusahaan</b> (klien otomatis tercatat milik partner itu), atau Anda memilih partner di halaman perusahaan klien yang sudah ada.</li>
+    <li>Setiap tagihan langganan klien yang lunas menambah komisi partner di bulan lunasnya. Setelah bulan selesai, transfer komisinya dan catat di halaman partner.</li>
+  </ol>
+</section>
+
+<dialog class="pa-dialog" id="dlg-partner"{% if error %} data-open-now{% endif %}><form method="post">{% csrf_token %}
+  <h3>Partner baru</h3>
+  {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+  {% include "platform/_reseller_fields.html" with p=None %}
+  <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn primary">Simpan partner</button></div>
+</form></dialog>
+{% endblock %}
+{% block scripts %}{% if error %}<script>document.getElementById("dlg-partner").showModal()</script>{% endif %}{% endblock %}

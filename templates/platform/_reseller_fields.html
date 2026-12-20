@@ -1,0 +1,11 @@
+<div class="ln-grid">
+  <label class="ln-field"><span>Nama partner</span><span class="ln-input"><input name="name" required maxlength="120" value="{% if post %}{{ post.name }}{% else %}{{ p.name }}{% endif %}" placeholder="mis. CV Konsultan Maju"></span></label>
+  <label class="ln-field"><span>Kode (huruf kecil, tanpa spasi)</span><span class="ln-input"><input name="code" maxlength="40" value="{% if post %}{{ post.code }}{% else %}{{ p.code }}{% endif %}" placeholder="kosong = dari nama"></span></label>
+  <label class="ln-field"><span>Komisi (%)</span><span class="ln-input"><input name="commission_pct" inputmode="decimal" required value="{% if post %}{{ post.commission_pct }}{% elif p %}{{ p.commission_pct|floatformat:'-2' }}{% else %}20{% endif %}"></span></label>
+  <label class="ln-field"><span>Nama kontak</span><span class="ln-input"><input name="contact_name" maxlength="120" value="{% if post %}{{ post.contact_name }}{% else %}{{ p.contact_name }}{% endif %}"></span></label>
+  <label class="ln-field"><span>Email</span><span class="ln-input"><input type="email" name="email" value="{% if post %}{{ post.email }}{% else %}{{ p.email }}{% endif %}"></span></label>
+  <label class="ln-field"><span>WhatsApp</span><span class="ln-input"><input name="phone" maxlength="40" value="{% if post %}{{ post.phone }}{% else %}{{ p.phone }}{% endif %}"></span></label>
+  <label class="ln-field ln-span"><span>Rekening untuk komisi</span><span class="ln-input"><input name="bank_account" maxlength="200" value="{% if post %}{{ post.bank_account }}{% else %}{{ p.bank_account }}{% endif %}" placeholder="mis. BCA 1234567890 a.n. CV Konsultan Maju"></span></label>
+  <label class="ln-field ln-span"><span>Catatan</span><span class="ln-input"><input name="notes" value="{% if post %}{{ post.notes }}{% else %}{{ p.notes }}{% endif %}"></span></label>
+  {% if p %}<label class="ln-check"><input type="checkbox" name="is_active" value="1"{% if p.is_active %} checked{% endif %}> Aktif (nonaktif = orangnya tidak bisa masuk Konsol)</label>{% endif %}
+</div>

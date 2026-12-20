@@ -1,0 +1,68 @@
+{% extends "platform/admin.html" %}{% load books %}
+{% block title %}{% if can_edit %}{{ partner.name }}{% else %}Komisi saya{% endif %}{% endblock %}
+{% block crumbs %}{% if can_edit %}<p class="pa-crumbs"><a href="{% url 'platform-resellers' %}">Partner reseller</a> › {{ partner.name }}</p>{% endif %}{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>{% if can_edit %}{{ partner.name }} <span class="pa-pill {% if partner.is_active %}paid{% else %}plain off{% endif %}" style="vertical-align:middle">{% if partner.is_active %}Aktif{% else %}Nonaktif{% endif %}</span>{% else %}Komisi saya{% endif %}</h1>
+  <p>Komisi {{ partner.commission_pct|floatformat:"-2" }}% dari setiap tagihan langganan klien yang lunas, dihitung di bulan lunasnya.{% if not can_edit %} Komisi bulan yang sudah selesai ditransfer oleh pemilik platform{% if partner.bank_account %} ke {{ partner.bank_account }}{% endif %}.{% endif %}</p></div>
+  {% if can_edit %}<div class="pa-head-actions"><button type="button" class="pa-btn" data-open="dlg-edit">Ubah data partner</button></div>{% endif %}</div>
+
+{% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+
+<div class="pa-tiles">
+  <div class="pa-tile accent"><span>Klien</span><b>{{ sum.clients }}</b><small>{{ sum.active }} aktif</small></div>
+  <div class="pa-tile"><span>Komisi bulan ini</span><b>{{ sum.this_month|rp }}</b><small>berjalan</small></div>
+  <div class="pa-tile"><span>Belum dibayar</span><b>{{ sum.unpaid|rp }}</b><small>bulan yang sudah selesai</small></div>
+  <div class="pa-tile"><span>Sudah dibayar</span><b>{{ sum.paid_total|rp }}</b><small>seluruh waktu</small></div>
+</div>
+
+<section class="pa-card" id="komisi" style="margin-bottom:20px">
+  <div class="pa-card-head"><div><h2>Komisi per bulan</h2><p>12 bulan terakhir. Klik bulan untuk melihat tagihan yang menghasilkannya.</p></div></div>
+  <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Bulan</th><th class="num">Tagihan lunas</th><th class="num">Dibayar klien</th><th class="num">Komisi</th><th>Pembayaran komisi</th>{% if can_edit %}<th class="actions"></th>{% endif %}</tr></thead><tbody>
+  {% for m in sum.months %}<tr{% if m.month == picked.month %} class="on"{% endif %} data-href="?bulan={{ m.month|date:'Y-m' }}#tagihan">
+    <td><a href="?bulan={{ m.month|date:'Y-m' }}#tagihan"><b>{{ m.month|date:"F Y" }}</b></a>{% if forloop.first %}<small>berjalan</small>{% endif %}</td>
+    <td class="num">{{ m.bills }}</td><td class="num">{{ m.paid_in|rp }}</td><td class="num"><b>{{ m.earned|rp }}</b></td>
+    <td>{% if m.payout %}<span class="pa-pill paid">Dibayar {{ m.payout.paid_on|date:"d M Y" }}</span><small>{{ m.payout.amount|rp }} · {{ m.payout.reference }}</small>{% elif forloop.first %}<small>dibayar setelah bulan selesai</small>{% elif m.earned %}<span class="pa-pill warn">Belum dibayar</span>{% else %}<small>—</small>{% endif %}</td>
+    {% if can_edit %}<td class="actions" data-no-row>{% if not m.payout and m.earned and not forloop.first %}<button type="button" class="pa-btn sm primary" data-open="pay-{{ forloop.counter }}">Catat dibayar</button>
+      <dialog class="pa-dialog" id="pay-{{ forloop.counter }}"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="payout"><input type="hidden" name="month" value="{{ m.month|date:'Y-m' }}">
+        <h3>Komisi {{ m.month|date:"F Y" }}</h3><p>Komisi dihitung {{ m.earned|rp }} dari {{ m.paid_in|rp }} tagihan lunas.{% if partner.bank_account %} Transfer ke {{ partner.bank_account }}.{% endif %}</p>
+        <label class="ln-field"><span>Jumlah ditransfer</span><span class="ln-input"><input name="amount" inputmode="numeric" value="{{ m.earned|floatformat:0 }}"></span></label>
+        <label class="ln-field"><span>Referensi transfer</span><span class="ln-input"><input name="reference" required minlength="3" maxlength="120" placeholder="mis. BCA 20/01 #8812"></span></label>
+        <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn primary">Catat dibayar</button></div></form></dialog>{% endif %}</td>{% endif %}
+  </tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="pa-card" id="tagihan" style="margin-bottom:20px">
+  <div class="pa-card-head"><div><h2>Tagihan lunas {{ picked.month|date:"F Y" }}</h2><p>Tagihan langganan klien yang lunas di bulan ini.</p></div></div>
+  {% if bills %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Klien</th><th>Paket</th><th>Lunas</th><th class="num">Dibayar</th><th class="num">Komisi</th></tr></thead><tbody>
+  {% for b in bills %}<tr><td><a href="{% url 'platform-company' b.store_id %}"><b>{{ b.store.name }}</b></a></td><td>{{ b.plan.name }}<small>{{ b.months }} bulan</small></td><td>{{ b.paid_at|date:"d M Y" }}</td><td class="num">{{ b.amount|rp }}</td><td class="num"><b>{{ b.commission|rp }}</b></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="pa-empty">Tidak ada tagihan lunas di bulan ini.</p>{% endif %}
+</section>
+
+<div class="pa-grid two">
+<section class="pa-card">
+  <div class="pa-card-head"><div><h2>Klien</h2><p>{% if can_edit %}Pilih partner di halaman perusahaan klien untuk memindahkan klien.{% else %}Klien yang Anda pasang tercatat di sini.{% endif %}</p></div>{% if not can_edit %}<a class="pa-btn sm primary" href="{% url 'partner-install' %}">+ Pasang klien</a>{% endif %}</div>
+  {% if clients %}<div class="pa-list">{% for c in clients %}<div class="pa-list-row"><span class="pa-co-avatar">{{ c.name|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-company' c.pk %}"><b>{{ c.name }}</b></a><small>{{ c.owner.get_full_name|default:c.owner.username }} · {% if c.subscription %}{{ c.subscription.plan.name }}{% else %}tanpa paket{% endif %}</small></div><span class="pa-pill {{ c.status_key }}">{{ c.status_label }}</span></div>{% endfor %}</div>
+  {% else %}<p class="pa-empty">Belum ada klien.</p>{% endif %}
+</section>
+<section class="pa-card" id="orang">
+  <div class="pa-card-head"><div><h2>Orang dengan akses Konsol</h2><p>{% if can_edit %}Mereka masuk di halaman masuk yang sama dan hanya melihat klien partner ini.{% else %}Orang dari tim Anda yang bisa masuk Konsol. Minta pemilik platform untuk menambah atau mencabut.{% endif %}</p></div></div>
+  {% if invite %}<div class="ln-msg ok" role="status"><b>{{ invite.user.first_name|default:invite.user.username }}</b> {% if invite.created %}dibuat{% else %}sudah punya akun{% endif %} dan bisa masuk Konsol partner.
+    {% if invite.emailed %}<br>Link kata sandi dikirim ke <b>{{ invite.user.email }}</b>.{% endif %}
+    {% if invite.link %}<br>{% if invite.emailed %}Salinan link{% else %}Berikan link sekali pakai ini{% endif %}:<br><input class="ln-copy" readonly value="{{ invite.link }}" onclick="this.select()" aria-label="Link kata sandi">{% else %}<br>Akun itu sudah punya kata sandi.{% endif %}</div>{% endif %}
+  <div class="pa-list">{% for m in members %}<div class="pa-list-row"><span class="pa-avatar">{{ m.user.username|slice:":1"|upper }}</span><div class="grow"><b>{{ m.user.get_full_name|default:m.user.username }}</b><small>{{ m.user.username }}{% if not m.user.has_usable_password %} · belum membuat kata sandi{% endif %}</small></div>
+    {% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="member_remove"><input type="hidden" name="user" value="{{ m.user_id }}"><button class="pa-btn sm danger" data-confirm="{{ m.user.get_full_name|default:m.user.username }} tidak bisa masuk Konsol lagi. Akses yang dia buka ke klien ikut ditutup." data-confirm-ok="Cabut akses">Cabut</button></form>{% endif %}</div>
+  {% empty %}<p class="pa-empty">Belum ada orang.</p>{% endfor %}</div>
+  {% if can_edit %}<form method="post" style="display:grid;gap:8px;margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="member_add">
+    <label><small>Nama</small><input class="pa-input" name="name" required maxlength="150"></label>
+    <label><small>Email atau No. WhatsApp</small><input class="pa-input" name="contact" required maxlength="150" placeholder="nama@partner.id atau 0812…"></label>
+    <button class="pa-btn primary">+ Tambah orang</button></form>{% endif %}
+</section>
+</div>
+
+{% if can_edit %}<dialog class="pa-dialog" id="dlg-edit"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="save">
+  <h3>Ubah data partner</h3>
+  {% include "platform/_reseller_fields.html" with p=partner %}
+  <div class="pa-dialog-foot"><button type="button" class="pa-btn" data-close>Batal</button><button class="pa-btn primary">Simpan</button></div>
+</form></dialog>{% endif %}
+{% endblock %}

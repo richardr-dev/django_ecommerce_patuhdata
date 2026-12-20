@@ -150,6 +150,9 @@ class MerchantLoginView(LoginView):
         user = self.request.user
         if user.is_superuser:
             return reverse("platform-home")   # the platform admin lands on the platform, not one company's books
+        from .resellers import partner_of
+        if partner_of(user) is not None and not Store.objects.filter(owner=user).exists():
+            return reverse("platform-home")   # a reseller partner's member lands on their clients
         if Store.objects.filter(owner=user).exists() \
                 or StoreStaff.objects.filter(user=user).exists():
             return "/books/"

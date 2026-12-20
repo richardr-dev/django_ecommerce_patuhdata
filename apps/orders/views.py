@@ -1045,9 +1045,14 @@ def _merchant_context(request, store, **context):
         "merchant_is_owner": store.owner_id == request.user.id,
         "merchant_store_url": store_url(store), "merchant_preview_url": preview_url(store),
         "pending_customers_count": pending_count,
-        "partner_visit": request.user.is_superuser and store.owner_id != request.user.id,
+        "partner_visit": _partner_visit(request.user, store),
         "plan_term": _plan_term(store) if real_role in ("owner", "admin", "manager", "finance") else None,
         **context}
+
+
+def _partner_visit(user, store):
+    from apps.shops.partner_access import is_partner_visit
+    return is_partner_visit(user, store)
 
 
 def _plan_term(store):

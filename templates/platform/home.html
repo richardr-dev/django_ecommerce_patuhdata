@@ -1,8 +1,10 @@
 {% extends "platform/admin.html" %}{% load books %}
 {% block title %}Ringkasan{% endblock %}
 {% block content %}
-<div class="pa-head"><div><h1>Ringkasan platform</h1><p>Semua perusahaan klien, paket dan uji coba dalam satu layar.</p></div>
-  <div class="pa-head-actions"><a class="pa-btn" href="{% url 'platform-plans' %}">Paket &amp; harga</a></div></div>
+{% if reseller %}<div class="pa-head"><div><h1>{{ reseller.name }}</h1><p>Klien Anda, kesiapan mereka, masa aktif dan komisi Anda.</p></div>
+  <div class="pa-head-actions"><a class="pa-btn" href="{% url 'platform-commission' %}">Komisi saya</a></div></div>
+{% else %}<div class="pa-head"><div><h1>Ringkasan platform</h1><p>Semua perusahaan klien, paket dan uji coba dalam satu layar.</p></div>
+  <div class="pa-head-actions"><a class="pa-btn" href="{% url 'platform-plans' %}">Paket &amp; harga</a></div></div>{% endif %}
 
 <div class="pa-tiles">
   <a class="pa-tile accent" href="{% url 'platform-companies' %}"><span>Perusahaan</span><b>{{ d.total }}</b><small>{{ d.new_this_month }} baru bulan ini</small></a>
@@ -11,8 +13,10 @@
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=locked"><span>Terkunci</span><b>{{ d.counts.locked }}</b><small>{{ d.counts.inactive }} nonaktif</small></a>
   <div class="pa-tile"><span>Pendapatan bulanan (perkiraan)</span><b>{{ d.mrr|rp }}</b><small>langganan berbayar aktif</small></div>
   <a class="pa-tile" href="#onboarding"><span>Perlu bantuan onboarding</span><b>{{ d.need_help }}</b><small>{{ d.ready }} perusahaan siap dan rapi</small></a>
-  <a class="pa-tile" href="{% url 'platform-errors' %}"><span>Galat sistem</span><b>{{ errors_open }}</b><small>{% if loops_stopped %}{{ loops_stopped }} pekerja berhenti{% else %}belum selesai, 7 hari terakhir{% endif %}</small></a>
-  <a class="pa-tile" href="{% url 'platform-users' %}"><span>Pengguna aktif</span><b>{{ d.users }}</b><small>semua perusahaan</small></a>
+  {% if reseller %}<a class="pa-tile" href="{% url 'platform-commission' %}"><span>Komisi bulan ini</span><b>{{ commission.this_month|rp }}</b><small>{{ reseller.commission_pct|floatformat:"-2" }}% dari langganan yang dibayar klien</small></a>
+  <a class="pa-tile" href="{% url 'platform-commission' %}"><span>Komisi belum dibayar</span><b>{{ commission.unpaid|rp }}</b><small>bulan yang sudah selesai</small></a>
+  {% else %}<a class="pa-tile" href="{% url 'platform-errors' %}"><span>Galat sistem</span><b>{{ errors_open }}</b><small>{% if loops_stopped %}{{ loops_stopped }} pekerja berhenti{% else %}belum selesai, 7 hari terakhir{% endif %}</small></a>
+  <a class="pa-tile" href="{% url 'platform-users' %}"><span>Pengguna aktif</span><b>{{ d.users }}</b><small>semua perusahaan</small></a>{% endif %}
 </div>
 
 <section class="pa-card" id="onboarding" style="margin-bottom:20px">
@@ -38,7 +42,7 @@
       {% for r in d.watch %}<tr data-href="{% url 'platform-company' r.store.pk %}"><td><b>{{ r.store.name }}</b><small>{{ r.store.slug }}</small></td>
         <td>{% if r.kind == "paid" %}{{ r.plan.name }}{% if r.bill %}<small>tagihan menunggu</small>{% endif %}{% else %}Uji coba{% endif %}</td>
         <td>{{ r.end|date:"d M Y" }}<small>{% if r.state == "ended" %}{% if r.locks %}terkunci{% else %}lewat{% endif %}{% elif r.days_left == 0 %}hari ini{% else %}{{ r.days_left }} hari lagi{% endif %}</small></td>
-        <td class="actions">{% if r.kind == "trial" %}<form method="post" action="{% url 'platform-companies' %}">{% csrf_token %}<input type="hidden" name="store" value="{{ r.store.pk }}"><input type="hidden" name="next" value="home"><button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button></form>{% else %}<a class="pa-btn sm" href="{% url 'platform-company' r.store.pk %}#tagihan">Tagihan</a>{% endif %}</td></tr>{% endfor %}
+        <td class="actions">{% if not request.user.is_superuser %}<a class="pa-btn sm" href="{% url 'platform-company' r.store.pk %}">Buka</a>{% elif r.kind == "trial" %}<form method="post" action="{% url 'platform-companies' %}">{% csrf_token %}<input type="hidden" name="store" value="{{ r.store.pk }}"><input type="hidden" name="next" value="home"><button class="pa-btn sm" name="trial_action" value="extend">+14 hari</button></form>{% else %}<a class="pa-btn sm" href="{% url 'platform-company' r.store.pk %}#tagihan">Tagihan</a>{% endif %}</td></tr>{% endfor %}
       </tbody></table></div>{% else %}<p class="pa-empty">Tidak ada yang berakhir dalam 7 hari.</p>{% endif %}
     </section>
     <section class="pa-card">
@@ -65,7 +69,7 @@
       <div class="pa-chips">{% for key, label, n in d.statuses %}<a class="pa-chip" href="{% url 'platform-companies' %}?status={{ key }}"><span class="pa-pill {{ key }} plain">{{ label }}</span><em>{{ n }}</em></a>{% endfor %}</div>
     </section>
     <section class="pa-card">
-      <div class="pa-card-head"><h2>Aktivitas terakhir</h2><a class="pa-btn sm ghost" href="{% url 'platform-log' %}">Riwayat →</a></div>
+      <div class="pa-card-head"><h2>Aktivitas terakhir</h2>{% if request.user.is_superuser %}<a class="pa-btn sm ghost" href="{% url 'platform-log' %}">Riwayat →</a>{% endif %}</div>
       <div class="pa-timeline">{% for e in d.log %}<div><b>{{ e.target_label }}</b> · {{ e.action }}<small>{{ e.created_at|date:"d M Y H:i" }} · {{ e.actor_name|default:"sistem" }}</small></div>{% empty %}<p class="pa-empty">Belum ada aktivitas.</p>{% endfor %}</div>
     </section>
   </div>
