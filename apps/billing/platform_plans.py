@@ -10,7 +10,7 @@ from apps.shops import platform_log
 
 from .models import Plan
 
-FIELDS = ("name", "tagline", "price_monthly", "list_price_monthly", "price_yearly", "list_price_yearly", "max_products", "max_channels", "included_outlets",
+FIELDS = ("name", "tagline", "price_monthly", "list_price_monthly", "price_yearly", "list_price_yearly", "max_products", "max_channels", "included_outlets", "document_credits_monthly",
     "extra_outlet_price", "allow_custom_domain", "allow_payout_reconciliation", "full_books", "contact_sales", "is_public",
     "is_default", "sort_order", "features")
 
@@ -81,6 +81,7 @@ def save_plan(plan, data, actor=None):
     plan.max_products = _limit(data.get("max_products"), "Produk aktif")
     plan.max_channels = _limit(data.get("max_channels"), "Toko marketplace")
     plan.included_outlets = _limit(data.get("included_outlets"), "Outlet termasuk")
+    plan.document_credits_monthly = _limit(data.get("document_credits_monthly"), "Kredit baca dokumen") or 0
     extra = str(data.get("extra_outlet_price") or "").strip()
     plan.extra_outlet_price = _money(extra, "Harga outlet tambahan") if extra else None
     plan.features = (data.get("features") or "").strip()

@@ -1569,3 +1569,38 @@ class BankFeed(models.Model):
     def token(self, value):
         from apps.integrations.secrets import encrypt
         self.encrypted_token = encrypt(value)
+
+
+@deconstructible
+class ScanPath:
+    def __call__(self, instance, filename):
+        safe = "".join(c for c in filename if c.isalnum() or c in "._- ")[:120] or "dokumen"
+        return f"scans/{instance.store.slug}/{uuid.uuid4().hex}/{safe}"
+
+
+class DocumentScan(models.Model):
+    """A supplier invoice or receipt read by OCR (``accounting/document_reader.py``): the file, what the provider
+    read, the credits it took, and the bill made from it. Stored privately like attachments."""
+    STATUS = [("done", "Terbaca"), ("failed", "Gagal dibaca"), ("billed", "Sudah jadi tagihan")]
+    SOURCES = [("web", "Halaman"), ("api", "API")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="document_scans")
+    file = models.FileField(upload_to=ScanPath(), storage=private_storage_callable)
+    name = models.CharField(max_length=160)
+    sha256 = models.CharField(max_length=64, db_index=True)
+    pages = models.PositiveSmallIntegerField(default=1)
+    credits = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(max_length=10, choices=STATUS, default="done")
+    source = models.CharField(max_length=5, choices=SOURCES, default="web")
+    engine = models.CharField(max_length=30, blank=True)
+    result = models.JSONField(default=dict, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+    bill = models.ForeignKey("Bill", on_delete=models.SET_NULL, null=True, blank=True, related_name="scans")
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["store", "sha256"])]
+
+    def __str__(self):
+        return self.name

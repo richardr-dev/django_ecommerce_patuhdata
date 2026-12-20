@@ -165,6 +165,21 @@
     <select class="pa-input" name="reseller" aria-label="Partner reseller" style="flex:1;min-width:180px;width:auto;height:32px"><option value="">Klien platform sendiri (tanpa partner)</option>{% for r in resellers %}<option value="{{ r.pk }}"{% if store.reseller_id == r.pk %} selected{% endif %}>{{ r.name }} · {{ r.commission_pct|floatformat:"-2" }}%</option>{% endfor %}</select>
     <button class="pa-btn sm primary">Simpan</button></form>
 </section>{% endif %}
+<section class="pa-card" id="kredit">
+  <div class="pa-card-head"><div><h2>Kredit baca dokumen (OCR)</h2><p>Fitur premium: foto/PDF tagihan supplier dibaca otomatis. Satu halaman satu kredit. Kuota paket terisi tiap awal bulan dan sisanya hangus; kredit yang dibeli tidak hangus.</p></div>
+    <span class="pa-pill {% if doc_credits.summary.balance > 0 %}paid{% else %}plain off{% endif %}">Sisa {{ doc_credits.summary.balance }}</span></div>
+  <p style="margin:0 0 10px">Kuota paket {{ doc_credits.summary.allowance }}/bulan · dipakai bulan ini {{ doc_credits.summary.used_month }}</p>
+  {% if owner_only %}<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">{% csrf_token %}<input type="hidden" name="section" value="credits">
+    <select class="pa-input" name="kind" aria-label="Jenis" style="width:auto;height:32px"><option value="purchase">Dibeli</option><option value="grant">Bonus</option></select>
+    <input class="pa-input" name="amount" inputmode="numeric" required placeholder="Jumlah kredit" aria-label="Jumlah kredit" style="width:130px;height:32px">
+    <input class="pa-input" name="reference" maxlength="80" placeholder="Referensi pembayaran" aria-label="Referensi pembayaran" style="flex:1;min-width:160px;width:auto;height:32px">
+    <input class="pa-input" name="note" maxlength="200" placeholder="Catatan (opsional)" aria-label="Catatan" style="flex:1;min-width:140px;width:auto;height:32px">
+    <button class="pa-btn sm" type="submit">Tambah kredit</button>
+  </form>{% endif %}
+  {% if doc_credits.history %}<table class="pa-table" style="margin-top:10px"><thead><tr><th>Tanggal</th><th>Jenis</th><th class="num">Kredit</th><th>Referensi</th></tr></thead><tbody>
+  {% for e in doc_credits.history %}<tr><td>{{ e.created_at|date:"d M Y H:i" }}</td><td>{{ e.get_kind_display }}{% if e.note %}<small style="display:block;color:#5b7186">{{ e.note }}</small>{% endif %}</td><td class="num">{% if e.amount > 0 %}+{% endif %}{{ e.amount }}</td><td>{{ e.reference|default:"-" }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+</section>
 {% if owner_only %}<section class="pa-card" id="ekspor">
   <div class="pa-card-head"><div><h2>Ekspor semua data</h2><p>Satu file ZIP berisi CSV per tabel: akun dan jurnal, kas &amp; bank, pelanggan, invoice, nota kredit, pesanan, supplier, tagihan, biaya, aset, produk dan varian, stok per gudang, mutasi stok, mitra dan harga mitra, riwayat aktivitas. Kunci, token dan kata sandi tidak ikut. Untuk klien yang berhenti berlangganan, auditor, atau arsip klien sendiri. Tercatat di riwayat perusahaan dan riwayat platform.</p></div></div>
   <form method="post" data-no-loading>{% csrf_token %}<input type="hidden" name="section" value="export">

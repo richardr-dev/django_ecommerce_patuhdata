@@ -295,6 +295,19 @@ def platform_company(request, store_id):
             return redirect(f"{reverse('platform-company', args=[store.pk])}#akses")
         messages.success(request, f"Akses ke {store.name} dibuka. Anda sekarang bekerja di perusahaan ini.")
         return redirect(f"{reverse('merchant-dashboard')}?store={store.pk}")
+    elif section == "credits":
+        from apps.billing import credits as doc_credits
+        try:
+            entry = doc_credits.add(store, request.POST.get("amount", ""), kind=request.POST.get("kind", "purchase"),
+                reference=request.POST.get("reference", ""), note=request.POST.get("note", ""), actor=request.user)
+        except doc_credits.CreditError as problem:
+            messages.error(request, str(problem))
+        else:
+            from . import platform_log
+            platform_log.log(request.user, "company.credits_added", "Store", store.name,
+                {"kredit": ["", f"+{entry.amount} ({entry.get_kind_display()}) {entry.reference}".strip()]})
+            messages.success(request, f"{entry.amount} kredit baca dokumen ditambahkan untuk {store.name}.")
+        return redirect(f"{reverse('platform-company', args=[store.pk])}#kredit")
     elif section == "export":
         from django.http import HttpResponse
 
@@ -407,12 +420,18 @@ def platform_company(request, store_id):
         **_api_state(store),
         "profile": TaxProfile.objects.filter(store=store).first() or TaxProfile(store=store), "trial": state,
         "staff": StoreStaff.objects.filter(store=store).select_related("user").order_by("user__username"),
+        "doc_credits": _doc_credits(store),
         "health": health, "checks_found": found, "user_error": user_error, "invite": invite,
         "staff_roles": StoreStaff._meta.get_field("role").choices,
         "partner_row": StoreStaff.objects.filter(store=store, user=request.user).first(),
         "partner_roles": partner_access.ACCESS_KINDS, "is_owner_self": store.owner_id == request.user.pk,
         "owner_only": owner_only, "resellers": resellers.ResellerPartner.objects.all() if owner_only else [],
         "post": request.POST if (error or sub_error) else None})
+
+
+def _doc_credits(store):
+    from apps.billing import credits as doc_credits
+    return {"summary": doc_credits.summary(store), "history": doc_credits.history(store, 10)}
 
 
 # What a reseller partner may do on its client's page; everything else (plans, bills, trials, switching off,
@@ -745,6 +764,25 @@ def platform_integrations(request):
                     {"tiktok": ["", change]})
                 messages.success(request, "Kunci TikTok Shop disimpan.")
                 return redirect("platform-integrations")
+        elif section == "textract":
+            access, secret = post.get("textract_access_key", "").strip(), post.get("textract_secret", "").strip()
+            if post.get("clear"):
+                conf.textract_access_key, conf.textract_secret, conf.textract_region = "", "", ""
+                change = "dihapus"
+            elif access and not (secret or conf.encrypted_textract_secret):
+                error = "Isi juga Secret access key AWS."
+            else:
+                conf.textract_access_key = access[:40]
+                conf.textract_region = post.get("textract_region", "").strip()[:30]
+                if secret:
+                    conf.textract_secret = secret
+                change = "diubah"
+            if not error:
+                conf.save()
+                platform_log.log(request.user, "integration.textract", "PlatformSettings", "AWS Textract",
+                    {"textract": ["", change]})
+                messages.success(request, "Pengaturan AWS Textract disimpan.")
+                return redirect("platform-integrations")
         elif section == "brick":
             client_id, secret = post.get("brick_client_id", "").strip(), post.get("brick_client_secret", "").strip()
             if post.get("clear"):
@@ -769,6 +807,7 @@ def platform_integrations(request):
     return render(request, "platform/integrations.html", {"conf": conf, "error": error,
         "shopee": partner_keys.shopee(), "tiktok": partner_keys.tiktok(), "brick": partner_keys.brick(),
         "brick_secret_shown": _masked(conf.brick_client_secret),
+        "textract": partner_keys.textract(), "textract_secret_shown": _masked(conf.textract_secret),
         "brick_callback": settings.PUBLIC_BASE_URL + reverse("merchant-bank-feed-callback"),
         "shopee_key_shown": _masked(conf.shopee_partner_key),
         "tiktok_secret_shown": _masked(conf.tiktok_app_secret),

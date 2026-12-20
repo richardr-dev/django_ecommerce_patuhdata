@@ -25,9 +25,10 @@ SCOPES = {
     "penjualan": "Penjualan (pelanggan, invoice, nota kredit)",
     "pembelian": "Pembelian (supplier, tagihan)",
     "akuntansi": "Akuntansi & laporan (jurnal, bagan akun, laba rugi, neraca)",
+    "dokumen": "Baca dokumen otomatis (OCR tagihan/nota; memakai kredit)",
 }
 SCOPE_SHORT = {"katalog": "Produk & stok", "penjualan": "Penjualan", "pembelian": "Pembelian",
-    "akuntansi": "Akuntansi"}
+    "akuntansi": "Akuntansi", "dokumen": "Baca dokumen"}
 LIFETIMES = [("30", "30 hari"), ("90", "90 hari"), ("180", "180 hari"), ("365", "1 tahun"), ("", "Tanpa batas")]
 DEFAULT_LIFETIME = "365"
 

@@ -26,6 +26,9 @@ ENDPOINTS = [
     ("accounts/", "Bagan akun dengan saldo (akuntansi lengkap)", "?from= ?to= ?exclude_closing=1", "akuntansi"),
     ("reports/profit-loss/", "Laba rugi (akuntansi lengkap)", "?from= ?to=", "akuntansi"),
     ("reports/balance-sheet/", "Neraca (akuntansi lengkap)", "?as_of= ?compare_to=", "akuntansi"),
+    ("documents/read/", "POST file: baca tagihan/nota otomatis (memakai kredit)", "multipart file=", "dokumen"),
+    ("documents/", "Dokumen yang sudah dibaca", "?status=", "dokumen"),
+    ("credits/", "Sisa kredit baca dokumen", "", "dokumen"),
 ]
 
 

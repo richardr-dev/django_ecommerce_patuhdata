@@ -505,6 +505,11 @@ class PlatformSettings(models.Model):
     brick_client_id = models.CharField(max_length=80, blank=True)
     encrypted_brick_client_secret = models.TextField(blank=True)
     brick_live = models.BooleanField(default=False, help_text="Off: Brick sandbox; on: production.")
+    # AWS Textract (AnalyzeExpense) for "Baca tagihan otomatis" (``accounting/document_reader.py``). Empty keys:
+    # the server's own AWS credentials (the EC2 instance role) are used.
+    textract_region = models.CharField(max_length=30, blank=True)
+    textract_access_key = models.CharField(max_length=40, blank=True)
+    encrypted_textract_secret = models.TextField(blank=True)
 
     @classmethod
     def get(cls):
@@ -519,6 +524,16 @@ class PlatformSettings(models.Model):
     def shopee_partner_key(self, value):
         from apps.integrations.secrets import encrypt
         self.encrypted_shopee_partner_key = encrypt(value)
+
+    @property
+    def textract_secret(self):
+        from apps.integrations.secrets import decrypt
+        return decrypt(self.encrypted_textract_secret)
+
+    @textract_secret.setter
+    def textract_secret(self, value):
+        from apps.integrations.secrets import encrypt
+        self.encrypted_textract_secret = encrypt(value)
 
     @property
     def brick_client_secret(self):

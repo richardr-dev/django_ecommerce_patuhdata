@@ -1919,6 +1919,25 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   (admin, logged). The demo's digest is off; Konsol counts, MRR, onboarding and Masa aktif leave demos out; the back
   office shows a "Perusahaan demo" notice with where to start. Its books tie (balanced, stock = Persediaan, no
   FAIL check), pinned by the test.
+- **Baca tagihan otomatis (OCR), a premium feature on credits** (2026-12-21, user: "read invoice through OCR but this
+  is the premium feature where there is credit being used", then "no claude vision api ... maybe aws?";
+  `accounting/document_reader.py`, `billing/credits.py`, models `DocumentScan` (migration `accounting/0052`),
+  `CreditEntry` + `Plan.document_credits_monthly` (`billing/0016`), Textract fields on `PlatformSettings` (`shops/0053`);
+  page Pembelian › Baca tagihan otomatis `/books/accounting/baca-tagihan/` (+ `<id>/`, `views_scan.py`), permission
+  `documents.read`; tests `tests/test_document_reader.py`). Engine **AWS Textract AnalyzeExpense** (no LLM): keys from
+  Konsol partner › Integrasi (`partner_keys.textract()`), else the server's AWS credentials (EC2 role needs
+  `textract:AnalyzeExpense`); region default ap-southeast-1 (no Textract in Jakarta). A PDF is split into single pages
+  (max 10), WebP turned into PNG; `normalise` reads Textract's types and Indonesian labels (NPWP, Jatuh tempo, PPN,
+  No. faktur) and both number locales. **One credit per page**, charged before the call under a lock on the company
+  and refunded when it fails or finds nothing; the same file (sha256) in the same company returns the earlier scan
+  free. Credits: the plan's monthly allowance (granted lazily, unused part lapses at the next month's grant) and packs
+  the platform owner records on the Konsol company page `#kredit` (section `credits`, purchase needs a reference,
+  audit `credits.added`, platform log `company.credits_added`); `CreditEntry` is append-only. Reading books nothing:
+  the review form (`suggest`: supplier by NPWP then name, lines to SKU / barcode / alias / product name) becomes a bill
+  through `bill_import.plan` / `create_all` (`make_bill`, idem scope `document_bill`), the file attached to the bill,
+  NPWP / address / phone filled on the supplier when empty. **API**: data group `dokumen` (not given to older keys):
+  `POST documents/read/` (multipart `file`; 201 new, 200 already read, 402 no credit), `GET documents/`, `GET credits/`
+  (`apps/api/document_views.py`). **Not yet run against real Textract.**
 - **Mulai di sini** (2026-12-20, user: "set the onboarding so the client can onboard themselves like maybe the
   tutorial with the indonesian step by step"; `apps/orders/start_guide.py`, `start_views.merchant_start_guide`,
   `/books/mulai/` `merchant-start-guide`, `templates/merchant/start_guide.html`, CSS block "Mulai di sini" `ms-*`;

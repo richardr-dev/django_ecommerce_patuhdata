@@ -102,3 +102,24 @@ def brick():
     live = bool(getattr(settings, "BRICK_LIVE", False))
     return BrickKeys(client_id, secret, BRICK_LIVE if live else BRICK_SANDBOX,
         "server" if client_id and secret else "")
+
+
+TEXTRACT_REGION = "ap-southeast-1"  # Textract is not offered in Jakarta (ap-southeast-3)
+
+
+@dataclass(frozen=True)
+class TextractKeys:
+    region: str
+    access_key: str
+    secret: str
+    source: str  # "dashboard" (keys typed on the Konsol) or "server" (instance role / environment)
+
+
+def textract():
+    """AWS Textract: keys typed on Konsol partner › Integrasi, else the server's own AWS credentials."""
+    conf = _conf()
+    region = (conf.textract_region if conf and conf.textract_region else "") or \
+        getattr(settings, "TEXTRACT_REGION", "") or TEXTRACT_REGION
+    if conf and conf.textract_access_key and conf.encrypted_textract_secret and conf.textract_secret:
+        return TextractKeys(region, conf.textract_access_key, conf.textract_secret, "dashboard")
+    return TextractKeys(region, "", "", "server")

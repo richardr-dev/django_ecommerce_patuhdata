@@ -1,0 +1,31 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Baca tagihan otomatis{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Baca tagihan otomatis</h1>
+  <p>Foto atau PDF tagihan supplier dibaca otomatis: supplier, nomor, tanggal, barang, PPN dan total. Anda periksa dulu, lalu jadi tagihan supplier. Satu halaman memakai satu kredit.</p></div></div>
+<div class="tiles">
+  <div class="tile accent"><small>Sisa kredit</small><strong>{{ credit.balance }}</strong><span>{% if credit.allowance %}kuota paket {{ credit.allowance }}/bulan · sisa bulan ini {{ credit.monthly_left }}{% else %}kredit yang dibeli{% endif %}</span></div>
+  <div class="tile"><small>Dipakai bulan ini</small><strong>{{ credit.used_month }}</strong><span>halaman dibaca</span></div>
+</div>
+<section class="panel">
+  {% if credit.balance > 0 %}
+  <form method="post" enctype="multipart/form-data" class="ds-upload">{% csrf_token %}
+    <label class="field"><span>Foto atau PDF tagihan</span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" capture="environment" required></label>
+    <p class="dp-help">PDF, JPG, PNG atau WebP, maksimal 10 MB dan {{ max_pages }} halaman. Foto tegak dan terang terbaca paling baik. Dokumen yang sama tidak memakai kredit dua kali.</p>
+    <button class="btn-primary">{% icon "file" %} Baca dokumen</button>
+  </form>
+  {% else %}
+  <div class="notice warn"><b>Kredit baca dokumen habis atau belum ada.</b> Fitur ini termasuk fitur premium. Hubungi partner Anda untuk menambah kredit{% if credit.allowance %}; kuota paket Anda terisi lagi awal bulan depan{% endif %}.</div>
+  {% endif %}
+</section>
+<section class="panel"><h2>Dokumen yang dibaca</h2>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Dokumen</th><th>Supplier</th><th>No. tagihan</th><th class="num">Total</th><th>Status</th><th>Dibaca</th></tr></thead><tbody>
+  {% for s in scans %}<tr><td><a class="rowlink" href="{% url 'merchant-document-scan' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.pages }} halaman{% if s.source == "api" %} · lewat API{% endif %}</small></td>
+    <td>{{ s.result.supplier_name|default:"-" }}</td><td>{{ s.result.number|default:"-" }}</td>
+    <td class="num">{% if s.result.total %}{{ s.result.total|rp }}{% else %}-{% endif %}</td>
+    <td>{% if s.status == "billed" %}<span class="pill pill-paid">Sudah jadi tagihan</span>{% elif s.status == "failed" %}<span class="pill pill-void">Gagal dibaca</span>{% else %}<span class="pill pill-open">Perlu diperiksa</span>{% endif %}</td>
+    <td>{{ s.created_at|date:"d M Y H:i" }}{% if s.created_by %}<small>{{ s.created_by.get_full_name|default:s.created_by.username }}</small>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="!py-10 text-center text-slate-400">Belum ada dokumen yang dibaca.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

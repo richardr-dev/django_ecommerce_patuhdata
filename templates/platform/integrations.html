@@ -57,6 +57,25 @@
     </form>
   </div>
 
+  <div class="ln-card pi-card" id="textract">
+    <div class="pi-head"><h2>AWS Textract · baca tagihan otomatis (OCR)</h2>
+      <span class="pi-state ok">{% if textract.source == "dashboard" %}Kunci tersimpan{% else %}Memakai kredensial AWS server{% endif %} · {{ textract.region }}</span></div>
+    <ol class="pi-steps">
+      <li>Di AWS IAM, beri izin <code>textract:AnalyzeExpense</code> pada role EC2 server (paling aman, tanpa kunci di sini), atau buat user IAM khusus dan isi kuncinya di bawah.</li>
+      <li>Textract tidak ada di Jakarta; region bawaan Singapura (ap-southeast-1). Biaya AWS sekitar US$0,01 per halaman; tiap halaman memakai satu kredit perusahaan.</li>
+    </ol>
+    <form method="post" style="margin-top:14px">{% csrf_token %}<input type="hidden" name="section" value="textract">
+      <div class="ln-grid">
+        <label class="ln-field"><span>Region</span><span class="ln-input"><input name="textract_region" autocomplete="off" placeholder="ap-southeast-1" value="{% if post %}{{ post.textract_region }}{% else %}{{ conf.textract_region }}{% endif %}"></span></label>
+        <label class="ln-field"><span>Access key ID <em>(opsional)</em></span><span class="ln-input"><input name="textract_access_key" autocomplete="off" value="{% if post %}{{ post.textract_access_key }}{% else %}{{ conf.textract_access_key }}{% endif %}"></span></label>
+        <label class="ln-field"><span>Secret access key</span><span class="ln-input"><input type="password" name="textract_secret" autocomplete="new-password" placeholder="{{ textract_secret_shown|default:'kosong: role server' }}"></span>
+          <span class="ln-help">{% if textract_secret_shown %}Kosongkan untuk tetap memakai yang tersimpan.{% else %}Kosong: memakai role IAM server.{% endif %}</span></label>
+      </div>
+      <div class="pi-actions"><button class="ln-btn">Simpan pengaturan Textract</button>
+        {% if conf.textract_access_key or conf.textract_region %}<button class="pi-ghost pi-danger" name="clear" value="1" type="submit">Hapus</button>{% endif %}</div>
+    </form>
+  </div>
+
   <div class="ln-card pi-card" id="brick">
     <div class="pi-head"><h2>Brick · mutasi bank otomatis</h2>
       <span class="pi-state{% if brick.ready %} ok{% endif %}">{% if brick.ready %}Kunci tersimpan{% if brick.source == "server" %} · dari server{% endif %} · {% if brick.live %}live{% else %}sandbox{% endif %}{% else %}Belum dipasang{% endif %}</span></div>

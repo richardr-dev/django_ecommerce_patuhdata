@@ -2,7 +2,7 @@ import uuid
 
 from django.db import models
 
-from apps.shops.models import Store
+from apps.shops.models import AppendOnlyQuerySet, Store
 
 
 class Plan(models.Model):
@@ -42,6 +42,8 @@ class Plan(models.Model):
         help_text="Paket untuk toko baru dan toko yang langganannya berakhir.")
     is_public = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(default=0)
+    document_credits_monthly = models.PositiveIntegerField(default=0, verbose_name="Kredit baca dokumen per bulan",
+        help_text="Halaman tagihan/nota yang boleh dibaca otomatis (OCR) tiap bulan. 0: hanya dengan kredit yang dibeli.")
 
     class Meta:
         ordering = ["sort_order", "price_monthly"]
@@ -199,3 +201,36 @@ class ReferralLink(models.Model):
     last_clicked_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self): return f"{self.store} · {self.clicks} klik"
+
+
+class CreditEntry(models.Model):
+    """One movement of a company's document-reading credits (``billing/credits.py``): the plan's monthly
+    allowance, a pack the partner sold, a grant, a page read, a refund for a failed read, or monthly credits
+    that lapsed. The balance is the sum. Append-only: a mistake is a new entry."""
+    KINDS = [("monthly", "Kuota bulanan paket"), ("purchase", "Pembelian kredit"), ("grant", "Bonus dari partner"),
+        ("use", "Dipakai membaca dokumen"), ("refund", "Dikembalikan (gagal dibaca)"),
+        ("expire", "Kuota bulanan hangus")]
+    NULLED_ON_DELETE = ("actor",)
+    objects = AppendOnlyQuerySet.as_manager()
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="credit_entries")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    amount = models.IntegerField(help_text="Positif menambah, negatif memakai.")
+    reference = models.CharField(max_length=80, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    actor = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["store", "kind", "reference"],
+            condition=models.Q(kind__in=["monthly", "expire"]), name="one_monthly_credit_per_month")]
+
+    def save(self, *args, **kwargs):
+        from apps.shops.models import AuditImmutable
+        if self.pk and not self._state.adding:
+            raise AuditImmutable("Riwayat kredit tidak boleh diubah.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from apps.shops.models import AuditImmutable
+        raise AuditImmutable("Riwayat kredit tidak boleh dihapus.")

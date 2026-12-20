@@ -324,10 +324,11 @@ def root(request, format=None):
     key = request.user.key
     groups = {"": ["company"], "katalog": ["warehouses", "categories", "products", "stock"],
         "penjualan": ["customers", "invoices", "credit-notes"], "pembelian": ["suppliers", "bills"],
-        "akuntansi": ["journal-entries", "accounts", "reports/profit-loss", "reports/balance-sheet"]}
+        "akuntansi": ["journal-entries", "accounts", "reports/profit-loss", "reports/balance-sheet"],
+        "dokumen": ["documents", "documents/read", "credits"]}
     names = [name for scope, group in groups.items() if not scope or scope in key.scopes for name in group]
     return Response({"company": {"name": store.name, "code": store.slug, "currency": store.currency},
-        "key": key.name, "read_only": True, "scopes": key.scopes,
+        "key": key.name, "read_only": "dokumen" not in (key.scopes or []), "scopes": key.scopes,
         "expires_at": key.expires_at.isoformat() if key.expires_at else None,
         "endpoints": {name: reverse("api-books-root", request=request) + name + "/" for name in names}})
 

@@ -1,0 +1,63 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}{{ scan.name }} · Baca tagihan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-document-scans' %}">Baca tagihan otomatis</a></span><h1>{{ scan.name }}</h1>
+  <p>{{ scan.pages }} halaman · {{ scan.credits }} kredit · dibaca {{ scan.created_at|date:"d M Y H:i" }}{% if scan.source == "api" %} lewat API{% endif %}</p></div>
+  <div class="dp-actions"><a class="btn" href="?file=1" target="_blank" rel="noopener" data-no-soft>{% icon "file" %} Lihat dokumen</a></div></div>
+{% if scan.status == "failed" %}
+<div class="notice bad"><b>Gagal dibaca.</b> {{ scan.error }} Kredit tidak terpakai.</div>
+{% elif scan.bill %}
+<div class="notice ok">Sudah menjadi tagihan <a href="{% url 'merchant-bill-detail' scan.bill_id %}"><b>{{ scan.bill.number|default:"tanpa nomor" }}</b></a> ({{ scan.bill.supplier.name }}, {{ scan.bill.total|rp }}).</div>
+{% endif %}
+{% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
+{% if start and not scan.bill %}
+<form method="post" data-unsaved class="panel">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <h2>Periksa lalu buat tagihan</h2>
+  <p class="dp-help">Isian di bawah dibaca dari dokumen. Ubah yang salah. Baris dengan SKU masuk persediaan; baris tanpa SKU dicatat sebagai biaya.</p>
+  <div class="field-row">
+    <label class="field"><span>Supplier</span><input name="supplier" value="{{ start.supplier_name }}" required maxlength="160">{% if start.supplier %}<small>Cocok dengan supplier yang ada.</small>{% else %}<small>Supplier baru: dibuat saat tagihan disimpan.</small>{% endif %}</label>
+    <label class="field"><span>No. tagihan</span><input name="number" value="{{ start.number }}" maxlength="40"></label>
+  </div>
+  <div class="field-row">
+    <label class="field"><span>Tanggal</span><input name="date" value="{{ start.date }}" placeholder="31/12/2026"></label>
+    <label class="field"><span>Jatuh tempo <em>(opsional)</em></span><input name="due_date" value="{{ start.due_date }}" placeholder="kosong: termin supplier"></label>
+    <label class="field"><span>PPN</span><input name="tax" value="{{ start.tax }}" data-rupiah></label>
+  </div>
+  <div class="scroll-x"><table class="tbl" id="ds-lines"><thead><tr><th>SKU <em>(barang)</em></th><th>Keterangan</th><th class="num">Jumlah</th><th class="num">Harga satuan</th><th></th></tr></thead><tbody>
+  {% for r in start.rows %}<tr><td data-no-row><input name="sku" value="{{ r.sku }}" maxlength="60" placeholder="kosong: biaya"></td>
+    <td data-no-row><input name="description" value="{{ r.description }}" maxlength="200"></td>
+    <td class="num" data-no-row><input name="qty" value="{{ r.qty }}" inputmode="decimal" size="6"></td>
+    <td class="num" data-no-row><input name="price" value="{{ r.price }}" inputmode="decimal" size="12"></td>
+    <td data-no-row><button type="button" class="btn" data-remove aria-label="Hapus baris">&times;</button></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p><button type="button" class="btn" id="ds-add">+ Tambah baris</button>{% if start.total %} <span class="dp-help">Total di dokumen: <b>{{ start.total|rp }}</b></span>{% endif %}</p>
+  <div class="field-row">
+    <label class="field"><span>Akun untuk baris tanpa SKU</span><select name="category">{% for code, label in categories %}<option value="{{ code }}"{% if code == "6900" %} selected{% endif %}>{{ code }} · {{ label }}</option>{% endfor %}</select></label>
+    <label class="field"><span>&nbsp;</span><span><input type="checkbox" name="receive" value="1" checked> Barang sudah diterima (masuk stok)</span></label>
+  </div>
+  {% if can_bill %}<footer class="dp-actions"><button class="btn-primary">Buat tagihan supplier</button></footer>
+  {% else %}<p class="dp-help">Membuat tagihan perlu hak pembukuan.</p>{% endif %}
+</form>
+<script>
+(function () {
+  var table = document.getElementById("ds-lines"), add = document.getElementById("ds-add");
+  if (!table || !add) return;
+  table.addEventListener("click", function (e) { var b = e.target.closest("[data-remove]"); if (b) b.closest("tr").remove(); });
+  add.addEventListener("click", function () {
+    var tr = document.createElement("tr");
+    tr.innerHTML = '<td data-no-row><input name="sku" maxlength="60" placeholder="kosong: biaya"></td><td data-no-row><input name="description" maxlength="200"></td>' +
+      '<td class="num" data-no-row><input name="qty" value="1" inputmode="decimal" size="6"></td><td class="num" data-no-row><input name="price" inputmode="decimal" size="12"></td>' +
+      '<td data-no-row><button type="button" class="btn" data-remove aria-label="Hapus baris">&times;</button></td>';
+    table.tBodies[0].appendChild(tr);
+  });
+})();
+</script>
+{% endif %}
+{% if scan.result.fields %}
+<details class="panel"><summary>Semua yang terbaca dari dokumen ({{ scan.result.fields|length }})</summary>
+  <table class="tbl"><thead><tr><th>Label</th><th>Isi</th><th>Hal.</th></tr></thead><tbody>
+  {% for f in scan.result.fields %}<tr><td>{{ f.label }}</td><td>{{ f.value }}</td><td>{{ f.page }}</td></tr>{% endfor %}
+  </tbody></table></details>
+{% endif %}
+{% include "merchant/_audit_card.html" with audit=history %}
+{% endblock %}

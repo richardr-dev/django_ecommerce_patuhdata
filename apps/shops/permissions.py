@@ -62,6 +62,7 @@ MATRIX = {
     "stock.oversell": ("Stok", "Menjual melebihi stok (stok minus), bila toko mengizinkannya", {"admin", "manager"}),
     "purchase.landed_cost": ("Stok", "Mengalokasikan ongkos angkut / bea masuk ke harga pokok barang (landed cost)",
         {"admin", "manager", "finance", "bookkeeper", "ap_staff"}),
+    "documents.read": ("Pembukuan", "Membaca tagihan supplier otomatis (OCR, memakai kredit)", {"admin", "finance", "bookkeeper", "ap_staff"}),
     "purchase.cash": ("Stok", "Beli tunai: barang masuk stok dan dibayar dari kas sekaligus", {"admin", "finance", "bookkeeper", "ap_staff"}),
     "stock.receive": ("Stok", "Menerima barang dari supplier", {"admin", "manager", "finance", "warehouse", "bookkeeper", "ap_staff"}),
     # Kasir (POS): the register sells through the one invoice service; see docs/pos-architecture.md. A cashier
