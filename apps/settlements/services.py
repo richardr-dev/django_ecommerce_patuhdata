@@ -231,8 +231,8 @@ def void_payment(payment: SettlementPayment, *, actor=None, reason: str = "") ->
     settlement's ``amount_paid`` drops and its status follows (Lunas → Dibayar sebagian → Sudah ditagih).
     The payment row stays, marked void. Refused on a closed settlement, in a closed period, and when the
     payment is matched to a bank statement line (undo the match first)."""
+    from apps.accounting.bank import is_matched
     from apps.accounting.ledger import LedgerError, reverse_source
-    from apps.accounting.models import BankStatementLine
 
     payment = SettlementPayment.objects.select_for_update().get(pk=payment.pk)
     if payment.voided:
@@ -240,8 +240,8 @@ def void_payment(payment: SettlementPayment, *, actor=None, reason: str = "") ->
     settlement = Settlement.objects.select_for_update().get(pk=payment.settlement_id)
     if settlement.status == Settlement.STATUS_CLOSED:
         raise SettlementError("Settlement ini sudah ditutup; pembayarannya tidak bisa dibatalkan.")
-    if BankStatementLine.objects.filter(matched_line__entry__source_type="settlement_payment",
-            matched_line__entry__source_id=str(payment.pk), matched_line__entry__superseded=False).exists():
+    if is_matched(entry__source_type="settlement_payment",
+            entry__source_id=str(payment.pk), entry__superseded=False):
         raise SettlementError("Pembayaran ini sudah dicocokkan dengan mutasi bank. Batalkan pencocokannya dulu "
             "di Rekonsiliasi bank.")
     try:

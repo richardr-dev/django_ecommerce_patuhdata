@@ -175,9 +175,8 @@ def unapply(payment, *, reason, actor=None):
 
 
 def _matched(source_type, pk):
-    from .models import BankStatementLine
-    return BankStatementLine.objects.filter(matched_line__entry__source_type=source_type,
-        matched_line__entry__source_id=str(pk), matched_line__entry__superseded=False).exists()
+    from .bank import is_matched
+    return is_matched(entry__source_type=source_type, entry__source_id=str(pk), entry__superseded=False)
 
 
 @transaction.atomic

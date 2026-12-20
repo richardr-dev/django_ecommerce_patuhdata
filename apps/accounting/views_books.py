@@ -20,7 +20,7 @@ from apps.shops.permissions import roles
 
 from . import assets as asset_service
 from . import bank as bank_service
-from . import idempotency, reports
+from . import idempotency, recon_engine, reports
 from .attachments import for_record as attachment_list
 from .ledger import (
     ACCUMULATED_DEPRECIATION,
@@ -39,6 +39,7 @@ from .models import (
     ASSET_GROUPS,
     Account,
     BankAccount,
+    BankRule,
     BankStatementLine,
     CashTransaction,
     FixedAsset,
@@ -154,14 +155,43 @@ def merchant_bank_account(request, account_id):
         shown = list(lines.filter(status=BankStatementLine.UNMATCHED)[:100])
         for line in shown:
             line.suggestions = bank_service.suggestions(line)
+        recon_engine.annotate(shown, bank)
     else:
         shown = list(lines.order_by("-date", "-id")[:300])
     open_lines = list(bank_service.open_ledger_lines(bank)[:300])
     summary = bank_service.reconciliation_summary(bank)
     return render(request, "merchant/bank_account.html", _merchant_context(request, store,
         bank=bank, tab=tab, lines=shown, open_lines=open_lines, summary=summary,
+        rules=recon_engine.rules_for(bank) if tab == "rules" else [], directions=BankRule.DIRECTIONS,
         accounts=_grouped(_posting_accounts(store)), can_edit=_can_edit(request, store),
         today=timezone.localdate().isoformat(), feed=getattr(bank, "feed", None), feed_ready=_feed_ready(bank)))
+
+
+def _done_text(done):
+    parts = [(done.get("ledger"), "dengan pembukuan"), (done.get("invoices"), "pembayaran invoice"),
+        (done.get("bills"), "pembayaran tagihan"), (done.get("rules"), "dengan aturan")]
+    return ", ".join(f"{count} {label}" for count, label in parts if count)
+
+
+def _rule_action(request, store, bank, action, back):
+    if action == "rule_delete":
+        rule = get_object_or_404(BankRule, pk=request.POST.get("rule"), store=store)
+        _audit(request, store, "bank_rule.deleted", bank, words=rule.words, account=rule.account_code)
+        rule.delete()
+        messages.success(request, "Aturan dihapus.")
+        return back
+    try:
+        rule = recon_engine.save_rule(store, words=request.POST.get("words", ""),
+            account_code=request.POST.get("account", ""), direction=request.POST.get("direction", BankRule.ANY),
+            bank_account=None if request.POST.get("all_accounts") else bank,
+            description=request.POST.get("description", "").strip(), auto=bool(request.POST.get("auto")),
+            actor=request.user)
+    except bank_service.BankError as error:
+        messages.error(request, str(error))
+        return back
+    _audit(request, store, "bank_rule.saved", bank, words=rule.words, account=rule.account_code)
+    messages.success(request, f"Aturan \u201c{rule.words}\u201d disimpan.")
+    return back
 
 
 def _feed_ready(bank):
@@ -187,12 +217,13 @@ def _reconcile_action(request, store, bank):
             messages.error(request, str(error))
             return back
         added, duplicates = bank_service.import_statement(bank, rows)
-        auto = bank_service.auto_match(bank, actor=request.user)
+        done = recon_engine.auto_reconcile(bank, actor=request.user)
+        auto = sum(done.values())
         _audit(request, store, "bank_statement.imported", bank, added=added,
-            duplicates=duplicates, auto_matched=auto)
+            duplicates=duplicates, auto_matched=auto, **{f"auto_{k}": v for k, v in done.items()})
         note = f"{added} mutasi baru diimpor"
         if auto:
-            note += f", {auto} langsung cocok"
+            note += f", {auto} langsung cocok ({_done_text(done)})"
         if duplicates:
             note += f", {duplicates} sudah ada sebelumnya"
         if skipped:
@@ -200,14 +231,16 @@ def _reconcile_action(request, store, bank):
         messages.success(request, note + ".")
         return back
     if action == "auto":
-        auto = bank_service.auto_match(bank, actor=request.user)
-        _audit(request, store, "bank_statement.auto_matched", bank, matched=auto)
+        done = recon_engine.auto_reconcile(bank, actor=request.user)
+        auto = sum(done.values())
+        _audit(request, store, "bank_statement.auto_matched", bank, matched=auto, **done)
         if auto:
-            messages.success(request, f"{auto} mutasi dicocokkan otomatis (jumlah sama, tanggal berdekatan, "
-                "hanya satu pasangan).")
+            messages.success(request, f"{auto} mutasi dicocokkan otomatis: {_done_text(done)}.")
         else:
-            messages.info(request, "Tidak ada mutasi dengan satu pasangan pasti. Cocokkan sisanya satu per satu.")
+            messages.info(request, "Tidak ada mutasi dengan pasangan pasti. Cocokkan sisanya satu per satu.")
         return back
+    if action in ("rule_save", "rule_delete"):
+        return _rule_action(request, store, bank, action, back)
     statement = get_object_or_404(BankStatementLine, pk=request.POST.get("line"),
         bank_account=bank)
     try:
@@ -216,11 +249,49 @@ def _reconcile_action(request, store, bank):
                 account=bank.account)
             bank_service.match_line(statement, journal_line, actor=request.user)
             messages.success(request, "Mutasi dicocokkan.")
+        elif action == "group":
+            picked = list(JournalLine.objects.filter(pk__in=request.POST.getlist("journal_line"),
+                account=bank.account).select_related("entry"))
+            bank_service.match_group(statement, picked, actor=request.user)
+            _audit(request, store, "bank_statement.group_matched", bank, line=statement.pk, lines=len(picked))
+            messages.success(request, f"Mutasi dicocokkan dengan {len(picked)} baris pembukuan.")
+        elif action == "receive":
+            from apps.tax.models import Invoice
+            invoices = list(Invoice.objects.filter(store=store, pk__in=request.POST.getlist("doc"))
+                .select_related("order__customer").prefetch_related("payments", "credit_notes"))
+            receipt = recon_engine.receive(statement, invoices, actor=request.user)
+            _audit(request, store, "bank_statement.invoice_received", bank, line=statement.pk,
+                receipt=receipt.number, invoices=[i.number for i in invoices])
+            messages.success(request, f"Penerimaan {receipt.number} dicatat untuk "
+                f"{', '.join(i.number for i in invoices)} dan dicocokkan.")
+        elif action == "pay":
+            from .models import Bill
+            bills = list(Bill.objects.filter(store=store, pk__in=request.POST.getlist("doc"))
+                .select_related("supplier").prefetch_related("payments"))
+            count = recon_engine.pay(statement, bills, actor=request.user)
+            _audit(request, store, "bank_statement.bill_paid", bank, line=statement.pk, payments=count)
+            messages.success(request, f"{count} tagihan dibayar dan dicocokkan.")
+        elif action == "apply_rule":
+            rule = get_object_or_404(BankRule, pk=request.POST.get("rule"), store=store)
+            recon_engine.apply_rule(statement, rule, actor=request.user)
+            messages.success(request, f"Dicatat ke akun {rule.account_code} dengan aturan \u201c{rule.words}\u201d.")
         elif action == "create":
             bank_service.create_and_match(statement, account_code=request.POST.get("account", ""),
                 description=request.POST.get("description", "").strip(),
                 contact=request.POST.get("contact", ""), actor=request.user)
-            messages.success(request, "Transaksi dicatat dan dicocokkan.")
+            note = "Transaksi dicatat dan dicocokkan."
+            if request.POST.get("save_rule") and request.POST.get("rule_words", "").strip():
+                try:
+                    rule = recon_engine.save_rule(store, words=request.POST["rule_words"],
+                        account_code=request.POST.get("account", ""),
+                        direction=BankRule.IN if statement.amount > 0 else BankRule.OUT,
+                        description=request.POST.get("description", "").strip(), actor=request.user)
+                except bank_service.BankError as error:
+                    messages.error(request, f"Aturan tidak disimpan: {error}")
+                else:
+                    _audit(request, store, "bank_rule.saved", bank, words=rule.words, account=rule.account_code)
+                    note += f" Aturan \u201c{rule.words}\u201d disimpan untuk mutasi berikutnya."
+            messages.success(request, note)
         elif action == "unmatch":
             bank_service.unmatch_line(statement)
             messages.success(request, "Pencocokan dibatalkan.")
@@ -301,7 +372,8 @@ def merchant_cash_detail(request, txn_id):
             messages.success(request, "Transaksi dibatalkan dan jurnalnya dibalik.")
         return redirect("merchant-cash-detail", txn.pk)
     journal = entries_for(store, [("cash", txn.pk)])
-    matched = BankStatementLine.objects.filter(matched_line__entry__in=journal).first()
+    matched = BankStatementLine.objects.filter(Q(matched_line__entry__in=journal)
+        | Q(extra_lines__journal_line__entry__in=journal)).first()
     from .ledger import control_tie
     # The account the money left or reached must move by the transaction's total (nothing once voided).
     expected = 0 if txn.voided else (txn.total if txn.kind == CashTransaction.RECEIVE else -txn.total)

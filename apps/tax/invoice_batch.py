@@ -421,7 +421,8 @@ def _already_invoiced(store, plans):
 
 def _locked(invoice, planned):
     """Why an earlier invoice of this No. Pesanan cannot be replaced by new rows, or ""."""
-    from apps.accounting.models import BankStatementLine, Expense
+    from apps.accounting.bank import is_matched
+    from apps.accounting.models import Expense
 
     from .models import InvoiceExchange
     if hasattr(invoice.order, "channel_order"):
@@ -429,8 +430,8 @@ def _locked(invoice, planned):
     payments = list(invoice.payments.all())
     if any(p.method != InvoicePayment.METHOD_MARKETPLACE and p.note != IMPORT_PAYMENT_NOTE for p in payments):
         return "sudah ada pembayaran yang dicatat sesudahnya; batalkan pembayarannya dulu bila ingin mengganti"
-    if BankStatementLine.objects.filter(matched_line__entry__source_type="invoice_payment",
-            matched_line__entry__source_id__in=[str(p.pk) for p in payments]).exists():
+    if is_matched(entry__source_type="invoice_payment",
+            entry__source_id__in=[str(p.pk) for p in payments]):
         return "pembayarannya sudah dicocokkan di rekonsiliasi bank"
     if invoice.credit_notes.exclude(status=CreditNote.STATUS_VOID).exclude(notes=IMPORT_RETURN_NOTE).exists():
         return "punya nota kredit atau retur yang dibuat sesudahnya"

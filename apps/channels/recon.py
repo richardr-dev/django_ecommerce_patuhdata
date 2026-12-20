@@ -26,7 +26,8 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.accounting import bank
-from apps.accounting.models import BankStatementLine, CashTransaction, JournalLine
+from apps.accounting.bank import is_matched
+from apps.accounting.models import CashTransaction, JournalLine
 
 from . import marketplace_tax
 from .models import ChannelOrder, ChannelOrderIncome, SalesChannel
@@ -96,7 +97,7 @@ def withdrawals(wallet, start, end, today=None):
             voided=False, date__range=(start, end)).select_related("to_bank_account__account").order_by("date"):
         line = JournalLine.objects.filter(entry__source_type="cash", entry__source_id=str(txn.pk),
             entry__superseded=False, account=txn.to_bank_account.account).first()
-        matched = bool(line and BankStatementLine.objects.filter(matched_line=line).exists())
+        matched = bool(line and is_matched(pk=line.pk))
         rows.append({"txn": txn, "date": txn.date, "amount": txn.total, "to": txn.to_bank_account,
             "matched": matched, "late": not matched and (today - txn.date).days >= LATE_TRANSFER})
     return rows

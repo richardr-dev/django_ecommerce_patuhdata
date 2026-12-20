@@ -14,7 +14,7 @@
   <div class="dp-actions">
     {% if can_edit %}
     <button type="button" class="btn-primary" data-open="import-dialog">{% icon "upload" %} Impor mutasi</button>
-    {% if summary.unmatched_count %}<form method="post" style="display:contents">{% csrf_token %}<input type="hidden" name="action" value="auto"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn" title="Cocokkan mutasi yang hanya punya satu pasangan di buku: jumlah sama, tanggal selisih paling lama 3 hari">{% icon "check" %} Cocokkan otomatis</button></form>{% endif %}
+    {% if summary.unmatched_count %}<form method="post" style="display:contents">{% csrf_token %}<input type="hidden" name="action" value="auto"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn" title="Cocokkan yang pasti: satu pasangan di buku, invoice/tagihan yang nomornya disebut dengan jumlah pas, dan aturan mutasi">{% icon "check" %} Cocokkan otomatis</button></form>{% endif %}
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=spend&bank={{ bank.id }}">{% icon "arrow-out" %} Kirim uang</a>
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=receive&bank={{ bank.id }}">{% icon "arrow-in" %} Terima uang</a>
     {% endif %}
@@ -55,6 +55,7 @@
   <a href="?tab=match" class="{% if tab == 'match' %}on{% endif %}">Cocokkan <span class="count">{{ summary.unmatched_count }}</span></a>
   <a href="?tab=all" class="{% if tab == 'all' %}on{% endif %}">Semua mutasi bank</a>
   <a href="?tab=book" class="{% if tab == 'book' %}on{% endif %}">Belum ada di bank <span class="count">{{ summary.open_ledger_count }}</span></a>
+  <a href="?tab=rules" class="{% if tab == 'rules' %}on{% endif %}">Aturan mutasi</a>
 </nav>
 
 {% if tab == 'match' %}
@@ -85,8 +86,57 @@
         {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Cocokkan</button>{% endif %}
       </form>
       {% endfor %}
+      {% for group in line.groups %}
+      <form method="post" class="rec-option">{% csrf_token %}
+        <input type="hidden" name="action" value="group"><input type="hidden" name="line" value="{{ line.id }}">
+        {% for match in group %}<input type="hidden" name="journal_line" value="{{ match.id }}">{% endfor %}
+        <div style="min-width:0"><span class="pill pill-info">{{ group|length }} baris pembukuan</span>
+          {% for match in group %}<small>{{ match.entry.date|date:"d M" }} · {{ match.entry.memo|truncatechars:48 }} · {% if match.debit %}{{ match.debit|rp }}{% else %}{{ match.credit|rp }}{% endif %}</small>{% endfor %}</div>
+        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Cocokkan</button>{% endif %}
+      </form>
+      {% endfor %}
+      {% for c in line.invoices %}
+      <form method="post" class="rec-option">{% csrf_token %}
+        <input type="hidden" name="action" value="receive"><input type="hidden" name="line" value="{{ line.id }}">
+        {% for doc in c.docs %}<input type="hidden" name="doc" value="{{ doc.id }}">{% endfor %}
+        <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-paid{% else %}pill-info{% endif %}">{{ c.why }}</span>
+          {% for doc in c.docs %}<small>{{ doc.number }} · {{ doc.buyer_name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}
+          {% if c.rest > 0 %}<small>Sisa {{ c.rest|rp }} menjadi kredit pelanggan</small>{% endif %}</div>
+        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Terima & cocokkan</button>{% endif %}
+      </form>
+      {% endfor %}
+      {% for c in line.bills %}
+      <form method="post" class="rec-option">{% csrf_token %}
+        <input type="hidden" name="action" value="pay"><input type="hidden" name="line" value="{{ line.id }}">
+        {% for doc in c.docs %}<input type="hidden" name="doc" value="{{ doc.id }}">{% endfor %}
+        <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-paid{% else %}pill-info{% endif %}">{{ c.why }}</span>
+          {% for doc in c.docs %}<small>{{ doc.number|default:"Tagihan" }} · {{ doc.supplier.name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}</div>
+        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Bayar & cocokkan</button>{% endif %}
+      </form>
+      {% endfor %}
+      {% if line.rule %}
+      <form method="post" class="rec-option">{% csrf_token %}
+        <input type="hidden" name="action" value="apply_rule"><input type="hidden" name="line" value="{{ line.id }}"><input type="hidden" name="rule" value="{{ line.rule.id }}">
+        <div style="min-width:0"><span class="pill pill-info">Aturan “{{ line.rule.words }}”</span><small>Catat ke akun {{ line.rule.account_code }}{% if line.rule.description %} · {{ line.rule.description|truncatechars:40 }}{% endif %}</small></div>
+        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Catat & cocokkan</button>{% endif %}
+      </form>
+      {% endif %}
+      {% if can_edit and line.nearby|length > 1 %}
+      <details class="rec-create">
+        <summary>{% icon "plus" %} Gabungkan beberapa baris pembukuan</summary>
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="action" value="group"><input type="hidden" name="line" value="{{ line.id }}">
+          {% for match in line.nearby %}
+          <label style="display:flex;gap:8px;align-items:baseline;font-size:12.5px"><input type="checkbox" name="journal_line" value="{{ match.id }}">
+            <span>{{ match.entry.date|date:"d M" }} · {{ match.entry.memo|truncatechars:50 }} · <strong>{% if match.debit %}{{ match.debit|rp }}{% else %}{{ match.credit|rp }}{% endif %}</strong></span></label>
+          {% endfor %}
+          <small>Jumlah yang dicentang harus sama dengan mutasi: {{ line.amount|signed_rp }}.</small>
+          <button class="btn" style="justify-self:start">Cocokkan yang dicentang</button>
+        </form>
+      </details>
+      {% endif %}
       {% if can_edit %}
-      <details class="rec-create" {% if not line.suggestions %}open{% endif %}>
+      <details class="rec-create" {% if not line.suggestions and not line.groups and not line.invoices and not line.bills and not line.rule %}open{% endif %}>
         <summary>{% icon "plus" %} {% if line.suggestions %}Bukan ini — catat transaksi baru{% else %}Belum ada di pembukuan — catat sekarang{% endif %}</summary>
         <form method="post">{% csrf_token %}
           <input type="hidden" name="action" value="create"><input type="hidden" name="line" value="{{ line.id }}">
@@ -95,6 +145,8 @@
             {% for label, group in accounts %}<optgroup label="{{ label }}">{% for account in group %}<option value="{{ account.code }}">{{ account.code }} · {{ account.name }}</option>{% endfor %}</optgroup>{% endfor %}
           </select>
           <input name="description" value="{{ line.description }}" maxlength="200" aria-label="Keterangan">
+          <label style="display:flex;gap:8px;align-items:center;font-size:12.5px"><input type="checkbox" name="save_rule" value="1"> Ingat untuk mutasi berikutnya yang memuat kata</label>
+          <input name="rule_words" value="{{ line.description|truncatewords:3|cut:'...'|cut:'…' }}" maxlength="200" aria-label="Kata kunci aturan">
           <button class="btn-primary" style="justify-self:start">Catat & cocokkan</button>
         </form>
       </details>
@@ -111,6 +163,36 @@
     {% endif %}
   </div>
   {% endfor %}
+</section>
+
+{% elif tab == 'rules' %}
+<section class="panel">
+  <div class="panel-head"><h2>Aturan mutasi</h2><p>Mutasi yang keterangannya memuat semua kata di aturan langsung dicatat ke akunnya, misalnya "biaya admin" ke biaya bank, "bunga" ke pendapatan bunga. Aturan otomatis dijalankan oleh Cocokkan otomatis dan setiap impor mutasi, setelah pencocokan dengan pembukuan dan invoice.</p></div>
+  <table class="tbl">
+    <thead><tr><th>Kata di keterangan</th><th>Arah</th><th>Akun</th><th>Rekening</th><th>Otomatis</th><th class="num">Dipakai</th><th></th></tr></thead>
+    <tbody>
+    {% for rule in rules %}
+    <tr><td><strong>{{ rule.words }}</strong>{% if rule.description %}<br><small>{{ rule.description }}</small>{% endif %}</td><td>{{ rule.get_direction_display }}</td><td>{{ rule.account_code }}</td>
+      <td>{% if rule.bank_account_id %}Rekening ini{% else %}Semua rekening{% endif %}</td><td>{% if rule.auto %}Ya{% else %}Hanya disarankan{% endif %}</td><td class="num">{{ rule.used }}×</td>
+      <td class="num" data-no-row>{% if can_edit %}<form method="post" data-confirm="Hapus aturan “{{ rule.words }}”? Mutasi yang sudah dicatat tidak berubah.">{% csrf_token %}<input type="hidden" name="tab" value="rules"><input type="hidden" name="action" value="rule_delete"><input type="hidden" name="rule" value="{{ rule.id }}"><button class="link-btn">Hapus</button></form>{% endif %}</td></tr>
+    {% empty %}
+    <tr><td colspan="7"><div class="empty-box"><strong>Belum ada aturan</strong>Buat di bawah, atau centang "Ingat untuk mutasi berikutnya" saat mencatat mutasi.</div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if can_edit %}
+  <form method="post" class="rec-create" style="display:grid;gap:8px;max-width:560px;margin-top:14px">{% csrf_token %}
+    <input type="hidden" name="tab" value="rules"><input type="hidden" name="action" value="rule_save">
+    <label class="field"><span>Kata di keterangan mutasi</span><input name="words" required maxlength="200" placeholder="mis. biaya admin"></label>
+    <label class="field"><span>Arah</span><select name="direction">{% for value, label in directions %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Catat ke akun</span><select name="account" required><option value="">— Pilih akun —</option>
+      {% for label, group in accounts %}<optgroup label="{{ label }}">{% for account in group %}<option value="{{ account.code }}">{{ account.code }} · {{ account.name }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+    <label class="field"><span>Keterangan transaksi (boleh kosong)</span><input name="description" maxlength="200"></label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="auto" value="1" checked> Catat otomatis</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="all_accounts" value="1"> Berlaku untuk semua rekening</label>
+    <button class="btn-primary" style="justify-self:start">Simpan aturan</button>
+  </form>
+  {% endif %}
 </section>
 
 {% elif tab == 'all' %}

@@ -441,6 +441,38 @@ class BankStatementLine(models.Model):
             name="unique_statement_line")]
 
 
+class BankMatchLine(models.Model):
+    """A further ledger line one statement line stands for (``recon_engine``): one transfer that paid three
+    invoices, one deposit of two receipts. ``BankStatementLine.matched_line`` holds the first, these the rest, so
+    a line here is bank-matched exactly like a ``matched_line`` (``bank.is_matched``)."""
+    statement_line = models.ForeignKey(BankStatementLine, on_delete=models.CASCADE, related_name="extra_lines")
+    journal_line = models.OneToOneField(JournalLine, on_delete=models.CASCADE, related_name="bank_match")
+
+
+class BankRule(models.Model):
+    """Aturan mutasi: a statement line whose description holds every word is booked to ``account_code`` (bank
+    admin fee, interest, a monthly rent). ``auto`` books it in Cocokkan otomatis; otherwise it is only offered."""
+    IN, OUT, ANY = "in", "out", "any"
+    DIRECTIONS = [(IN, "Uang masuk"), (OUT, "Uang keluar"), (ANY, "Masuk atau keluar")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="+")
+    bank_account = models.ForeignKey(BankAccount, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="rules")  # empty = every account of the company
+    words = models.CharField(max_length=200)
+    direction = models.CharField(max_length=3, choices=DIRECTIONS, default=ANY)
+    account_code = models.CharField(max_length=10)
+    description = models.CharField(max_length=200, blank=True)
+    auto = models.BooleanField(default=True)
+    used = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-used", "id"]
+
+    def __str__(self):
+        return self.words
+
+
 # ---------------------------------------------------------------------------
 # Aset tetap: fixed assets and their monthly straight-line depreciation
 # ---------------------------------------------------------------------------

@@ -378,8 +378,8 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
 def move_settled_payment(invoice, bank_account, *, actor=None):
     """Point a cash sale's own payment ("Lunas saat invoice diterbitkan") at another money account: its entry is
     reversed and booked again. Refused once that money was matched on a bank statement."""
+    from apps.accounting.bank import is_matched
     from apps.accounting.ledger import live_entry, reverse_source
-    from apps.accounting.models import BankStatementLine
 
     from .posting import SETTLED_ON_ISSUE, method_for, post_invoice_payment
     payment = invoice.payments.filter(note=SETTLED_ON_ISSUE).first()
@@ -388,7 +388,7 @@ def move_settled_payment(invoice, bank_account, *, actor=None):
     if bank_account.store_id != invoice.store_id:
         raise InvoiceError("Rekening penerima tidak ditemukan.")
     entry = live_entry(invoice.store, "invoice_payment", payment.pk)
-    if entry and BankStatementLine.objects.filter(matched_line__entry=entry).exists():
+    if entry and is_matched(entry=entry):
         raise InvoiceError("Pembayaran invoice ini sudah dicocokkan di rekonsiliasi bank, jadi rekening penerimanya "
             "tidak bisa diganti.")
     reverse_source(invoice.store, "invoice_payment", payment.pk, actor=actor,

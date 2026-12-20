@@ -1,0 +1,44 @@
+{% extends "merchant/base.html" %}{% load books %}
+{% block title %}Pusat rekonsiliasi{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Pusat rekonsiliasi</h1><p>Semua tempat uang harus cocok, di satu halaman, {{ r.today|date:"d M Y" }}: rekening bank dengan mutasinya, piutang dan utang dengan buku besar, dana di marketplace, kliring, dan antar perusahaan. Yang perlu ditangani di atas.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-money-position' %}">Posisi uang</a><a class="btn" href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a></div></div>
+
+<div class="tiles">
+  <div class="tile accent"><small>Skor rekonsiliasi</small><strong>{% if r.score is not None %}{{ r.score }}%{% else %}—{% endif %}</strong><span>mutasi cocok dan pemeriksaan bersih</span></div>
+  <div class="tile {% if r.unmatched %}warn{% endif %}"><small>Mutasi bank belum cocok</small><strong>{{ r.unmatched }}</strong><span>dari {{ r.lines }} mutasi</span></div>
+  <div class="tile {% if r.unexplained %}warn{% endif %}"><small>Selisih belum terjelaskan</small><strong>{{ r.unexplained|length }}</strong><span>rekening</span></div>
+  <div class="tile {% if r.attention %}warn{% endif %}"><small>Pemeriksaan perlu dicek</small><strong>{{ r.attention|length }}</strong><span>dari {{ r.checks|length }}</span></div>
+</div>
+
+<section class="panel"><header><div><h2>Rekening</h2><p>Selisih belum terjelaskan = saldo bank − (pembukuan + mutasi bank belum cocok − pembukuan belum ada di bank), pada tanggal saldo bank terakhir. Nol berarti setiap rupiah selisih tinggal dicocokkan.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Rekening</th><th class="num">Saldo bank</th><th class="num">Pembukuan</th><th class="num">Belum cocok (bank)</th><th class="num">Belum di bank (buku)</th><th class="num">Selisih belum terjelaskan</th><th class="num">Cocok</th></tr></thead><tbody>
+{% for a in r.accounts %}
+<tr><td><a href="{{ a.url }}">{{ a.account.name }}</a>{% for note in a.notes %}<br><small class="{% if a.status == 'fail' %}stock-minus{% else %}text-muted{% endif %}">{{ note }}</small>{% endfor %}</td>
+  <td class="num">{% if a.statement is not None %}{{ a.statement|rp }}<br><small class="text-muted">{{ a.statement_date|date:"d M" }}</small>{% else %}—{% endif %}</td>
+  <td class="num">{{ a.book|rp }}</td>
+  <td class="num">{% if a.unmatched_count %}{{ a.unmatched_count }} · {{ a.unmatched_total|signed_rp }}{% else %}—{% endif %}</td>
+  <td class="num">{% if a.open_count %}{{ a.open_count }} · {{ a.open_total|signed_rp }}{% else %}—{% endif %}</td>
+  <td class="num">{% if a.unexplained is None %}—{% elif a.unexplained %}<b class="stock-minus">{{ a.unexplained|signed_rp }}</b>{% else %}<span class="pill pill-ok">0</span>{% endif %}</td>
+  <td class="num">{% if a.pct is not None %}{{ a.pct }}%{% else %}—{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7">Belum ada rekening.</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section class="panel"><header><div><h2>Pemeriksaan kecocokan</h2><p>Buku pembantu dibandingkan dengan buku besar, dan dana yang masih di pihak lain.</p></div><a class="btn" href="{% url 'merchant-year-close' %}">Tutup buku &amp; kontrol</a></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Pemeriksaan</th><th>Hasil</th><th class="num">Pembukuan</th><th class="num">Pembanding</th><th class="num">Selisih</th></tr></thead><tbody>
+{% for c in r.checks %}
+<tr><td>{% if c.url %}<a href="{{ c.url }}">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}<br><small class="text-muted">{{ c.summary }}</small>{% if c.action %}<br><small>{{ c.action }}</small>{% endif %}</td>
+  <td><span class="pill pill-{% if c.status == 'ok' %}ok{% elif c.status == 'info' %}info{% elif c.status == 'warn' %}overdue{% else %}void{% endif %}">{% if c.status == 'ok' %}Cocok{% elif c.status == 'info' %}Info{% elif c.status == 'warn' %}Perlu dicek{% else %}Tidak cocok{% endif %}</span></td>
+  <td class="num">{% if c.book is not None %}{{ c.book|rp }}{% endif %}</td>
+  <td class="num">{% if c.other is not None %}{{ c.other|rp }}<br><small class="text-muted">{{ c.other_label }}</small>{% endif %}</td>
+  <td class="num">{% if c.difference %}<b class="stock-minus">{{ c.difference|signed_rp }}</b>{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div></section>
+
+<section class="panel"><header><div><h2>Rekonsiliasi lainnya</h2></div></header>
+<div class="scroll-x"><table class="tbl"><tbody>
+  <tr><td><a href="{% url 'merchant-marketplace-recon' %}">Rekonsiliasi marketplace</a><br><small class="text-muted">Terjual → dana dilepas → saldo penjual → ditarik ke bank, per toko dan per pesanan.</small></td></tr>
+  <tr><td><a href="{% url 'merchant-sales-recon' %}">Rekonsiliasi penjualan</a><br><small class="text-muted">Satu bulan penjualan marketplace, mitra, dan langsung sampai uangnya di mana.</small></td></tr>
+  <tr><td><a href="{% url 'merchant-payouts' %}">Pencairan dana</a><br><small class="text-muted">Pencairan marketplace dan payment gateway ke rekening.</small></td></tr>
+</tbody></table></div></section>
+{% endblock %}

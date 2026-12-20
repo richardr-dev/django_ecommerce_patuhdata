@@ -108,8 +108,8 @@ def void_payment(payment, *, reason, actor=None):
     """Cancel one payment recorded on an invoice (wrong amount, wrong invoice, the transfer bounced): its entry is
     reversed and the row removed, the invoice reopens. Refused for a payment that is part of a receipt (void the
     receipt), one matched in bank reconciliation, and a marketplace or import payment."""
+    from apps.accounting.bank import is_matched
     from apps.accounting.ledger import LedgerError, live_entry, reverse_source
-    from apps.accounting.models import BankStatementLine
     from apps.shops.audit import log as audit_log
 
     from .models import CustomerCredit
@@ -130,7 +130,7 @@ def void_payment(payment, *, reason, actor=None):
     if payment.fx_difference:
         raise InvoiceError("Pembayaran valas dengan selisih kurs tidak dibatalkan satu per satu. Hubungi akuntan.")
     entry = live_entry(invoice.store, "invoice_payment", payment.pk)
-    if entry and BankStatementLine.objects.filter(matched_line__entry=entry).exists():
+    if entry and is_matched(entry=entry):
         raise InvoiceError("Pembayaran ini sudah dicocokkan dengan mutasi bank. Batalkan pencocokannya dulu di "
             "Rekonsiliasi bank.")
     label = "Penghapusan piutang" if payment.method == InvoicePayment.METHOD_WRITEOFF else "Pembayaran"

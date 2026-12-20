@@ -899,6 +899,28 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `Stock Keluar - rapi.xlsx` on 937 of 938 lines (the last is a "Shopee x" channel the person held back).
   **Background runs no longer stall**: a Buat banyak invoice or marketplace import job that runs out of its 45 s goes
   back to `queued` (it stayed `running` and waited `STALE_AFTER` between passes).
+- **Mesin rekonsiliasi bank & Pusat rekonsiliasi** (2026-12-20, user: "the reconciliation engine number 1";
+  `accounting/recon_engine.py`, `recon_center.py`, models `BankMatchLine` / `BankRule` (migration `accounting/0051`),
+  page Kas & bank › Pusat rekonsiliasi `/books/accounting/rekonsiliasi/` `merchant-recon-center` (`books.view`), tab
+  "Aturan mutasi" on each rekening's reconciliation; tests `tests/test_recon_engine.py` with the worked example).
+  A statement line may now stand for **several ledger lines** (`bank.match_group`: `matched_line` = the first, the
+  rest `BankMatchLine`; they must add up exactly). **Every "refused once matched in bank reconciliation" check calls
+  `bank.is_matched(**JournalLine lookup)`**, never `BankStatementLine.objects.filter(matched_line…)`, so a grouped
+  line counts too; `open_ledger_lines` leaves both out. The reconciliation page offers per line, besides the
+  one-line suggestions: groups of 2-4 open ledger lines adding up (`ledger_groups`, ±7 days, nearest 18), open
+  **invoices** (`invoice_candidates`: numbers quoted in the description, one owing exactly the amount, or 2-4 of
+  one buyer adding up) → "Terima & cocokkan" (`receive`: one `receive_payment` receipt, oldest first, the rest as
+  customer credit, matched in the same transaction), open **bills** likewise → "Bayar & cocokkan" (`pay`: `pay_bill`
+  per bill; more than owed refused; the `bill_payment` approval threshold and maker-checker refuse it), a manual
+  tick list "Gabungkan beberapa baris pembukuan", and **rules** (`BankRule`: every word in the description,
+  direction, account (never a control or money account), auto or only offered; "Ingat untuk mutasi berikutnya" on
+  "Catat & cocokkan" saves one). Foreign-currency invoices and bills are left to their pages. `auto_reconcile`
+  (Cocokkan otomatis and every statement import / feed import through the page) does only what needs no choice:
+  unique ledger pairs, then a quoted invoice or bill owing exactly the amount when no recorded ledger line of that
+  amount is near (a recorded payment is never paid twice), then auto rules. **Pusat rekonsiliasi**: per money
+  account the last bank balance, books, unmatched on each side since statements started and the **selisih belum
+  terjelaskan** = bank balance − (books + unmatched bank lines − unmatched book lines) on the statement date (≠ 0 =
+  a missing or doubled line), the `RECON_CHECKS` from `controls`, a score, links to the marketplace and sales recon.
 - **Posisi uang** (2026-12-10, user: "calculate the cash on hand"; `accounting/money_position.py:build`, page Kas & bank ›
   Posisi uang `/books/accounting/bank/posisi-uang/` `views_money.merchant_money_position`, `books.view`; tests
   `tests/test_money_position.py` with the worked example). Reads only: Kas & bank (money accounts that are neither a POS

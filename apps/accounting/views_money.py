@@ -17,3 +17,13 @@ def merchant_money_position(request):
         if s.rows or s.total]
     return render(request, "merchant/money_position.html", _merchant_context(request, store, m=data,
         places=places))
+
+
+@login_required(login_url="/login/")
+def merchant_recon_center(request):
+    """Pusat rekonsiliasi (``recon_center.build``)."""
+    from . import recon_center
+    store = _staff_store(request)
+    _require_roles(request, store, roles("books.view"))
+    return render(request, "merchant/recon_center.html", _merchant_context(request, store,
+        r=recon_center.build(store)))

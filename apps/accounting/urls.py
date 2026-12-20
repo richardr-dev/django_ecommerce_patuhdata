@@ -44,6 +44,7 @@ urlpatterns = [
         name="merchant-portfolio-checks"),
     path("books/accounting/bank/proyeksi/", views_forecast.merchant_cash_forecast, name="merchant-cash-forecast"),
     path("books/accounting/bank/posisi-uang/", views_money.merchant_money_position, name="merchant-money-position"),
+    path("books/accounting/rekonsiliasi/", views_money.merchant_recon_center, name="merchant-recon-center"),
     path("books/accounting/bank/impor/", views_cash_import.merchant_cash_import, name="merchant-cash-import"),
     path("books/accounting/bank/<int:account_id>/", views_books.merchant_bank_account,
         name="merchant-bank-account"),

@@ -219,14 +219,15 @@ def pay(commission, *, paid_on, bank_account, pph_kind="", pph_rate=None, actor=
 @transaction.atomic
 def void_payment(commission, *, reason, actor=None):
     """Undo a payment recorded by mistake: its entry is reversed and the commission is owed again."""
-    from apps.accounting.models import BankStatementLine, Withholding
+    from apps.accounting.bank import is_matched
+    from apps.accounting.models import Withholding
     commission = _locked(commission.pk)
     if not commission.paid_on:
         raise CommissionError("Komisi ini belum dibayar.")
     if not (reason or "").strip():
         raise CommissionError("Tulis alasan pembatalan pembayaran.")
-    if BankStatementLine.objects.filter(matched_line__entry__source_type="sales_commission_pay",
-            matched_line__entry__source_id=str(commission.pk), matched_line__entry__superseded=False).exists():
+    if is_matched(entry__source_type="sales_commission_pay",
+            entry__source_id=str(commission.pk), entry__superseded=False):
         raise CommissionError("Pembayaran ini sudah dicocokkan dengan mutasi bank. Batalkan pencocokannya dulu di "
             "Rekonsiliasi bank.")
     held = Withholding.objects.filter(store=commission.store, source_type="sales_commission",

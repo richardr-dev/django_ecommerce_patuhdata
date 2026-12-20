@@ -370,10 +370,18 @@ def import_statement(bank_account, rows):
     return added, duplicates
 
 
+def is_matched(**lookup):
+    """True when a ledger line chosen by ``lookup`` (JournalLine fields, e.g. ``entry=``, ``entry__source_type=``)
+    is matched to a bank statement line, alone or as part of a group (``BankMatchLine``). Every "refused once
+    matched in bank reconciliation" check asks this."""
+    return JournalLine.objects.filter(Q(statement_line__isnull=False) | Q(bank_match__isnull=False),
+        **lookup).exists()
+
+
 def open_ledger_lines(bank_account):
     """Ledger lines on the account no statement line has claimed yet."""
     return (JournalLine.objects.filter(account=bank_account.account, statement_line__isnull=True,
-        entry__superseded=False).exclude(entry__source_type="reversal")
+        bank_match__isnull=True, entry__superseded=False).exclude(entry__source_type="reversal")
         .select_related("entry").order_by("entry__date", "entry_id"))
 
 
@@ -441,7 +449,7 @@ def match_line(statement_line, journal_line, *, actor=None):
         raise BankError("Baris jurnal bukan dari rekening ini.")
     if journal_line.debit - journal_line.credit != statement_line.amount:
         raise BankError("Jumlahnya berbeda dengan mutasi bank.")
-    if BankStatementLine.objects.filter(matched_line=journal_line).exists():
+    if is_matched(pk=journal_line.pk):
         raise BankError("Baris jurnal itu sudah dicocokkan dengan mutasi lain.")
     statement_line.matched_line = journal_line
     statement_line.status = BankStatementLine.MATCHED
@@ -468,7 +476,35 @@ def create_and_match(statement_line, *, account_code, description="", contact=""
 
 
 @transaction.atomic
+def match_group(statement_line, journal_lines, *, actor=None):
+    """One statement line for several ledger lines of this account that add up to it exactly."""
+    from .models import BankMatchLine
+    journal_lines = list(journal_lines)
+    if len(journal_lines) == 1:
+        return match_line(statement_line, journal_lines[0], actor=actor)
+    statement_line = BankStatementLine.objects.select_for_update().get(pk=statement_line.pk)
+    if statement_line.status == BankStatementLine.MATCHED:
+        raise BankError("Mutasi ini sudah dicocokkan.")
+    if not journal_lines or len({j.pk for j in journal_lines}) != len(journal_lines):
+        raise BankError("Pilih baris pembukuan yang berbeda.")
+    if any(j.account_id != statement_line.bank_account.account_id for j in journal_lines):
+        raise BankError("Baris jurnal bukan dari rekening ini.")
+    if sum((j.debit - j.credit for j in journal_lines), Decimal(0)) != statement_line.amount:
+        raise BankError("Jumlah baris pembukuan yang dipilih berbeda dengan mutasi bank.")
+    if is_matched(pk__in=[j.pk for j in journal_lines]):
+        raise BankError("Salah satu baris jurnal sudah dicocokkan dengan mutasi lain.")
+    first, *rest = sorted(journal_lines, key=lambda j: (j.entry.date, j.pk))
+    statement_line.matched_line = first
+    statement_line.status = BankStatementLine.MATCHED
+    statement_line.matched_by, statement_line.matched_at = actor, timezone.now()
+    statement_line.save(update_fields=["matched_line", "status", "matched_by", "matched_at"])
+    BankMatchLine.objects.bulk_create([BankMatchLine(statement_line=statement_line, journal_line=j) for j in rest])
+    return statement_line
+
+
+@transaction.atomic
 def unmatch_line(statement_line):
+    statement_line.extra_lines.all().delete()
     statement_line.matched_line = None
     statement_line.status = BankStatementLine.UNMATCHED
     statement_line.matched_by = statement_line.matched_at = None

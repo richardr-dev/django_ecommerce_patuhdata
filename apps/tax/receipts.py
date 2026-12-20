@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.db.models import Q, Sum
 
+from apps.accounting.bank import is_matched
 from apps.accounting.ledger import (
     CASH,
     CUSTOMER_CREDIT,
@@ -27,7 +28,6 @@ from apps.accounting.ledger import (
     reverse_source,
     unposted,
 )
-from apps.accounting.models import BankStatementLine
 
 from .models import CustomerCredit, CustomerReceipt, Invoice, InvoicePayment
 from .numbering import next_number
@@ -219,8 +219,8 @@ def void_receipt(receipt, *, actor=None):
     if receipt.deposit:
         sources.append(("receipt_deposit", str(receipt.pk)))
     for kind, key in sources:
-        if BankStatementLine.objects.filter(matched_line__entry__source_type=kind,
-                matched_line__entry__source_id=key, matched_line__entry__superseded=False).exists():
+        if is_matched(entry__source_type=kind,
+                entry__source_id=key, entry__superseded=False):
             raise ReceiptError("Penerimaan ini sudah dicocokkan dengan mutasi bank. Batalkan "
                 "pencocokannya dulu di Rekonsiliasi bank.")
     memo = f"Pembatalan penerimaan {receipt.number}"
@@ -271,8 +271,8 @@ def release_to_credit(receipt, *, actor=None):
     if receipt.deposit:
         sources.append(("receipt_deposit", str(receipt.pk)))
     for kind, key in sources:
-        if BankStatementLine.objects.filter(matched_line__entry__source_type=kind,
-                matched_line__entry__source_id=key, matched_line__entry__superseded=False).exists():
+        if is_matched(entry__source_type=kind,
+                entry__source_id=key, entry__superseded=False):
             raise ReceiptError("Penerimaan ini sudah dicocokkan dengan mutasi bank. Batalkan "
                 "pencocokannya dulu di Rekonsiliasi bank.")
     released = sum((payment.amount for payment in payments), Decimal(0))
