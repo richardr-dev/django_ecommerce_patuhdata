@@ -2842,3 +2842,11 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
 .ms-faq summary{cursor:pointer;font-weight:600}
 .ms-faq p{margin:6px 0 0;color:#5b7186}
 @media (max-width:640px){.ms-body{padding:0 16px 16px}.ms-step details>summary{padding:14px 16px}}
+
+/* Baca tagihan otomatis: open goods receipts beside the invoice read */
+.ds-receipts { margin: 18px 0; padding-top: 14px; border-top: 1px solid var(--ds-line, #d6e6f0); }
+.ds-receipts h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.ds-receipt { border: 1px solid var(--ds-line, #d6e6f0); border-radius: 10px; padding: 10px 14px; margin-top: 10px; background: #fff; }
+.ds-receipt > summary { cursor: pointer; }
+.ds-receipt .tbl { margin-top: 10px; }
+.ds-receipts .text-warn { color: #b85d00; font-weight: 600; }

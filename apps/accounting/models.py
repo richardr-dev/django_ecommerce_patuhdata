@@ -1604,3 +1604,23 @@ class DocumentScan(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ScanLineMemory(models.Model):
+    """What a supplier's invoice line turned out to be: the line's text (``customer_match.text_key``) as one
+    supplier writes it, and the catalog item a person picked for it on the review form. The next invoice from
+    that supplier fills the SKU from here (``document_reader.suggest``)."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="+")
+    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name="scan_memories")
+    text_key = models.CharField(max_length=200)
+    product = models.ForeignKey("catalog.Product", on_delete=models.CASCADE, related_name="+")
+    variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.CASCADE, null=True, blank=True,
+        related_name="+")
+    uses = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["supplier", "text_key"], name="unique_scan_memory")]
+
+    def __str__(self):
+        return self.text_key

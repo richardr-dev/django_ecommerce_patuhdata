@@ -18,6 +18,7 @@ from apps.shops.models import Store
 from .models import CreditEntry
 
 MAX_ADD = 100_000
+LOW_MIN = 5
 
 
 class CreditError(ValueError):
@@ -100,8 +101,50 @@ def charge(store, pages, *, actor=None, reference="", note=""):
         if left < pages:
             raise NoCredit(f"Kredit baca dokumen tidak cukup: perlu {pages}, tersisa {max(left, 0)}. "
                 "Hubungi partner Anda untuk menambah kredit.")
-        return CreditEntry.objects.create(store=store, kind="use", amount=-pages, reference=reference[:80],
+        entry = CreditEntry.objects.create(store=store, kind="use", amount=-pages, reference=reference[:80],
             note=note[:200], actor=actor)
+    if left - pages < low_mark(store) <= left:
+        transaction.on_commit(lambda: notify_low(store, left - pages))
+    return entry
+
+
+def low_mark(store):
+    """Below this many credits the owner is told once a month: a fifth of the monthly allowance, at least 5."""
+    return max(LOW_MIN, allowance(store) // 5)
+
+
+def notify_low(store, left):
+    """Email the owner and the support address that credits are running out (once per month,
+    AuditLog ``credits.low_notice``). Never raises."""
+    import logging
+
+    from django.conf import settings
+    from django.core.mail import send_mail
+    from django.urls import reverse
+
+    from apps.shops.models import AuditLog
+    from apps.shops.tenancy import platform_url
+    month = _month()
+    try:
+        if AuditLog.objects.filter(store=store, action="credits.low_notice", details__month=month).exists():
+            return False
+        recipients = sorted({a for a in (store.owner.email, store.support_email) if a})
+        if not recipients:
+            return False
+        link = platform_url(reverse("merchant-document-scans") + f"?store={store.id}")
+        renew = (f"Kuota paket Anda ({allowance(store)} halaman) terisi lagi awal bulan depan. "
+            if allowance(store) else "")
+        body = (f"Halo,\n\nKredit baca tagihan otomatis perusahaan {store.name} tinggal {max(left, 0)} halaman.\n\n"
+            f"{renew}Untuk menambah kredit sekarang, hubungi partner {settings.PLATFORM_NAME} Anda.\n\n"
+            f"Lihat pemakaian kredit:\n{link}\n\n{settings.PLATFORM_NAME}")
+        send_mail(f"{store.name}: kredit baca tagihan tinggal {max(left, 0)}", body, settings.DEFAULT_FROM_EMAIL,
+            recipients)
+        AuditLog.objects.create(store=store, action="credits.low_notice", object_type="Store",
+            object_id=str(store.pk), details={"month": month, "left": left})
+        return True
+    except Exception:  # a mail problem must never stop a read
+        logging.getLogger(__name__).exception("low credit notice failed for store %s", store.pk)
+        return False
 
 
 def refund(entry, *, note="Gagal dibaca"):

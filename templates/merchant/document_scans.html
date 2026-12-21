@@ -11,7 +11,8 @@
   {% if credit.balance > 0 %}
   <form method="post" enctype="multipart/form-data" class="ds-upload">{% csrf_token %}
     <label class="field"><span>Foto atau PDF tagihan</span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" capture="environment" required></label>
-    <p class="dp-help">PDF, JPG, PNG atau WebP, maksimal 10 MB dan {{ max_pages }} halaman. Foto tegak dan terang terbaca paling baik. Dokumen yang sama tidak memakai kredit dua kali.</p>
+    <label class="field"><span>Halaman yang dibaca <em>(opsional, PDF)</em></span><input name="pages" maxlength="30" placeholder="kosong: semua · mis. 1 atau 1-2" inputmode="numeric"></label>
+    <p class="dp-help">PDF, JPG, PNG atau WebP, maksimal 10 MB dan {{ max_pages }} halaman dibaca. Hemat kredit: halaman kosong dilewati otomatis, dan bila halaman berikutnya hanya syarat &amp; ketentuan, tulis halaman tagihannya saja. Foto tegak dan terang terbaca paling baik. Dokumen yang sama tidak memakai kredit dua kali.</p>
     <button class="btn-primary">{% icon "file" %} Baca dokumen</button>
   </form>
   {% else %}

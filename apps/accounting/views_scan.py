@@ -10,7 +10,7 @@ from apps.shops import permissions
 from apps.shops.audit import trail as audit_trail
 
 from . import document_reader, idempotency
-from .models import BILL_CATEGORIES, DocumentScan
+from .models import BILL_CATEGORIES, DocumentScan, GoodsReceipt
 
 LOGIN = "/login/"
 READ_ROLES = permissions.roles("documents.read")
@@ -22,7 +22,8 @@ def merchant_document_scans(request):
     _require_roles(request, store, READ_ROLES)
     if request.method == "POST":
         try:
-            scan = document_reader.read(store, request.FILES.get("file"), actor=request.user)
+            scan = document_reader.read(store, request.FILES.get("file"), actor=request.user,
+                pick=request.POST.get("pages", ""))
         except (document_reader.ReaderError, credits.CreditError) as error:
             messages.error(request, str(error))
             return redirect("merchant-document-scans")
@@ -31,8 +32,10 @@ def merchant_document_scans(request):
         elif scan.created_by_id != request.user.pk or scan.credits == 0:
             messages.info(request, "Dokumen ini sudah pernah dibaca; tidak memakai kredit lagi.")
         else:
-            messages.success(request, f"Terbaca ({scan.pages} halaman, {scan.credits} kredit). Periksa lalu buat "
-                "tagihannya.")
+            blank = (scan.result.get("pages") or {}).get("blank") or []
+            skipped = f" Halaman kosong dilewati: {', '.join(map(str, blank))}." if blank else ""
+            messages.success(request, f"Terbaca ({scan.pages} halaman, {scan.credits} kredit).{skipped} Periksa lalu "
+                "buat tagihannya.")
         return redirect("merchant-document-scan", scan_id=scan.pk)
     return render(request, "merchant/document_scans.html", _merchant_context(request, store,
         credit=credits.summary(store), scans=document_reader.recent(store), max_pages=document_reader.MAX_PAGES))
@@ -60,21 +63,29 @@ def merchant_document_scan(request, scan_id):
             if run.repeat:
                 return redirect("merchant-document-scan", scan_id=scan.pk)
             try:
-                bill = document_reader.make_bill(scan, supplier_name=post.get("supplier", ""),
-                    number=post.get("number", ""), bill_date=post.get("date", ""), due_date=post.get("due_date", ""),
-                    tax=post.get("tax", ""), rows=rows, actor=request.user, receive=post.get("receive") == "1",
-                    cost_category=post.get("category") or "6900")
+                if post.get("receipt"):
+                    receipt = get_object_or_404(GoodsReceipt, store=store, pk=post["receipt"])
+                    bill = document_reader.make_bill_from_receipt(scan, receipt, number=post.get("number", ""),
+                        bill_date=post.get("date", ""), due_date=post.get("due_date", ""), tax=post.get("tax", ""),
+                        rows=rows, actor=request.user)
+                else:
+                    bill = document_reader.make_bill(scan, supplier_name=post.get("supplier", ""),
+                        number=post.get("number", ""), bill_date=post.get("date", ""),
+                        due_date=post.get("due_date", ""), tax=post.get("tax", ""), rows=rows, actor=request.user,
+                        receive=post.get("receive") == "1", cost_category=post.get("category") or "6900")
             except document_reader.ReaderError as problem:
                 error = str(problem)
             else:
                 run.finish(bill.pk)
-                messages.success(request, f"Tagihan {bill.number or ''} dibuat dari dokumen ini.")
+                messages.success(request, f"Tagihan {bill.number or ''} dibuat dari dokumen ini" + (
+                    " untuk penerimaan barangnya (stok tidak bertambah lagi)." if post.get("receipt") else "."))
                 return redirect("merchant-bill-detail", bill_id=bill.pk)
     start = document_reader.suggest(store, scan) if scan.status != "failed" else None
     if post is not None and start is not None:
         start.update({"supplier_name": post.get("supplier", ""), "number": post.get("number", ""),
             "date": post.get("date", ""), "due_date": post.get("due_date", ""), "tax": post.get("tax", ""),
-            "rows": [dict(r, matched=bool(r["sku"])) for r in rows]})
+            "rows": [dict(r, matched=bool(r["sku"])) for r in rows],
+            "receipts": document_reader.open_receipts(store, start["supplier"], rows)})
     return render(request, "merchant/document_scan.html", _merchant_context(request, store, scan=scan,
         start=start, error=error, categories=[c for c in BILL_CATEGORIES if c[0] != "1400"],
         can_bill=permissions.can(request.user, store, "books.edit"), idem_key=idempotency.new_key(),

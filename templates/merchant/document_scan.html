@@ -10,6 +10,7 @@
 <div class="notice ok">Sudah menjadi tagihan <a href="{% url 'merchant-bill-detail' scan.bill_id %}"><b>{{ scan.bill.number|default:"tanpa nomor" }}</b></a> ({{ scan.bill.supplier.name }}, {{ scan.bill.total|rp }}).</div>
 {% endif %}
 {% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
+{% if start.duplicate and not scan.bill %}<div class="notice warn"><b>Mungkin sudah dicatat.</b> {{ start.duplicate.supplier.name }} sudah punya tagihan <a href="{% url 'merchant-bill-detail' start.duplicate.pk %}"><b>{{ start.duplicate.number }}</b></a> ({{ start.duplicate.bill_date|date:"d M Y" }}, {{ start.duplicate.total|rp }}). Periksa dulu sebelum membuat tagihan lagi.</div>{% endif %}
 {% if start and not scan.bill %}
 <form method="post" data-unsaved class="panel">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <h2>Periksa lalu buat tagihan</h2>
@@ -24,13 +25,29 @@
     <label class="field"><span>PPN</span><input name="tax" value="{{ start.tax }}" data-rupiah></label>
   </div>
   <div class="scroll-x"><table class="tbl" id="ds-lines"><thead><tr><th>SKU <em>(barang)</em></th><th>Keterangan</th><th class="num">Jumlah</th><th class="num">Harga satuan</th><th></th></tr></thead><tbody>
-  {% for r in start.rows %}<tr><td data-no-row><input name="sku" value="{{ r.sku }}" maxlength="60" placeholder="kosong: biaya"></td>
+  {% for r in start.rows %}<tr><td data-no-row><input name="sku" value="{{ r.sku }}" maxlength="60" placeholder="kosong: biaya">{% if r.remembered %}<small title="Dipilih saat tagihan supplier ini sebelumnya">diingat dari tagihan lalu</small>{% endif %}</td>
     <td data-no-row><input name="description" value="{{ r.description }}" maxlength="200"></td>
     <td class="num" data-no-row><input name="qty" value="{{ r.qty }}" inputmode="decimal" size="6"></td>
     <td class="num" data-no-row><input name="price" value="{{ r.price }}" inputmode="decimal" size="12"></td>
     <td data-no-row><button type="button" class="btn" data-remove aria-label="Hapus baris">&times;</button></td></tr>{% endfor %}
   </tbody></table></div>
   <p><button type="button" class="btn" id="ds-add">+ Tambah baris</button>{% if start.total %} <span class="dp-help">Total di dokumen: <b>{{ start.total|rp }}</b></span>{% endif %}</p>
+  {% if start.receipts and can_bill %}
+  <section class="ds-receipts">
+    <h3>Penerimaan barang yang belum ditagih dari supplier ini</h3>
+    <p class="dp-help">Bila barangnya sudah diterima lewat Penerimaan barang, buat tagihan untuk penerimaan itu: stok tidak bertambah dua kali, dan jumlah yang ditagih mengikuti yang diterima. Harga diambil dari tagihan ini per SKU; selisihnya dicatat ke Selisih harga pembelian.</p>
+    {% for item in start.receipts %}
+    <details class="ds-receipt"{% if forloop.first and item.matched %} open{% endif %}><summary><b>{{ item.receipt.number|default:"Tanpa nomor" }}</b> · diterima {{ item.receipt.received_on|date:"d M Y" }} · {{ item.receipt.value|rp }} · {% if item.exact %}<span class="pill pill-paid">Cocok</span>{% elif item.matched %}<span class="pill pill-open">{{ item.matched }} dari {{ item.lines|length }} SKU cocok</span>{% else %}<span class="pill pill-void">Tidak ada SKU yang sama</span>{% endif %}</summary>
+      <table class="tbl"><thead><tr><th>SKU</th><th>Barang</th><th class="num">Diterima</th><th class="num">Ditagih</th><th class="num">Harga terima</th><th class="num">Harga tagihan</th></tr></thead><tbody>
+      {% for l in item.lines %}<tr><td>{{ l.sku }}</td><td>{{ l.description }}</td><td class="num">{{ l.received }}</td>
+        <td class="num{% if l.qty_differs %} text-warn{% endif %}">{% if l.invoiced is not None %}{{ l.invoiced|floatformat:"-2" }}{% else %}-{% endif %}</td>
+        <td class="num">{{ l.cost|rp }}</td><td class="num{% if l.price_differs %} text-warn{% endif %}">{% if l.price is not None %}{{ l.price|rp }}{% else %}-{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+      {% if item.extra %}<p class="dp-help">Di tagihan tetapi tidak di penerimaan ini: {{ item.extra|join:", "|upper }}. Baris itu tidak ikut ditagih lewat penerimaan.</p>{% endif %}
+      <p><button class="btn" name="receipt" value="{{ item.receipt.pk }}" data-confirm="Buat tagihan untuk penerimaan {{ item.receipt.number|default:'ini' }}? Jumlah mengikuti yang diterima." data-confirm-tone="neutral" data-confirm-ok="Buat tagihan">Buat tagihan untuk penerimaan ini</button></p>
+    </details>{% endfor %}
+  </section>
+  {% endif %}
   <div class="field-row">
     <label class="field"><span>Akun untuk baris tanpa SKU</span><select name="category">{% for code, label in categories %}<option value="{{ code }}"{% if code == "6900" %} selected{% endif %}>{{ code }} · {{ label }}</option>{% endfor %}</select></label>
     <label class="field"><span>&nbsp;</span><span><input type="checkbox" name="receive" value="1" checked> Barang sudah diterima (masuk stok)</span></label>

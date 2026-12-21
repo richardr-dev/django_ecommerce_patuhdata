@@ -11,7 +11,7 @@ real company's do; nothing writes journal lines directly. Dates follow today, so
 import datetime
 import random
 import secrets
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -222,7 +222,7 @@ def build(*, name="Demo Sport", actor=None, reseller=None, today=None):
 
     # The marketplaces have released most of what is owed; the last weeks are still with them.
     for row in marketplace_costs.owed_by_marketplace(store):
-        amount = (row["owed"] * D("0.7")).quantize(D(1))
+        amount = (row["owed"] * D("0.7")).quantize(D(1), rounding=ROUND_HALF_UP)
         if amount > 0:
             marketplace_costs.receive(store, marketplace=row["code"], amount=amount,
                 date=today - datetime.timedelta(days=3), bank_account=bca, actor=owner)

@@ -22,7 +22,7 @@ from django.db import transaction
 from apps.billing import credits
 from apps.shops.audit import log as audit_log
 
-from .models import Attachment, DocumentScan, Supplier
+from .models import Attachment, DocumentScan, ScanLineMemory, Supplier
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PAGES = 10
@@ -52,8 +52,46 @@ def _bytes(upload):
     return extension, data
 
 
-def pages_of(extension, data):
-    """``[(bytes, kind)]`` one per page, each in a format Textract takes (single-page PDF, PNG or JPEG)."""
+def parse_pick(text, count):
+    """The pages a person chose ("1", "1-2,4"), sorted; ``None`` when left empty (every page)."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    chosen = set()
+    for part in re.split(r"[,;\s]+", text):
+        if not part:
+            continue
+        found = re.fullmatch(r"(\d{1,3})(?:-(\d{1,3}))?", part)
+        if not found:
+            raise ReaderError("Tulis halaman seperti 1 atau 1-2,4.")
+        first, last = int(found[1]), int(found[2] or found[1])
+        if first < 1 or last < first:
+            raise ReaderError("Tulis halaman seperti 1 atau 1-2,4.")
+        chosen.update(range(first, last + 1))
+    pages = sorted(chosen)
+    if pages[-1] > count:
+        raise ReaderError(f"Dokumen ini hanya {count} halaman.")
+    return pages
+
+
+def _blank_pdf_page(page):
+    """A page with no text and no picture (the empty back of a scan, a separator): never sent to the reader."""
+    try:
+        if (page.extract_text() or "").strip():
+            return False
+        resources = page.get("/Resources")
+        resources = resources.get_object() if resources is not None else {}
+        xobjects = resources.get("/XObject") if resources else None
+        xobjects = xobjects.get_object() if xobjects is not None else None
+        return not xobjects
+    except Exception:  # noqa: BLE001 - an odd page is read rather than skipped
+        return False
+
+
+def split_pages(extension, data, pick=""):
+    """``(pages, info)``: ``pages`` = ``[(bytes, kind)]`` one per page to read, each in a format Textract takes
+    (single-page PDF, PNG or JPEG); ``info`` says which page numbers are read and which were skipped as blank.
+    Only the chosen pages (``pick``, PDF only) are read, and a blank PDF page never costs a credit."""
     if extension == "pdf":
         if not data.startswith(b"%PDF"):
             raise ReaderError("File ini bukan PDF yang valid.")
@@ -66,18 +104,26 @@ def pages_of(extension, data):
             raise ReaderError("PDF ini tidak bisa dibuka (rusak atau dikunci kata sandi).") from None
         if count == 0:
             raise ReaderError("PDF ini kosong.")
-        if count > MAX_PAGES:
-            raise ReaderError(f"Paling banyak {MAX_PAGES} halaman per dokumen; pisahkan PDF-nya.")
-        if count == 1:
-            return [(data, "pdf")]
+        chosen = parse_pick(pick, count) or list(range(1, count + 1))
+        read, blank = [], []
+        for number in chosen:
+            (blank if _blank_pdf_page(reader.pages[number - 1]) else read).append(number)
+        if not read:
+            raise ReaderError("Halaman yang dipilih kosong; tidak ada yang dibaca.")
+        if len(read) > MAX_PAGES:
+            raise ReaderError(f"Paling banyak {MAX_PAGES} halaman per dokumen; pilih halamannya atau pisahkan "
+                "PDF-nya.")
+        info = {"read": read, "blank": blank, "of": count}
+        if read == [1] and count == 1:
+            return [(data, "pdf")], info
         out = []
-        for page in reader.pages:
+        for number in read:
             writer = PdfWriter()
-            writer.add_page(page)
+            writer.add_page(reader.pages[number - 1])
             buffer = io.BytesIO()
             writer.write(buffer)
             out.append((buffer.getvalue(), "pdf"))
-        return out
+        return out, info
     from PIL import Image, UnidentifiedImageError
     try:
         image = Image.open(io.BytesIO(data))
@@ -85,11 +131,20 @@ def pages_of(extension, data):
         image = Image.open(io.BytesIO(data))
     except (UnidentifiedImageError, OSError, SyntaxError):
         raise ReaderError("File ini bukan foto yang valid.") from None
+    low, high = image.convert("L").getextrema()
+    if high - low < 12:
+        raise ReaderError("Foto ini tampak kosong. Foto ulang tagihannya.")
+    info = {"read": [1], "blank": [], "of": 1}
     if image.format in ("JPEG", "PNG"):
-        return [(data, image.format.lower())]
+        return [(data, image.format.lower())], info
     buffer = io.BytesIO()
     image.convert("RGB").save(buffer, "PNG")
-    return [(buffer.getvalue(), "png")]
+    return [(buffer.getvalue(), "png")], info
+
+
+def pages_of(extension, data, pick=""):
+    """``[(bytes, kind)]``: the pages ``split_pages`` would send to the reader."""
+    return split_pages(extension, data, pick)[0]
 
 
 # ---------------------------------------------------------------- engine
@@ -263,22 +318,24 @@ def _complete(line):
         qty = (total / price).quantize(Decimal(1), rounding=ROUND_HALF_UP) if total and price else Decimal(1)
     if price is None and total is not None:
         price = (total / qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    line["qty"] = str(qty.quantize(Decimal(1))) if qty == qty.to_integral_value() else str(qty.normalize())
+    line["qty"] = str(qty.quantize(Decimal(1), rounding=ROUND_HALF_UP)) if qty == qty.to_integral_value() else str(qty.normalize())
     line["unit_price"] = str(price) if price is not None else ""
     return line
 
 
 # ---------------------------------------------------------------- reading
 
-def read(store, upload, *, actor=None, source="web"):
-    """Read one document: ``DocumentScan``. Charges one credit per page (refunded on failure); a file already
-    read in this company returns that scan without charging."""
+def read(store, upload, *, actor=None, source="web", pick=""):
+    """Read one document: ``DocumentScan``. Charges one credit per page read (refunded on failure; blank pages
+    and pages not chosen in ``pick`` are never read); the same file with the same pages already read in this
+    company returns that scan without charging."""
     extension, data = _bytes(upload)
-    digest = hashlib.sha256(data).hexdigest()
+    pages, info = split_pages(extension, data, pick)
+    whole = info["read"] + info["blank"] == list(range(1, info["of"] + 1))
+    digest = hashlib.sha256(data if whole else data + f"|pages={info['read']}".encode()).hexdigest()
     earlier = DocumentScan.objects.filter(store=store, sha256=digest, status__in=("done", "billed")).first()
     if earlier is not None:
         return earlier
-    pages = pages_of(extension, data)
     name = upload.name[:160]
     entry = credits.charge(store, len(pages), actor=actor, reference=digest[:16], note=f"Baca {name}"[:200])
     scan = DocumentScan(store=store, name=name, sha256=digest, pages=len(pages), credits=len(pages),
@@ -286,6 +343,10 @@ def read(store, upload, *, actor=None, source="web"):
     scan.file.save(name, ContentFile(data), save=False)
     try:
         scan.result = normalise(_textract_pages(pages))
+        scan.result["pages"] = info
+        for field in scan.result.get("fields", []):  # page numbers of the document, not of the pages sent
+            if 1 <= field.get("page", 1) <= len(info["read"]):
+                field["page"] = info["read"][field["page"] - 1]
     except ReaderError as error:
         credits.refund(entry, note=f"Gagal dibaca: {name}")
         scan.status, scan.error, scan.credits = "failed", str(error)[:300], 0
@@ -325,40 +386,138 @@ def _typed(amount):
         return ""
     value = Decimal(str(amount))
     if value == value.to_integral_value():
-        return str(value.quantize(Decimal(1)))
+        return str(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return str(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)).replace(".", ",")
+
+
+def _key(text):
+    from apps.shops.customer_match import text_key
+    return text_key(text)[:200]
 
 
 def suggest(store, scan):
     """The review form's starting values: supplier, header and one row per line, each matched to a catalog
-    SKU when its code, barcode, alias or name is known; else a cost line."""
+    SKU when its code, barcode or alias is known, or when this supplier's same line was matched before
+    (``ScanLineMemory``), or by product name; else a cost line. Also the bill this supplier already has under
+    the same number (``duplicate``) and the supplier's goods receipts not yet billed (``receipts``)."""
     from apps.catalog.models import Product
 
     from .bill_import import _goods
     result = scan.result or {}
+    supplier = match_supplier(store, result)
     goods = _goods(store)
     names = {p.name.lower(): p for p in Product.objects.filter(store=store, is_active=True).only("name", "sku")}
+    memory = {}
+    if supplier is not None:
+        memory = {m.text_key: m for m in ScanLineMemory.objects.filter(supplier=supplier).select_related(
+            "product", "variant")}
     rows = []
     for line in result.get("lines", []):
         code = (line.get("code") or "").strip()
-        found = goods.get(code.lower()) if code else None
+        description = (line.get("description") or "").strip()
+        found, remembered = (goods.get(code.lower()) if code else None), False
+        if found is None and memory:
+            kept = memory.get(_key(description)) or (memory.get(_key(code)) if code else None)
+            if kept is not None and kept.product.is_active and (kept.variant is None or kept.variant.is_active):
+                found, remembered = (kept.product, kept.variant), True
         if found is None:
-            product = names.get((line.get("description") or "").strip().lower())
+            product = names.get(description.lower())
             found = (product, None) if product else None
         sku = ""
         if found is not None:
             product, variant = found
             sku = variant.sku if variant else product.sku
-        rows.append({"description": line.get("description") or code, "sku": sku, "qty": line.get("qty") or "1",
-            "price": _typed(line.get("unit_price")), "matched": bool(sku)})
+        rows.append({"description": description or code, "sku": sku, "qty": line.get("qty") or "1",
+            "price": _typed(line.get("unit_price")), "matched": bool(sku), "remembered": remembered})
     if not rows and result.get("total"):
         total = Decimal(result["total"]) - (Decimal(result["tax"]) if result.get("tax") else ZERO)
         rows.append({"description": result.get("supplier_name") or "Tagihan", "sku": "", "qty": "1",
-            "price": _typed(total), "matched": False})
-    supplier = match_supplier(store, result)
+            "price": _typed(total), "matched": False, "remembered": False})
+    number = result.get("number", "")
     return {"supplier": supplier, "supplier_name": supplier.name if supplier else result.get("supplier_name", ""),
-        "number": result.get("number", ""), "date": result.get("date", ""), "due_date": result.get("due_date", ""),
-        "tax": _typed(result.get("tax")), "total": result.get("total", ""), "rows": rows}
+        "number": number, "date": result.get("date", ""), "due_date": result.get("due_date", ""),
+        "tax": _typed(result.get("tax")), "total": result.get("total", ""), "rows": rows,
+        "duplicate": duplicate_bill(store, supplier, number, scan=scan),
+        "receipts": open_receipts(store, supplier, rows)}
+
+
+def duplicate_bill(store, supplier, number, *, scan=None):
+    """A live bill of this supplier under the same number (any case): the invoice was probably entered already."""
+    from .models import Bill
+    number = (number or "").strip()
+    if supplier is None or not number:
+        return None
+    bills = Bill.objects.filter(store=store, supplier=supplier, number__iexact=number).exclude(
+        status=Bill.STATUS_VOID)
+    if scan is not None and scan.bill_id:
+        bills = bills.exclude(pk=scan.bill_id)
+    return bills.first()
+
+
+def open_receipts(store, supplier, rows, limit=5):
+    """The supplier's goods receipts not yet billed, best match first: per receipt line what was received
+    and at what cost beside what the invoice says, and the invoice's goods lines the receipt does not hold."""
+    from .models import GoodsReceipt
+    if supplier is None:
+        return []
+    invoiced = {}
+    for row in rows:
+        sku = (row.get("sku") or "").strip().lower()
+        if sku:
+            qty, price = _plain(row.get("qty")), _plain(row.get("price"))
+            seen = invoiced.setdefault(sku, {"qty": ZERO, "price": price})
+            seen["qty"] += qty or ZERO
+    out = []
+    receipts = GoodsReceipt.objects.filter(store=store, supplier=supplier, bill__isnull=True).prefetch_related(
+        "lines__product", "lines__variant").order_by("-received_on")[:20]
+    for receipt in receipts:
+        lines, skus = [], set()
+        for line in receipt.lines.all():
+            sku = (line.variant.sku if line.variant and line.variant.sku else line.product.sku) or ""
+            skus.add(sku.lower())
+            seen = invoiced.get(sku.lower())
+            lines.append({"sku": sku, "description": line.description, "received": line.quantity,
+                "cost": line.unit_cost, "invoiced": seen["qty"] if seen else None,
+                "price": seen["price"] if seen else None,
+                "qty_differs": bool(seen) and seen["qty"] != line.quantity,
+                "price_differs": bool(seen) and seen["price"] is not None and seen["price"] != line.unit_cost})
+        matched = sum(1 for line in lines if line["invoiced"] is not None)
+        extra = [sku for sku in invoiced if sku not in skus]
+        out.append({"receipt": receipt, "lines": lines, "matched": matched, "extra": extra,
+            "exact": matched == len(lines) and not extra and not any(
+                line["qty_differs"] or line["price_differs"] for line in lines)})
+    out.sort(key=lambda item: (-item["matched"], -item["receipt"].received_on.toordinal()))
+    return out[:limit]
+
+
+def _plain(text):
+    """A typed amount or quantity as a number (the bill reader's locale), ``None`` when unreadable."""
+    from .opening_paste import parse_amount
+    try:
+        return parse_amount(str(text or "").strip()) if str(text or "").strip() else None
+    except (ValueError, ArithmeticError):
+        return None
+
+
+def remember(scan, supplier, rows):
+    """Keep each checked line's text → catalog item for this supplier, so its next invoice fills the SKU."""
+    from django.db.models import F
+
+    from .bill_import import _goods
+    goods = None
+    for row in rows:
+        sku, key = (row.get("sku") or "").strip(), _key(row.get("description"))
+        if not sku or not key or key == _key(sku):
+            continue
+        goods = goods if goods is not None else _goods(scan.store)
+        found = goods.get(sku.lower())
+        if found is None:
+            continue
+        product, variant = found
+        memory, made = ScanLineMemory.objects.get_or_create(supplier=supplier, text_key=key,
+            defaults={"store": scan.store, "product": product, "variant": variant})
+        if not made:
+            ScanLineMemory.objects.filter(pk=memory.pk).update(product=product, variant=variant, uses=F("uses") + 1)
 
 
 def _cell(text):
@@ -376,10 +535,7 @@ def make_bill(scan, *, supplier_name, number, bill_date, due_date, tax, rows, ac
     """The checked review form → one bill through ``bill_import`` (goods by SKU, other rows as costs), the
     scanned file attached. ``rows`` = ``[{"sku" or "description", "qty", "price"}]``."""
     from . import bill_import
-    if scan.bill_id and scan.bill.status != scan.bill.STATUS_VOID:
-        raise ReaderError(f"Dokumen ini sudah menjadi tagihan {scan.bill.number or scan.bill.pk}.")
-    if scan.status == "failed":
-        raise ReaderError("Dokumen ini gagal dibaca; unggah ulang.")
+    _ready(scan)
     lines = [row for row in rows if (row.get("sku") or row.get("description") or "").strip()]
     if not lines:
         raise ReaderError("Isi paling sedikit satu baris barang atau biaya.")
@@ -394,16 +550,23 @@ def make_bill(scan, *, supplier_name, number, bill_date, due_date, tax, rows, ac
             cost_category=cost_category)[0]
     except bill_import.BillImportError as error:
         raise ReaderError(str(error)) from error
-    npwp = (scan.result or {}).get("supplier_npwp", "")
+    return _finish(scan, bill, rows, actor)
+
+
+def _finish(scan, bill, rows, actor):
+    """What every bill made from a scan gets: the supplier's empty details filled from the document, the
+    lines remembered, the file attached, the scan marked billed."""
+    result = scan.result or {}
     supplier = bill.supplier
-    changed = [f for f, v in (("npwp", npwp), ("address", (scan.result or {}).get("supplier_address", "")),
-        ("phone", (scan.result or {}).get("supplier_phone", ""))) if v and not getattr(supplier, f)]
-    for field in changed:
-        value = (scan.result or {})[{"npwp": "supplier_npwp", "address": "supplier_address",
-            "phone": "supplier_phone"}[field]]
-        setattr(supplier, field, value[:Supplier._meta.get_field(field).max_length or 500])
+    changed = []
+    for field, key in (("npwp", "supplier_npwp"), ("address", "supplier_address"), ("phone", "supplier_phone")):
+        value = result.get(key, "")
+        if value and not getattr(supplier, field):
+            setattr(supplier, field, value[:Supplier._meta.get_field(field).max_length or 500])
+            changed.append(field)
     if changed:
         supplier.save(update_fields=changed)
+    remember(scan, supplier, rows)
     scan.file.open("rb")
     try:
         Attachment.objects.create(store=scan.store, kind="bill", object_id=str(bill.pk),
@@ -415,6 +578,52 @@ def make_bill(scan, *, supplier_name, number, bill_date, due_date, tax, rows, ac
     scan.save(update_fields=["bill", "status"])
     audit_log(scan.store, actor, "document.billed", bill, scan=scan.pk)
     return bill
+
+
+def _ready(scan):
+    if scan.bill_id and scan.bill.status != scan.bill.STATUS_VOID:
+        raise ReaderError(f"Dokumen ini sudah menjadi tagihan {scan.bill.number or scan.bill.pk}.")
+    if scan.status == "failed":
+        raise ReaderError("Dokumen ini gagal dibaca; unggah ulang.")
+
+
+@transaction.atomic
+def make_bill_from_receipt(scan, receipt, *, number, bill_date, due_date, tax, rows, actor=None):
+    """The checked invoice as the bill of a goods receipt (``receipts.bill_receipt``): the receipt's units are
+    billed at the invoice's price per SKU (a difference goes to Selisih harga pembelian), so no stock moves
+    again and GRNI is cleared."""
+    from .receipts import ReceiptError, bill_receipt
+    _ready(scan)
+    if receipt.store_id != scan.store_id:
+        raise ReaderError("Penerimaan barang tidak ditemukan.")
+    if receipt.bill_id:
+        raise ReaderError("Penerimaan ini sudah ditagih.")
+    day = read_date(bill_date)
+    if day is None:
+        raise ReaderError("Isi tanggal tagihan.")
+    due = read_date(due_date) if due_date else None
+    if due_date and due is None:
+        raise ReaderError("Jatuh tempo tidak terbaca.")
+    taxed = _plain(tax) if str(tax or "").strip() else ZERO
+    if taxed is None or taxed < 0:
+        raise ReaderError("PPN tidak terbaca.")
+    typed = {}
+    for row in rows:
+        sku = (row.get("sku") or "").strip().lower()
+        price = _plain(row.get("price"))
+        if sku and price is not None:
+            typed.setdefault(sku, price)
+    prices = {}
+    for line in receipt.lines.select_related("product", "variant"):
+        sku = (line.variant.sku if line.variant and line.variant.sku else line.product.sku) or ""
+        if sku.lower() in typed:
+            prices[line.pk] = typed[sku.lower()]
+    try:
+        bill = bill_receipt(receipt, number=(number or "").strip()[:40], bill_date=day, due_date=due, tax=taxed,
+            prices=prices, notes="Baca tagihan", actor=actor)
+    except ReceiptError as error:
+        raise ReaderError(str(error)) from error
+    return _finish(scan, bill, rows, actor)
 
 
 def recent(store, limit=30):

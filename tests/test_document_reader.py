@@ -8,12 +8,20 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from PIL import Image
 
 from apps.accounting import document_reader
-from apps.accounting.models import Attachment, Bill, DocumentScan, Supplier
+from apps.accounting.models import (
+    Attachment,
+    Bill,
+    DocumentScan,
+    GoodsReceipt,
+    ScanLineMemory,
+    Supplier,
+)
 from apps.api import keys
 from apps.billing import credits
 from apps.billing.models import CreditEntry, Plan, Subscription
@@ -60,20 +68,33 @@ class FakeTextract:
         return self.reply
 
 
-def png(color="white"):
+def _picture(color="white", mark=0):
+    from PIL import ImageDraw
+    image = Image.new("RGB", (60, 40), color)
+    ImageDraw.Draw(image).rectangle((5 + mark, 5, 30 + mark, 20), fill="black")   # "print" on the page
+    return image
+
+
+def png(color="white", mark=0):
     buffer = io.BytesIO()
-    Image.new("RGB", (60, 40), color).save(buffer, "PNG")
+    _picture(color, mark).save(buffer, "PNG")
     return buffer.getvalue()
 
 
-def pdf(pages):
-    from pypdf import PdfWriter
-    writer = PdfWriter()
-    for _ in range(pages):
+def pdf(pages, blank_after=0, mark=0):
+    """A scanned PDF of ``pages`` printed pages (pictures), then ``blank_after`` empty pages."""
+    from pypdf import PdfReader, PdfWriter
+    buffer = io.BytesIO()
+    first, *rest = [_picture(mark=mark + n) for n in range(pages)]
+    first.save(buffer, "PDF", save_all=True, append_images=rest)
+    if not blank_after:
+        return buffer.getvalue()
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(buffer.getvalue())))
+    for _ in range(blank_after):
         writer.add_blank_page(width=200, height=200)
-    buffer = io.BytesIO()
-    writer.write(buffer)
-    return buffer.getvalue()
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def upload(data=None, name="tagihan.png"):
@@ -255,3 +276,117 @@ class KonsolTests(Base):
             "amount": "100", "reference": "TRF-KONSOL", "note": "Paket 100"})
         self.assertEqual(credits.balance(self.store), 100)
         self.assertTrue(self.store.audit_logs.filter(action="credits.added").exists())
+
+
+class SavingTests(Base):
+    """Credits are only spent on pages that hold an invoice."""
+
+    def test_blank_and_unchosen_pages_cost_nothing(self):
+        credits.add(self.store, 10, reference="TRF-6")
+        scan = document_reader.read(self.store, upload(pdf(2, blank_after=1), "dua.pdf"), actor=self.owner)
+        self.assertEqual((scan.pages, scan.credits, self.fake.calls), (2, 2, 2))
+        self.assertEqual(scan.result["pages"], {"read": [1, 2], "blank": [3], "of": 3})
+        first = document_reader.read(self.store, upload(pdf(3, mark=9), "tiga.pdf"), actor=self.owner, pick="1")
+        self.assertEqual((first.pages, credits.balance(self.store)), (1, 7))
+        same = document_reader.read(self.store, upload(pdf(3, mark=9), "tiga.pdf"), actor=self.owner, pick="1")
+        self.assertEqual((same.pk, credits.balance(self.store)), (first.pk, 7))
+        other = document_reader.read(self.store, upload(pdf(3, mark=9), "tiga.pdf"), actor=self.owner, pick="2-3")
+        self.assertNotEqual(other.pk, first.pk)
+        self.assertEqual((other.pages, credits.balance(self.store)), (2, 5))
+        for bad in ("4", "a", "3-1"):
+            with self.assertRaises(document_reader.ReaderError):
+                document_reader.read(self.store, upload(pdf(3, mark=9), "tiga.pdf"), pick=bad)
+        calls = self.fake.calls
+        with self.assertRaises(document_reader.ReaderError):   # an empty photo is refused before any charge
+            document_reader.read(self.store, upload(self._plain_png()), actor=self.owner)
+        self.assertEqual((self.fake.calls, credits.balance(self.store)), (calls, 5))
+
+    @staticmethod
+    def _plain_png():
+        buffer = io.BytesIO()
+        Image.new("RGB", (60, 40), "white").save(buffer, "PNG")
+        return buffer.getvalue()
+
+    def test_running_low_tells_the_owner_once_a_month(self):
+        self.owner.email = "pemilik@example.invalid"
+        self.owner.save()
+        credits.add(self.store, 6, reference="TRF-7")
+        with self.captureOnCommitCallbacks(execute=True):
+            document_reader.read(self.store, upload(png(mark=1)), actor=self.owner)    # 5 left: not below
+        self.assertEqual(len(mail.outbox), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            document_reader.read(self.store, upload(png(mark=2)), actor=self.owner)    # 4 left
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("tinggal 4", mail.outbox[0].subject)
+        credits.add(self.store, 10, reference="TRF-8")
+        with self.captureOnCommitCallbacks(execute=True):
+            for mark in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
+                document_reader.read(self.store, upload(png(mark=mark)), actor=self.owner)
+        self.assertEqual(len(mail.outbox), 1)                                          # once this month
+
+
+class SupplierTests(Base):
+    """What a person checked on one invoice helps the next: remembered lines, duplicates, goods receipts."""
+
+    def setUp(self):
+        super().setUp()
+        credits.add(self.store, 20, reference="TRF-9")
+        self.web = Client()
+        self.web.force_login(self.owner)
+
+    def _make(self, scan, start, **extra):
+        rows = start["rows"]
+        data = {"idem": f"k-{scan.pk}-{len(extra)}", "supplier": start["supplier_name"], "number": start["number"],
+            "date": start["date"], "due_date": start["due_date"], "tax": start["tax"], "category": "6700",
+            "receive": "1", "sku": [r["sku"] for r in rows], "description": [r["description"] for r in rows],
+            "qty": [r["qty"] for r in rows], "price": [r["price"] for r in rows]}
+        data.update(extra)
+        return self.web.post(f"/books/accounting/baca-tagihan/{scan.pk}/", data)
+
+    def test_a_line_matched_by_hand_is_filled_on_the_next_invoice(self):
+        nameless = {"ExpenseDocuments": [dict(INVOICE["ExpenseDocuments"][0], LineItemGroups=[{"LineItems": [
+            L(item="KTN HITAM 30S /METER", qty="10", unit="100.000", total="1.000.000")]}])]}
+        self.fake.reply = nameless
+        scan = document_reader.read(self.store, upload(png(mark=1)), actor=self.owner)
+        start = document_reader.suggest(self.store, scan)
+        self.assertEqual(start["rows"][0]["sku"], "")
+        start["rows"][0]["sku"] = "KT-01"                         # the person picks the SKU
+        self._make(scan, start)
+        self.assertEqual(ScanLineMemory.objects.get().text_key, "ktn hitam 30s meter")
+        nameless["ExpenseDocuments"][0]["SummaryFields"] = [f for f in INVOICE["ExpenseDocuments"][0]["SummaryFields"]
+            if f["Type"]["Text"] != "INVOICE_RECEIPT_ID"] + [F("INVOICE_RECEIPT_ID", "INV/KJ/1300")]
+        nxt = document_reader.read(self.store, upload(png(mark=2)), actor=self.owner)
+        row = document_reader.suggest(self.store, nxt)["rows"][0]
+        self.assertEqual((row["sku"], row["remembered"]), ("KT-01", True))
+        self.assertContains(self.web.get(f"/books/accounting/baca-tagihan/{nxt.pk}/"), "diingat dari tagihan lalu")
+
+    def test_the_same_supplier_number_is_flagged_before_it_is_entered_twice(self):
+        scan = document_reader.read(self.store, upload(png(mark=1)), actor=self.owner)
+        self._make(scan, document_reader.suggest(self.store, scan))
+        bill = Bill.objects.get(store=self.store)
+        again = document_reader.read(self.store, upload(png(mark=2)), actor=self.owner)   # a second photo of it
+        self.assertEqual(document_reader.suggest(self.store, again)["duplicate"], bill)
+        self.assertContains(self.web.get(f"/books/accounting/baca-tagihan/{again.pk}/"), "Mungkin sudah dicatat")
+
+    def test_an_invoice_for_goods_already_received_bills_the_receipt(self):
+        from apps.accounting.receipts import create_receipt
+        supplier = Supplier.objects.create(store=self.store, name="PT Kain Jaya")
+        receipt = create_receipt(self.store, supplier=supplier, number="SJ-77", received_on=dt.date(2026, 12, 10),
+            lines=[{"sku": "KT-01", "qty": 10, "unit_cost": Decimal(95000)}], actor=self.owner)
+        stock = sum(level.on_hand for level in InventoryLevel.objects.filter(product__sku="KT-01"))
+        scan = document_reader.read(self.store, upload(png(mark=1)), actor=self.owner)
+        start = document_reader.suggest(self.store, scan)
+        found = start["receipts"][0]
+        self.assertEqual((found["receipt"], found["matched"]), (receipt, 1))
+        self.assertTrue(found["lines"][0]["price_differs"])         # received at 95.000, invoiced at 100.000
+        page = self.web.get(f"/books/accounting/baca-tagihan/{scan.pk}/")
+        self.assertContains(page, "Buat tagihan untuk penerimaan ini")
+        reply = self._make(scan, start, receipt=str(receipt.pk))
+        bill = Bill.objects.get(store=self.store)
+        self.assertRedirects(reply, f"/books/accounting/bills/{bill.pk}/", fetch_redirect_response=False)
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.bill, bill)
+        self.assertEqual((bill.subtotal, bill.tax), (Decimal(1000000), Decimal(143000)))   # the units received
+        self.assertEqual(sum(level.on_hand for level in InventoryLevel.objects.filter(product__sku="KT-01")), stock)
+        self.assertTrue(Attachment.objects.filter(store=self.store, kind="bill", object_id=str(bill.pk)).exists())
+        self.assertFalse(GoodsReceipt.objects.filter(store=self.store, bill__isnull=True).exists())

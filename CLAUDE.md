@@ -1938,6 +1938,21 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   NPWP / address / phone filled on the supplier when empty. **API**: data group `dokumen` (not given to older keys):
   `POST documents/read/` (multipart `file`; 201 new, 200 already read, 402 no credit), `GET documents/`, `GET credits/`
   (`apps/api/document_views.py`). **Not yet run against real Textract.**
+  **Second round** (2026-12-21, user: "continue"; tests `SavingTests`, `SupplierTests` in the same file): only
+  pages that hold an invoice cost a credit: `split_pages` skips a PDF page with no text and no picture
+  (`_blank_pdf_page`), refuses an empty photo before any charge, and reads only the chosen pages ("Halaman yang
+  dibaca", `pick` / API `pages`, `parse_pick`: "1", "1-2,4"; the duplicate key then includes the pages;
+  `result["pages"]` = read / blank / of). **Supplier memory** (`ScanLineMemory`, migration `accounting/0053`):
+  each checked line's text (`customer_match.text_key`) → the SKU picked, per supplier (`remember`, in `_finish`);
+  `suggest` fills from it after code / barcode / alias and before the product name ("diingat dari tagihan lalu").
+  `duplicate_bill`: a live bill of that supplier with the same number is shown before booking. `open_receipts`:
+  the supplier's unbilled goods receipts beside the invoice (received vs invoiced qty and price per SKU);
+  "Buat tagihan untuk penerimaan ini" → `make_bill_from_receipt` → `receipts.bill_receipt` with the invoice's
+  price per SKU (qty = received, difference to 5150, no stock moves again). `credits.notify_low` emails the
+  owner and support address once a month when a charge takes the balance below `low_mark` (a fifth of the
+  monthly allowance, at least 5; AuditLog `credits.low_notice`). Starting allowances (migration `billing/0017`,
+  only plans still at 0): pro / pro-khusus 50, business 100, custom 200 pages a month; Starter none (its plan
+  cannot open Pembelian).
 - **Mulai di sini** (2026-12-20, user: "set the onboarding so the client can onboard themselves like maybe the
   tutorial with the indonesian step by step"; `apps/orders/start_guide.py`, `start_views.merchant_start_guide`,
   `/books/mulai/` `merchant-start-guide`, `templates/merchant/start_guide.html`, CSS block "Mulai di sini" `ms-*`;

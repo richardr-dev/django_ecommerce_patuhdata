@@ -58,15 +58,17 @@ class ReadDocumentView(Scoped, APIView):
 
     @extend_schema(tags=["Baca dokumen"], summary="Baca tagihan atau nota (foto/PDF) — memakai kredit",
         description="Kirim `file` (multipart): PDF, JPG, PNG atau WebP, maks. 10 MB dan 10 halaman. Satu halaman "
-            "memakai satu kredit; file yang sama tidak dihitung dua kali. Tidak membukukan apa pun: tagihan dibuat "
+            "memakai satu kredit; halaman kosong dilewati; `pages` (opsional, mis. `1` atau `1-2,4`) membaca halaman itu "
+            "saja; file yang sama tidak dihitung dua kali. Tidak membukukan apa pun: tagihan dibuat "
             "setelah diperiksa di halaman Baca tagihan otomatis.",
         request={"multipart/form-data": {"type": "object", "properties": {"file": {"type": "string",
-            "format": "binary"}}, "required": ["file"]}},
+            "format": "binary"}, "pages": {"type": "string", "example": "1-2"}}, "required": ["file"]}},
         responses={201: DocumentScanSerializer, 200: DocumentScanSerializer, 402: OpenApiTypes.OBJECT})
     def post(self, request):
         before = DocumentScan.objects.filter(store=self.store).count()
         try:
-            scan = document_reader.read(self.store, request.FILES.get("file"), source="api")
+            scan = document_reader.read(self.store, request.FILES.get("file"), source="api",
+                pick=request.data.get("pages", ""))
         except credits.NoCredit as error:
             raise NoCredit(str(error)) from None
         except (document_reader.ReaderError, credits.CreditError) as error:
