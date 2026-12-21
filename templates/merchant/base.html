@@ -116,8 +116,8 @@ window.pdMoney = function (value) {
   </header>
 
   <main class="pd-main">
-    {% if merchant_store.is_demo %}<div class="notice" role="status" style="margin-bottom:14px"><b>Perusahaan demo.</b> Semua data di sini contoh: silakan coba apa saja, pembukuan perusahaan Anda tidak berubah. Mulai dari <a href="{% url 'merchant-recon-center' %}">Pusat rekonsiliasi</a> (tekan Cocokkan otomatis di rekening BCA), <a href="{% url 'merchant-analysis-dashboard' %}">Analisis</a> dan <a href="{% url 'merchant-sales-recon' %}">Rekonsiliasi penjualan</a>.</div>{% endif %}
-    {% if partner_visit %}<div class="notice" role="status" style="margin-bottom:14px"><b>Anda membuka {{ merchant_store.name }} sebagai partner platform.</b> Setiap perubahan tercatat atas nama Anda di riwayat perusahaan ini. <a href="{% url 'platform-company' merchant_store.pk %}#akses" data-no-soft>Kembali ke Konsol partner</a> (tutup akses di sana bila sudah selesai).</div>{% endif %}
+    {% if merchant_store.is_demo %}<div class="notice" role="status" style="margin-bottom:14px"><span><b>Perusahaan demo.</b> Semua data di sini contoh: silakan coba apa saja, pembukuan perusahaan Anda tidak berubah. Mulai dari <a href="{% url 'merchant-recon-center' %}">Pusat rekonsiliasi</a> (tekan Cocokkan otomatis di rekening BCA), <a href="{% url 'merchant-analysis-dashboard' %}">Analisis</a> dan <a href="{% url 'merchant-sales-recon' %}">Rekonsiliasi penjualan</a>.</span></div>{% endif %}
+    {% if partner_visit %}<div class="notice" role="status" style="margin-bottom:14px"><span><b>Anda membuka {{ merchant_store.name }} sebagai partner platform.</b> Setiap perubahan tercatat atas nama Anda di riwayat perusahaan ini. <a href="{% url 'platform-company' merchant_store.pk %}#akses" data-no-soft>Kembali ke Konsol partner</a> (tutup akses di sana bila sudah selesai).</span></div>{% endif %}
     {% if trial and not trial.expired and not trial.paid %}<div class="notice" role="status" style="margin-bottom:14px"><b>Uji coba gratis: {{ trial.days_left }} hari lagi</b> (sampai {{ trial.ends_at|date:"d F Y" }}). Setelah itu fitur terkunci sampai Anda <a href="{% url 'merchant-billing' %}">berlangganan</a>.{% if sales_contact.whatsapp_url %} Butuh bantuan? <a href="{{ sales_contact.whatsapp_url }}" target="_blank" rel="noopener" data-no-soft>Hubungi sales</a>.{% endif %}</div>{% endif %}
     {% if messages %}
     <div class="pd-messages">
@@ -127,7 +127,27 @@ window.pdMoney = function (value) {
     </div>
     {% endif %}
     {% block content %}{% endblock %}
-    {% if setup_widget %}{% include "merchant/_setup_widget.html" with w=setup_widget %}{% endif %}
+    {% if setup_widget_due %}<div id="pd-setup-slot" data-url="{% url 'merchant-setup-widget' %}"></div>
+    <script>
+    (function () {   /* bound to the slot: runs again on every soft navigation, fetches the checklist after the page */
+      var slot = document.getElementById("pd-setup-slot"), day = new Date().toISOString().slice(0, 10);
+      if (!slot) return;
+      try { if (window.localStorage.getItem("pd-setup-hidden") === day) return; } catch (e) {}
+      var url = slot.dataset.url, store = document.body.dataset.store;
+      if (store) url += "?store=" + encodeURIComponent(store);
+      fetch(url, {credentials: "same-origin"}).then(function (r) { return r.ok ? r.text() : ""; }).then(function (html) {
+        if (!html.trim()) return;
+        slot.innerHTML = html;
+        var box = slot.querySelector(".sw");
+        try { if (window.localStorage.getItem("pd-setup-open") === "1") box.open = true; } catch (e) {}
+        box.addEventListener("toggle", function () { try { window.localStorage.setItem("pd-setup-open", box.open ? "1" : "0"); } catch (e) {} });
+        box.querySelector(".sw-hide").addEventListener("click", function () {
+          box.hidden = true; try { window.localStorage.setItem("pd-setup-hidden", day); } catch (e) {}
+        });
+        box.querySelectorAll("[data-tour-start]").forEach(function (b) { b.addEventListener("click", function () { box.open = false; }); });
+      }).catch(function () {});
+    })();
+    </script>{% endif %}
   </main>
 </div>
 

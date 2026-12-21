@@ -2002,7 +2002,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   **Only for new people** (2026-12-21, user: "only check if the user is new"): the tour starts by itself only for an
   account joined in the last `NEW_USER_DAYS` (14; `start_guide.is_new_user`, context `tour_new`, superusers never);
   the floating checklist **Siapkan perusahaan** (`_setup_widget.html`, CSS `sw-*`, bottom right inside `<main>`,
-  context `setup_widget` from `start_guide.setup_widget`: steps with Tunjukkan → its tour, "Sembunyikan hari
+  fetched after the page from `merchant-setup-widget` when `start_guide.setup_widget_due` (no query; it kept the
+  product list under its query cap), built by `start_guide.setup_widget`: steps with Tunjukkan → its tour, "Sembunyikan hari
   ini") shows to the owner and admins of a company younger than `NEW_COMPANY_DAYS` (30) until its main steps are
   done; never on a demo, a partner visit or Mulai di sini itself, and its queries run only for a new company.
   Existing clients (PT Sinar) see neither by themselves; the buttons on Beranda and Mulai di sini still work.

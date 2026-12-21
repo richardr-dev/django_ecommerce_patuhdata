@@ -61,3 +61,19 @@ def merchant_help(request):
         path = "/"
     return render(request, "merchant/_help_panel.html", {"help": page_help.build(request, store, path),
         "merchant_store": store, "tour_new": False})
+
+
+@login_required(login_url="/login/")
+def merchant_setup_widget(request):
+    """The floating "Siapkan perusahaan" checklist, fetched after the page (empty when it should not show)."""
+    from django.http import HttpResponse
+
+    from apps.shops.permissions import role_of
+
+    from .views import _staff_store
+
+    store = _staff_store(request)
+    widget = start_guide.setup_widget(request, store, role_of(request.user, store))
+    if widget is None:
+        return HttpResponse("")
+    return render(request, "merchant/_setup_widget.html", {"w": widget})

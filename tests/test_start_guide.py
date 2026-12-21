@@ -161,20 +161,24 @@ class GuidedTourTests(TestCase):
 
         home = reverse("merchant-dashboard")
         page = self.client.get(home)
-        self.assertContains(page, 'id="pd-setup-widget"')
+        self.assertContains(page, 'id="pd-setup-slot"')
         self.assertContains(page, 'data-tour-auto="intro"')
-        self.assertNotContains(self.client.get(reverse("merchant-start-guide")), 'id="pd-setup-widget"')
+        self.assertNotContains(self.client.get(reverse("merchant-start-guide")), 'id="pd-setup-slot"')
+        widget = self.client.get(reverse("merchant-setup-widget"))   # the checklist, fetched after the page
+        self.assertContains(widget, "Siapkan perusahaan")
+        self.assertContains(widget, 'data-tour-start="profil"')
 
         # An account of last month: no tour by itself (the buttons stay); the company is still new.
         User.objects.filter(pk=self.owner.pk).update(date_joined=timezone.now() - timedelta(days=30))
         page = self.client.get(home)
         self.assertNotContains(page, "data-tour-auto")
         self.assertContains(page, 'data-tour-start="intro"')
-        self.assertContains(page, 'id="pd-setup-widget"')
+        self.assertContains(page, 'id="pd-setup-slot"')
 
         # A company running for more than a month (PT Sinar and every client before this): no checklist either.
         Store.objects.filter(pk=self.store.pk).update(created_at=timezone.now() - timedelta(days=40))
-        self.assertNotContains(self.client.get(home), 'id="pd-setup-widget"')
+        self.assertNotContains(self.client.get(home), 'id="pd-setup-slot"')
+        self.assertEqual(self.client.get(reverse("merchant-setup-widget")).content.strip(), b"")
 
     def test_a_new_warehouse_hand_gets_the_short_tour_but_not_the_setup_checklist(self):
         hand = User.objects.create_user(username="gudang-tur", password="x")
@@ -182,7 +186,7 @@ class GuidedTourTests(TestCase):
         client = Client()
         client.force_login(hand)
         page = client.get(reverse("merchant-stock"))
-        self.assertNotContains(page, 'id="pd-setup-widget"')
+        self.assertNotContains(page, 'id="pd-setup-slot"')
         self.assertTrue(page.context["tour_new"])
 
 

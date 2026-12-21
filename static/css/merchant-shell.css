@@ -2948,3 +2948,6 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
 /* Import problems: every row to fix in one list (setup_views.ImportProblems). */
 .ip-problems { margin: 0; padding-left: 22px; display: grid; gap: 6px; color: #012441; font-size: 13.5px; line-height: 1.45; }
 .ip-problems li::marker { color: #b85d00; font-weight: 700; }
+@media (max-width: 640px) {
+  .pd-help .ph-panel { position: fixed; left: 10px; right: 10px; top: 60px; width: auto; }
+}

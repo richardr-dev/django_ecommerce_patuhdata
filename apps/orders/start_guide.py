@@ -314,16 +314,22 @@ def is_new_user(user):
     return bool(joined and not user.is_superuser and timezone.now() - joined <= timedelta(days=NEW_USER_DAYS))
 
 
-def setup_widget(request, store, real_role):
-    """The floating checklist's figures, or None when it should not show (old company, demo, someone who does not
-    set the company up, a partner's visit, the guide page itself, every main step done). Its queries run only
-    for a new company."""
+def setup_widget_due(request, store, real_role):
+    """Whether the page should load the floating checklist: no query, so every page can ask (the checklist itself
+    is fetched after the page, ``merchant-setup-widget``, so a new company's pages stay as quick as any other)."""
     from datetime import timedelta
 
     from django.utils import timezone
-    if (real_role not in ("owner", "admin") or request.user.is_superuser or getattr(store, "is_demo", False)
-            or timezone.now() - store.created_at > timedelta(days=NEW_COMPANY_DAYS)
-            or request.path == reverse("merchant-start-guide")):
+    return not (store is None or real_role not in ("owner", "admin") or request.user.is_superuser
+                or getattr(store, "is_demo", False)
+                or timezone.now() - store.created_at > timedelta(days=NEW_COMPANY_DAYS)
+                or request.path == reverse("merchant-start-guide"))
+
+
+def setup_widget(request, store, real_role):
+    """The floating checklist's figures, or None when it should not show (old company, demo, someone who does not
+    set the company up, a partner's visit, the guide page itself, every main step done)."""
+    if not setup_widget_due(request, store, real_role):
         return None
     items = steps(request, store)
     required = [s for s in items if not s.optional]

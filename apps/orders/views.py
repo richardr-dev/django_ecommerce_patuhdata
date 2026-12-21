@@ -1054,7 +1054,7 @@ def _onboarding(request, store, real_role):
     """Tours and the setup checklist only for new people and new companies (``start_guide.setup_widget``)."""
     from . import start_guide
     return {"tour_new": start_guide.is_new_user(request.user),
-            "setup_widget": start_guide.setup_widget(request, store, real_role)}
+            "setup_widget_due": start_guide.setup_widget_due(request, store, real_role)}
 
 
 def _partner_visit(user, store):
