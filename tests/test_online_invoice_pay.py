@@ -178,3 +178,16 @@ class XenditPayTests(Base):
         self.notify(link, event="payment_session.expired", session="ps-2")
         link.refresh_from_db()
         self.assertEqual(link.status, "expired")
+
+
+class SettingsTests(Base):
+    def test_bayar_online_waits_for_a_connected_doku_account(self):
+        from apps.integrations.forms import PaymentSettingsForm
+        account = StorePaymentSettings.objects.create(store=self.store)
+        form = PaymentSettingsForm({"gateway": "", "invoice_online_pay": "on"}, instance=account)
+        self.assertFalse(form.is_valid())
+        self.assertIn("Hubungkan akun DOKU dulu", str(form.errors["invoice_online_pay"]))
+        self.assertIn(("doku", "DOKU (disarankan)"), form.fields["gateway"].choices)
+        form = PaymentSettingsForm({"gateway": "doku", "doku_client_id": "BRN-1", "secret_key": "SK",
+            "invoice_online_pay": "on"}, instance=account)
+        self.assertTrue(form.is_valid(), form.errors)

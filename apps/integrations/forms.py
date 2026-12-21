@@ -31,7 +31,8 @@ class PaymentSettingsForm(forms.ModelForm):
             "Kas & bank).",
             "bank_transfer_enabled": "Pembeli transfer langsung ke rekening Anda, lalu Anda "
             "konfirmasi dana masuk di halaman Pesanan.",
-            "gateway": "Hubungkan akun DOKU atau Xendit milik usaha Anda sendiri.",
+            "gateway": "Hubungkan akun DOKU milik usaha Anda sendiri (disarankan); Xendit bila usaha Anda sudah "
+                "memakainya.",
             "use_platform_gateway": "Aktifkan untuk menerima QRIS, virtual account, dan e-wallet "
                 "tanpa mendaftar payment gateway sendiri; matikan kapan saja. Dana diterima PT Patuhdata Solusi "
                 "Nusantara lalu ditransfer ke rekening di atas setelah pesanan diterima pembeli."}
@@ -39,6 +40,8 @@ class PaymentSettingsForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.saved_gateway = self.instance.gateway
+        self.fields["gateway"].choices = [(code, "DOKU (disarankan)" if code == "doku" else label)
+            for code, label in self.fields["gateway"].choices]
 
     def clean_bank_account_number(self):
         number = re.sub(r"[\s.-]", "", self.cleaned_data["bank_account_number"])
@@ -63,6 +66,8 @@ class PaymentSettingsForm(forms.ModelForm):
             self.add_error("secret_key", "DOKU membutuhkan Client ID dan Secret Key.")
         if gateway == "xendit" and not (secret and token):
             self.add_error("secret_key", "Xendit membutuhkan Secret API Key dan token verifikasi webhook.")
+        if data.get("invoice_online_pay") and gateway not in ("doku", "xendit"):
+            self.add_error("invoice_online_pay", "Hubungkan akun DOKU dulu (bagian 2), lalu aktifkan tombol ini.")
         return data
 
     def save(self, commit=True):
