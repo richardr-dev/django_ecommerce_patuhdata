@@ -47,6 +47,14 @@
   {% endfor %}
 </ol>
 
+{% if may_set_ways and not merchant_store.is_demo %}<section class="panel ms-practice">
+  <div class="dp-card-body"><div><h2>Ingin mencoba dulu?</h2>
+    <p>{% if practice %}Perusahaan latihan Anda, <b>{{ practice.name }}</b>, berisi data contoh: coba buat invoice, retur, cocokkan bank, apa saja.{% else %}Buka perusahaan latihan berisi data contoh 75 hari (penjualan marketplace, mitra, pembelian, mutasi bank). Coba apa saja tanpa mengubah pembukuan {{ merchant_store.name }}.{% endif %}</p></div>
+    {% if practice %}<a class="btn" href="{% url 'merchant-dashboard' %}?store={{ practice.pk }}">Buka perusahaan latihan →</a>
+    {% else %}<form method="post" data-confirm="Buat perusahaan latihan dengan data contoh? Butuh sekitar setengah menit." data-confirm-ok="Buat" data-confirm-tone="neutral">{% csrf_token %}<input type="hidden" name="action" value="practice"><button class="btn">Coba dengan data contoh</button></form>{% endif %}
+  </div>
+</section>{% endif %}
+
 <section class="panel">
   <header><div><h2>Pertanyaan yang sering muncul</h2></div></header>
   <div class="dp-card-body ms-faq">{% for q, a in faq %}<details><summary>{{ q }}</summary><p>{{ a }}</p></details>{% endfor %}</div>

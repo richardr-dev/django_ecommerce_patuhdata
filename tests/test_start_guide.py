@@ -262,3 +262,64 @@ class SellingWaysTests(TestCase):
         self.assertEqual(other.post(self.url, {"action": "ways", "way": ["toko"]}).status_code, 403)
         self.store.refresh_from_db()
         self.assertEqual(self.store.selling_ways, [])
+
+
+class HelpPanelTests(TestCase):
+    """Bantuan (2026-12-21): the top bar's "?" explains the page on screen and offers the tour, Mulai di sini and a
+    WhatsApp line to the company's reseller, else the platform's sales number."""
+
+    def setUp(self):
+        done = install(store_name="Toko Bantu", slug="toko-bantu", owner_name="Dewi", owner_phone="081200000094")
+        self.store, self.owner = done["store"], done["owner"]
+        self.client = Client()
+        self.client.force_login(self.owner)
+        self.url = reverse("merchant-help")
+
+    def test_the_panel_explains_the_page_and_its_detail_pages(self):
+        self.assertContains(self.client.get(reverse("merchant-dashboard")), 'id="pd-help"')
+        page = self.client.get(self.url, {"path": reverse("merchant-sales-invoices")})
+        self.assertContains(page, "Invoice penjualan")
+        self.assertContains(page, "Semua penjualan dari setiap channel")
+        self.assertContains(page, 'data-tour-start="intro"')
+        page = self.client.get(self.url, {"path": reverse("merchant-invoice-new")})
+        self.assertContains(page, "Invoice penjualan")          # the form is claimed by its list
+        self.assertContains(self.client.get(self.url, {"path": "/books/tidak-ada/"}), "Mulai di sini")
+        self.assertEqual(self.client.get(self.url, {"path": "javascript:alert(1)"}).status_code, 200)
+
+    def test_whatsapp_goes_to_the_reseller_else_the_platform(self):
+        from apps.shops.models import PlatformSettings, ResellerPartner
+        PlatformSettings.objects.update_or_create(pk=1, defaults={"sales_whatsapp": "0811-1111-111"})
+        page = self.client.get(self.url, {"path": reverse("merchant-stock")})
+        self.assertContains(page, "https://wa.me/628111111111?text=")
+        self.assertContains(page, "Toko%20Bantu")
+        partner = ResellerPartner.objects.create(name="Mitra Jaya", code="mitra-jaya", phone="+62 812 2222 333")
+        self.store.reseller = partner
+        self.store.save(update_fields=["reseller"])
+        page = self.client.get(self.url, {"path": reverse("merchant-stock")})
+        self.assertContains(page, "https://wa.me/628122222333?text=")
+        self.assertContains(page, "Mitra Jaya, partner Anda")
+
+
+class PracticeCompanyTests(TestCase):
+    """Coba dulu dengan data contoh (2026-12-21): one practice company per person, filled with sample data, that
+    never touches their own books."""
+
+    def test_a_practice_company_is_made_once_and_kept_apart(self):
+        from apps.shops.models import Store
+        from apps.tax.models import Invoice
+        done = install(store_name="Toko Latih", slug="toko-latih", owner_name="Eka", owner_phone="081200000095")
+        store, owner = done["store"], done["owner"]
+        client = Client()
+        client.force_login(owner)
+        url = reverse("merchant-start-guide")
+        self.assertContains(client.get(url), "Coba dengan data contoh")
+        response = client.post(url, {"action": "practice"})
+        practice = Store.objects.get(is_demo=True, staff_members__user=owner)
+        self.assertEqual(response.url, f"{reverse('merchant-dashboard')}?store={practice.pk}")
+        self.assertEqual(practice.name, "Latihan Toko Latih")
+        self.assertTrue(Invoice.objects.filter(store=practice).exists())
+        self.assertFalse(Invoice.objects.filter(store=store).exists())
+        client.post(url, {"action": "practice"})
+        self.assertEqual(Store.objects.filter(is_demo=True, staff_members__user=owner).count(), 1)
+        self.assertContains(client.get(url, {"store": store.pk}), "Buka perusahaan latihan")
+        self.assertTrue(AuditLog.objects.filter(store=store, action="store.practice_opened").exists())

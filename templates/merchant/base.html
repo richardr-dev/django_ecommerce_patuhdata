@@ -93,6 +93,10 @@ window.pdMoney = function (value) {
       </form>
       <a class="pd-icon-link" href="{% url 'merchant-portfolio' %}" title="Semua perusahaan" aria-label="Semua perusahaan">{% icon "building" %}</a>
       {% endif %}
+      <details class="pd-help" id="pd-help" data-url="{% url 'merchant-help' %}">
+        <summary aria-label="Bantuan" title="Bantuan untuk halaman ini">{% icon "help" %}</summary>
+        <div class="menu-panel ph-panel" id="pd-help-panel" aria-live="polite"><p class="ph-what">Memuat…</p></div>
+      </details>
       <details class="pd-user">
         <summary aria-label="Akun"><span class="avatar">{{ request.user.username|slice:':1'|upper }}</span></summary>
         <div class="menu-panel">
@@ -112,7 +116,7 @@ window.pdMoney = function (value) {
   </header>
 
   <main class="pd-main">
-    {% if merchant_store.is_demo %}<div class="notice" role="status" style="margin-bottom:14px"><b>Perusahaan demo.</b> Semua data di sini contoh untuk presentasi: silakan coba apa saja. Mulai dari <a href="{% url 'merchant-recon-center' %}">Pusat rekonsiliasi</a> (tekan Cocokkan otomatis di rekening BCA), <a href="{% url 'merchant-analysis-dashboard' %}">Analisis</a> dan <a href="{% url 'merchant-sales-recon' %}">Rekonsiliasi penjualan</a>.</div>{% endif %}
+    {% if merchant_store.is_demo %}<div class="notice" role="status" style="margin-bottom:14px"><b>Perusahaan demo.</b> Semua data di sini contoh: silakan coba apa saja, pembukuan perusahaan Anda tidak berubah. Mulai dari <a href="{% url 'merchant-recon-center' %}">Pusat rekonsiliasi</a> (tekan Cocokkan otomatis di rekening BCA), <a href="{% url 'merchant-analysis-dashboard' %}">Analisis</a> dan <a href="{% url 'merchant-sales-recon' %}">Rekonsiliasi penjualan</a>.</div>{% endif %}
     {% if partner_visit %}<div class="notice" role="status" style="margin-bottom:14px"><b>Anda membuka {{ merchant_store.name }} sebagai partner platform.</b> Setiap perubahan tercatat atas nama Anda di riwayat perusahaan ini. <a href="{% url 'platform-company' merchant_store.pk %}#akses" data-no-soft>Kembali ke Konsol partner</a> (tutup akses di sana bila sudah selesai).</div>{% endif %}
     {% if trial and not trial.expired and not trial.paid %}<div class="notice" role="status" style="margin-bottom:14px"><b>Uji coba gratis: {{ trial.days_left }} hari lagi</b> (sampai {{ trial.ends_at|date:"d F Y" }}). Setelah itu fitur terkunci sampai Anda <a href="{% url 'merchant-billing' %}">berlangganan</a>.{% if sales_contact.whatsapp_url %} Butuh bantuan? <a href="{{ sales_contact.whatsapp_url }}" target="_blank" rel="noopener" data-no-soft>Hubungi sales</a>.{% endif %}</div>{% endif %}
     {% if messages %}
@@ -191,9 +195,30 @@ window.pdMoney = function (value) {
   document.querySelectorAll("[data-open-keys]").forEach(function (el) {
     el.addEventListener("click", function () { document.querySelector(".pd-user").removeAttribute("open"); document.getElementById("pd-keys").showModal(); });
   });
+  // Bantuan: the panel is fetched for the page on screen each time it opens (soft navigation never redraws the
+  // top bar), and closes when one of its actions is used.
+  var help = document.getElementById("pd-help");
+  if (help) {
+    var helpPanel = document.getElementById("pd-help-panel");
+    help.addEventListener("toggle", function () {
+      if (!help.open) return;
+      var url = help.dataset.url + "?path=" + encodeURIComponent(location.pathname);
+      var store = document.body.dataset.store;
+      if (store) url += "&store=" + encodeURIComponent(store);
+      fetch(url, {credentials: "same-origin"}).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+        .then(function (html) { helpPanel.innerHTML = html; })
+        .catch(function () { helpPanel.innerHTML = '<p class="ph-what">Bantuan belum bisa dimuat. Coba lagi.</p>'; });
+    });
+    helpPanel.addEventListener("click", function (event) {
+      var row = event.target.closest(".ph-row");
+      if (!row) return;
+      help.removeAttribute("open");
+      if (row.hasAttribute("data-open-keys")) document.getElementById("pd-keys").showModal();
+    });
+  }
   // Close header menus when clicking elsewhere.
   document.addEventListener("click", function (event) {
-    document.querySelectorAll(".create-menu[open], .pd-user[open]").forEach(function (menu) {
+    document.querySelectorAll(".create-menu[open], .pd-user[open], .pd-help[open]").forEach(function (menu) {
       if (!menu.contains(event.target)) menu.removeAttribute("open");
     });
   });

@@ -2923,3 +2923,24 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
 .ms-way b { display: block; color: #012441; font-size: 14px; }
 .ms-way small { color: #5b7186; font-size: 12.5px; }
 .ms-ways .ms-actions { margin-top: 12px; }
+
+/* Bantuan: the top bar's "?" panel (merchant/_help_panel.html, orders/page_help.py). */
+.pd-help { position: relative; }
+.pd-help > summary { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; color: #0b6fb8; cursor: pointer; list-style: none; }
+.pd-help > summary::-webkit-details-marker { display: none; }
+.pd-help > summary:hover, .pd-help[open] > summary { background: #eaf7fe; }
+.pd-help > summary svg { width: 22px; height: 22px; }
+.pd-help .ph-panel { width: min(340px, calc(100vw - 24px)); padding: 14px; }
+.ph-head small { display: block; color: #5b7186; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+.ph-head strong { display: block; color: #012441; font-size: 15px; }
+.ph-what { margin: 8px 0 0; color: #012441; font-size: 13.5px; line-height: 1.45; }
+.ph-how { margin: 6px 0 0; color: #5b7186; font-size: 13px; line-height: 1.45; }
+.ph-actions { display: grid; gap: 2px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #d6e6f0; }
+.pd-help .ph-row { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: #012441; font: inherit; font-size: 13.5px; text-align: left; text-decoration: none; cursor: pointer; }
+.pd-help .ph-row:hover { background: #eaf7fe; }
+.pd-help .ph-row svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: #0b6fb8; }
+.pd-help .ph-row small { display: block; color: #5b7186; font-size: 12px; }
+.pd-help .ph-wa svg { color: #0d7a3e; }
+.ms-practice .dp-card-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ms-practice h2 { margin: 0; font-size: 16px; font-weight: 700; color: #012441; }
+.ms-practice p { margin: 4px 0 0; max-width: 680px; color: #5b7186; font-size: 13.5px; }

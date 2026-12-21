@@ -1,0 +1,9 @@
+{% load icons %}<div class="ph-head"><small>{{ help.group|default:"Bantuan" }}</small><strong>{{ help.label }}</strong></div>
+{% if help.what %}<p class="ph-what">{{ help.what }}</p>{% if help.how %}<p class="ph-how">{{ help.how }}</p>{% endif %}
+{% else %}<p class="ph-what">Belum ada penjelasan singkat untuk halaman ini. Panduan langkah demi langkah ada di Mulai di sini.</p>{% endif %}
+<div class="ph-actions">
+  <button type="button" class="ph-row" data-tour-start="intro">{% icon "eye" %}<span>Kenali layar<small>Tur singkat menu, pencarian dan Buat baru</small></span></button>
+  {% if not help.on_guide %}<a class="ph-row" href="{{ help.guide }}">{% icon "book" %}<span>Mulai di sini<small>Langkah menyiapkan perusahaan</small></span></a>{% endif %}
+  {% if help.wa %}<a class="ph-row ph-wa" href="{{ help.wa }}" target="_blank" rel="noopener" data-no-soft>{% icon "message" %}<span>Tanya lewat WhatsApp<small>{% if help.wa_name %}{{ help.wa_name }}, partner Anda{% else %}Tim {{ platform_name }}{% endif %}</small></span></a>{% endif %}
+  <button type="button" class="ph-row" data-open-keys>{% icon "command" %}<span>Pintasan keyboard<small>Tekan ? kapan saja</small></span></button>
+</div>

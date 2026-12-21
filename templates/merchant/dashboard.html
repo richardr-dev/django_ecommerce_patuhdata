@@ -1,6 +1,6 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Beranda{% endblock %}{% block content %}
 {% url 'merchant-orders' as todo_orders %}{% url 'merchant-stock' as todo_stock %}{% url 'merchant-engagement' as todo_engagement %}{% url 'merchant-integrations' as todo_integrations %}{% with todo_orders_pending=todo_orders|add:'?status=pending' %}
-{% with sub=subscription_status %}{% if sub %}
+{% with sub=subscription_status %}{% if sub and not merchant_store.is_demo %}
 {% if sub.lapsed %}{% include "merchant/_plan_banner.html" with tone="bad" %}
 {% elif sub.renewal %}{% include "merchant/_plan_banner.html" with tone="renewal" %}
 {% elif sub.trial %}{% include "merchant/_plan_banner.html" with tone="trial" %}

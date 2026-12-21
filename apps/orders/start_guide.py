@@ -380,3 +380,26 @@ def first_use(request, store, key):
             ways.append({"label": label, "url": url})
     return {"icon": icon, "title": title, "text": text, "ways": ways, "tour": tour if tour in TOURS else "",
             "guide": reverse("merchant-start-guide")}
+
+
+# Coba dulu dengan data contoh (2026-12-21, onboarding item 4): a person setting up a new company may open a practice
+# company (``demo_company.build``: 75 days of sample sales, purchases, bank lines) as its admin, to try anything
+# without touching their own books. One per person: pressing again opens the same one. It is ``is_demo``, so it
+# never counts as a client, is never billed and sends no email; they switch back with the company picker.
+def practice_company(user):
+    from apps.shops.models import Store
+    return Store.objects.filter(is_demo=True, staff_members__user=user, staff_members__role="admin").first()
+
+
+def open_practice(store, user):
+    """The person's practice company, made now when they have none. Returns (store, made)."""
+    from apps.shops import demo_company
+    from apps.shops.audit import log
+    from apps.shops.models import StoreStaff
+    existing = practice_company(user)
+    if existing is not None:
+        return existing, False
+    practice = demo_company.build(name=f"Latihan {store.name}"[:60], actor=user, reseller=store.reseller)
+    StoreStaff.objects.create(store=practice, user=user, role="admin")
+    log(store, user, "store.practice_opened", store, practice=practice.name)
+    return practice, True

@@ -2019,6 +2019,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   company has none at all (`start_guide.FIRST_USE`: what the list is for, ways to fill it filtered by plan and menu,
   "Tunjukkan caranya" and Mulai di sini; viewers get no buttons); a filter that matches nothing keeps the page's own
   message. A new list worth it gets an entry in `FIRST_USE` / `_FIRST_USE_MODELS`.
+- **Bantuan and Coba dulu** (2026-12-21, onboarding items 4-6; tests `HelpPanelTests`, `PracticeCompanyTests` in
+  `tests/test_start_guide.py`): the top bar's "?" (`<details id="pd-help">`, script in `base.html`) fetches
+  `merchant-help` `/books/bantuan/?path=` (`orders/page_help.build`, in `sites.SITE_PAGES`) each time it opens: the
+  page named by the sidebar link that claims the path (`_link_for`, so forms and detail pages get their list's help),
+  its text from `PAGE_HELP` (per link label; add one for a new everyday page), Kenali layar (intro tour), Mulai di
+  sini, Pintasan keyboard, and **Tanya lewat WhatsApp** to the company's reseller (`ResellerPartner.phone`) else the
+  platform's sales WhatsApp (`trial.sales_contact`), prefilled with the person, company and page. **Perusahaan
+  latihan**: Mulai di sini's "Coba dengan data contoh" (`settings.manage`, action `practice`,
+  `start_guide.open_practice`, audit `store.practice_opened`) builds one `demo_company` "Latihan <company>" per
+  person with them as admin and opens it; pressing again opens the same one (`practice_company`). Demos show no
+  plan banner on Beranda.
 - **The monthly summary starts on, by email and WhatsApp** (2026-12-20, user chose "owner email defaults" and "by
   WhatsApp too"; test `OwnerSummaryDefaultTests` in `tests/test_start_guide.py`): `provisioning.install` saves an
   `AnalysisDigest` switched on, monthly, to the owner's email and phone. `AnalysisDigest.whatsapp` (migration
