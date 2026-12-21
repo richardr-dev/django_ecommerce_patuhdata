@@ -17,4 +17,4 @@ def merchant_start_guide(request):
         (s for s in steps if not s.done), None)
     return render(request, "merchant/start_guide.html", _merchant_context(request, store, steps=steps,
         done=done, required=len(required), pct=round(done * 100 / max(len(required), 1)), upcoming=upcoming,
-        faq=start_guide.FAQ))
+        faq=start_guide.FAQ, tours=start_guide.TOURS))

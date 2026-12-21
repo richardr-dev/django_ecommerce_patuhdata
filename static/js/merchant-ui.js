@@ -257,6 +257,7 @@
       wireToasts();
       if (window.htmx) window.htmx.process(mainBox);
       progress(false);
+      document.dispatchEvent(new CustomEvent("pd:page"));   // tour.js picks up the new page
     }).catch(function () { progress(false); location.href = url; });
   }
   if (navBox && mainBox && window.fetch && window.DOMParser) {

@@ -471,3 +471,12 @@ def merchant_create_menu(context):
         if items:
             groups.append({"title": title, "items": items})
     return {"groups": groups}
+
+
+@register.simple_tag
+def tour_json():
+    """The guided tours (``start_guide.TOURS``) for ``static/js/tour.js``, safe inside a <script> element."""
+    from django.utils.safestring import mark_safe
+
+    from apps.orders.start_guide import tours_json
+    return mark_safe(tours_json().replace("<", "\\u003c"))

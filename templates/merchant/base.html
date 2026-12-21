@@ -153,6 +153,8 @@ window.pdMoney = function (value) {
   </form>
 </dialog>
 <script src="{% static 'js/merchant-ui.js' %}?v={{ asset_version }}" defer></script>
+<script id="pd-tour-data" type="application/json">{% tour_json %}</script>
+<script src="{% static 'js/tour.js' %}?v={{ asset_version }}" defer></script>
 <script>
 (function () {
   var body = document.body;

@@ -1981,6 +1981,20 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   data; full-books steps hidden for Starter, and every step filtered by the plan (`modules.allows`) and the person's
   menu (`staff_menus.page_visible`); progress bar and FAQ. Linked from Beranda's Siapkan pembukuan, a "Baru mulai?"
   notice on an empty Beranda, and the account menu. A new onboarding step goes in `steps`.
+- **Tur panduan** (2026-12-21, user: "like the guidance step by step with the black transparent with the circling
+  the buttons"; `start_guide.TOURS` (one tour per guide step + `intro`, `_t(route, target, title, text, click=,
+  wrap=, optional=)`), `merchant_nav.tour_json` → `<script id="pd-tour-data">` in `base.html`, `static/js/tour.js`
+  (loaded once outside `<main>`, state in sessionStorage `pd-tour`, `window.pdTour.start(key)`, any
+  `[data-tour-start=key]` button), CSS block "Tur panduan" `pd-tour-*`; tests `GuidedTourTests` in
+  `tests/test_start_guide.py`). The screen goes dark, the field or button is ringed (`.pd-tour-ring` with a 9999px
+  shadow; four transparent shades block clicks elsewhere, so only the ringed element works) and a card says what
+  to do with Lanjut / Kembali / Lewati tur. Off its page a step rings the sidebar link (or "Buka halaman"); a
+  `click` step moves on when the ringed element is pressed; a target inside an open `<dialog>` gets the layer
+  moved into the dialog (a modal makes the rest inert); a missing target shows its card in the middle (`optional`
+  ones are skipped). `merchant-ui.js` dispatches `pd:page` after each soft navigation. Mulai di sini has
+  "Tunjukkan caranya" per step and "Kenali layar"; Beranda's Siapkan pembukuan / "Baru mulai?" carry
+  `data-tour-auto="intro"`, so a new company sees the short tour once per device (`pd-tour-seen-<key>`). When a
+  page's markup changes, keep its tour's selectors working (drive the tour in Chrome: every step should ring).
 - **The monthly summary starts on, by email and WhatsApp** (2026-12-20, user chose "owner email defaults" and "by
   WhatsApp too"; test `OwnerSummaryDefaultTests` in `tests/test_start_guide.py`): `provisioning.install` saves an
   `AnalysisDigest` switched on, monthly, to the owner's email and phone. `AnalysisDigest.whatsapp` (migration

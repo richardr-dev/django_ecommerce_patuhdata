@@ -97,3 +97,50 @@ class OwnerSummaryDefaultTests(TestCase):
             digest.send(phone_only, only)
         with self.assertRaisesMessage(digest.DigestError, "tidak valid"):
             digest.save_settings(phone_only, enabled=True, recipients="", weekday=0, whatsapp="12ab")
+
+
+class GuidedTourTests(TestCase):
+    """Tur panduan (2026-12-21, user: "like the guidance step by step with the black transparent with the circling
+    the buttons"): every guide step has a tour; its pages hold the fields and buttons the tour rings."""
+
+    def setUp(self):
+        done = install(store_name="Toko Tur", slug="toko-tur", owner_name="Ani", owner_phone="081200000092")
+        self.store, self.owner = done["store"], done["owner"]
+        self.client = Client()
+        self.client.force_login(self.owner)
+
+    def test_each_guide_step_has_a_tour_whose_targets_are_on_its_page(self):
+        import json
+        import re
+
+        from apps.orders import start_guide
+
+        page = self.client.get(reverse("merchant-start-guide"))
+        for step in page.context["steps"]:
+            self.assertIn(step.key, start_guide.TOURS, step.key)
+            self.assertContains(page, f'data-tour-start="{step.key}"')
+        data = json.loads(re.search(r'id="pd-tour-data" type="application/json">(.*?)</script>',
+                                    page.content.decode(), re.DOTALL).group(1))
+        self.assertEqual(data["_guide"], reverse("merchant-start-guide"))
+        pages = {}
+        for key, items in start_guide.TOURS.items():
+            for item in items:
+                if item["optional"]:
+                    continue
+                url = reverse(item["route"])
+                if url not in pages:
+                    pages[url] = self.client.get(url).content.decode()
+                    self.assertIn('id="pd-tour-data"', pages[url])
+                html = pages[url]
+                # The ids, names and values the selector relies on are on the page (the browser does the rest).
+                selector = item["target"].split(",")[0]
+                for token in re.findall(r"#([\w-]+)", selector):
+                    self.assertIn(f'id="{token}"', html, f"{key}: #{token} on {url}")
+                for attr, value in re.findall(r"\[([\w-]+)=([\w-]+)\]", selector):
+                    self.assertRegex(html, rf'{attr}="{value}"', f"{key}: [{attr}={value}] on {url}")
+
+    def test_a_new_company_is_offered_the_short_tour_on_beranda(self):
+        page = self.client.get(reverse("merchant-dashboard"))
+        self.assertContains(page, 'data-tour-auto="intro"')
+        self.assertContains(page, 'data-tour-start="intro"')
+        self.assertContains(page, "js/tour.js")

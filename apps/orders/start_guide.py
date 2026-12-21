@@ -139,3 +139,136 @@ FAQ = [
     ("Perlu bantuan?", ("Hubungi partner yang memasang sistem ini untuk Anda. Mereka bisa membuka perusahaan Anda "
      "untuk membantu; setiap perubahan tercatat atas nama mereka.")),
 ]
+
+
+# Tur panduan (2026-12-21, user: "like the guidance step by step with the black transparent with the circling the
+# buttons"): each guide step has a tour that dims the screen, rings the field or button to use and says what to do,
+# page by page (``static/js/tour.js``). A step names its page by route; off that page the tour rings the sidebar
+# link to it (or offers "Buka halaman"). ``target`` is a CSS selector list (the first visible match is ringed; a
+# form field is ringed with its label); ``click`` = the tour moves on when the person presses the ringed element.
+# Missing targets are skipped, so a page change never traps anyone in a tour.
+def _t(route, target, title, text, click=False, wrap="", optional=False):
+    """``optional``: skipped when the page has no such element (e.g. Lokasi with one warehouse); any other missing
+    target shows its card in the middle of the screen."""
+    return {"route": route, "target": target, "title": title, "text": text, "click": click, "wrap": wrap,
+            "optional": optional}
+
+
+TOURS = {
+    "intro": [
+        _t("merchant-dashboard", "#pd-nav", "Menu utama",
+           "Semua halaman ada di menu ini, dikelompokkan seperti program akuntansi: Penjualan, Pembelian, Kas & "
+           "bank, Stok, Akuntansi, Pajak. Menu dimulai ringkas; tekan Tampilkan menu lengkap di bawahnya bila perlu."),
+        _t("merchant-dashboard", "#pd-search-input", "Cari apa saja",
+           "Ketik nama menu, nomor invoice, pelanggan atau produk. Pintasannya: tekan / di keyboard."),
+        _t("merchant-dashboard", ".create-menu > summary", "Buat baru",
+           "Invoice, tagihan supplier, uang masuk dan keluar, retur: semua dokumen baru dimulai dari tombol ini."),
+        _t("merchant-dashboard", ".pd-user > summary", "Akun Anda",
+           "Paket langganan, keamanan akun dan halaman Mulai di sini ada di menu akun ini."),
+        _t("merchant-dashboard", "[data-tour=setup]", "Siapkan pembukuan",
+           "Langkah persiapan dicentang sendiri begitu datanya ada. Ikuti dari atas ke bawah.", optional=True),
+        _t("merchant-start-guide", ".ms-progress", "Mulai di sini",
+           "Halaman ini memandu langkah demi langkah. Tekan Tunjukkan caranya di setiap langkah, dan layar akan "
+           "menunjuk tombol yang perlu ditekan."),
+    ],
+    "profil": [
+        _t("merchant-invoice-style", "#address", "Alamat perusahaan",
+           "Tulis alamat lengkap perusahaan (sesuai NPWP bila ada). Alamat ini tercetak di setiap invoice."),
+        _t("merchant-invoice-style", "label[for=id_invoice_logo]", "Logo",
+           "Tekan untuk mengunggah logo (PNG/JPG/WebP, maks. 2 MB). Belum punya? Lewati: huruf depan nama dipakai."),
+        _t("merchant-invoice-style", "form[enctype] button.btn-primary", "Simpan",
+           "Tekan Simpan tampilan. Contoh invoice di sebelahnya langsung berubah.", click=True),
+    ],
+    "pajak": [
+        _t("merchant-tax", "[name=taxpayer_type]", "Jenis wajib pajak",
+           "Pilih orang pribadi atau badan usaha (PT, CV)."),
+        _t("merchant-tax", "[name=pph_regime]", "Tarif PPh",
+           "PPh Final UMKM 0,5% bila omzet di bawah Rp4,8 miliar setahun dan masih dalam masa berlakunya; "
+           "selain itu tarif umum."),
+        _t("merchant-tax", "[name=is_pkp]", "PKP",
+           "Centang hanya bila perusahaan sudah dikukuhkan sebagai Pengusaha Kena Pajak. PPN lalu dihitung otomatis."),
+        _t("merchant-tax", "[name=npwp]", "NPWP", "Isi NPWP 16 digit (atau NIK untuk orang pribadi)."),
+        _t("merchant-tax", "form.panel[method=post] footer .btn-primary", "Simpan",
+           "Tekan Simpan profil pajak.", click=True),
+    ],
+    "bank": [
+        _t("merchant-bank-accounts", "[data-open=add-account]", "Tambah rekening",
+           "Tekan untuk menambah rekening bank usaha, laci kas, atau e-wallet.", click=True),
+        _t("merchant-bank-accounts", "#add-account [name=name]", "Nama rekening",
+           "Nama yang mudah dikenali, mis. BCA Operasional."),
+        _t("merchant-bank-accounts", "#add-account [name=kind]", "Jenis", "Bank, kas tunai, atau e-wallet."),
+        _t("merchant-bank-accounts", "#add-account [name=account_number]", "Nomor rekening",
+           "Opsional, membantu mencocokkan rekening koran."),
+        _t("merchant-bank-accounts", "#add-account [type=submit]", "Simpan rekening",
+           "Tekan Simpan rekening. Ulangi untuk setiap rekening; saldonya diisi di langkah Saldo awal.", click=True),
+    ],
+    "produk": [
+        _t("merchant-product-import", "a[href*=\"import/template\"]", "Unduh template",
+           "Unduh template Excel. Isi satu baris per SKU: nama, SKU, harga jual, harga pokok, stok. Untuk ukuran "
+           "atau warna, isi kolom sku_induk."),
+        _t("merchant-product-import", "#pi-form [name=file]", "Pilih file", "Pilih file Excel yang sudah diisi."),
+        _t("merchant-product-import", "#pi-form [hx-vals*=preview]", "Periksa dulu",
+           "Tekan Periksa dulu: tidak ada yang tersimpan, Anda melihat baris baru, yang diperbarui dan yang perlu "
+           "diperbaiki."),
+        _t("merchant-product-import", "#pi-form [name=action][value=import]", "Impor",
+           "Semua baris sudah benar? Tekan Impor.", click=True),
+    ],
+    "marketplace": [
+        _t("merchant-channels", "form.panel [name=platform]", "Marketplace", "Pilih Shopee, TikTok Shop, Tokopedia atau Lazada."),
+        _t("merchant-channels", "form.panel [name=name]", "Nama toko", "Tulis nama toko Anda di marketplace itu."),
+        _t("merchant-channels", "form.panel footer .btn-primary", "Hubungkan",
+           "Tekan Hubungkan. Satu toko satu kali; ulangi untuk toko lain.", click=True),
+    ],
+    "saldo": [
+        _t("merchant-opening-balances", "#opening-form [name=date]", "Tanggal mulai",
+           "Hari pertama memakai sistem, biasanya awal bulan."),
+        _t("merchant-opening-balances", "#opening-form .dp-card-body, #opening-form", "Saldo rekening",
+           "Isi saldo setiap rekening bank dan kas pada tanggal itu. Nilai stok dihitung otomatis dari produk."),
+        _t("merchant-opening-balances", "#opening-form .btn-primary", "Catat saldo awal",
+           "Tekan Catat saldo awal.", click=True),
+    ],
+    "jual": [
+        _t("merchant-invoice-new", "#f-name", "Pembeli",
+           "Ketik nama pembeli. Pelanggan yang sudah ada muncul untuk dipilih."),
+        _t("merchant-invoice-new", "#lines-wrap", "Barang",
+           "Ketik nama atau SKU produk, isi jumlah. Harga terisi otomatis. Enter pindah ke baris berikutnya."),
+        _t("merchant-invoice-new", "[name=payment_status]", "Lunas atau tempo",
+           "Lunas bila sudah dibayar (pilih rekening penerimanya), Tempo bila dibayar nanti.", wrap="div"),
+        _t("merchant-invoice-new", ".if-save", "Simpan invoice",
+           "Tekan Simpan invoice. Stok berkurang, penjualan, HPP dan pajaknya tercatat sendiri.", click=True),
+    ],
+    "staf": [
+        _t("merchant-staff", "[name=name]", "Nama staf", "Nama orang yang diundang."),
+        _t("merchant-staff", "[name=contact]", "Email atau WhatsApp", "Dipakai staf untuk masuk."),
+        _t("merchant-staff", "[name=role]", "Peran",
+           "Admin, keuangan, gudang, kasir… Peran menentukan apa yang boleh dilakukan."),
+        _t("merchant-staff", "#st-sites", "Lokasi",
+           "Batasi staf gudang atau cabang ke lokasinya saja. Kosong = semua lokasi.", optional=True),
+        _t("merchant-staff", "form.panel footer .btn-primary", "Undang",
+           "Tekan Undang, lalu kirim link undangannya. Staf membuat kata sandinya sendiri.", click=True),
+    ],
+    "email": [
+        _t("merchant-analysis-overview", "#ringkasan-mingguan [name=enabled]", "Kirim otomatis",
+           "Centang agar ringkasan penjualan dikirim sendiri.", wrap="label"),
+        _t("merchant-analysis-overview", "#ringkasan-mingguan [name=frequency]", "Seberapa sering",
+           "Bulanan: setiap tanggal 1 untuk bulan sebelumnya."),
+        _t("merchant-analysis-overview", "#ringkasan-mingguan [name=recipients]", "Penerima", "Satu email per baris."),
+        _t("merchant-analysis-overview", "#ringkasan-mingguan [value=digest_save]", "Simpan", "Tekan Simpan.", click=True),
+    ],
+}
+
+_TOUR_JSON = None
+
+
+def tours_json():
+    """The tours with each route as its path, as JSON for the page (built once: it only reverses routes)."""
+    global _TOUR_JSON
+    if _TOUR_JSON is None:
+        import json
+        out = {}
+        for key, items in TOURS.items():
+            out[key] = [{**{k: v for k, v in item.items() if k != "route"}, "url": reverse(item["route"])}
+                        for item in items]
+        out["_guide"] = reverse("merchant-start-guide")
+        _TOUR_JSON = json.dumps(out, ensure_ascii=False)
+    return _TOUR_JSON

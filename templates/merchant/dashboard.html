@@ -26,10 +26,10 @@
 </div>
 {% endif %}
 
-{% if not books_setup and not order_count %}<div class="notice" role="status" style="margin-bottom:16px"><b>Baru mulai?</b> Ikuti <a href="{% url 'merchant-start-guide' %}">Mulai di sini</a>: langkah demi langkah dari data perusahaan sampai penjualan pertama.</div>{% endif %}
+{% if not books_setup and not order_count %}<div class="notice" role="status" style="margin-bottom:16px" data-tour-auto="intro"><b>Baru mulai?</b> Ikuti <a href="{% url 'merchant-start-guide' %}">Mulai di sini</a>: langkah demi langkah dari data perusahaan sampai penjualan pertama. <button type="button" class="btn" data-tour-start="intro">Lihat tur singkat</button></div>{% endif %}
 {% if books and books_setup %}
-<section class="panel">
-  <header><div><h2>Siapkan pembukuan</h2><p>Selesaikan langkah ini agar angka di buku besar bisa dipercaya.</p></div><span class="pill pill-info">{{ books_setup_done }} dari {{ books_setup|length }} selesai</span> <a class="btn" href="{% url 'merchant-start-guide' %}">Panduan langkah demi langkah →</a></header>
+<section class="panel" data-tour="setup"{% if books_setup_done < books_setup|length %} data-tour-auto="intro"{% endif %}>
+  <header><div><h2>Siapkan pembukuan</h2><p>Selesaikan langkah ini agar angka di buku besar bisa dipercaya.</p></div><span class="pill pill-info">{{ books_setup_done }} dari {{ books_setup|length }} selesai</span> <button type="button" class="btn" data-tour-start="intro">Tur singkat</button> <a class="btn" href="{% url 'merchant-start-guide' %}">Panduan langkah demi langkah →</a></header>
   <div class="grid gap-1 p-3 md:grid-cols-2">
     {% for step in books_setup %}<a class="flex items-start gap-3 rounded-2xl p-3 hover:bg-blue-50" href="{{ step.url }}"><span class="bb-bubble {% if step.done %}ok{% else %}step{% endif %}" style="flex:none">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><span><b class="block text-sm">{{ step.title }}</b><small class="text-slate-500">{{ step.hint }}</small>{% if not step.done %}<small class="block mt-1 font-semibold text-blue-700">{{ step.action }} →</small>{% endif %}</span></a>{% endfor %}
   </div>

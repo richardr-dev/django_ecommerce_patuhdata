@@ -9,7 +9,8 @@
 <section class="panel ms-progress">
   <header><div><h2>{% if done == required %}Semua langkah utama selesai{% else %}{{ done }} dari {{ required }} langkah utama selesai{% endif %}</h2>
     <p>{% if upcoming %}Berikutnya: <b>{{ upcoming.title }}</b>.{% else %}Pembukuan Anda siap dipakai setiap hari.{% endif %} Langkah bertanda "pilihan" boleh dilewati.</p></div>
-    {% if upcoming %}<a class="btn btn-primary" href="{{ upcoming.url }}">{{ upcoming.action }} →</a>{% endif %}</header>
+    <span class="ms-head-actions"><button type="button" class="btn" data-tour-start="intro">Kenali layar</button>
+    {% if upcoming %}{% if upcoming.key in tours %}<button type="button" class="btn btn-primary" data-tour-start="{{ upcoming.key }}">Tunjukkan caranya: {{ upcoming.title|lower }}</button>{% else %}<a class="btn btn-primary" href="{{ upcoming.url }}">{{ upcoming.action }} →</a>{% endif %}{% endif %}</span></header>
   <div class="dp-card-body"><div class="ms-bar" role="progressbar" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Kemajuan"><i style="width:{{ pct|stringformat:'s' }}%"></i></div></div>
 </section>
 
@@ -26,7 +27,7 @@
         <p class="ms-label">Caranya:</p>
         <ol class="ms-how">{% for line in s.how %}<li>{{ line }}</li>{% endfor %}</ol>
         {% if s.tip %}<p class="notice ms-tip">{{ s.tip }}</p>{% endif %}
-        <div class="ms-actions"><a class="btn{% if not s.done %} btn-primary{% endif %}" href="{{ s.url }}">{% if s.done %}Buka lagi{% else %}{{ s.action }}{% endif %} →</a>
+        <div class="ms-actions">{% if s.key in tours %}<button type="button" class="btn{% if not s.done %} btn-primary{% endif %}" data-tour-start="{{ s.key }}">Tunjukkan caranya</button>{% endif %}<a class="btn" href="{{ s.url }}">{% if s.done %}Buka lagi{% else %}{{ s.action }}{% endif %} →</a>
           {% for label, url in s.links %}<a class="btn" href="{{ url }}">{{ label }}</a>{% endfor %}</div>
       </div>
     </details>
