@@ -322,6 +322,8 @@ class InvoicePayment(models.Model):
     METHOD_QRIS_POS   = "qris_pos"
     # Not money: the balance given up as a bad debt (tax/writeoff.py).
     METHOD_WRITEOFF   = "writeoff"
+    # Paid by the buyer from the invoice link through the company's own gateway (tax/online_pay.py).
+    METHOD_ONLINE     = "online"
     CLEARING_METHODS  = {METHOD_EDC, METHOD_QRIS_POS}
     METHOD_CHOICES = [
         (METHOD_CASH,        "Tunai"),
@@ -334,6 +336,7 @@ class InvoicePayment(models.Model):
         (METHOD_EDC,         "Kartu debit/kredit (EDC)"),
         (METHOD_QRIS_POS,    "QRIS kasir"),
         (METHOD_WRITEOFF,    "Hapus piutang"),
+        (METHOD_ONLINE,      "Pembayaran online"),
     ]
 
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="payments")
@@ -1123,3 +1126,28 @@ class SalesTarget(models.Model):
     class Meta:
         ordering = ["month", "salesperson__name"]
         constraints = [models.UniqueConstraint(fields=["salesperson", "month"], name="unique_sales_target_month")]
+
+
+class InvoicePayLink(models.Model):
+    """One "Bayar online" attempt from the invoice's buyer link (``tax/online_pay.py``): a hosted checkout on the
+    company's own gateway account for the amount due then. Paid → one ``CustomerReceipt`` into the gateway's
+    money account. ``reference`` is the gateway's invoice number and comes back in its notification."""
+    STATUS = [("pending", "Menunggu pembayaran"), ("paid", "Dibayar"), ("expired", "Kedaluwarsa")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="+")
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="pay_links")
+    provider = models.CharField(max_length=20)
+    reference = models.CharField(max_length=40, unique=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    status = models.CharField(max_length=10, choices=STATUS, default="pending")
+    checkout_url = models.URLField(max_length=500, blank=True)
+    receipt = models.ForeignKey("CustomerReceipt", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+")
+    payload = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.reference

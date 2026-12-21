@@ -17,6 +17,7 @@ from . import (
 
 urlpatterns = [
     path("i/<str:token>/", public_views.public_invoice, name="invoice-public"),
+    path("i/<str:token>/bayar/", public_views.public_invoice_pay, name="invoice-public-pay"),
     path("i/<str:token>/konfirmasi/", share_views.public_invoice_confirm, name="invoice-public-confirm"),
     path("q/<str:token>/", share_views.public_quote, name="quote-public"),
     path("q/<str:token>/respond/", share_views.public_quote_respond, name="quote-public-respond"),

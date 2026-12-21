@@ -13,6 +13,7 @@ from apps.billing.services import SUBSCRIPTION_PREFIX, handle_doku_notification
 from apps.orders.access import get_customer_order_or_404
 from apps.orders.models import Order, PaymentEvent, PaymentTransaction
 from apps.orders.services import InvalidOrderTransition, transition_order
+from apps.tax import online_pay
 
 from .models import OutboxEvent, StorePaymentSettings
 from .payments import TEST_INVOICE_PREFIX, doku_signature
@@ -144,6 +145,9 @@ def doku_webhook(request, webhook_key=None):
     # A FAILED notification is therefore acknowledged but must not fail the order.
     if status == "FAILED":
         return JsonResponse({"received": True, "ignored": True})
+    if webhook_key and invoice.startswith(online_pay.PREFIX):   # "Bayar online" on a sales invoice link
+        body, status_code = online_pay.handle_doku(account.store, invoice, request_id, payload)
+        return JsonResponse(body, status=status_code)
     if invoice.startswith(SUBSCRIPTION_PREFIX) and not webhook_key:
         body, status_code = handle_doku_notification(invoice, request_id, payload)
         return JsonResponse(body, status=status_code)

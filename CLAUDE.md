@@ -1953,6 +1953,21 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   monthly allowance, at least 5; AuditLog `credits.low_notice`). Starting allowances (migration `billing/0017`,
   only plans still at 0): pro / pro-khusus 50, business 100, custom 200 pages a month; Starter none (its plan
   cannot open Pembelian).
+- **Bayar online di link invoice** (2026-12-21, user: "continue the development of the business" after comparing
+  with Paper.id; `tax/online_pay.py`, model `InvoicePayLink` (migration `tax/0039`, which also adds
+  `InvoicePayment.METHOD_ONLINE` "Pembayaran online"), switch `StorePaymentSettings.invoice_online_pay` (Pengaturan ›
+  Pembayaran, under the company's own gateway); tests `tests/test_online_invoice_pay.py` with the worked example).
+  The buyer link `/i/<token>/` shows "Bayar Rp… sekarang" when the company's **own** DOKU account is ready and the
+  switch is on (never the platform's account: the money must never pass through Patuhdata, Bank Indonesia rules);
+  POST `/i/<token>/bayar/` (`invoice-public-pay`) opens a DOKU hosted checkout for what is due (whole rupiah up;
+  a pending link for the same amount is reused; reference `PI…` = DOKU's invoice number) and returns to
+  `?bayar=1`, which asks DOKU's status API (`refresh`) in case the notification is late. DOKU's signed notification
+  on the company's keyed webhook (`integrations.views.doku_webhook`, branch for `online_pay.PREFIX`) →
+  `handle_doku` (PaymentEvent per request id) → `settle`: amount must equal the link's; one `receive_payment`
+  receipt, method online, into the "Saldo DOKU" e-wallet money account (made when missing), allocated up to what
+  is still owed, the rest customer credit; audit `invoice.paid_online`. The share and reminder texts say "bayar
+  online" (`sharing._how`). Not built: Xendit for invoices, DOKU's fee booked automatically, a list of pay links
+  on the invoice page. Never run against DOKU sandbox yet.
 - **Mulai di sini** (2026-12-20, user: "set the onboarding so the client can onboard themselves like maybe the
   tutorial with the indonesian step by step"; `apps/orders/start_guide.py`, `start_views.merchant_start_guide`,
   `/books/mulai/` `merchant-start-guide`, `templates/merchant/start_guide.html`, CSS block "Mulai di sini" `ms-*`;

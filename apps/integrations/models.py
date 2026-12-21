@@ -34,6 +34,8 @@ class StorePaymentSettings(models.Model):
     # "DOKU Lakuin": take QRIS / VA / e-wallet through the platform's DOKU account instead of the
     # seller's own; Lakuin holds the money and transfers it to the bank account above.
     use_platform_gateway = models.BooleanField(default=False)
+    # "Bayar online" on the buyer link of a sales invoice, through the company's own DOKU account only.
+    invoice_online_pay = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     @property

@@ -35,6 +35,13 @@ def _rupiah(value):
     return "Rp" + f"{value:,.0f}".replace(",", ".")
 
 
+def _how(invoice):
+    """How the message points at the link: "bayar online" when the link takes payments (``online_pay``)."""
+    from .online_pay import offered
+    return "Rincian dan bayar online (QRIS / VA / e-wallet)" if offered(invoice.store) else \
+        "Rincian dan cara pembayaran"
+
+
 def message_text(invoice, url, amount_due):
     """The text sent with the link: a plain invoice, or a reminder when it is late."""
     today = timezone.localdate()
@@ -45,18 +52,18 @@ def message_text(invoice, url, amount_due):
             f"{invoice.seller_name} sudah kami terima. Bukti invoice: {url}")
     if late:
         return (f"Halo {name}, kami mengingatkan invoice {invoice.number} dari {invoice.seller_name} "
-            f"sebesar {_rupiah(amount_due)} sudah lewat jatuh tempo {late} hari. Rincian dan cara "
-            f"pembayaran: {url} . Terima kasih.")
+            f"sebesar {_rupiah(amount_due)} sudah lewat jatuh tempo {late} hari. {_how(invoice)}: "
+            f"{url} . Terima kasih.")
     due = f", jatuh tempo {tgl(invoice.due_date)}" if invoice.due_date else ""
     return (f"Halo {name}, berikut invoice {invoice.number} dari {invoice.seller_name} sebesar "
-        f"{_rupiah(amount_due)}{due}. Rincian dan cara pembayaran: {url} . Terima kasih.")
+        f"{_rupiah(amount_due)}{due}. {_how(invoice)}: {url} . Terima kasih.")
 
 
 def upcoming_text(invoice, url, amount_due, days):
     """The reminder sent before the due date."""
     return (f"Halo {invoice.buyer_name}, invoice {invoice.number} dari {invoice.seller_name} sebesar "
-        f"{_rupiah(amount_due)} jatuh tempo dalam {days} hari ({tgl(invoice.due_date)}). Rincian dan "
-        f"cara pembayaran: {url} . Terima kasih.")
+        f"{_rupiah(amount_due)} jatuh tempo dalam {days} hari ({tgl(invoice.due_date)}). {_how(invoice)}: "
+        f"{url} . Terima kasih.")
 
 
 # ── quotes: the same idea, a link the buyer answers on ───────────────────────

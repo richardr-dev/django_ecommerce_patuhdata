@@ -17,14 +17,18 @@ class PaymentSettingsForm(forms.ModelForm):
     class Meta:
         model = StorePaymentSettings
         fields = ["bank_transfer_enabled", "bank_name", "bank_account_number", "bank_account_holder",
-            "gateway", "doku_client_id", "use_platform_gateway"]
+            "gateway", "doku_client_id", "use_platform_gateway", "invoice_online_pay"]
         widgets = {"use_platform_gateway": forms.CheckboxInput(attrs={"class": "switch",
             "role": "switch"})}
         labels = {"bank_transfer_enabled": "Terima transfer bank", "bank_name": "Nama bank",
             "bank_account_number": "Nomor rekening", "bank_account_holder": "Nama pemilik rekening",
             "gateway": "Payment gateway", "doku_client_id": "DOKU Client ID",
-            "use_platform_gateway": "Terima pembayaran lewat Patuhdata (PT Patuhdata Solusi Nusantara)"}
-        help_texts = {"bank_transfer_enabled": "Pembeli transfer langsung ke rekening Anda, lalu Anda "
+            "use_platform_gateway": "Terima pembayaran lewat Patuhdata (PT Patuhdata Solusi Nusantara)",
+            "invoice_online_pay": "Tombol \"Bayar online\" di link invoice"}
+        help_texts = {"invoice_online_pay": "Pembeli membayar invoice penjualan dengan QRIS, virtual account atau "
+            "e-wallet langsung dari link invoice, lewat akun DOKU milik usaha Anda. Dana masuk ke akun DOKU Anda "
+            "dan invoice otomatis tercatat lunas (rekening \"Saldo DOKU\" di Kas & bank).",
+            "bank_transfer_enabled": "Pembeli transfer langsung ke rekening Anda, lalu Anda "
             "konfirmasi dana masuk di halaman Pesanan.",
             "gateway": "Hubungkan akun DOKU atau Xendit milik usaha Anda sendiri.",
             "use_platform_gateway": "Aktifkan untuk menerima QRIS, virtual account, dan e-wallet "
