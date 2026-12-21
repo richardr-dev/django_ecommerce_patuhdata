@@ -1995,6 +1995,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   "Tunjukkan caranya" per step and "Kenali layar"; Beranda's Siapkan pembukuan / "Baru mulai?" carry
   `data-tour-auto="intro"`, so a new company sees the short tour once per device (`pd-tour-seen-<key>`). When a
   page's markup changes, keep its tour's selectors working (drive the tour in Chrome: every step should ring).
+  **Only for new people** (2026-12-21, user: "only check if the user is new"): the tour starts by itself only for an
+  account joined in the last `NEW_USER_DAYS` (14; `start_guide.is_new_user`, context `tour_new`, superusers never);
+  the floating checklist **Siapkan perusahaan** (`_setup_widget.html`, CSS `sw-*`, bottom right inside `<main>`,
+  context `setup_widget` from `start_guide.setup_widget`: steps with Tunjukkan → its tour, "Sembunyikan hari
+  ini") shows to the owner and admins of a company younger than `NEW_COMPANY_DAYS` (30) until its main steps are
+  done; never on a demo, a partner visit or Mulai di sini itself, and its queries run only for a new company.
+  Existing clients (PT Sinar) see neither by themselves; the buttons on Beranda and Mulai di sini still work.
 - **The monthly summary starts on, by email and WhatsApp** (2026-12-20, user chose "owner email defaults" and "by
   WhatsApp too"; test `OwnerSummaryDefaultTests` in `tests/test_start_guide.py`): `provisioning.install` saves an
   `AnalysisDigest` switched on, monthly, to the owner's email and phone. `AnalysisDigest.whatsapp` (migration

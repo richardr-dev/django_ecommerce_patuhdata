@@ -272,3 +272,40 @@ def tours_json():
         out["_guide"] = reverse("merchant-start-guide")
         _TOUR_JSON = json.dumps(out, ensure_ascii=False)
     return _TOUR_JSON
+
+
+# Only for people who are new (2026-12-21, user: "only check if the user is new"): the short tour starts by itself
+# for an account made in the last NEW_USER_DAYS, and the "Siapkan perusahaan" checklist follows the owner and
+# admins page to page while the company is younger than NEW_COMPANY_DAYS and its main steps are not done. Older
+# accounts and companies (PT Sinar and every client already running) see neither unless they open Mulai di sini.
+NEW_USER_DAYS = 14
+NEW_COMPANY_DAYS = 30
+
+
+def is_new_user(user):
+    from datetime import timedelta
+
+    from django.utils import timezone
+    joined = getattr(user, "date_joined", None)
+    return bool(joined and not user.is_superuser and timezone.now() - joined <= timedelta(days=NEW_USER_DAYS))
+
+
+def setup_widget(request, store, real_role):
+    """The floating checklist's figures, or None when it should not show (old company, demo, someone who does not
+    set the company up, a partner's visit, the guide page itself, every main step done). Its queries run only
+    for a new company."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+    if (real_role not in ("owner", "admin") or request.user.is_superuser or getattr(store, "is_demo", False)
+            or timezone.now() - store.created_at > timedelta(days=NEW_COMPANY_DAYS)
+            or request.path == reverse("merchant-start-guide")):
+        return None
+    items = steps(request, store)
+    required = [s for s in items if not s.optional]
+    done = sum(1 for s in required if s.done)
+    if not required or done == len(required):
+        return None
+    upcoming = next((s for s in required if not s.done), None)
+    return {"steps": items, "done": done, "required": len(required), "next": upcoming,
+            "pct": round(done * 100 / len(required)), "tours": TOURS}

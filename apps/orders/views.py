@@ -1047,7 +1047,14 @@ def _merchant_context(request, store, **context):
         "pending_customers_count": pending_count,
         "partner_visit": _partner_visit(request.user, store),
         "plan_term": _plan_term(store) if real_role in ("owner", "admin", "manager", "finance") else None,
-        **context}
+        **_onboarding(request, store, real_role), **context}
+
+
+def _onboarding(request, store, real_role):
+    """Tours and the setup checklist only for new people and new companies (``start_guide.setup_widget``)."""
+    from . import start_guide
+    return {"tour_new": start_guide.is_new_user(request.user),
+            "setup_widget": start_guide.setup_widget(request, store, real_role)}
 
 
 def _partner_visit(user, store):

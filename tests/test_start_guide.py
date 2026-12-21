@@ -144,3 +144,36 @@ class GuidedTourTests(TestCase):
         self.assertContains(page, 'data-tour-auto="intro"')
         self.assertContains(page, 'data-tour-start="intro"')
         self.assertContains(page, "js/tour.js")
+
+    def test_only_new_people_and_new_companies_are_guided(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.shops.models import Store
+
+        home = reverse("merchant-dashboard")
+        page = self.client.get(home)
+        self.assertContains(page, 'id="pd-setup-widget"')
+        self.assertContains(page, 'data-tour-auto="intro"')
+        self.assertNotContains(self.client.get(reverse("merchant-start-guide")), 'id="pd-setup-widget"')
+
+        # An account of last month: no tour by itself (the buttons stay); the company is still new.
+        User.objects.filter(pk=self.owner.pk).update(date_joined=timezone.now() - timedelta(days=30))
+        page = self.client.get(home)
+        self.assertNotContains(page, "data-tour-auto")
+        self.assertContains(page, 'data-tour-start="intro"')
+        self.assertContains(page, 'id="pd-setup-widget"')
+
+        # A company running for more than a month (PT Sinar and every client before this): no checklist either.
+        Store.objects.filter(pk=self.store.pk).update(created_at=timezone.now() - timedelta(days=40))
+        self.assertNotContains(self.client.get(home), 'id="pd-setup-widget"')
+
+    def test_a_new_warehouse_hand_gets_the_short_tour_but_not_the_setup_checklist(self):
+        hand = User.objects.create_user(username="gudang-tur", password="x")
+        StoreStaff.objects.create(store=self.store, user=hand, role="warehouse")
+        client = Client()
+        client.force_login(hand)
+        page = client.get(reverse("merchant-stock"))
+        self.assertNotContains(page, 'id="pd-setup-widget"')
+        self.assertTrue(page.context["tour_new"])

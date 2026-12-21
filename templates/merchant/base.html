@@ -123,6 +123,7 @@ window.pdMoney = function (value) {
     </div>
     {% endif %}
     {% block content %}{% endblock %}
+    {% if setup_widget %}{% include "merchant/_setup_widget.html" with w=setup_widget %}{% endif %}
   </main>
 </div>
 

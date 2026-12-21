@@ -1,0 +1,29 @@
+{# "Siapkan perusahaan": follows the owner of a new company page to page until the main steps are done (start_guide.setup_widget). #}
+<details class="sw" id="pd-setup-widget">
+  <summary><span class="sw-ring" style="--p:{{ w.pct|stringformat:'s' }}">{{ w.done }}/{{ w.required }}</span>
+    <span class="sw-title"><b>Siapkan perusahaan</b>{% if w.next %}<small>Berikutnya: {{ w.next.title }}</small>{% endif %}</span></summary>
+  <div class="sw-body">
+    <ol>{% for s in w.steps %}
+      <li class="{% if s.done %}is-done{% elif s == w.next %}is-next{% endif %}">
+        <span class="sw-num" aria-hidden="true">{% if s.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+        <span class="sw-name">{{ s.title }}{% if s.optional %} <em>pilihan</em>{% endif %}</span>
+        {% if not s.done %}{% if s.key in w.tours %}<button type="button" class="sw-go" data-tour-start="{{ s.key }}">Tunjukkan</button>{% else %}<a class="sw-go" href="{{ s.url }}">Buka</a>{% endif %}{% endif %}
+      </li>{% endfor %}</ol>
+    <footer><a href="{% url 'merchant-start-guide' %}">Panduan lengkap</a><button type="button" class="sw-hide">Sembunyikan hari ini</button></footer>
+  </div>
+</details>
+<script>
+(function () {   /* bound to the widget only: this script runs again on every soft navigation */
+  var box = document.getElementById("pd-setup-widget"), day = new Date().toISOString().slice(0, 10);
+  if (!box) return;
+  try {
+    if (window.localStorage.getItem("pd-setup-hidden") === day) { box.hidden = true; return; }
+    if (window.localStorage.getItem("pd-setup-open") === "1") box.open = true;
+  } catch (e) {}
+  box.addEventListener("toggle", function () { try { window.localStorage.setItem("pd-setup-open", box.open ? "1" : "0"); } catch (e) {} });
+  box.querySelector(".sw-hide").addEventListener("click", function () {
+    box.hidden = true; try { window.localStorage.setItem("pd-setup-hidden", day); } catch (e) {}
+  });
+  box.querySelectorAll("[data-tour-start]").forEach(function (b) { b.addEventListener("click", function () { box.open = false; }); });
+})();
+</script>
