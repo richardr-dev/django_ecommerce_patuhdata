@@ -8,6 +8,7 @@ import re
 
 from django.db import transaction
 
+from apps.shops.tabular import RowProblems
 from apps.tax.services import normalize_npwp
 
 from .models import Supplier
@@ -48,29 +49,35 @@ def normalise(row):
 
 def parse(rows):
     parsed, seen_code, seen_name = [], {}, {}
+    problems = []
     for number, row in enumerate((normalise(r) for r in rows), 2):
-        name = (row.get("nama") or "").strip()[:160]
-        if not name:
-            raise ValueError(f"Baris {number}: nama supplier wajib diisi.")
-        code = (row.get("kode_supplier") or "").strip()[:40]
-        for key, seen, label in ((code.lower(), seen_code, f"Kode {code}"), (name.lower(), seen_name, f"Nama {name}")):
-            if key:
-                if key in seen:
-                    raise ValueError(f"Baris {number}: {label} sudah muncul di baris {seen[key]}.")
-                seen[key] = number
         try:
-            npwp = normalize_npwp(row.get("npwp", "") or "")
+            name = (row.get("nama") or "").strip()[:160]
+            if not name:
+                raise ValueError(f"Baris {number}: kolom nama kosong. Isi nama supplier, atau hapus baris ini.")
+            code = (row.get("kode_supplier") or "").strip()[:40]
+            for key, seen, label in ((code.lower(), seen_code, f"Kode {code}"), (name.lower(), seen_name, f"Nama {name}")):
+                if key:
+                    if key in seen:
+                        raise ValueError(f"Baris {number}: {label} sudah muncul di baris {seen[key]}.")
+                    seen[key] = number
+            try:
+                npwp = normalize_npwp(row.get("npwp", "") or "")
+            except ValueError as error:
+                raise ValueError(f"Baris {number}: {error}") from None
+            days = re.sub(r"\D", "", row.get("termin_hari", "") or "")
+            if days and int(days) > 365:
+                raise ValueError(f"Baris {number}: termin_hari paling lama 365 hari.")
+            parsed.append({"number": number, "code": code, "name": name,
+                "contact": (row.get("kontak") or "").strip()[:120],
+                "phone": re.sub(r"[^\d+]", "", row.get("telepon", "") or "")[:30],
+                "email": (row.get("email") or "").strip()[:254], "address": (row.get("alamat") or "").strip(),
+                "npwp": npwp, "payment_terms_days": int(days) if days else None,
+                "notes": (row.get("catatan") or "").strip()})
         except ValueError as error:
-            raise ValueError(f"Baris {number}: {error}") from None
-        days = re.sub(r"\D", "", row.get("termin_hari", "") or "")
-        if days and int(days) > 365:
-            raise ValueError(f"Baris {number}: termin_hari maksimal 365.")
-        parsed.append({"number": number, "code": code, "name": name,
-            "contact": (row.get("kontak") or "").strip()[:120],
-            "phone": re.sub(r"[^\d+]", "", row.get("telepon", "") or "")[:30],
-            "email": (row.get("email") or "").strip()[:254], "address": (row.get("alamat") or "").strip(),
-            "npwp": npwp, "payment_terms_days": int(days) if days else None,
-            "notes": (row.get("catatan") or "").strip()})
+            problems.append(str(error))
+    if problems:
+        raise RowProblems(problems)
     return parsed
 
 

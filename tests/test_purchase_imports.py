@@ -37,7 +37,7 @@ class SupplierImportTests(Base):
         self.assertEqual((supplier.name, supplier.email, supplier.payment_terms_days), ("PT Sumber Kulit Jaya", "a@b.id", 30))
 
     def test_a_row_without_a_name_stops_everything(self):
-        with self.assertRaisesRegex(ValueError, "Baris 3: nama supplier wajib"):
+        with self.assertRaisesRegex(ValueError, "Baris 3: kolom nama kosong"):
             supplier_import.parse([{"nama": "A"}, {"kode_supplier": "V.9"}])
 
 

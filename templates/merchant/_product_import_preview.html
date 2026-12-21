@@ -1,7 +1,7 @@
 {% load books %}<section class="panel">
 {% if error %}
-  <header><div><h2>Periksa file</h2></div></header>
-  <div class="dp-card-body"><div class="notice warn" role="alert">{{ error }}</div></div>
+  <header><div><h2>Periksa file</h2>{% if problems %}<p>{{ problems|length }} baris perlu diperbaiki di file Anda. Belum ada yang disimpan: perbaiki semuanya, simpan file, lalu unggah dan periksa lagi.</p>{% endif %}</div></header>
+  <div class="dp-card-body">{% if problems %}<ol class="ip-problems" role="alert">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ol>{% else %}<div class="notice warn" role="alert">{{ error }}</div>{% endif %}</div>
 {% else %}
   <header><div><h2>Hasil pemeriksaan</h2><p>Kunci: <b>{% if key == "sku" %}SKU{% else %}Nama produk{% endif %}</b>. Belum ada yang disimpan.{% if summary.error %} Perbaiki baris yang ditandai lalu periksa lagi: file ditolak seluruhnya bila ada satu baris salah.{% else %} Tekan "Impor produk" untuk menyimpan.{% endif %}</p></div></header>
   <div class="tiles" style="padding:0 20px">

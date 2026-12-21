@@ -130,3 +130,18 @@ def _rows(table, spans, *, max_rows, merges, numbers):
                 if c < len(headers) and headers[c]:
                     merges.setdefault(headers[c], []).append(covered)
     return headers, rows
+
+
+class RowProblems(ValueError):
+    """Every row of an imported file that cannot be read, so the person fixes them all in one go (2026-12-21,
+    onboarding: imports used to stop at the first bad row and name only that one). The file stays all or nothing;
+    ``problems`` holds one message per row for pages that list them."""
+
+    SHOWN = 8
+
+    def __init__(self, problems):
+        self.problems = list(problems)
+        head = "; ".join(problem.rstrip(".") for problem in self.problems[:self.SHOWN])
+        more = len(self.problems) - self.SHOWN
+        super().__init__(f"{len(self.problems)} baris perlu diperbaiki, file belum disimpan: {head}"
+                         + (f"; dan {more} baris lainnya." if more > 0 else "."))

@@ -2944,3 +2944,7 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
 .ms-practice .dp-card-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .ms-practice h2 { margin: 0; font-size: 16px; font-weight: 700; color: #012441; }
 .ms-practice p { margin: 4px 0 0; max-width: 680px; color: #5b7186; font-size: 13.5px; }
+
+/* Import problems: every row to fix in one list (setup_views.ImportProblems). */
+.ip-problems { margin: 0; padding-left: 22px; display: grid; gap: 6px; color: #012441; font-size: 13.5px; line-height: 1.45; }
+.ip-problems li::marker { color: #b85d00; font-weight: 700; }

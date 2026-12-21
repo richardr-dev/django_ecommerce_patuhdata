@@ -19,6 +19,7 @@ from apps.catalog.models import (
     _lock_store,
 )
 from apps.shops.models import AuditLog, Store
+from apps.shops.tabular import RowProblems
 from apps.shops.tenancy import store_url
 
 from .models import InventoryMovement, ShippingMethod
@@ -156,96 +157,138 @@ def _number(text, kind):
     return int(text) if kind is int else Decimal(text)
 
 
+class ImportProblems(RowProblems):
+    """The product import's list of rows to fix (``tabular.RowProblems``)."""
+
+    def __init__(self, problems):
+        super().__init__(problems)
+        if len(problems) > self.SHOWN:
+            self.args = (self.args[0].rstrip(".") + " (tekan Periksa dulu untuk daftar lengkap).",)
+
+
 def parse_import_rows(rows, *, key="sku"):
     """Validate every row before touching the database, so a bad row fails fast.
 
     ``key`` is what identifies a product: its SKU (the default), or its name (to give products made by hand
     their SKU, or rename nothing and only refresh prices). A blank cell means "keep what the product has";
     a new product needs a name, a SKU and a price."""
-    parsed, seen = [], {}
+    parsed, seen, problems = [], {}, []
     for number, row in enumerate(rows, 2):
-        name, sku = (row.get("name") or "").strip(), (row.get("sku") or "").strip()[:80]
-        parent = (row.get("parent_sku") or "").strip()[:80]
-        # A row whose sku_induk differs from its own SKU is one size of that product: always matched by its SKU.
-        is_variant = bool(parent) and parent.lower() != sku.lower()
-        if is_variant and not sku:
-            raise ValueError(f"Baris {number}: isi sku untuk varian ini (sku_induk {parent}). Setiap warna × ukuran "
-                "punya SKU sendiri.")
-        by_sku = key == "sku" or is_variant
-        ident = sku.lower() if by_sku else name.lower()
-        if not ident:
-            raise ValueError(f"Baris {number}: {'sku' if key == 'sku' else 'name'} wajib diisi "
-                f"(kunci impor: {dict(KEYS)[key]}).")
-        if (by_sku, ident) in seen:
-            raise ValueError(f"Baris {number}: {'SKU ' + sku if by_sku else 'nama ' + name} sudah muncul di "
-                f"baris {seen[(by_sku, ident)]}.")
-        seen[(by_sku, ident)] = number
         try:
-            price = _number(row.get("price"), Decimal)
-            stock = _number(row.get("stock"), int)
-            weight = _number(row.get("weight_grams"), int)
-            cost = _number(row.get("cost_price"), Decimal)
-            dims = [_number(row.get(name), int) for name in ("length_cm", "width_cm", "height_cm")]
-        except (InvalidOperation, ValueError):
-            raise ValueError(f"Baris {number}: price, stock, weight_grams, atau cost_price "
-                "tidak valid.") from None
-        combined = (row.get("dimensions") or "").strip()
-        if combined:
-            parsed_dims = _dimensions(combined)
-            if parsed_dims is None:
-                raise ValueError(f"Baris {number}: dimensi “{combined}” tidak terbaca (pakai P x L x T, mis. 30x20x12).")
-            dims = [dims[i] if dims[i] is not None else parsed_dims[i] for i in range(3)]
-        numbers = [value for value in (price, stock, weight, cost, *dims) if value is not None]
-        if any(not Decimal(value).is_finite() or value < 0 for value in numbers):
-            raise ValueError(f"Baris {number}: angka tidak boleh negatif.")
-        if (price or 0) >= 10 ** 12 or (cost or 0) >= 10 ** 12:
-            raise ValueError(f"Baris {number}: price atau cost_price terlalu besar.")
-        extra = {}
-        for col in SMALL_NUMBERS:
-            text = (row.get(col) or "").strip().removesuffix(".0")
-            if text:
-                if not text.isdigit() or int(text) > 32000:
-                    raise ValueError(f"Baris {number}: {col} “{text}” harus angka bulat.")
-                extra[col] = int(text)
-        for col, words in CHOICE_WORDS.items():
-            text = (row.get(col) or "").strip().lower()
-            if text:
-                if text not in words:
-                    raise ValueError(f"Baris {number}: isi {col} “{row[col]}” tidak dikenali "
-                        f"(pilihan: {', '.join(sorted({w for w in words if w != '-'}))}).")
-                extra[col] = words[text] or None   # None: set back to "none" (kept apart from a blank cell)
-        status = (row.get("is_active") or "").strip().lower()
-        if status:
-            if status not in YES | NO | {"aktif", "nonaktif", "non-aktif", "tidak aktif", "active", "inactive"}:
-                raise ValueError(f"Baris {number}: status “{status}” harus Aktif atau Nonaktif.")
-            extra["is_active"] = status in YES | {"aktif", "active"}
-        insured = (row.get("insurance_required") or "").strip().lower()
-        if insured:
-            if insured not in YES | NO:
-                raise ValueError(f"Baris {number}: wajib asuransi “{insured}” harus Ya atau Tidak.")
-            extra["insurance_required"] = insured in YES
-        for col in URL_FIELDS:
-            link = (row.get(col) or "").strip()
-            if link:
-                if not link.startswith(("http://", "https://")):
-                    raise ValueError(f"Baris {number}: {col} harus berupa link (http…).")
-                extra[col] = link[:300]
-        if extra.get("min_order") is not None and extra.get("max_order") and extra["max_order"] < extra["min_order"]:
-            raise ValueError(f"Baris {number}: maksimal pembelian lebih kecil dari minimal pembelian.")
-        values = {"name": name[:160], "price": price, "weight_grams": weight,
-            "description": (row.get("description") or "").strip(),
-            "image_url": (row.get("image_url") or "").strip()[:200], "cost_price": cost,
-            "length_cm": dims[0], "width_cm": dims[1], "height_cm": dims[2],
-            **{field: (row.get(field) or "").strip()[:160 if field.endswith("category") else 80] for field in TEXT_FIELDS}}
-        parsed.append({"number": number, "sku": sku, "key": sku if key == "sku" else ident, "stock": stock,
-            "parent": parent if parent.lower() != sku.lower() else "", "is_parent": bool(parent) and not is_variant,
-            "varian": " ".join((row.get("color") or "").split())[:80], "size": " ".join((row.get("size") or "").split()
-                ).upper()[:20], "attributes": row.get("attributes") or {},
-            "category": (row.get("category") or "").strip(),
-            # A blank cell keeps what the product already has.
-            "values": {**{field: value for field, value in values.items() if value not in (None, "")},
-                **{field: ("" if value is None else value) for field, value in extra.items()}}})
+            parsed.append(_import_row(number, row, key, seen))
+        except ValueError as error:
+            problems.append(str(error))
+    if problems:
+        raise ImportProblems(problems)
     return parsed
+
+
+# What each number column means, said beside its template title in a message.
+NUMBER_LABELS = {"price": "harga jual", "cost_price": "harga pokok", "stock": "stok", "weight_grams": "berat gram",
+                 "length_cm": "panjang cm", "width_cm": "lebar cm", "height_cm": "tinggi cm"}
+
+
+def _cell_number(row, col, kind, number):
+    """A number cell read as people type it ("55000", "55.000", "Rp 55.000", "55.000,50"); None when empty.
+    Raises a message naming the column, what was there and how to write it."""
+    from apps.channels.parsing import ChannelImportError, parse_amount
+    text = str(row.get(col) or "").strip().removesuffix(".0")
+    if not text:
+        return None
+    label = f"{col} ({NUMBER_LABELS[col]})"
+    try:
+        value = parse_amount(text)
+    except (ChannelImportError, InvalidOperation, ValueError):
+        raise ValueError(f"Baris {number}: {label} “{text}” bukan angka. Tulis angkanya saja, mis. "
+            f"{'55000 atau 55.000' if kind is Decimal else '12'}.") from None
+    if kind is int:
+        if value != value.to_integral_value():
+            raise ValueError(f"Baris {number}: {label} “{text}” harus bilangan bulat, mis. 12.")
+        return int(value)
+    return value
+
+
+def _import_row(number, row, key, seen):
+    """One catalogue row read and checked; raises ValueError naming the row and the column to fix."""
+    name, sku = (row.get("name") or "").strip(), (row.get("sku") or "").strip()[:80]
+    parent = (row.get("parent_sku") or "").strip()[:80]
+    # A row whose sku_induk differs from its own SKU is one size of that product: always matched by its SKU.
+    is_variant = bool(parent) and parent.lower() != sku.lower()
+    if is_variant and not sku:
+        raise ValueError(f"Baris {number}: isi sku untuk varian ini (sku_induk {parent}). Setiap warna × ukuran "
+            "punya SKU sendiri.")
+    by_sku = key == "sku" or is_variant
+    ident = sku.lower() if by_sku else name.lower()
+    if not ident:
+        raise ValueError(f"Baris {number}: kolom {'sku' if key == 'sku' else 'name'} kosong. Isi "
+            f"{'SKU barang' if key == 'sku' else 'nama produk'} (kunci impor: {dict(KEYS)[key]}), atau hapus baris ini "
+            "bila memang kosong.")
+    if (by_sku, ident) in seen:
+        raise ValueError(f"Baris {number}: {'SKU ' + sku if by_sku else 'nama ' + name} sudah muncul di "
+            f"baris {seen[(by_sku, ident)]}.")
+    seen[(by_sku, ident)] = number
+    price = _cell_number(row, "price", Decimal, number)
+    stock = _cell_number(row, "stock", int, number)
+    weight = _cell_number(row, "weight_grams", int, number)
+    cost = _cell_number(row, "cost_price", Decimal, number)
+    dims = [_cell_number(row, name, int, number) for name in ("length_cm", "width_cm", "height_cm")]
+    combined = (row.get("dimensions") or "").strip()
+    if combined:
+        parsed_dims = _dimensions(combined)
+        if parsed_dims is None:
+            raise ValueError(f"Baris {number}: dimensi “{combined}” tidak terbaca (pakai P x L x T, mis. 30x20x12).")
+        dims = [dims[i] if dims[i] is not None else parsed_dims[i] for i in range(3)]
+    numbers = [value for value in (price, stock, weight, cost, *dims) if value is not None]
+    if any(not Decimal(value).is_finite() or value < 0 for value in numbers):
+        raise ValueError(f"Baris {number}: harga, stok, berat dan dimensi tidak boleh minus.")
+    if (price or 0) >= 10 ** 12 or (cost or 0) >= 10 ** 12:
+        raise ValueError(f"Baris {number}: price (harga jual) atau cost_price (harga pokok) terlalu besar; "
+            "periksa jumlah angka nolnya.")
+    extra = {}
+    for col in SMALL_NUMBERS:
+        text = (row.get(col) or "").strip().removesuffix(".0")
+        if text:
+            if not text.isdigit() or int(text) > 32000:
+                raise ValueError(f"Baris {number}: {col} “{text}” harus angka bulat.")
+            extra[col] = int(text)
+    for col, words in CHOICE_WORDS.items():
+        text = (row.get(col) or "").strip().lower()
+        if text:
+            if text not in words:
+                raise ValueError(f"Baris {number}: isi {col} “{row[col]}” tidak dikenali "
+                    f"(pilihan: {', '.join(sorted({w for w in words if w != '-'}))}).")
+            extra[col] = words[text] or None   # None: set back to "none" (kept apart from a blank cell)
+    status = (row.get("is_active") or "").strip().lower()
+    if status:
+        if status not in YES | NO | {"aktif", "nonaktif", "non-aktif", "tidak aktif", "active", "inactive"}:
+            raise ValueError(f"Baris {number}: status “{status}” harus Aktif atau Nonaktif.")
+        extra["is_active"] = status in YES | {"aktif", "active"}
+    insured = (row.get("insurance_required") or "").strip().lower()
+    if insured:
+        if insured not in YES | NO:
+            raise ValueError(f"Baris {number}: wajib asuransi “{insured}” harus Ya atau Tidak.")
+        extra["insurance_required"] = insured in YES
+    for col in URL_FIELDS:
+        link = (row.get(col) or "").strip()
+        if link:
+            if not link.startswith(("http://", "https://")):
+                raise ValueError(f"Baris {number}: {col} harus berupa link (http…).")
+            extra[col] = link[:300]
+    if extra.get("min_order") is not None and extra.get("max_order") and extra["max_order"] < extra["min_order"]:
+        raise ValueError(f"Baris {number}: maksimal pembelian lebih kecil dari minimal pembelian.")
+    values = {"name": name[:160], "price": price, "weight_grams": weight,
+        "description": (row.get("description") or "").strip(),
+        "image_url": (row.get("image_url") or "").strip()[:200], "cost_price": cost,
+        "length_cm": dims[0], "width_cm": dims[1], "height_cm": dims[2],
+        **{field: (row.get(field) or "").strip()[:160 if field.endswith("category") else 80] for field in TEXT_FIELDS}}
+    return {"number": number, "sku": sku, "key": sku if key == "sku" else ident, "stock": stock,
+        "parent": parent if parent.lower() != sku.lower() else "", "is_parent": bool(parent) and not is_variant,
+        "varian": " ".join((row.get("color") or "").split())[:80], "size": " ".join((row.get("size") or "").split()
+            ).upper()[:20], "attributes": row.get("attributes") or {},
+        "category": (row.get("category") or "").strip(),
+        # A blank cell keeps what the product already has.
+        "values": {**{field: value for field, value in values.items() if value not in (None, "")},
+            **{field: ("" if value is None else value) for field, value in extra.items()}}}
 
 
 @dataclass
@@ -832,6 +875,7 @@ def merchant_product_import(request):
         except (UnicodeDecodeError, csv.Error, ValueError) as error:
             if request.POST.get("action") == "preview":
                 context["error"] = str(error)
+                context["problems"] = getattr(error, "problems", None)
                 return render(request, "merchant/_product_import_preview.html", context)
             messages.error(request, str(error))
     return render(request, "merchant/product_import.html", context)

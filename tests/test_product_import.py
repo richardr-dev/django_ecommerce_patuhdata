@@ -64,7 +64,7 @@ class ProductImportKeyTests(TestCase):
     def test_a_new_product_needs_name_sku_and_price(self):
         with self.assertRaisesRegex(ValueError, "produk baru perlu name, sku, dan price"):
             import_products(self.store, parse_import_rows([{"sku": "X-9", "name": "Tanpa harga"}]))
-        with self.assertRaisesRegex(ValueError, "Baris 2: sku wajib diisi"):
+        with self.assertRaisesRegex(ValueError, "Baris 2: kolom sku kosong"):
             parse_import_rows([{"name": "Tanpa SKU", "price": "1"}], key="sku")
 
     def test_two_products_with_the_same_name_ask_for_the_sku_key(self):
@@ -312,3 +312,52 @@ class VariantImportTests(TestCase):
         self.assertEqual(sorted(shoe.variants.values_list("sku", "stock")),
             [("M2601-BLK-41", 10), ("M2601-BLK-42", 8), ("M2601-WHT-41", 5)])
         self.assertEqual(InventoryLevel.objects.get(product__sku="CLN-002").on_hand, 25)
+
+
+class PlainProblemsTests(TestCase):
+    """Clearer mistakes (2026-12-21, onboarding item 7): a file with several bad rows names every one of them in
+    plain words, and prices are read as people type them."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user("pp-owner")
+        self.store = Store.objects.create(owner=self.owner, name="Toko", slug="toko-pp")
+        Warehouse.objects.create(store=self.store, code="MAIN", name="Gudang Utama")
+        self.client = Client()
+        self.client.force_login(self.owner)
+
+    def test_every_bad_row_is_listed_and_typed_prices_are_read(self):
+        from apps.orders.setup_views import ImportProblems
+        rows = parse_import_rows([{"name": "Kaos", "sku": "K1", "price": "Rp 55.000", "cost_price": "30.000,50",
+                                   "stock": "1.200"}])
+        self.assertEqual((rows[0]["values"]["price"], rows[0]["values"]["cost_price"], rows[0]["stock"]),
+                         (D(55000), D("30000.50"), 1200))
+        with self.assertRaises(ImportProblems) as caught:
+            parse_import_rows([{"name": "A", "sku": "A1", "price": "lima puluh"},
+                               {"name": "B", "sku": "", "price": "1000"},
+                               {"name": "C", "sku": "C1", "price": "1000", "stock": "2,5"}])
+        problems = caught.exception.problems
+        self.assertEqual(len(problems), 3)
+        self.assertIn("Baris 2: price (harga jual) “lima puluh” bukan angka", problems[0])
+        self.assertIn("Baris 3: kolom sku kosong", problems[1])
+        self.assertIn("Baris 4: stock (stok) “2,5” harus bilangan bulat", problems[2])
+        page = self.client.post(reverse("merchant-product-import"), {"action": "preview", "key": "sku",
+            "file": csv_file("name,sku,price\nA,A1,lima puluh\nB,,1000\n")})
+        self.assertContains(page, "2 baris perlu diperbaiki di file Anda")
+        self.assertContains(page, "Baris 3: kolom sku kosong")
+        self.assertFalse(Product.objects.filter(store=self.store).exists())
+
+
+class SupplierAndCustomerProblemsTests(TestCase):
+    def test_supplier_and_customer_files_name_every_bad_row(self):
+        from apps.accounting import supplier_import
+        from apps.shops import customer_import
+        from apps.shops.tabular import RowProblems
+        with self.assertRaises(RowProblems) as caught:
+            supplier_import.parse([{"nama": ""}, {"nama": "CV A", "termin_hari": "400"}, {"nama": "CV B"}])
+        self.assertEqual(len(caught.exception.problems), 2)
+        self.assertIn("Baris 2: kolom nama kosong", str(caught.exception))
+        self.assertIn("Baris 3: termin_hari paling lama 365 hari", str(caught.exception))
+        with self.assertRaises(RowProblems) as caught:
+            customer_import.parse([{"nama": "Ani", "batas_kredit": "lima juta"}, {"nama": ""}])
+        self.assertEqual(len(caught.exception.problems), 2)
+        self.assertIn("“lima juta” bukan angka", caught.exception.problems[0])

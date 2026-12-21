@@ -14,6 +14,7 @@ from apps.tax.services import normalize_npwp
 
 from .customer_match import Matcher, phone_key
 from .models import Customer
+from .tabular import RowProblems
 
 COLUMNS = ["nomor_pelanggan", "nama", "perusahaan", "telepon", "email", "alamat", "npwp",
            "termin_hari", "batas_kredit", "tag"]
@@ -61,37 +62,44 @@ def from_accurate(row):
 
 def parse(rows):
     parsed, seen_code, seen_phone = [], {}, {}
+    problems = []
     for number, row in enumerate((from_accurate(r) for r in rows), 2):
-        name = row.get("nama", "").strip()[:120]
-        if not name:
-            raise ValueError(f"Baris {number}: nama wajib diisi.")
-        code = row.get("nomor_pelanggan", "").strip()[:80]
-        phone = re.sub(r"[^\d+]", "", row.get("telepon", ""))[:30]
-        for key, shown, seen, label in ((code, code, seen_code, "Nomor pelanggan"),
-                (phone_key(phone), phone, seen_phone, "Telepon")):
-            if key:
-                if key in seen:
-                    raise ValueError(f"Baris {number}: {label} {shown} sudah muncul di baris {seen[key]}.")
-                seen[key] = number
         try:
-            npwp = normalize_npwp(row.get("npwp", ""))
+            name = row.get("nama", "").strip()[:120]
+            if not name:
+                raise ValueError(f"Baris {number}: kolom nama kosong. Isi nama pelanggan, atau hapus baris ini.")
+            code = row.get("nomor_pelanggan", "").strip()[:80]
+            phone = re.sub(r"[^\d+]", "", row.get("telepon", ""))[:30]
+            for key, shown, seen, label in ((code, code, seen_code, "Nomor pelanggan"),
+                    (phone_key(phone), phone, seen_phone, "Telepon")):
+                if key:
+                    if key in seen:
+                        raise ValueError(f"Baris {number}: {label} {shown} sudah muncul di baris {seen[key]}.")
+                    seen[key] = number
+            try:
+                npwp = normalize_npwp(row.get("npwp", ""))
+            except ValueError as error:
+                raise ValueError(f"Baris {number}: {error}") from None
+            days = row.get("termin_hari", "").strip()
+            days = re.sub(r"\D", "", days)
+            try:
+                limit = _amount(row.get("batas_kredit", ""))
+            except InvalidOperation:
+                raise ValueError(f"Baris {number}: batas_kredit “{row.get('batas_kredit', '')}” bukan angka. Tulis "
+                    "angkanya saja, mis. 5000000 atau 5.000.000.") from None
+            if limit is not None and (limit < 0 or limit >= 10 ** 13):
+                raise ValueError(f"Baris {number}: batas_kredit tidak boleh minus atau sebesar itu.")
+            if days and int(days) > 365:
+                raise ValueError(f"Baris {number}: termin_hari paling lama 365 hari.")
+            parsed.append({"number": number, "code": code, "phone": phone, "name": name,
+                "company_name": row.get("perusahaan", "").strip()[:160], "email": row.get("email", "").strip()[:254],
+                "address": row.get("alamat", "").strip(), "npwp": npwp,
+                "payment_terms_days": int(days) if days else None, "credit_limit": limit,
+                "tags": row.get("tag", "").strip()[:300]})
         except ValueError as error:
-            raise ValueError(f"Baris {number}: {error}") from None
-        days = row.get("termin_hari", "").strip()
-        days = re.sub(r"\D", "", days)
-        try:
-            limit = _amount(row.get("batas_kredit", ""))
-        except InvalidOperation:
-            raise ValueError(f"Baris {number}: batas_kredit harus berupa angka.") from None
-        if limit is not None and (limit < 0 or limit >= 10 ** 13):
-            raise ValueError(f"Baris {number}: batas_kredit tidak valid.")
-        if days and int(days) > 365:
-            raise ValueError(f"Baris {number}: termin_hari maksimal 365.")
-        parsed.append({"number": number, "code": code, "phone": phone, "name": name,
-            "company_name": row.get("perusahaan", "").strip()[:160], "email": row.get("email", "").strip()[:254],
-            "address": row.get("alamat", "").strip(), "npwp": npwp,
-            "payment_terms_days": int(days) if days else None, "credit_limit": limit,
-            "tags": row.get("tag", "").strip()[:300]})
+            problems.append(str(error))
+    if problems:
+        raise RowProblems(problems)
     return parsed
 
 

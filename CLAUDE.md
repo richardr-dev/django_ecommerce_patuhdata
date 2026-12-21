@@ -2030,6 +2030,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `start_guide.open_practice`, audit `store.practice_opened`) builds one `demo_company` "Latihan <company>" per
   person with them as admin and opens it; pressing again opens the same one (`practice_company`). Demos show no
   plan banner on Beranda.
+- **Every bad row at once** (2026-12-21, onboarding item 7; tests `PlainProblemsTests`,
+  `SupplierAndCustomerProblemsTests` in `tests/test_product_import.py`): Impor produk, Impor supplier and Impor
+  pelanggan no longer stop at the first bad row: each row is checked and every message is collected into
+  `apps.shops.tabular.RowProblems` (`problems` list; the message shows 8 and counts the rest; product import's
+  `setup_views.ImportProblems`), still all or nothing. Impor produk's Periksa dulu lists them (`ip-problems`). Product
+  number cells are read as typed (`_cell_number` via `parsing.parse_amount`: "Rp 55.000", "55.000,50"; stock and
+  sizes whole) and each message names the column with its meaning ("price (harga jual) “lima puluh” bukan angka").
+  A new row-by-row import raises `RowProblems` the same way.
 - **The monthly summary starts on, by email and WhatsApp** (2026-12-20, user chose "owner email defaults" and "by
   WhatsApp too"; test `OwnerSummaryDefaultTests` in `tests/test_start_guide.py`): `provisioning.install` saves an
   `AnalysisDigest` switched on, monthly, to the owner's email and phone. `AnalysisDigest.whatsapp` (migration
