@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}{{ title }}{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons books merchant_nav %}{% block title %}{{ title }}{% endblock %}{% block content %}
 <div class="pg-head"><div><h1>Produk</h1><p>Semua barang yang dijual, dengan varian (warna &amp; ukuran) di bawah produknya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">Atur stok</a><a class="btn" href="{% url 'merchant-product-import' %}">Impor CSV</a>
     {% if merchant_role != 'viewer' %}<a class="btn-primary" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Tambah produk</a>{% endif %}</div></div>
@@ -85,7 +85,7 @@
         <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }} →</a>
       </td></tr>{% endif %}
     {% endwith %}{% empty %}
-      <tr><td colspan="{% if can_edit %}8{% else %}7{% endif %}" class="pl-empty">{% if filtered %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
+      <tr><td colspan="{% if can_edit %}8{% else %}7{% endif %}" class="pl-empty">{% first_use "products" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% elif filtered %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
     {% endfor %}
     </tbody></table></div>
 </section>

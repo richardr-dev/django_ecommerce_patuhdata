@@ -480,3 +480,17 @@ def tour_json():
 
     from apps.orders.start_guide import tours_json
     return mark_safe(tours_json().replace("<", "\\u003c"))
+
+
+
+@register.simple_tag(takes_context=True)
+def first_use(context, key):
+    """``{% first_use "invoices" as fu %}``: the empty-page box of a list the company has never used
+    (``start_guide.first_use``), else None, so the page keeps its own "nothing matches this filter" message.
+    Shown with ``{% include "merchant/_first_use.html" with box=fu %}``."""
+    from apps.orders.start_guide import first_use as build
+    request = context.get("request")
+    box = build(request, context.get("merchant_store"), key) if request is not None else None
+    if box and context.get("merchant_role") in ("viewer", "accountant"):
+        box = {**box, "ways": [], "tour": ""}
+    return box

@@ -1,4 +1,4 @@
-{% load icons books %}{% if oob %}{% include "merchant/_sales_invoices_tabs.html" with oob=True %}{% endif %}
+{% load icons books merchant_nav %}{% if oob %}{% include "merchant/_sales_invoices_tabs.html" with oob=True %}{% endif %}
 {# ── KPI bubbles: they follow the filter, so they answer "how much for this view" ── #}
 <div class="grid grid-cols-2 gap-3 px-1 sm:px-4 lg:grid-cols-4">
   <button type="button" data-set="inv:awaiting" class="group text-left rounded-2xl bg-white p-4 shadow-[0_8px_24px_-12px_rgba(11,111,184,.35)] ring-1 ring-slate-900/5 transition hover:-translate-y-0.5">
@@ -103,11 +103,11 @@
       {% endwith %}
       {% empty %}
       <tr>
-        <td colspan="9" class="px-4 py-16 text-center">
+        <td colspan="9" class="px-4 py-16 text-center">{% first_use "invoices" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% else %}
           <span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600 [&>svg]:h-6 [&>svg]:w-6">{% icon "file" %}</span>
           <p class="mt-3 font-semibold text-slate-800">Tidak ada invoice di tampilan ini</p>
           <p class="mt-1 text-sm text-slate-500">Ubah filter, atau buat invoice pertama Anda.</p>
-          <a href="{% url 'merchant-invoice-new' %}" class="mt-4 inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-2 text-sm font-bold text-white shadow-md shadow-blue-600/25 hover:bg-blue-700">Buat invoice</a>
+          <a href="{% url 'merchant-invoice-new' %}" class="mt-4 inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-2 text-sm font-bold text-white shadow-md shadow-blue-600/25 hover:bg-blue-700">Buat invoice</a>{% endif %}
         </td>
       </tr>
       {% endfor %}

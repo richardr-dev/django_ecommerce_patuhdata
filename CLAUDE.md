@@ -2006,6 +2006,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   ini") shows to the owner and admins of a company younger than `NEW_COMPANY_DAYS` (30) until its main steps are
   done; never on a demo, a partner visit or Mulai di sini itself, and its queries run only for a new company.
   Existing clients (PT Sinar) see neither by themselves; the buttons on Beranda and Mulai di sini still work.
+- **Onboarding round 2** (2026-12-21, user: "continue" on the recommended items; tests `SellingWaysTests`,
+  `FirstUseTests` in `tests/test_start_guide.py`): (1) **Cara berjualan**: Mulai di sini asks once "Bagaimana
+  perusahaan Anda berjualan?" (`start_guide.WAYS`: marketplace, toko, grosir, mitra, langsung; `Store.selling_ways`,
+  migration `shops/0054`; `set_ways`, `settings.manage`, audit `store.selling_ways_set`; "Ubah" afterwards). Empty =
+  the general guide. Chosen: no marketplace → its step is left out, marketplace → required; toko → "Siapkan kasir di
+  outlet" (`kasir`, done with an active `PosRegister`) and Gudang required; mitra → "Tambah mitra dan harga mitra"
+  (`mitra`); grosir → "Masukkan pelanggan langganan" (`termin`, done when a customer has payment terms). (2) **Atur
+  gudang & lokasi stok** (`gudang`, optional unless toko): done with 2+ active locations or an address on one. Tour
+  routes may be `(name, arg)` (`start_guide._url`). (3) **Empty pages point the way**: `{% first_use "invoices" as
+  fu %}` (merchant_nav) + `merchant/_first_use.html` on Invoice penjualan, Produk, Pelanggan and Supplier when the
+  company has none at all (`start_guide.FIRST_USE`: what the list is for, ways to fill it filtered by plan and menu,
+  "Tunjukkan caranya" and Mulai di sini; viewers get no buttons); a filter that matches nothing keeps the page's own
+  message. A new list worth it gets an entry in `FIRST_USE` / `_FIRST_USE_MODELS`.
 - **The monthly summary starts on, by email and WhatsApp** (2026-12-20, user chose "owner email defaults" and "by
   WhatsApp too"; test `OwnerSummaryDefaultTests` in `tests/test_start_guide.py`): `provisioning.install` saves an
   `AnalysisDigest` switched on, monthly, to the owner's email and phone. `AnalysisDigest.whatsapp` (migration

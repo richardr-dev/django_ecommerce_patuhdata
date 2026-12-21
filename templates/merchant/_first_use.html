@@ -1,0 +1,7 @@
+{% load icons %}<div class="fu-box">
+  <span class="fu-icon">{% icon box.icon %}</span>
+  <strong>{{ box.title }}</strong>
+  <p>{{ box.text }}</p>
+  {% if box.ways %}<div class="fu-ways">{% for w in box.ways %}<a class="{% if forloop.first %}btn-primary{% else %}btn{% endif %}" href="{{ w.url }}">{{ w.label }}</a>{% endfor %}</div>{% endif %}
+  <small>Baru mulai? {% if box.tour %}<button type="button" class="fu-link" data-tour-start="{{ box.tour }}">Tunjukkan caranya</button> atau b{% else %}B{% endif %}uka <a href="{{ box.guide }}">Mulai di sini</a>.</small>
+</div>

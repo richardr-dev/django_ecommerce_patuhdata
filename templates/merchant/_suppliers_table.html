@@ -1,4 +1,4 @@
-{% load icons books %}<section class="panel">
+{% load icons books merchant_nav %}<section class="panel">
   {% if suppliers %}
   <div class="scroll-x"><table class="tbl">
     <thead><tr><th>Supplier</th><th>Kontak</th><th class="num">Tagihan</th><th class="num">Sisa utang</th></tr></thead>
@@ -10,6 +10,6 @@
   </table></div>
   <footer><span>{{ suppliers|length }} supplier</span></footer>
   {% else %}
-  <div class="empty-box"><strong>{% if query %}Tidak ada supplier yang cocok{% else %}Belum ada supplier{% endif %}</strong>{% if not query %}Tambahkan supplier pertama untuk mulai mencatat tagihan.{% endif %}</div>
+  {% first_use "suppliers" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% else %}<div class="empty-box"><strong>{% if query %}Tidak ada supplier yang cocok{% else %}Belum ada supplier{% endif %}</strong>{% if not query %}Tambahkan supplier pertama untuk mulai mencatat tagihan.{% endif %}</div>{% endif %}
   {% endif %}
 </section>

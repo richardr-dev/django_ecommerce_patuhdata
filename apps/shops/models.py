@@ -66,6 +66,9 @@ class Store(models.Model):
     # How many days before today an invoice may be dated by someone without ``sales.backdate``; empty = no limit
     # (model default, so older tests stay as they were; 7 for every installed company).
     invoice_backdate_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # How the company sells, asked once on Mulai di sini (``start_guide.WAYS``: marketplace, toko, grosir, mitra,
+    # langsung); the guide shows the steps those ways need. Empty = not asked yet (every step shown).
+    selling_ways = models.JSONField(default=list, blank=True)
     show_store_name = models.BooleanField(default=True,
         help_text="Matikan jika logo sudah memuat nama toko.")
     # The most an invoice may be discounted (line discounts + invoice discount, % of the lines before discount) by

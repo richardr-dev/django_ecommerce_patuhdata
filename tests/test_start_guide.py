@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from apps.billing.models import Plan, Subscription
 from apps.catalog.models import Product
-from apps.shops.models import StoreStaff
+from apps.shops.models import AuditLog, StoreStaff
 from apps.shops.provisioning import install
 from apps.tax.models import TaxProfile
 
@@ -38,6 +38,10 @@ class StartGuideTests(TestCase):
         page = self.client.get(self.url)
         steps = {s.key: s for s in page.context["steps"]}
         self.assertTrue(steps["profil"].done and steps["produk"].done)
+        self.assertFalse(steps["gudang"].done)          # only the Gudang Utama made at install, no address
+        self.store.warehouses.update(address="Jl. Gudang 2, Bandung")
+        steps = {s.key: s for s in self.client.get(self.url).context["steps"]}
+        self.assertTrue(steps["gudang"].done)
         self.assertNotEqual(page.context["upcoming"].key, "profil")
         self.assertContains(self.client.get(reverse("merchant-dashboard")), self.url)
 
@@ -128,9 +132,9 @@ class GuidedTourTests(TestCase):
                 if item["optional"]:
                     continue
                 if not item["target"]:   # a pointer to the page: the page itself must open
-                    self.assertEqual(self.client.get(reverse(item["route"])).status_code, 200, key)
+                    self.assertEqual(self.client.get(start_guide._url(item["route"])).status_code, 200, key)
                     continue
-                url = reverse(item["route"])
+                url = start_guide._url(item["route"])
                 if url not in pages:
                     pages[url] = self.client.get(url).content.decode()
                     self.assertIn('id="pd-tour-data"', pages[url])
@@ -180,3 +184,81 @@ class GuidedTourTests(TestCase):
         page = client.get(reverse("merchant-stock"))
         self.assertNotContains(page, 'id="pd-setup-widget"')
         self.assertTrue(page.context["tour_new"])
+
+
+class FirstUseTests(TestCase):
+    """Empty pages point the way (2026-12-21): a list the company never used says what it is for and how to fill
+    it; once it holds one record, an empty filter shows the page's own message again."""
+
+    def setUp(self):
+        done = install(store_name="Toko Kosong", slug="toko-kosong", owner_name="Budi", owner_phone="081200000092")
+        self.store, self.owner = done["store"], done["owner"]
+        self.client = Client()
+        self.client.force_login(self.owner)
+
+    def test_a_new_company_is_told_how_to_fill_each_list(self):
+        pages = {
+            reverse("merchant-sales-invoices"): ("Belum ada penjualan", reverse("merchant-invoice-batch")),
+            reverse("merchant-entity-list", args=["products"]): ("Belum ada produk",
+                                                                  reverse("merchant-product-import")),
+            reverse("merchant-customers"): ("Belum ada pelanggan", reverse("merchant-customer-import")),
+            reverse("merchant-suppliers"): ("Belum ada supplier", reverse("merchant-supplier-import")),
+        }
+        for url, (title, way) in pages.items():
+            page = self.client.get(url)
+            self.assertContains(page, title, msg_prefix=url)
+            self.assertContains(page, f'href="{way}"', msg_prefix=url)
+            self.assertContains(page, reverse("merchant-start-guide"), msg_prefix=url)
+        self.assertContains(self.client.get(reverse("merchant-sales-invoices")), 'data-tour-start="jual"')
+
+    def test_a_filtered_empty_list_keeps_its_own_message(self):
+        Product.objects.create(store=self.store, name="Kopi", sku="KOPI", price=50_000, cost_price=30_000)
+        page = self.client.get(reverse("merchant-entity-list", args=["products"]), {"q": "tidak-ada"})
+        self.assertNotContains(page, "Belum ada produk")
+        self.assertContains(page, "Tidak ada produk yang cocok")
+
+
+class SellingWaysTests(TestCase):
+    """How the company sells (2026-12-21): asked once on Mulai di sini; the guide then shows the steps those ways
+    need and leaves out the rest."""
+
+    def setUp(self):
+        done = install(store_name="Toko Cara", slug="toko-cara", owner_name="Citra", owner_phone="081200000093")
+        self.store, self.owner = done["store"], done["owner"]
+        self.client = Client()
+        self.client.force_login(self.owner)
+        self.url = reverse("merchant-start-guide")
+
+    def keys(self, client=None):
+        return [s.key for s in (client or self.client).get(self.url).context["steps"]]
+
+    def test_the_guide_follows_how_the_company_sells(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, "Bagaimana perusahaan Anda berjualan?")
+        self.assertIn("marketplace", self.keys())
+        self.assertNotIn("kasir", self.keys())
+
+        self.client.post(self.url, {"action": "ways", "way": ["toko", "mitra", "grosir", "nonsense"]})
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.selling_ways, ["toko", "grosir", "mitra"])
+        steps = {s.key: s for s in self.client.get(self.url).context["steps"]}
+        self.assertNotIn("marketplace", steps)
+        self.assertTrue({"kasir", "mitra", "termin"} <= set(steps))
+        self.assertFalse(steps["gudang"].optional)            # a shop with outlets must set its locations
+        self.assertContains(self.client.get(self.url), "Cara berjualan: Toko fisik / outlet, Grosir / B2B")
+        self.assertTrue(AuditLog.objects.filter(store=self.store, action="store.selling_ways_set").exists())
+
+        self.client.post(self.url, {"action": "ways", "way": ["marketplace"]})
+        steps = {s.key: s for s in self.client.get(self.url).context["steps"]}
+        self.assertFalse(steps["marketplace"].optional)
+        self.assertNotIn("kasir", steps)
+
+    def test_only_someone_who_manages_settings_may_choose(self):
+        hand = User.objects.create_user("g2@x.id", "g2@x.id", "pw-gudang-123")
+        StoreStaff.objects.create(store=self.store, user=hand, role="warehouse")
+        other = Client()
+        other.force_login(hand)
+        self.assertNotContains(other.get(self.url), "Bagaimana perusahaan Anda berjualan?")
+        self.assertEqual(other.post(self.url, {"action": "ways", "way": ["toko"]}).status_code, 403)
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.selling_ways, [])

@@ -23,18 +23,46 @@ class GuideStep:
     links: list = field(default_factory=list)   # [(label, url)] for related pages
 
 
+# How the company sells (2026-12-21, onboarding item 1), asked once at the top of Mulai di sini and kept on
+# ``Store.selling_ways``: the guide then shows only the steps those ways need (marketplace step only for
+# marketplace sellers; kasir for a shop with outlets; mitra and termin for those who sell that way). Not asked yet =
+# the general guide as before.
+WAYS = [
+    ("marketplace", "Marketplace", "Shopee, TikTok Shop, Tokopedia, Lazada"),
+    ("toko", "Toko fisik / outlet", "pembeli datang, bayar di kasir"),
+    ("grosir", "Grosir / B2B", "pelanggan langganan, bayar tempo"),
+    ("mitra", "Lewat mitra / reseller", "dengan harga mitra khusus"),
+    ("langsung", "Langsung", "WhatsApp, Instagram, telepon, website"),
+]
+WAY_KEYS = {key for key, *_ in WAYS}
+
+
+def set_ways(store, actor, chosen):
+    """Save the ways chosen (unknown keys dropped, page order kept) and log it."""
+    from apps.shops.audit import log
+    ways = [key for key, *_ in WAYS if key in set(chosen)]
+    before = list(store.selling_ways or [])
+    store.selling_ways = ways
+    store.save(update_fields=["selling_ways"])
+    log(store, actor, "store.selling_ways_set", store, before=", ".join(before) or "-", after=", ".join(ways) or "-")
+    return ways
+
+
 def steps(request, store):
     from apps.accounting.models import BankAccount
     from apps.billing.modules import allows, full_books
-    from apps.catalog.models import Product
+    from apps.catalog.models import Product, Warehouse
     from apps.channels.models import AnalysisDigest, SalesChannel
-    from apps.shops.models import StoreStaff
+    from apps.pos.models import PosRegister
+    from apps.settlements.models import ConsignmentPartner
+    from apps.shops.models import Customer, StoreStaff
     from apps.shops.staff_menus import page_visible
     from apps.tax.models import Invoice, TaxProfile
 
     from .onboarding import MAIN_ACCOUNT_NAME
 
     books = full_books(store)
+    ways = set(store.selling_ways or [])
     profile = TaxProfile.objects.filter(store=store).first()
     products = Product.objects.filter(store=store, is_active=True, is_digital=False)
     no_cost = products.filter(cost_price__isnull=True).count()
@@ -67,6 +95,18 @@ def steps(request, store):
              "Saldonya diisi nanti di langkah Saldo awal."],
             len(accounts) > 1 or bool(accounts and accounts[0] != MAIN_ACCOUNT_NAME),
             reverse("merchant-bank-accounts"), "Tambah rekening"))
+    places = list(Warehouse.objects.filter(store=store, is_active=True).values_list("address", flat=True))
+    out.append(GuideStep("gudang", "Atur gudang & lokasi stok",
+        "Stok dihitung per lokasi. Gudang Utama sudah dibuatkan; beri alamatnya, dan tambah setiap gudang, toko "
+        "atau outlet yang menyimpan barang, supaya stok, penerimaan barang dan penjualan tercatat di tempat yang "
+        "benar.",
+        ["Buka Gudang & outlet.", "Ubah Gudang Utama: ganti namanya bila perlu dan isi alamatnya.",
+         "Tambah lokasi lain (gudang, toko, outlet). Centang Outlet / cabang untuk toko yang dikunjungi pembeli.",
+         "Atur prioritas: lokasi dengan angka terkecil dipakai lebih dulu saat barang keluar."],
+        len(places) > 1 or any(a.strip() for a in places), reverse("merchant-entity-list", args=["warehouses"]),
+        "Atur gudang", optional="toko" not in ways,
+        tip="Hanya satu gudang? Cukup isi alamat Gudang Utama." + (
+            " Stok awal per gudang diisi di Saldo awal › Stok per gudang." if books else "")))
     out.append(GuideStep("produk", "Masukkan produk, harga dan harga pokok",
         "Produk dipakai di invoice, kasir dan impor marketplace. Harga pokok (HPP) membuat laba yang dihitung benar.",
         ["Buka Impor produk dan unduh template Excel.",
@@ -76,6 +116,16 @@ def steps(request, store):
         tip=(f"{no_cost} produk belum punya harga pokok: isi kolom harga pokok lalu impor ulang file yang sama."
              if no_cost else "Hanya beberapa produk? Tambah satu per satu dari Produk › Tambah produk."),
         links=[("Tambah satu produk", reverse("merchant-entity-new", args=["products"]))]))
+    if "toko" in ways:
+        out.append(GuideStep("kasir", "Siapkan kasir di outlet",
+            "Setiap outlet punya laci kas sendiri; penjualan di kasir mengurangi stok outlet itu dan tercatat di "
+            "pembukuan, dan selisih kas saat tutup shift terlihat.",
+            ["Di Gudang & outlet, centang Outlet / cabang pada toko yang dikunjungi pembeli.",
+             "Buka Kasir (POS) dan buat kasir (laci kas) untuk setiap outlet.",
+             "Tambah akun kasir per outlet di bagian Kasir per outlet.",
+             "Kasir masuk di alamat kasir dan membuka shift dengan modal awal."],
+            PosRegister.objects.filter(store=store, is_active=True).exists(), reverse("merchant-pos"),
+            "Buka Kasir (POS)"))
     out.append(GuideStep("marketplace", "Hubungkan toko marketplace",
         "Pesanan Shopee, TikTok Shop, Tokopedia dan Lazada masuk sebagai penjualan, stok berkurang otomatis, dan "
         "potongan marketplace tercatat.",
@@ -83,8 +133,28 @@ def steps(request, store):
          "Di Seller Center, unduh file pesanan (Pesanan Saya › Ekspor).",
          "Buka Impor pesanan, pilih tokonya, unggah file, tekan Periksa dulu lalu Impor.",
          "Setelah dana cair, unggah file Penghasilan agar biaya dan pencairan tercatat."],
-        shops > 0, reverse("merchant-channels"), "Tambah toko marketplace", optional=True,
+        shops > 0, reverse("merchant-channels"), "Tambah toko marketplace", optional="marketplace" not in ways,
         links=[("Impor pesanan", reverse("merchant-import"))]))
+    if ways and "marketplace" not in ways:
+        out.pop()
+    if "mitra" in ways:
+        out.append(GuideStep("mitra", "Tambah mitra dan harga mitra",
+            "Penjualan ke mitra memakai harga mitra, dan Rekonsiliasi penjualan menunjukkan baris yang menyimpang "
+            "dari harga itu serta sisa tagihan setiap mitra.",
+            ["Buka Mitra dan tambah setiap mitra / reseller.", "Isi Harga mitra di produk (atau per mitra).",
+             "Saat menjual, di Buat invoice pilih Jual ke mitra; harganya terisi sendiri."],
+            ConsignmentPartner.objects.filter(store=store).exists(), reverse("settlement-partners"),
+            "Tambah mitra"))
+    if "grosir" in ways:
+        out.append(GuideStep("termin", "Masukkan pelanggan langganan",
+            "Termin pembayaran dan batas kredit per pelanggan membuat jatuh tempo, pengingat tagihan dan tahan "
+            "kredit berjalan otomatis.",
+            ["Buka Impor pelanggan dan unduh template Excel.",
+             "Isi nama, telepon, alamat, NPWP, termin (hari) dan batas kredit setiap pelanggan.",
+             "Unggah, periksa, lalu impor. Satu per satu juga bisa dari Tambah pelanggan."],
+            Customer.objects.filter(store=store, payment_terms_days__isnull=False).exists(),
+            reverse("merchant-customer-import"), "Impor pelanggan",
+            links=[("Tambah pelanggan", reverse("merchant-customer-new"))]))
     if books:
         from apps.accounting import opening
         out.append(GuideStep("saldo", "Isi saldo awal",
@@ -184,8 +254,16 @@ TOURS = {
         "Profil pajak ada di sini: jenis wajib pajak, tarif PPh, PKP dan NPWP.")],
     "bank": [_page("merchant-bank-accounts", "Kas & bank",
         "Tambah rekening bank, laci kas dan e-wallet usaha di sini.")],
+    "gudang": [_page(("merchant-entity-list", "warehouses"), "Gudang & outlet",
+        "Ganti nama Gudang Utama, isi alamatnya, dan tambah gudang, toko atau outlet lain di sini.")],
     "produk": [_page("merchant-product-import", "Impor produk",
         "Unduh template Excel, isi produk dengan harga pokoknya, lalu unggah di sini.")],
+    "kasir": [_page("merchant-pos", "Kasir (POS)",
+        "Buat kasir (laci kas) untuk setiap outlet dan tambah akun kasirnya di sini.")],
+    "mitra": [_page("settlement-partners", "Mitra",
+        "Tambah mitra / reseller di sini, lalu isi Harga mitra di produk.")],
+    "termin": [_page("merchant-customer-import", "Impor pelanggan",
+        "Unduh template, isi pelanggan dengan termin dan batas kreditnya, lalu unggah di sini.")],
     "marketplace": [_page("merchant-channels", "Toko marketplace",
         "Tambah toko Shopee, TikTok Shop, Tokopedia atau Lazada Anda di sini.")],
     "saldo": [_page("merchant-opening-balances", "Saldo awal",
@@ -201,6 +279,11 @@ TOURS = {
 _TOUR_JSON = None
 
 
+def _url(route):
+    """A route name, or (name, arg) for a page that takes one (Gudang & outlet is an entity list)."""
+    return reverse(route[0], args=list(route[1:])) if isinstance(route, tuple) else reverse(route)
+
+
 def tours_json():
     """The tours with each route as its path, as JSON for the page (built once: it only reverses routes)."""
     global _TOUR_JSON
@@ -208,7 +291,7 @@ def tours_json():
         import json
         out = {}
         for key, items in TOURS.items():
-            out[key] = [{**{k: v for k, v in item.items() if k != "route"}, "url": reverse(item["route"])}
+            out[key] = [{**{k: v for k, v in item.items() if k != "route"}, "url": _url(item["route"])}
                         for item in items]
         out["_guide"] = reverse("merchant-start-guide")
         _TOUR_JSON = json.dumps(out, ensure_ascii=False)
@@ -250,3 +333,50 @@ def setup_widget(request, store, real_role):
     upcoming = next((s for s in required if not s.done), None)
     return {"steps": items, "done": done, "required": len(required), "next": upcoming,
             "pct": round(done * 100 / len(required)), "tours": TOURS}
+
+
+# Empty pages point the way (2026-12-21, onboarding item 3): a list the company has never used shows what it is for
+# and the ways to fill it (type one, import a file), each shown only when the plan and the person's menu open it,
+# plus "Tunjukkan" for the guide step's tour. A list that is empty only because of a filter keeps its own message.
+FIRST_USE = {
+    "invoices": ("file", "Belum ada penjualan",
+        "Setiap invoice mengurangi stok dan mencatat penjualan, HPP dan pajaknya di pembukuan.",
+        [("Buat invoice", "merchant-invoice-new"), ("Impor penjualan dari Excel", "merchant-invoice-batch"),
+         ("Impor pesanan marketplace", "merchant-import")], "jual"),
+    "products": ("box", "Belum ada produk",
+        "Produk dengan harga jual dan harga pokok dipakai di invoice, kasir dan impor marketplace.",
+        [("Impor produk dari Excel", "merchant-product-import"), ("Tambah satu produk", ("merchant-entity-new",
+         "products"))], "produk"),
+    "customers": ("users", "Belum ada pelanggan",
+        ("Pelanggan dibuat otomatis dari invoice dan pesanan. Pelanggan langganan bisa dimasukkan dulu dengan "
+        "termin, batas kredit dan daftar harganya."),
+        [("Impor pelanggan dari Excel", "merchant-customer-import"), ("Tambah pelanggan", "merchant-customer-new"),
+         ("Buat invoice", "merchant-invoice-new")], ""),
+    "suppliers": ("truck", "Belum ada supplier",
+        ("Supplier dipakai di pesanan pembelian, penerimaan barang dan tagihan, sehingga utang dan stok masuk "
+        "tercatat."),
+        [("Impor supplier dari Excel", "merchant-supplier-import"), ("Buat tagihan", "merchant-bill-new")], ""),
+}
+
+_FIRST_USE_MODELS = {"invoices": ("tax", "Invoice"), "products": ("catalog", "Product"),
+                     "customers": ("shops", "Customer"), "suppliers": ("accounting", "Supplier")}
+
+
+def first_use(request, store, key):
+    """The empty-page box for ``key``, or None once the company holds any such record (one query)."""
+    from django.apps import apps
+
+    from apps.billing.modules import allows
+    from apps.shops.staff_menus import page_visible
+    if store is None or key not in FIRST_USE:
+        return None
+    if apps.get_model(*_FIRST_USE_MODELS[key]).objects.filter(store=store).exists():
+        return None
+    icon, title, text, actions, tour = FIRST_USE[key]
+    ways = []
+    for label, route in actions:
+        url = _url(route)
+        if allows(store, url) and page_visible(request, store, url):
+            ways.append({"label": label, "url": url})
+    return {"icon": icon, "title": title, "text": text, "ways": ways, "tour": tour if tour in TOURS else "",
+            "guide": reverse("merchant-start-guide")}

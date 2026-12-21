@@ -6,6 +6,18 @@
     <p>Langkah demi langkah menyiapkan {{ merchant_store.name }}. Setiap langkah tercentang sendiri begitu datanya ada.</p></div>
 </div>
 
+{% if may_set_ways or chosen %}<section class="panel ms-ways{% if not chosen %} is-ask{% endif %}">
+  <details{% if not chosen %} open{% endif %}>
+    <summary><div><h2>{% if chosen %}Cara berjualan: {{ ways_label }}{% else %}Bagaimana perusahaan Anda berjualan?{% endif %}</h2>
+      <p>{% if chosen %}Panduan di bawah hanya menampilkan langkah yang Anda perlukan.{% else %}Pilih semua yang sesuai. Panduan di bawah menyesuaikan langkahnya.{% endif %}</p></div>
+      {% if chosen and may_set_ways %}<span class="btn">Ubah</span>{% endif %}</summary>
+    {% if may_set_ways %}<form method="post" class="dp-card-body">{% csrf_token %}<input type="hidden" name="action" value="ways">
+      <div class="ms-way-grid">{% for key, label, hint in ways %}<label class="ms-way"><input type="checkbox" name="way" value="{{ key }}"{% if key in chosen %} checked{% endif %}><span><b>{{ label }}</b><small>{{ hint }}</small></span></label>{% endfor %}</div>
+      <div class="ms-actions"><button class="btn-primary">Sesuaikan panduan</button></div>
+    </form>{% endif %}
+  </details>
+</section>{% endif %}
+
 <section class="panel ms-progress">
   <header><div><h2>{% if done == required %}Semua langkah utama selesai{% else %}{{ done }} dari {{ required }} langkah utama selesai{% endif %}</h2>
     <p>{% if upcoming %}Berikutnya: <b>{{ upcoming.title }}</b>.{% else %}Pembukuan Anda siap dipakai setiap hari.{% endif %} Langkah bertanda "pilihan" boleh dilewati.</p></div>
