@@ -127,6 +127,9 @@ class GuidedTourTests(TestCase):
             for item in items:
                 if item["optional"]:
                     continue
+                if not item["target"]:   # a pointer to the page: the page itself must open
+                    self.assertEqual(self.client.get(reverse(item["route"])).status_code, 200, key)
+                    continue
                 url = reverse(item["route"])
                 if url not in pages:
                     pages[url] = self.client.get(url).content.decode()

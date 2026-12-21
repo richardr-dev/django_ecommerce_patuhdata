@@ -1995,6 +1995,10 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   "Tunjukkan caranya" per step and "Kenali layar"; Beranda's Siapkan pembukuan / "Baru mulai?" carry
   `data-tour-auto="intro"`, so a new company sees the short tour once per device (`pd-tour-seen-<key>`). When a
   page's markup changes, keep its tour's selectors working (drive the tour in Chrome: every step should ring).
+  **Setup steps only point to their page** (2026-12-21, user: "guide to only pointing this to the page, no need to
+  onboard it"): each step's tour is one `_page(route, title, text)` (empty `target`): the sidebar link is ringed
+  (or "Buka halaman" when the short menu hides it), and once that page opens the guide ends (`tour.js pointTo`,
+  `st.moved`); no walk through the fields. Only `intro` still walks the screen.
   **Only for new people** (2026-12-21, user: "only check if the user is new"): the tour starts by itself only for an
   account joined in the last `NEW_USER_DAYS` (14; `start_guide.is_new_user`, context `tour_new`, superusers never);
   the floating checklist **Siapkan perusahaan** (`_setup_widget.html`, CSS `sw-*`, bottom right inside `<main>`,

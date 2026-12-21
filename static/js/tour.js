@@ -23,6 +23,7 @@
   }
 
   function find(step) {   // the first selector of the list that is on screen; a form field is ringed with its label
+    if (!step.target) return null;
     var parts = step.target.split(",");
     for (var i = 0; i < parts.length; i++) {
       var list = document.querySelectorAll(parts[i].trim());
@@ -105,7 +106,7 @@
     if (layer.parentNode !== home) home.appendChild(layer);
     card.innerHTML = "";
     var count = document.createElement("small");
-    count.textContent = info.done ? "Tur selesai" : "Langkah " + (st.i + 1) + " dari " + total;
+    count.textContent = info.done ? (total > 1 ? "Tur selesai" : "Panduan") : total > 1 ? "Langkah " + (st.i + 1) + " dari " + total : "Panduan";
     var h = document.createElement("h3"); h.textContent = info.title;
     var p = document.createElement("p"); p.textContent = info.text;
     card.appendChild(count); card.appendChild(h); card.appendChild(p);
@@ -153,6 +154,7 @@
       return;
     }
     var step = steps[st.i];
+    if (!step.target) { pointTo(step, st); return; }
     if (pathOf(step.url) !== location.pathname) {
       var link = navLink(step.url);
       if (link) draw(link, {nav: true, url: step.url, title: "Buka " + link.textContent.trim(), text: "Tekan menu ini untuk membuka halaman " + step.title.toLowerCase() + "."}, st, steps.length);
@@ -170,6 +172,20 @@
       }
       tries += 1; window.setTimeout(wait, 120);
     })();
+  }
+
+  // A guide that only points to a page: ring its menu item; once the page is open the guide ends by itself.
+  function pointTo(step, st) {
+    if (pathOf(step.url) === location.pathname) {
+      if (st.moved) { save(null); hide(); return; }
+      draw(document.querySelector(".pg-head h1, h1"), {done: true, title: "Ini halaman " + step.title, text: step.text}, st, 1);
+      save(null);
+      return;
+    }
+    var link = navLink(step.url);
+    st.moved = true; save(st);
+    if (link) draw(link, {nav: true, url: step.url, title: step.title, text: "Tekan menu ini. " + step.text}, st, 1);
+    else draw(null, {go: step.url, title: step.title, text: step.text}, st, 1);
   }
 
   function boot() {

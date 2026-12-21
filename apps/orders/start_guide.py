@@ -154,6 +154,11 @@ def _t(route, target, title, text, click=False, wrap="", optional=False):
             "optional": optional}
 
 
+def _page(route, title, text):
+    """A guide that only points to a page: its sidebar link is ringed (or "Buka halaman"), and it ends there."""
+    return {"route": route, "target": "", "title": title, "text": text, "click": False, "wrap": "", "optional": False}
+
+
 TOURS = {
     "intro": [
         _t("merchant-dashboard", "#pd-nav", "Menu utama",
@@ -171,90 +176,26 @@ TOURS = {
            "Halaman ini memandu langkah demi langkah. Tekan Tunjukkan caranya di setiap langkah, dan layar akan "
            "menunjuk tombol yang perlu ditekan."),
     ],
-    "profil": [
-        _t("merchant-invoice-style", "#address", "Alamat perusahaan",
-           "Tulis alamat lengkap perusahaan (sesuai NPWP bila ada). Alamat ini tercetak di setiap invoice."),
-        _t("merchant-invoice-style", "label[for=id_invoice_logo]", "Logo",
-           "Tekan untuk mengunggah logo (PNG/JPG/WebP, maks. 2 MB). Belum punya? Lewati: huruf depan nama dipakai."),
-        _t("merchant-invoice-style", "form[enctype] button.btn-primary", "Simpan",
-           "Tekan Simpan tampilan. Contoh invoice di sebelahnya langsung berubah.", click=True),
-    ],
-    "pajak": [
-        _t("merchant-tax", "[name=taxpayer_type]", "Jenis wajib pajak",
-           "Pilih orang pribadi atau badan usaha (PT, CV)."),
-        _t("merchant-tax", "[name=pph_regime]", "Tarif PPh",
-           "PPh Final UMKM 0,5% bila omzet di bawah Rp4,8 miliar setahun dan masih dalam masa berlakunya; "
-           "selain itu tarif umum."),
-        _t("merchant-tax", "[name=is_pkp]", "PKP",
-           "Centang hanya bila perusahaan sudah dikukuhkan sebagai Pengusaha Kena Pajak. PPN lalu dihitung otomatis."),
-        _t("merchant-tax", "[name=npwp]", "NPWP", "Isi NPWP 16 digit (atau NIK untuk orang pribadi)."),
-        _t("merchant-tax", "form.panel[method=post] footer .btn-primary", "Simpan",
-           "Tekan Simpan profil pajak.", click=True),
-    ],
-    "bank": [
-        _t("merchant-bank-accounts", "[data-open=add-account]", "Tambah rekening",
-           "Tekan untuk menambah rekening bank usaha, laci kas, atau e-wallet.", click=True),
-        _t("merchant-bank-accounts", "#add-account [name=name]", "Nama rekening",
-           "Nama yang mudah dikenali, mis. BCA Operasional."),
-        _t("merchant-bank-accounts", "#add-account [name=kind]", "Jenis", "Bank, kas tunai, atau e-wallet."),
-        _t("merchant-bank-accounts", "#add-account [name=account_number]", "Nomor rekening",
-           "Opsional, membantu mencocokkan rekening koran."),
-        _t("merchant-bank-accounts", "#add-account [type=submit]", "Simpan rekening",
-           "Tekan Simpan rekening. Ulangi untuk setiap rekening; saldonya diisi di langkah Saldo awal.", click=True),
-    ],
-    "produk": [
-        _t("merchant-product-import", "a[href*=\"import/template\"]", "Unduh template",
-           "Unduh template Excel. Isi satu baris per SKU: nama, SKU, harga jual, harga pokok, stok. Untuk ukuran "
-           "atau warna, isi kolom sku_induk."),
-        _t("merchant-product-import", "#pi-form [name=file]", "Pilih file", "Pilih file Excel yang sudah diisi."),
-        _t("merchant-product-import", "#pi-form [hx-vals*=preview]", "Periksa dulu",
-           "Tekan Periksa dulu: tidak ada yang tersimpan, Anda melihat baris baru, yang diperbarui dan yang perlu "
-           "diperbaiki."),
-        _t("merchant-product-import", "#pi-form [name=action][value=import]", "Impor",
-           "Semua baris sudah benar? Tekan Impor.", click=True),
-    ],
-    "marketplace": [
-        _t("merchant-channels", "form.panel [name=platform]", "Marketplace", "Pilih Shopee, TikTok Shop, Tokopedia atau Lazada."),
-        _t("merchant-channels", "form.panel [name=name]", "Nama toko", "Tulis nama toko Anda di marketplace itu."),
-        _t("merchant-channels", "form.panel footer .btn-primary", "Hubungkan",
-           "Tekan Hubungkan. Satu toko satu kali; ulangi untuk toko lain.", click=True),
-    ],
-    "saldo": [
-        _t("merchant-opening-balances", "#opening-form [name=date]", "Tanggal mulai",
-           "Hari pertama memakai sistem, biasanya awal bulan."),
-        _t("merchant-opening-balances", "#opening-form .dp-card-body, #opening-form", "Saldo rekening",
-           "Isi saldo setiap rekening bank dan kas pada tanggal itu. Nilai stok dihitung otomatis dari produk."),
-        _t("merchant-opening-balances", "#opening-form .btn-primary", "Catat saldo awal",
-           "Tekan Catat saldo awal.", click=True),
-    ],
-    "jual": [
-        _t("merchant-invoice-new", "#f-name", "Pembeli",
-           "Ketik nama pembeli. Pelanggan yang sudah ada muncul untuk dipilih."),
-        _t("merchant-invoice-new", "#lines-wrap", "Barang",
-           "Ketik nama atau SKU produk, isi jumlah. Harga terisi otomatis. Enter pindah ke baris berikutnya."),
-        _t("merchant-invoice-new", "[name=payment_status]", "Lunas atau tempo",
-           "Lunas bila sudah dibayar (pilih rekening penerimanya), Tempo bila dibayar nanti.", wrap="div"),
-        _t("merchant-invoice-new", ".if-save", "Simpan invoice",
-           "Tekan Simpan invoice. Stok berkurang, penjualan, HPP dan pajaknya tercatat sendiri.", click=True),
-    ],
-    "staf": [
-        _t("merchant-staff", "[name=name]", "Nama staf", "Nama orang yang diundang."),
-        _t("merchant-staff", "[name=contact]", "Email atau WhatsApp", "Dipakai staf untuk masuk."),
-        _t("merchant-staff", "[name=role]", "Peran",
-           "Admin, keuangan, gudang, kasir… Peran menentukan apa yang boleh dilakukan."),
-        _t("merchant-staff", "#st-sites", "Lokasi",
-           "Batasi staf gudang atau cabang ke lokasinya saja. Kosong = semua lokasi.", optional=True),
-        _t("merchant-staff", "form.panel footer .btn-primary", "Undang",
-           "Tekan Undang, lalu kirim link undangannya. Staf membuat kata sandinya sendiri.", click=True),
-    ],
-    "email": [
-        _t("merchant-analysis-overview", "#ringkasan-mingguan [name=enabled]", "Kirim otomatis",
-           "Centang agar ringkasan penjualan dikirim sendiri.", wrap="label"),
-        _t("merchant-analysis-overview", "#ringkasan-mingguan [name=frequency]", "Seberapa sering",
-           "Bulanan: setiap tanggal 1 untuk bulan sebelumnya."),
-        _t("merchant-analysis-overview", "#ringkasan-mingguan [name=recipients]", "Penerima", "Satu email per baris."),
-        _t("merchant-analysis-overview", "#ringkasan-mingguan [value=digest_save]", "Simpan", "Tekan Simpan.", click=True),
-    ],
+    # Each setup step only points to its page (2026-12-21, user: "guide to only pointing this to the page, no
+    # need to onboard it"): the menu item is ringed, the page opens, the guide ends. No walk through the fields.
+    "profil": [_page("merchant-invoice-style", "Tampilan invoice",
+        "Isi alamat dan logo perusahaan di sini; keduanya tercetak di setiap invoice.")],
+    "pajak": [_page("merchant-tax", "PPN & PPh",
+        "Profil pajak ada di sini: jenis wajib pajak, tarif PPh, PKP dan NPWP.")],
+    "bank": [_page("merchant-bank-accounts", "Kas & bank",
+        "Tambah rekening bank, laci kas dan e-wallet usaha di sini.")],
+    "produk": [_page("merchant-product-import", "Impor produk",
+        "Unduh template Excel, isi produk dengan harga pokoknya, lalu unggah di sini.")],
+    "marketplace": [_page("merchant-channels", "Toko marketplace",
+        "Tambah toko Shopee, TikTok Shop, Tokopedia atau Lazada Anda di sini.")],
+    "saldo": [_page("merchant-opening-balances", "Saldo awal",
+        "Isi tanggal mulai dan saldo kas, bank, piutang dan utang pada hari itu.")],
+    "jual": [_page("merchant-invoice-new", "Buat invoice",
+        "Buat invoice penjualan pertama di sini: pembeli, barang, lalu simpan.")],
+    "staf": [_page("merchant-staff", "Staf & akses",
+        "Undang staf dan pilih perannya di sini.")],
+    "email": [_page("merchant-analysis-overview", "Ringkasan analisis",
+        "Atur email ringkasan penjualan bulanan di bagian Ringkasan lewat email.")],
 }
 
 _TOUR_JSON = None
