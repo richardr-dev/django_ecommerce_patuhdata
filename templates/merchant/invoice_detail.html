@@ -237,6 +237,7 @@
           {% if pmt.note %}<small>{{ pmt.note }}</small>{% endif %}
           {% if invoice.status != 'void' and pmt.pk in voidable_payments %}<small class="no-print"><button type="button" data-open="payvoid-dialog" data-payment="{{ pmt.pk }}" data-label="{% if pmt.method == 'writeoff' %}penghapusan piutang{% else %}pembayaran{% endif %} {{ pmt.amount|rp }}" style="color:var(--ds-bad);font-weight:600;background:none;border:0;padding:0;cursor:pointer">Batalkan {% if pmt.method == 'writeoff' %}penghapusan{% else %}pembayaran{% endif %}</button></small>{% elif invoice.status != 'void' and pmt.receipt_id %}<small class="no-print">Lewat penerimaan <a href="{% url 'merchant-receipt-detail' pmt.receipt_id %}">{{ pmt.receipt.number }}</a> (batalkan di sana)</small>{% endif %}</li>
         {% endfor %}
+        {% for link in invoice.pay_links.all %}{% if link.status != "paid" %}<li><strong><span>Pembeli membuka bayar online</span><span>{{ link.amount|rp }}</span></strong><small>{{ link.created_at|date:"d M Y H:i" }} · {{ link.provider|upper }} · {{ link.get_status_display }}</small></li>{% endif %}{% endfor %}
         {% if paid_elsewhere %}<li class="ok"><strong><span>Lunas lewat {{ invoice.order.get_channel_display }}</span><span>{{ paid_elsewhere|rp }}</span></strong>
           <small>Dibayar pembeli di {{ invoice.order.get_channel_display }}, bukan lewat Catat pembayaran.</small></li>{% endif %}
         {% for note in credit_notes %}

@@ -66,6 +66,10 @@ def xendit_webhook(request, webhook_key=None):
     if event_type not in {"payment_session.completed", "payment_session.failed",
             "payment_session.expired"} or not reference:
         return JsonResponse({"received": True})
+    if webhook_key and reference.startswith(online_pay.PREFIX):   # "Bayar online" on a sales invoice link
+        body, status_code = online_pay.handle_xendit(account.store, event_type, data,
+            hashlib.sha256(request.body).hexdigest(), payload)
+        return JsonResponse(body, status=status_code)
     with transaction.atomic():
         try: order = orders.select_for_update().get(id=reference, payment_provider="xendit")
         except (Order.DoesNotExist, ValueError): return JsonResponse({"error": "Order not found"}, status=404)

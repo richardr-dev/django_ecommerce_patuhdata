@@ -84,6 +84,31 @@ class XenditPaymentProvider:
         return PaymentSession(reference=data["payment_session_id"], checkout_url=data["payment_link_url"],
             expires_at=data.get("expires_at"))
 
+    def create_session(self, *, reference, amount, description, customer_name, phone="", return_url=""):
+        """A Xendit payment link for a document other than an order (a sales invoice). Returns
+        ``(payment_session_id, payment_link_url)``."""
+        auth = base64.b64encode(f"{self.secret_key}:".encode()).decode()
+        names = [re.sub(r"[^A-Za-z0-9 ]", "", part) for part in (customer_name or "").split(maxsplit=1)]
+        customer = {"reference_id": f"buyer{reference}", "type": "INDIVIDUAL",
+            "individual_detail": {"given_names": (names[0] if names else "") or "Pembeli"}}
+        if len(names) > 1 and names[1]:
+            customer["individual_detail"]["surname"] = names[1]
+        digits = re.sub(r"\D", "", phone or "")
+        if digits.startswith("0") and len(digits) >= 9:
+            customer["mobile_number"] = f"+62{digits[1:]}"
+        payload = {"reference_id": reference, "session_type": "PAY", "mode": "PAYMENT_LINK",
+            "amount": int(amount), "currency": "IDR", "country": "ID", "locale": "id",
+            "capture_method": "AUTOMATIC", "allow_save_payment_method": "DISABLED", "customer": customer,
+            "description": description[:250]}
+        if return_url.startswith("https://"):
+            payload.update({"success_return_url": return_url, "cancel_return_url": return_url})
+        data = request_json(f"{settings.XENDIT_API_URL}/sessions", method="POST",
+            headers={"Authorization": f"Basic {auth}", "api-version": "2024-11-11", "Idempotency-Key": reference},
+            payload=payload)
+        if not data.get("payment_session_id") or not data.get("payment_link_url"):
+            raise ProviderError("Xendit returned an incomplete payment session.")
+        return data["payment_session_id"], data["payment_link_url"]
+
     def refund(self, payment, refund):
         if not payment.provider_payment_id:
             raise ProviderError("Xendit payment request ID is unavailable; reconcile the payment first.")

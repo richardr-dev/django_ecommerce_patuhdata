@@ -113,7 +113,7 @@ class OnlinePayTests(Base):
         self.assertEqual(self.web.post(f"/i/{self.token}/bayar/")["Location"], f"/i/{self.token}/?gagal=1")
         self.account.invoice_online_pay, self.account.gateway = True, "xendit"
         self.account.save()
-        self.assertFalse(online_pay.offered(self.store))
+        self.assertFalse(online_pay.offered(self.store))        # Xendit needs its webhook token too
 
     @override_settings(DOKU_PAYMENT_DUE_MINUTES=60)
     def test_a_changed_amount_opens_a_new_page(self):
@@ -126,3 +126,55 @@ class OnlinePayTests(Base):
         second = online_pay.start(self.invoice_)
         self.assertNotEqual(first.pk, second.pk)
         self.assertEqual(second.amount, Decimal(100_000))
+
+
+class XenditPayTests(Base):
+    """The same on the company's own Xendit account: its payment-session notification settles the link."""
+
+    def setUp(self):
+        super().setUp()
+        self.account = StorePaymentSettings.objects.create(store=self.store, gateway="xendit",
+            invoice_online_pay=True)
+        self.account.secret_key, self.account.webhook_token = "xnd_test", "cb-token"
+        self.account.save()
+        self.invoice_ = self.invoice(kabel=1)
+        self.token = sharing.ensure_token(self.invoice_)
+        self.web = Client()
+
+    def notify(self, link, event="payment_session.completed", amount=111000, token="cb-token", session="ps-1"):
+        body = {"event": event, "data": {"reference_id": link.reference, "payment_session_id": session,
+            "amount": amount, "currency": "IDR"}}
+        return self.web.post(f"/integrations/webhooks/xendit/{self.account.webhook_key}/", json.dumps(body),
+            content_type="application/json", HTTP_X_CALLBACK_TOKEN=token)
+
+    def test_a_xendit_payment_is_recorded_once_into_saldo_xendit(self):
+        from apps.integrations.payments import XenditPaymentProvider
+        with mock.patch.object(XenditPaymentProvider, "create_session",
+                return_value=("ps-1", "https://checkout.xendit.invalid/ps-1")) as made:
+            reply = self.web.post(f"/i/{self.token}/bayar/")
+        self.assertEqual(reply["Location"], "https://checkout.xendit.invalid/ps-1")
+        self.assertEqual(made.call_args.kwargs["amount"], Decimal(111_000))
+        link = InvoicePayLink.objects.get(invoice=self.invoice_)
+        self.assertEqual((link.provider, link.payload), ("xendit", {"session_id": "ps-1"}))
+        self.assertEqual(self.notify(link, token="wrong").status_code, 401)
+        self.assertEqual(self.notify(link, amount=5).status_code, 400)
+        self.assertEqual(self.notify(link).status_code, 200)
+        self.notify(link)                                           # the same body again
+        payment = InvoicePayment.objects.get(invoice=self.invoice_)
+        self.assertEqual((payment.method, payment.bank_account.name), ("online", "Saldo Xendit"))
+        self.invoice_.refresh_from_db()
+        self.assertEqual(self.invoice_.status, Invoice.STATUS_PAID)
+
+    def test_an_unpaid_attempt_shows_on_the_invoice_page(self):
+        from django.urls import reverse
+
+        from apps.integrations.payments import XenditPaymentProvider
+        with mock.patch.object(XenditPaymentProvider, "create_session", return_value=("ps-2", "https://x.invalid")):
+            link = online_pay.start(self.invoice_)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("merchant-invoice-detail", args=[self.invoice_.pk]))
+        self.assertContains(page, "Pembeli membuka bayar online")
+        self.assertEqual(self.notify(link, event="payment_session.expired").status_code, 400)  # another session
+        self.notify(link, event="payment_session.expired", session="ps-2")
+        link.refresh_from_db()
+        self.assertEqual(link.status, "expired")

@@ -1,6 +1,8 @@
 """Bayar online: the buyer pays a sales invoice from its link (``/i/<token>/``) with QRIS, virtual account or
-e-wallet on the company's **own** DOKU account (``StorePaymentSettings``, never the platform's: the money goes
-straight to the company, so the platform holds no funds).
+e-wallet on the company's **own** DOKU or Xendit account (``StorePaymentSettings``, never the platform's: the
+money goes straight to the company, so the platform holds no funds). Xendit: a payment session
+(``create_session``), its ``payment_session.completed`` notification on the company's keyed URL →
+``handle_xendit``; there is no status lookup, so a late notification simply leaves the link pending.
 
 ``start`` opens a DOKU hosted checkout for what is due now (an ``InvoicePayLink``, reference ``PI…`` = DOKU's
 invoice number). DOKU's notification (``integrations.views.doku_webhook`` on the company's keyed URL →
@@ -24,7 +26,8 @@ from .models import Invoice, InvoicePayLink, InvoicePayment
 
 logger = logging.getLogger(__name__)
 PREFIX = "PI"
-WALLET_NAME = "Saldo DOKU"
+WALLETS = {"doku": ("Saldo DOKU", "DOKU"), "xendit": ("Saldo Xendit", "Xendit")}
+GATEWAYS = tuple(WALLETS)
 
 
 class PayError(ValueError):
@@ -37,9 +40,9 @@ def _account(store):
 
 
 def offered(store):
-    """The invoice link shows "Bayar online": the company switched it on and its own DOKU account is ready."""
+    """The invoice link shows "Bayar online": the company switched it on and its own gateway account is ready."""
     account = _account(store)
-    return bool(account and account.invoice_online_pay and account.gateway == "doku" and account.gateway_ready)
+    return bool(account and account.invoice_online_pay and account.gateway in GATEWAYS and account.gateway_ready)
 
 
 def payable(invoice):
@@ -50,9 +53,8 @@ def payable(invoice):
 
 
 def _provider(store):
-    from apps.integrations.payments import DokuPaymentProvider
-    account = _account(store)
-    return DokuPaymentProvider(client_id=account.doku_client_id, secret_key=account.secret_key)
+    from apps.integrations.payments import get_payment_provider
+    return get_payment_provider(_account(store).gateway, store=store, store_account=True)
 
 
 def start(invoice, *, return_url=""):
@@ -68,33 +70,42 @@ def start(invoice, *, return_url=""):
         checkout_url="").first()
     if open_link is not None:
         return open_link
-    link = InvoicePayLink.objects.create(store=invoice.store, invoice=invoice, provider="doku",
+    gateway = _account(invoice.store).gateway
+    link = InvoicePayLink.objects.create(store=invoice.store, invoice=invoice, provider=gateway,
         reference=f"{PREFIX}{uuid.uuid4().hex[:24].upper()}", amount=amount)
-    customer = {"name": (invoice.buyer_name or "Pembeli")[:60]}
-    phone = getattr(invoice.order, "phone", "") if invoice.order_id else ""
-    if phone:
-        customer["phone"] = phone[:20]
+    phone = (getattr(invoice.order, "phone", "") if invoice.order_id else "") or ""
     try:
-        link.checkout_url = _provider(invoice.store).create_checkout(invoice_number=link.reference,
-            amount=int(amount), customer=customer, request_id=uuid.uuid4().hex, callback_url=return_url)
+        provider = _provider(invoice.store)
+        if gateway == "xendit":
+            session, link.checkout_url = provider.create_session(reference=link.reference, amount=amount,
+                description=f"Invoice {invoice.number} · {invoice.seller_name}", customer_name=invoice.buyer_name,
+                phone=phone, return_url=return_url)
+            link.payload = {"session_id": session}
+        else:
+            customer = {"name": (invoice.buyer_name or "Pembeli")[:60]}
+            if phone:
+                customer["phone"] = phone[:20]
+            link.checkout_url = provider.create_checkout(invoice_number=link.reference, amount=int(amount),
+                customer=customer, request_id=uuid.uuid4().hex, callback_url=return_url)
     except ProviderError as error:
-        logger.warning("DOKU checkout for invoice %s failed: %s", invoice.pk, error)
+        logger.warning("%s checkout for invoice %s failed: %s", gateway, invoice.pk, error)
         link.status = "expired"
         link.save(update_fields=["status"])
         raise PayError("Halaman pembayaran belum bisa dibuka. Coba lagi sebentar lagi, atau bayar dengan "
             "transfer.") from error
-    link.save(update_fields=["checkout_url"])
+    link.save(update_fields=["checkout_url", "payload"])
     audit_log(invoice.store, None, "invoice.online_pay_started", invoice, reference=link.reference,
         amount=str(amount))
     return link
 
 
-def wallet(store):
-    """The company's "Saldo DOKU" money account, made when missing."""
+def wallet(store, provider="doku"):
+    """The company's "Saldo DOKU" / "Saldo Xendit" money account, made when missing."""
     from apps.accounting import bank
     from apps.accounting.models import BankAccount
-    return BankAccount.objects.filter(store=store, name__iexact=WALLET_NAME).first() or bank.add_bank_account(
-        store, name=WALLET_NAME, kind="ewallet", bank_name="DOKU")
+    name, label = WALLETS.get(provider, WALLETS["doku"])
+    return BankAccount.objects.filter(store=store, name__iexact=name).first() or bank.add_bank_account(
+        store, name=name, kind="ewallet", bank_name=label)
 
 
 @transaction.atomic
@@ -113,7 +124,8 @@ def settle(link, *, amount, payload=None):
     part = min(amount, invoice.amount_due) if invoice.status != Invoice.STATUS_VOID else Decimal(0)
     receipt = receive_payment(link.store, customer=customer, buyer_name=name, date=timezone.localdate(),
         amount=amount, method=InvoicePayment.METHOD_ONLINE, allocations=[(invoice, part)] if part > 0 else [],
-        reference=f"DOKU {link.reference}", bank_account=wallet(link.store),
+        reference=f"{WALLETS.get(link.provider, WALLETS['doku'])[1]} {link.reference}",
+        bank_account=wallet(link.store, link.provider),
         note=f"Bayar online dari link invoice {invoice.number}")
     link.status, link.receipt, link.paid_at = "paid", receipt, timezone.now()
     link.payload = payload or {}
@@ -142,16 +154,46 @@ def handle_doku(store, reference, request_id, payload):
     return {"received": True}, 200
 
 
+def handle_xendit(store, event_type, data, event_id, payload):
+    """Xendit's payment-session notification for a ``PI…`` reference: ``(body, status)``."""
+    from apps.orders.models import PaymentEvent
+    link = InvoicePayLink.objects.filter(store=store, reference=data.get("reference_id", ""),
+        provider="xendit").first()
+    if link is None:
+        return {"error": "Invoice payment not found"}, 404
+    _event, created = PaymentEvent.objects.get_or_create(store=store, provider="xendit", external_id=event_id,
+        defaults={"event_type": event_type, "payload": payload})
+    if not created:
+        return {"received": True, "duplicate": True}, 200
+    session = (link.payload or {}).get("session_id")
+    if session and data.get("payment_session_id") and data["payment_session_id"] != session:
+        return {"error": "Payment reference mismatch"}, 400
+    if event_type == "payment_session.expired" and link.status == "pending":
+        link.status = "expired"
+        link.save(update_fields=["status"])
+        return {"received": True}, 200
+    if event_type != "payment_session.completed":
+        return {"received": True}, 200
+    if data.get("currency", "IDR") != "IDR":
+        return {"error": "Currency mismatch"}, 400
+    try:
+        settle(link, amount=data.get("amount", -1), payload=data)
+    except PayError as error:
+        logger.warning("Xendit invoice payment %s refused: %s", link.reference, error)
+        return {"error": str(error)}, 400
+    return {"received": True}, 200
+
+
 class _Ref:
     def __init__(self, reference):
         self.payment_reference = reference
 
 
 def refresh(link):
-    """Ask DOKU about a pending link (the buyer came back before the notification): settles it when paid.
+    """Ask DOKU (Xendit: wait for its notification) about a pending link (the buyer came back before the notification): settles it when paid.
     Returns the link's status; a gateway problem leaves it pending."""
     from apps.integrations.payments import ProviderError
-    if link.status != "pending" or not offered(link.store):
+    if link.status != "pending" or link.provider != "doku" or not offered(link.store):
         return link.status
     try:
         status = _provider(link.store).fetch_status(_Ref(link.reference))

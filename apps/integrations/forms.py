@@ -26,8 +26,9 @@ class PaymentSettingsForm(forms.ModelForm):
             "use_platform_gateway": "Terima pembayaran lewat Patuhdata (PT Patuhdata Solusi Nusantara)",
             "invoice_online_pay": "Tombol \"Bayar online\" di link invoice"}
         help_texts = {"invoice_online_pay": "Pembeli membayar invoice penjualan dengan QRIS, virtual account atau "
-            "e-wallet langsung dari link invoice, lewat akun DOKU milik usaha Anda. Dana masuk ke akun DOKU Anda "
-            "dan invoice otomatis tercatat lunas (rekening \"Saldo DOKU\" di Kas & bank).",
+            "e-wallet langsung dari link invoice, lewat akun DOKU atau Xendit milik usaha Anda. Dana masuk ke akun "
+            "gateway Anda dan invoice otomatis tercatat lunas (rekening \"Saldo DOKU\" / \"Saldo Xendit\" di "
+            "Kas & bank).",
             "bank_transfer_enabled": "Pembeli transfer langsung ke rekening Anda, lalu Anda "
             "konfirmasi dana masuk di halaman Pesanan.",
             "gateway": "Hubungkan akun DOKU atau Xendit milik usaha Anda sendiri.",

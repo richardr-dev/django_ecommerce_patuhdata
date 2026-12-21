@@ -1966,8 +1966,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `handle_doku` (PaymentEvent per request id) → `settle`: amount must equal the link's; one `receive_payment`
   receipt, method online, into the "Saldo DOKU" e-wallet money account (made when missing), allocated up to what
   is still owed, the rest customer credit; audit `invoice.paid_online`. The share and reminder texts say "bayar
-  online" (`sharing._how`). Not built: Xendit for invoices, DOKU's fee booked automatically, a list of pay links
-  on the invoice page. Never run against DOKU sandbox yet.
+  online" (`sharing._how`). **Xendit too** (2026-12-21, `XenditPayTests`): with the company's own Xendit account
+  `start` makes a payment session (`XenditPaymentProvider.create_session`, Idempotency-Key = the reference,
+  `link.payload["session_id"]`); the keyed Xendit webhook sends `PI…` references to `handle_xendit` (callback token
+  checked, same session, IDR, amount; `payment_session.expired` marks the link expired) into "Saldo Xendit"; no
+  status lookup for Xendit. The invoice page's Riwayat lists unpaid attempts ("Pembeli membuka bayar online").
+  Not built: the gateway's fee booked automatically (book it from Kas & bank or the statement). Never run against
+  a DOKU or Xendit sandbox yet.
 - **Mulai di sini** (2026-12-20, user: "set the onboarding so the client can onboard themselves like maybe the
   tutorial with the indonesian step by step"; `apps/orders/start_guide.py`, `start_views.merchant_start_guide`,
   `/books/mulai/` `merchant-start-guide`, `templates/merchant/start_guide.html`, CSS block "Mulai di sini" `ms-*`;
