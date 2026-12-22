@@ -1748,6 +1748,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   against a forgotten filter, not against someone holding the database login.
   Speed: `rls.SUMMED` (journal lines) lists the company's documents once per query, the other children look up one
   document per row. Measured with 45.000 journal entries: ledger pages about 20-45% slower with it on, lists the same.
+  `ledger.account_balances` sums only the period's lines (it read every line ever posted for each month).
 - **Akses per lokasi (site)** (2026-12-07, user: RBAC segmented per site for owner and admin; `apps/shops/sites.py`,
   `StoreStaff.sites` M2M to `catalog.Warehouse` (migration `shops/0042`), `SiteScopeMiddleware` after the plan lock,
   page `merchant/site_locked.html`; tests `tests/test_sites.py`). Roles say *what*, sites say *where*. A site is a

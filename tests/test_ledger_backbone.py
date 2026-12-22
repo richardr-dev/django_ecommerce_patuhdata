@@ -329,3 +329,33 @@ class ManualInvoiceVatTests(Base):
 
         invoice = Invoice.objects.get()
         self.assertEqual((invoice.tax, invoice.total), (Decimal(0), Decimal(100000)))
+
+
+class AccountBalancesTests(TestCase):
+    def test_a_period_counts_its_own_lines_and_lists_accounts_by_code(self):
+        from datetime import date
+        from decimal import Decimal
+
+        from apps.accounting.ledger import YEAR_CLOSE, account_balances, post_entry
+        from apps.shops.provisioning import install
+        store, other = (install(store_name=n, slug=n, owner_name=n, owner_email=f"{n}@example.com")["store"]
+            for n in ("satu", "dua"))
+
+        def post(owner, day, amount, kind, key):
+            post_entry(owner, date=day, memo="uji", amounts={"1100": Decimal(amount), "4100": -Decimal(amount)},
+                source=(kind, key))
+        post(store, date(2026, 1, 31), 100, "uji", "1")
+        post(store, date(2026, 2, 1), 250, "uji", "2")
+        post(store, date(2026, 2, 28), -50, YEAR_CLOSE, "2026")
+        post(other, date(2026, 2, 5), 999, "uji", "3")                    # never another company's
+
+        def sales(**period):
+            accounts = account_balances(store, **period)
+            self.assertEqual([a.code for a in accounts], sorted(a.code for a in accounts))
+            self.assertIn("5100", [a.code for a in accounts])             # accounts without lines are listed at 0
+            return next(a.balance for a in accounts if a.code == "4100")
+        self.assertEqual(sales(), 300)
+        self.assertEqual(sales(end=date(2026, 1, 31)), 100)
+        self.assertEqual(sales(start=date(2026, 2, 1), end=date(2026, 2, 28)), 200)
+        self.assertEqual(sales(start=date(2026, 2, 1), exclude_closing=True), 250)
+        self.assertEqual(sales(start=date(2026, 3, 1)), 0)

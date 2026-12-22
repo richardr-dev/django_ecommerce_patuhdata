@@ -500,22 +500,25 @@ def account_balances(store, *, start=None, end=None, exclude_closing=False):
     """Debit and credit totals per account, with the balance on each account's normal side.
     ``exclude_closing`` leaves out year-end closing entries (and their reversals), so reports
     show a closed year's profit instead of the zero the closing entry leaves behind."""
-    period = Q()
+    # Totals first, from this company's lines in the period only: a month's report must not read every line ever posted.
+    lines = JournalLine.objects.filter(entry__store=store)
     if exclude_closing:
-        period &= ~(Q(lines__entry__source_type=YEAR_CLOSE)
-            | Q(lines__entry__reverses__source_type=YEAR_CLOSE))
+        lines = lines.exclude(Q(entry__source_type=YEAR_CLOSE) | Q(entry__reverses__source_type=YEAR_CLOSE))
     if start:
-        period &= Q(lines__entry__date__gte=start)
+        lines = lines.filter(entry__date__gte=start)
     if end:
-        period &= Q(lines__entry__date__lte=end)
-    accounts = Account.objects.filter(store=store).annotate(
-        total_debit=Sum("lines__debit", filter=period, default=0),
-        total_credit=Sum("lines__credit", filter=period, default=0))
+        lines = lines.filter(entry__date__lte=end)
+    totals = {row["account_id"]: row for row in lines.order_by().values("account_id").annotate(
+        debit_sum=Sum("debit"), credit_sum=Sum("credit"))}
+    accounts = list(Account.objects.filter(store=store))
     for account in accounts:
+        row = totals.get(account.pk)
+        account.total_debit = row["debit_sum"] if row else Decimal(0)
+        account.total_credit = row["credit_sum"] if row else Decimal(0)
         debit_normal = account.type in {"asset", "expense"}
         account.balance = (account.total_debit - account.total_credit if debit_normal
             else account.total_credit - account.total_debit)
-    return list(accounts)
+    return accounts
 
 
 def control_tie(entries, code, expected, *, credit_normal=False, label="Saldo", document_label="sisa dokumen"):
