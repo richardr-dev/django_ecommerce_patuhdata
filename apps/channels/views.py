@@ -983,7 +983,9 @@ def merchant_invoice_detail(request, invoice_id):
                     messages.success(request, "Pembayaran dibatalkan: jurnalnya dibalik dan invoice terbuka lagi.")
             return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
-    items = invoice.items.select_related("product", "variant__group").all()
+    from apps.tax import mitra_lines
+    items, mitra_gap = mitra_lines.annotate(invoice, invoice.items.select_related(
+        "product", "variant__group", "variant__product").all())   # harga jual beside harga mitra on a mitra's sale
     payments = invoice.payments.all()
     amount_paid = sum(p.amount for p in payments)
     credited = invoice.credited
@@ -1075,7 +1077,8 @@ def merchant_invoice_detail(request, invoice_id):
         buyer_email=(order.customer.email if order.customer_id else ""),
         marketplace=marketplace_summary(store, order), audit=audit_trail(store, invoice),
         attachments=attachment_list(store, "invoice", invoice.pk), attach_kind="invoice", attach_id=invoice.pk,
-        invoice=invoice, items=items, payments=payments, order=order, credited=credited,
+        invoice=invoice, items=items, mitra_gap=mitra_gap,
+        item_cols=5 + int(invoice.has_line_discount) + int(mitra_gap is not None), payments=payments, order=order, credited=credited,
         credit_notes=credit_notes, banks=bank_accounts(store),
         credit_available=max(credit_balance(store, order.customer, invoice.buyer_name), 0),
         amount_paid=amount_paid, amount_due=amount_due, paid_pct=paid_pct,

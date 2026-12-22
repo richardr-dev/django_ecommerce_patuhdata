@@ -283,7 +283,13 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   shows "n SKU dijual ke mitra dengan harga jual" (`#ib-mitra-retail`, 2026-12-22,
   `test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged`). The invoice page shows "Mitra: <name> · harga mitra · rekening mitra" and the
   invoice list a "Mitra <name>" pill (`consignment_partner` joined in the list query); the template's Contoh mitra row
-  has no Penjualan (priced from Harga mitra), `test_a_mitra_sale_is_named_on_the_invoice_*`.
+  has no Penjualan (priced from Harga mitra), `test_a_mitra_sale_is_named_on_the_invoice_*`. **Harga jual beside harga mitra**
+  (2026-12-22, `tax/mitra_lines.annotate`, `test_a_mitra_invoice_shows_harga_jual_beside_harga_mitra`): a mitra's
+  invoice page has columns Harga jual (today's catalog price × unit factor, `no-print`) and Harga mitra (the charged
+  price), a pill "harga mitra belum diisi" on a line no mitra price covers, and "Selisih dari harga jual (mitra)"
+  under Subtotal; display only, PDF and buyer link unchanged. The invoice form's line hint adds "harga jual … · harga
+  mitra …" while "Jual ke mitra" is chosen. Daftar SKU of the sales template has "Harga mitra <mitra>" per active
+  mitra (`sales_template.mitra_columns`).
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

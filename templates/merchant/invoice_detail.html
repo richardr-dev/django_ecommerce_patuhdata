@@ -122,7 +122,7 @@
     <table class="dp-items" id="inv-items">
       <thead><tr>
         <th data-col="foto" class="dp-foto">Foto</th>
-        <th>Barang / jasa</th><th class="num">Qty</th><th class="num">Harga satuan</th>
+        <th>Barang / jasa</th><th class="num">Qty</th>{% if mitra_gap != None %}<th class="num no-print" title="Harga jual di katalog hari ini, sebagai pembanding">Harga jual</th><th class="num">Harga mitra</th>{% else %}<th class="num">Harga satuan</th>{% endif %}
         {% if invoice.has_line_discount %}<th class="num">Diskon</th>{% endif %}<th class="num">Jumlah</th>
       </tr></thead>
       <tbody>
@@ -131,14 +131,15 @@
           <td data-col="foto" class="dp-foto">{% with url=item.photo_url %}<span class="line-pic">{% if url %}<img src="{{ url }}" alt="" onerror="this.remove()">{% endif %}</span>{% endwith %}</td>
           <td><strong>{{ item.description }}</strong>{% if item.sku or item.dimension %}<small>{% if item.sku %}SKU {{ item.sku }}{% endif %}{% if item.sku and item.dimension %} · {% endif %}{{ item.dimension }}</small>{% endif %}{% if item.lot_label %}<small>{{ item.lot_label }}</small>{% endif %}{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td>
           <td class="num">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>
-          <td class="num">{{ item.unit_price|rp }}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>
+          {% if mitra_gap != None %}<td class="num no-print muted">{% if item.retail != None %}{{ item.retail|rp }}{% else %}—{% endif %}</td>{% endif %}
+          <td class="num">{{ item.unit_price|rp }}{% if item.mitra_missing %}<br><span class="pill pill-warn no-print" title="Harga mitra produk ini belum diisi, jadi dijual dengan harga jual">harga mitra belum diisi</span>{% endif %}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>
           {% if invoice.has_line_discount %}<td class="num">{% if item.discount %}−{{ item.discount|rp }}{% else %}—{% endif %}</td>{% endif %}
           <td class="num"><strong>{{ item.line_total|rp }}</strong></td>
         </tr>
-        {% for r in item.return_rows %}<tr class="dp-swap-row"><td colspan="{% if invoice.has_line_discount %}6{% else %}5{% endif %}">↳ Diretur {{ r.quantity|floatformat:"-2" }} · nota kredit <a href="{% url 'merchant-credit-note-detail' r.note_id %}">{{ r.note.number }}</a>{% for ret in r.returns %} · <a href="{% url 'merchant-return-detail' ret.pk %}">Retur #{{ ret.pk }}</a>{% endfor %}{% if r.restock %} · kembali ke stok{% endif %}</td></tr>{% endfor %}
-        {% for x in item.exchange_rows %}<tr class="dp-swap-row"><td colspan="{% if invoice.has_line_discount %}6{% else %}5{% endif %}">↳ Ditukar {{ x.quantity|floatformat:"-2" }} dengan <b>{{ x.replacement_sku }}</b> · <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a> · nota kredit {{ x.credit_note.number }}{% if x.condition == "damaged" %} · barang kembali rusak{% endif %}</td></tr>{% endfor %}
+        {% for r in item.return_rows %}<tr class="dp-swap-row"><td colspan="{{ item_cols }}">↳ Diretur {{ r.quantity|floatformat:"-2" }} · nota kredit <a href="{% url 'merchant-credit-note-detail' r.note_id %}">{{ r.note.number }}</a>{% for ret in r.returns %} · <a href="{% url 'merchant-return-detail' ret.pk %}">Retur #{{ ret.pk }}</a>{% endfor %}{% if r.restock %} · kembali ke stok{% endif %}</td></tr>{% endfor %}
+        {% for x in item.exchange_rows %}<tr class="dp-swap-row"><td colspan="{{ item_cols }}">↳ Ditukar {{ x.quantity|floatformat:"-2" }} dengan <b>{{ x.replacement_sku }}</b> · <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a> · nota kredit {{ x.credit_note.number }}{% if x.condition == "damaged" %} · barang kembali rusak{% endif %}</td></tr>{% endfor %}
       {% empty %}
-        <tr><td colspan="6" class="dp-empty">Invoice ini belum punya baris barang.</td></tr>
+        <tr><td colspan="{{ item_cols }}" class="dp-empty">Invoice ini belum punya baris barang.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -150,6 +151,7 @@
       </div>
       <div class="dp-totals">
         <div><span>Subtotal</span><span>{{ invoice.subtotal|rp }}</span></div>
+        {% if mitra_gap %}<div class="no-print muted" title="Harga jual katalog hari ini dikurangi harga mitra, untuk semua baris barang. Tidak dibukukan."><span>Selisih dari harga jual (mitra)</span><span>{{ mitra_gap|rp }}</span></div>{% endif %}
         {% if invoice.discount %}<div><span>Diskon</span><span>−{{ invoice.discount|rp }}</span></div>{% endif %}
         {% if invoice.tax %}
         <div><span>DPP</span><span>{{ invoice.tax_base|rp }}</span></div>

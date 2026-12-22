@@ -196,3 +196,41 @@ class PartialImportTests(Base):
         mitra_rows = [row for row, why in sales_template.examples(self.store) if row[9] == "Shopee ABShop"]
         self.assertEqual(len(mitra_rows), 1)
         self.assertEqual(mitra_rows[0][11], "")           # no Penjualan: Harga mitra is used
+
+    def test_the_sku_list_of_the_template_shows_what_each_mitra_pays(self):
+        """Daftar SKU adds a Harga mitra column per mitra: its own price, else the product's Harga mitra, else
+        "harga jual" (the row is then priced at retail, which Periksa warns about)."""
+        import io
+
+        from openpyxl import load_workbook
+
+        from apps.tax import sales_template
+        partner = ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+        PartnerProductPrice.objects.create(partner=partner, product=self.kabel, price=D(70_000))
+        Product.objects.filter(pk=self.lampu.pk).update(ab_shop_price=D(35_000))
+        Product.objects.create(store=self.store, name="Steker", sku="STK", slug="steker", price=D(20_000))
+        sheet = load_workbook(io.BytesIO(sales_template.build(self.store)))["Daftar SKU"]
+        rows = list(sheet.iter_rows(values_only=True))
+        self.assertEqual(rows[0][4], "Harga mitra ABShop")
+        by_sku = {row[0]: row[4] for row in rows[1:]}
+        self.assertEqual(by_sku["KBL"], 70_000)
+        self.assertEqual(by_sku["LMP"], 35_000)
+        self.assertEqual(by_sku["STK"], "harga jual")
+
+    def test_a_mitra_invoice_shows_harga_jual_beside_harga_mitra(self):
+        """On a mitra's invoice the page has Harga jual (today's catalog price, screen only) and Harga mitra columns,
+        marks a line without harga mitra, and totals the difference. Nothing of it on an ordinary invoice."""
+        ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+        Product.objects.filter(pk=self.kabel.pk).update(ab_shop_price=D(70_000))
+        self.post("A;Budi;;;KBL;2;;;;;Shopee ABShop\nA;Budi;;;LMP;1;;;;;Shopee ABShop\nB;Sari;;;KBL;1;\n",
+            action="create")
+        mitra, own = Invoice.objects.get(order__external_order_id="A"), Invoice.objects.get(order__external_order_id="B")
+        page = self.client.get(reverse("merchant-invoice-detail", args=[mitra.pk]))
+        self.assertContains(page, ">Harga jual</th>", html=False)
+        self.assertContains(page, ">Harga mitra</th>", html=False)
+        self.assertContains(page, "harga mitra belum diisi")             # LMP has none: sold at retail
+        self.assertEqual(page.context["mitra_gap"], D(60_000))         # (100.000 − 70.000) × 2 + 0
+        plain = self.client.get(reverse("merchant-invoice-detail", args=[own.pk]))
+        self.assertContains(plain, ">Harga satuan</th>", html=False)
+        self.assertNotContains(plain, ">Harga jual</th>", html=False)
+        self.assertIsNone(plain.context["mitra_gap"])

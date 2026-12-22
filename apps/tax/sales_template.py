@@ -56,7 +56,7 @@ HELP = [
      "lama dikenali dari No. HP (0812…, 62812… atau +62 812… sama saja).")),
     ("Saluran Penjualan *", ("Pilih dari daftar. Shopee, Tokopedia, TikTok Shop, Lazada: dibayar lewat marketplace "
      "(Piutang marketplace). Nama mitra (mis. Shopee ABShop): penjualan dicatat atas mitra itu, dengan "
-     "Harga mitra produk bila kolom Penjualan kosong. Langsung, "
+     "Harga mitra produk bila kolom Penjualan kosong (lihat kolom Harga mitra di Daftar SKU). Langsung, "
      "WhatsApp, Website, Toko offline: penjualan sendiri.")),
     ("Status", ("Pilih dari daftar. Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. "
      "Sample: barang diberikan gratis (sampel, endorse, hadiah): tidak ada invoice, stoknya keluar sebagai Penyesuaian "
@@ -151,11 +151,33 @@ def catalog_rows(store):
     return out
 
 
+def mitra_columns(store):
+    """``(names, {sku: [price per mitra]})`` for Daftar SKU: what each active mitra pays per SKU when the row has no
+    Penjualan, in the order of ``settlements.pricing.partner_price`` (the mitra's own price, else the size's Harga
+    mitra, else the product's; None = retail). Two queries, whatever the catalog size."""
+    from apps.catalog.models import Product
+    from apps.settlements.models import ConsignmentPartner, PartnerProductPrice
+    partners = list(ConsignmentPartner.objects.filter(store=store, is_active=True).order_by("name"))
+    if not partners:
+        return [], {}
+    own = {(row.partner_id, row.product_id): row.price
+        for row in PartnerProductPrice.objects.filter(partner__in=partners)}
+    prices = {}
+    products = Product.objects.filter(store=store, is_active=True).exclude(sku="").prefetch_related("variants")
+    for product in products:
+        sizes = [v for v in product.variants.all() if v.is_active and v.sku]
+        for sku, general in ([(v.sku, v.ab_shop_price if v.ab_shop_price is not None else product.ab_shop_price)
+                              for v in sizes] or [(product.sku, product.ab_shop_price)]):
+            prices[sku] = [own.get((partner.pk, product.pk), general) for partner in partners]
+    return [partner.name for partner in partners], prices
+
+
 def build(store):
     """The template as ``.xlsx`` bytes."""
     from openpyxl import Workbook
     from openpyxl.comments import Comment
     from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
 
     book = Workbook()
@@ -186,16 +208,19 @@ def build(store):
     sheet.auto_filter.ref = f"A1:{column['Ongkir']}1"
 
     lists = book.create_sheet("Daftar SKU")
-    lists.append(["SKU", "Nama barang", "Harga jual", "Stok sekarang"])
+    mitra_names, mitra_prices = mitra_columns(store)
+    lists.append(["SKU", "Nama barang", "Harga jual", "Stok sekarang"] + [f"Harga mitra {n}" for n in mitra_names])
     catalog = catalog_rows(store)
     for sku, name, price, stock in catalog:
-        lists.append([sku, name, float(price or 0), stock])
+        lists.append([sku, name, float(price or 0), stock] + [float(p) if p is not None else "harga jual"
+            for p in mitra_prices.get(sku, [None] * len(mitra_names))])
     for cell in lists[1]:
         cell.font, cell.fill = Font(bold=True, color="012441"), optional_fill
-    for letter, width in zip("ABCD", (24, 44, 14, 14), strict=True):
-        lists.column_dimensions[letter].width = width
+    for index in range(4 + len(mitra_names)):
+        lists.column_dimensions[get_column_letter(index + 1)].width = (24, 44, 14, 14)[index] if index < 4 else 20
     for row in range(2, len(catalog) + 2):
-        lists[f"C{row}"].number_format = "#,##0"
+        for index in [3] + list(range(5, 5 + len(mitra_names))):
+            lists.cell(row=row, column=index).number_format = "#,##0"
     lists.freeze_panes = "A2"
 
     choices = book.create_sheet("Pilihan")

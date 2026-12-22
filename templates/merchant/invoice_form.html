@@ -403,7 +403,15 @@
     var what = p ? [p.base_name || p.name, p["var"] || ""].filter(Boolean).join(" · ").replace(/ \/ /g, " · ") : "";
     var last = p && lastPrices[p.id];   // what this customer paid last: "terakhir Rp 80.000 · 02 Nov"
     var lastText = last ? " · terakhir " + (window.pdMoney ? pdMoney(Number(last.price)) : last.price) + " (" + last.date.slice(8, 10) + "/" + last.date.slice(5, 7) + ")" : "";
-    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes + lastText :
+    // Sold to a mitra: the catalog selling price beside the mitra's, so the difference is seen while typing.
+    var mitraId = partnerEl ? partnerEl.value : "", money = function (n) { return window.pdMoney ? pdMoney(Number(n)) : n; };
+    var mitraText = "";
+    if (p && mitraId) {
+      var own = p.mitra && p.mitra[mitraId] !== undefined ? p.mitra[mitraId] : (p.ab_price !== "" ? p.ab_price : null);
+      mitraText = own === null ? " · harga mitra belum diisi (harga jual " + money(p.price) + ")"
+        : " · harga jual " + money(p.price) + " · harga mitra " + money(own);
+    }
+    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes + mitraText + lastText :
       (tr.querySelector(".item").value.trim() ? "Jasa / biaya lain (tanpa stok)" : "");
   }
   function unitFactor(p, tr) {   // base units in the unit typed on the row (a dus of 12: 12); catalog/units.py
@@ -412,6 +420,7 @@
     return found ? found.factor : 1;
   }
   var partnerEl = document.getElementById("f-partner");
+  if (partnerEl && partnerEl.value) rows.querySelectorAll("tr").forEach(hint);   // rows drawn before this line knew no mitra
   var activePartner = function () { return partnerEl ? partnerEl.value : ""; };
   var priceLists = JSON.parse(document.getElementById("price-lists").textContent || "{}");
   var customerEl = document.getElementById("customer-id");
@@ -650,6 +659,7 @@
     rows.querySelectorAll("tr").forEach(function (tr) {
       var price = tr.querySelector("[data-price]"), p = byId[tr.querySelector("[name='product[]']").value];
       if (p && price.dataset.auto === "1") setAuto(price, p);   // only prices the system chose
+      hint(tr);
     });
     if (partnerEl.value) {
       var name = document.getElementById("f-name"), phone = document.getElementById("f-phone");
