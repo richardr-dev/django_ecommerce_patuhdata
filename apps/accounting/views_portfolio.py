@@ -5,6 +5,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import rls
 from apps.shops.permissions import roles
 
 from . import portfolio
@@ -13,7 +14,8 @@ from . import portfolio
 @login_required(login_url="/login/")
 def merchant_portfolio(request):
     store = _staff_store(request)
-    data = portfolio.build(request.user, timezone.localdate())
+    with rls.companies([s.pk for s in portfolio.companies(request.user)]):
+        data = portfolio.build(request.user, timezone.localdate())
     if not data["rows"]:
         raise Http404
     return render(request, "merchant/portfolio.html", _merchant_context(request, store, p=data))
@@ -26,5 +28,6 @@ def merchant_portfolio_checks(request, store_id):
     if store is None:
         raise Http404
     _require_roles(request, store, roles("books.view"))      # the auditor passes on GET, like every viewer page
+    rls.narrow(store)
     return render(request, "merchant/_portfolio_checks.html", {"c": portfolio.checks(store, timezone.localdate()),
         "company": store})

@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import rls
 from apps.shops.audit import log as audit_log
 from apps.shops.permissions import roles
 
@@ -64,9 +65,11 @@ def merchant_intercompany_new(request):
             lines = [{"sku": sku, "qty": _number(qty), "unit_price": _number(price)} for sku, qty, price in zip(
                 request.POST.getlist("sku[]"), request.POST.getlist("qty[]"), request.POST.getlist("unit_price[]"),
                 strict=False) if sku.strip()]
-            transfer = intercompany.create_transfer(store, target, lines=lines,
-                transfer_date=datetime.date.fromisoformat(request.POST.get("transfer_date") or timezone.localdate().isoformat()),
-                number=request.POST.get("number", "")[:40], notes=request.POST.get("notes", "")[:300], actor=request.user)
+            day = datetime.date.fromisoformat(request.POST.get("transfer_date") or timezone.localdate().isoformat())
+            with rls.companies([store.pk, target.pk]):   # admin of both (``targets``): both books are written
+                transfer = intercompany.create_transfer(store, target, lines=lines, transfer_date=day,
+                    number=request.POST.get("number", "")[:40], notes=request.POST.get("notes", "")[:300],
+                    actor=request.user)
         except (intercompany.TransferError, InvalidOperation, ValueError) as error:
             idempotency.release(store, "intercompany", key)
             messages.error(request, f"Gagal: {error}")

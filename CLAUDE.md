@@ -1731,6 +1731,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
 - **PostgreSQL is the production database**; develop and test on it too. `select_for_update` with
   `select_related` over a nullable relation needs `of=("self",)` (SQLite hides this). The customer key
   migration (`shops/0024`) rebuilds the key in SQL on PostgreSQL.
+- **Row-level security (Keamanan data)** (2026-12-22, local trial, **off by default**; `apps/shops/rls.py`,
+  `manage.py rls status|enable|disable|test`, setting `RLS_ENABLED` (0), Konsol partner › Keamanan data
+  `/platform/keamanan-data/` (superuser; status and a self-test, no off switch), PlatformLog `system.rls_tested`; tests
+  `tests/test_row_security.py`, which skip without PostgreSQL and a superuser login). PostgreSQL itself hides other
+  companies' rows in `rls.TABLES` (invoices, customers, journal entries, bills, bank accounts): requests to
+  `GUARDED_PATHS` (`/books/`, `/kasir/`) run as the role `patuhdata_tenant` with `app.companies` = the person's
+  companies, narrowed to the open one by `rls.narrow` (`_staff_store`, `_setup_store`, `HasCompanyKey`). Switching on:
+  `rls enable` first, then `RLS_ENABLED=1`; back with `RLS_ENABLED=0`. The Konsol, workers, webhooks and public links
+  keep the normal login. New back-office code that touches **two** companies in one request wraps itself in
+  `with rls.companies([a, b])`, and code that works through **every** company in `with rls.system()`. Run the suite with
+  `RLS_TEST=1` after such a change. **Not covered**: every other company table, tables without a `store` column
+  (invoice lines, journal lines, payments), and a streamed response, which is read after the guard ends. It guards
+  against a forgotten filter, not against someone holding the database login.
 - **Akses per lokasi (site)** (2026-12-07, user: RBAC segmented per site for owner and admin; `apps/shops/sites.py`,
   `StoreStaff.sites` M2M to `catalog.Warehouse` (migration `shops/0042`), `SiteScopeMiddleware` after the plan lock,
   page `merchant/site_locked.html`; tests `tests/test_sites.py`). Roles say *what*, sites say *where*. A site is a

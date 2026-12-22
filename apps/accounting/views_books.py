@@ -837,7 +837,9 @@ def merchant_books_checks(request):
     store = _store(request)
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
-        posted = post_everything()
+        from apps.shops import rls
+        with rls.system():   # the backlog is every company's, as in the worker
+            posted = post_everything()
         messages.success(request, f"{posted} dokumen yang tertinggal dijurnal." if posted
             else "Tidak ada dokumen yang bisa dijurnal sekarang.")
         return redirect("merchant-books-checks")

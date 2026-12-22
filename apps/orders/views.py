@@ -1013,6 +1013,8 @@ def _staff_store(request):
         request.session["merchant_store_id"] = store.id
         from apps.shops import currency
         currency.activate(store.currency)  # every amount on this page in the company's book currency
+        from apps.shops import rls
+        rls.narrow(store)
         return store
     raise Http404
 

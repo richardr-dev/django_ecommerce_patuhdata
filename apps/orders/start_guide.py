@@ -399,13 +399,14 @@ def practice_company(user):
 
 def open_practice(store, user):
     """The person's practice company, made now when they have none. Returns (store, made)."""
-    from apps.shops import demo_company
+    from apps.shops import demo_company, rls
     from apps.shops.audit import log
     from apps.shops.models import StoreStaff
     existing = practice_company(user)
     if existing is not None:
         return existing, False
-    practice = demo_company.build(name=f"Latihan {store.name}"[:60], actor=user, reseller=store.reseller)
+    with rls.system():   # a company that does not exist yet is outside this request's own
+        practice = demo_company.build(name=f"Latihan {store.name}"[:60], actor=user, reseller=store.reseller)
     StoreStaff.objects.create(store=practice, user=user, role="admin")
     log(store, user, "store.practice_opened", store, practice=practice.name)
     return practice, True

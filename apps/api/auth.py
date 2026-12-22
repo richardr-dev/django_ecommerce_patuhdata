@@ -58,6 +58,8 @@ class HasCompanyKey(BasePermission):
         if not isinstance(client, ApiClient):
             return False
         store, key = client.store, client.key
+        from apps.shops import rls
+        rls.narrow(store)
         if not store.is_active:
             raise exceptions.PermissionDenied("Perusahaan ini dinonaktifkan oleh pengelola platform.")
         if not keys.access_enabled(store):

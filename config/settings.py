@@ -83,6 +83,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     # A session signed in with the password waits here for the second step (apps/shops/two_factor.py).
     "apps.shops.two_factor.TwoFactorMiddleware",
+    # Holds a back-office request to its own companies in the database too (off unless RLS_ENABLED; apps/shops/rls.py).
+    "apps.shops.rls.RowSecurityMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.shops.middleware.StoreResolverMiddleware",
     "apps.shops.middleware.StorefrontGateMiddleware",
@@ -113,6 +115,8 @@ DATABASES = {"default": dj_database_url.config(
     default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=60,
     conn_health_checks=True,
 )}
+# PostgreSQL row-level security between companies. Run "manage.py rls enable" before setting this to 1.
+RLS_ENABLED = os.getenv("RLS_ENABLED", "0") == "1"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

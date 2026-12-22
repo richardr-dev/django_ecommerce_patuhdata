@@ -1,0 +1,280 @@
+"""Row-level security: PostgreSQL itself keeps one company's rows from another (the second lock behind every
+``filter(store=...)``).
+
+How it works. The app's normal login owns the tables and, like every owner or superuser, is not held by policies: the
+Konsol, the workers, public links and migrations run as it. A back-office, kasir or books API request instead switches
+to ``ROLE`` (no login, no superuser, no BYPASSRLS) for as long as it lasts, and names the companies it may touch in
+the setting ``app.companies``. The policies on ``TABLES`` then hide, and refuse to write, every other company's row,
+so a query that forgot its company filter returns nothing foreign.
+
+* ``RowSecurityMiddleware`` starts a request with the companies the signed-in person belongs to (none for a visitor).
+* ``narrow(store)`` (called by ``_staff_store`` / ``_setup_store`` and the API key check) reduces it to one company.
+* ``companies(ids)`` widens it for a page that means to read several (Semua perusahaan, transfers between brands).
+* ``system()`` lifts it for work that is not one company's: installing a company, posting every company's backlog.
+
+Outside a guarded request every one of these does nothing. Rows of tables without a policy are not protected.
+
+Switching on: ``manage.py rls enable`` (role, grants, policies; deletes and changes no row), then ``RLS_ENABLED=1``.
+Switching off: ``RLS_ENABLED=0``; ``manage.py rls disable`` also drops the policies."""
+import contextlib
+from contextvars import ContextVar
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db import connection, transaction
+from django.db.backends.signals import connection_created
+
+ROLE = "patuhdata_tenant"
+POLICY = "company_isolation"
+SETTING = "app.companies"
+# (app label, model): each has its own ``store`` column. Child tables (invoice lines, journal lines) come later.
+TABLES = [("tax", "Invoice"), ("shops", "Customer"), ("accounting", "JournalEntry"), ("accounting", "Bill"),
+    ("accounting", "BankAccount")]
+LABELS = {"Invoice": "Invoice penjualan", "Customer": "Pelanggan", "JournalEntry": "Jurnal", "Bill": "Tagihan pembelian",
+    "BankAccount": "Rekening kas & bank"}
+GUARDED_PATHS = ("/books/", "/kasir/")
+
+# None: not guarded (the normal login). A tuple of company ids: guarded, only these.
+_allowed = ContextVar("rls_allowed", default=None)
+
+
+class RowSecurityError(RuntimeError):
+    pass
+
+
+def active():
+    return bool(getattr(settings, "RLS_ENABLED", False)) and connection.vendor == "postgresql"
+
+
+def models():
+    from django.apps import apps
+    return [apps.get_model(label, name) for label, name in TABLES]
+
+
+def _execute(conn, sql, params=None):
+    # The driver's own cursor: these are not the page's queries, so they stay out of query counts and logs.
+    with conn.connection.cursor() as cursor:
+        cursor.execute(sql, params)
+
+
+def _write(conn, ids):
+    if ids is None:
+        _execute(conn, "RESET ROLE")
+        _execute(conn, "SELECT set_config(%s, '', false)", [SETTING])
+    else:
+        _execute(conn, "SELECT set_config(%s, %s, false)", [SETTING, ",".join(str(int(i)) for i in ids)])
+        _execute(conn, f"SET ROLE {ROLE}")
+
+
+def _apply(ids):
+    """Tell the database who may be seen from here on. Never leaves a connection wider than asked."""
+    connection.ensure_connection()
+    from psycopg.pq import TransactionStatus
+    if connection.connection.info.transaction_status == TransactionStatus.INERROR:
+        # An aborted transaction takes no command; its rollback puts back the role and setting it started with.
+        return
+    _write(connection, ids)
+
+
+def _connected(sender, connection, **kwargs):   # a connection reopened in the middle of a request keeps the guard
+    ids = _allowed.get()
+    if ids is not None and connection.alias == "default" and connection.vendor == "postgresql":
+        _write(connection, ids)
+
+
+connection_created.connect(_connected, dispatch_uid="rls_connected")
+
+
+@contextlib.contextmanager
+def _scope(ids):
+    token = _allowed.set(ids)
+    try:
+        _apply(ids)
+        yield
+    finally:
+        _allowed.reset(token)
+        _apply(_allowed.get())
+
+
+@contextlib.contextmanager
+def guard(ids=()):
+    """Hold everything inside to these companies, starting from the normal login (a request, a test)."""
+    if not active():
+        yield
+        return
+    with _scope(tuple(ids)):
+        yield
+
+
+@contextlib.contextmanager
+def companies(ids):
+    """Several companies for one deliberate piece of work. The caller has checked that the person may."""
+    if _allowed.get() is None:
+        yield
+        return
+    with _scope(tuple(ids)):
+        yield
+
+
+@contextlib.contextmanager
+def system():
+    """The normal login for work that belongs to no single company."""
+    if _allowed.get() is None:
+        yield
+        return
+    with _scope(None):
+        yield
+
+
+def narrow(store):
+    """From here to the end of the request: this company only."""
+    ids = (store.pk,)
+    if _allowed.get() is None or _allowed.get() == ids:
+        return
+    _allowed.set(ids)
+    _apply(ids)
+
+
+class RowSecurityMiddleware:
+    """Guards the back office, kasir and books API. After the login (and its second step), before any page."""
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if not active() or not request.path.startswith(GUARDED_PATHS):
+            return self.get_response(request)
+        with guard(self._companies(request)):
+            return self.get_response(request)
+
+    @staticmethod
+    def _companies(request):
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return ()
+        from .models import StoreStaff
+        store, staff = StoreStaff._meta.get_field("store").related_model._meta.db_table, StoreStaff._meta.db_table
+        connection.ensure_connection()
+        with connection.connection.cursor() as cursor:
+            cursor.execute(f"SELECT id FROM {store} WHERE owner_id = %s "
+                f"UNION SELECT store_id FROM {staff} WHERE user_id = %s", [user.pk, user.pk])
+            return tuple(row[0] for row in cursor.fetchall())
+
+
+# --- Installing, and what the Konsol shows ---------------------------------------------------------------------------
+
+def _need_postgres():
+    if connection.vendor != "postgresql":
+        raise RowSecurityError("Row-level security needs PostgreSQL.")
+
+
+@transaction.atomic
+def enable():
+    """Role, grants and policies. Safe to run again (after adding to ``TABLES``)."""
+    _need_postgres()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", [ROLE])
+        found = cursor.fetchone()
+        if found is None:
+            # Two databases of one server may do this at once (parallel tests): the second finds it made.
+            cursor.execute(f"DO $$ BEGIN CREATE ROLE {ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS; "
+                "EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$")
+        elif found[0]:
+            raise RowSecurityError(f"Role {ROLE} may bypass policies; fix the role first.")
+        cursor.execute("SELECT pg_has_role(current_user, %s, 'MEMBER')", [ROLE])
+        if not cursor.fetchone()[0]:
+            cursor.execute(f"GRANT {ROLE} TO CURRENT_USER")
+        cursor.execute(f"GRANT USAGE ON SCHEMA public TO {ROLE}")
+        cursor.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {ROLE}")
+        cursor.execute(f"GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {ROLE}")
+        # Tables made by later migrations are usable too.
+        cursor.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {ROLE}")
+        cursor.execute(f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {ROLE}")
+        for model in models():
+            table = connection.ops.quote_name(model._meta.db_table)
+            column = connection.ops.quote_name(model._meta.get_field("store").column)
+            rule = f"{column} = ANY (string_to_array(current_setting('{SETTING}', true), ',')::bigint[])"
+            cursor.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+            cursor.execute(f"DROP POLICY IF EXISTS {POLICY} ON {table}")
+            cursor.execute(f"CREATE POLICY {POLICY} ON {table} TO {ROLE} USING ({rule}) WITH CHECK ({rule})")
+
+
+@transaction.atomic
+def disable():
+    _need_postgres()
+    with connection.cursor() as cursor:
+        for model in models():
+            table = connection.ops.quote_name(model._meta.db_table)
+            cursor.execute(f"DROP POLICY IF EXISTS {POLICY} ON {table}")
+            cursor.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
+
+
+@dataclass
+class TableStatus:
+    label: str
+    table: str
+    protected: bool
+
+
+def status():
+    """``{"postgres", "switched_on", "role_ok", "tables", "protected", "unprotected", "ready"}`` from the catalog."""
+    from django.apps import apps
+    out = {"postgres": connection.vendor == "postgresql", "switched_on": bool(getattr(settings, "RLS_ENABLED", False)),
+        "role_ok": False, "tables": [], "protected": 0, "unprotected": 0, "ready": False}
+    mine = {model._meta.db_table for model in models()}
+    out["unprotected"] = sum(1 for m in apps.get_models() if m.__module__.startswith("apps.")
+        and m._meta.db_table not in mine and any(f.name == "store" for f in m._meta.fields))
+    policies = set()
+    if out["postgres"]:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT NOT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname = %s", [ROLE])
+            found = cursor.fetchone()
+            out["role_ok"] = bool(found and found[0])
+            cursor.execute("SELECT c.relname FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid "
+                "WHERE c.relrowsecurity AND p.polname = %s AND c.relnamespace = 'public'::regnamespace", [POLICY])
+            policies = {row[0] for row in cursor.fetchall()}
+    out["tables"] = [TableStatus(LABELS[m.__name__], m._meta.db_table,
+        m._meta.db_table in policies) for m in models()]
+    out["protected"] = sum(t.protected for t in out["tables"])
+    out["ready"] = out["switched_on"] and out["role_ok"] and out["protected"] == len(out["tables"])
+    return out
+
+
+class _Undo(Exception):
+    pass
+
+
+def self_test():
+    """Try to cross between companies as the restricted role, on every table: read with no company, read and update
+    another company's row. Returns ``[{"table", "ok", "problem", "tried"}]``. Changes nothing (rolled back)."""
+    state = status()
+    if not state["role_ok"] or state["protected"] < len(state["tables"]):
+        raise RowSecurityError("Aturan database belum lengkap terpasang, jadi uji pemisahan belum bisa dijalankan.")
+    results = []
+    for model in models():
+        table = connection.ops.quote_name(model._meta.db_table)
+        problems, victim = [], model.objects.order_by("pk").values_list("pk", "store_id").first()
+        stranger = None
+        if victim:
+            stranger = model.objects.exclude(store_id=victim[1]).values_list("store_id", flat=True).first() or 0
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute(f"SET LOCAL ROLE {ROLE}")
+                cursor.execute("SELECT set_config(%s, '', true)", [SETTING])
+                cursor.execute(f"SELECT count(*) FROM {table}")
+                if cursor.fetchone()[0]:
+                    problems.append("terbaca tanpa perusahaan aktif")
+                if victim:
+                    cursor.execute("SELECT set_config(%s, %s, true)", [SETTING, str(stranger)])
+                    cursor.execute(f"SELECT count(*) FROM {table} WHERE store_id <> %s", [stranger])
+                    if cursor.fetchone()[0]:
+                        problems.append("data perusahaan lain terbaca")
+                    cursor.execute(f"UPDATE {table} SET store_id = store_id WHERE id = %s", [victim[0]])
+                    if cursor.rowcount:
+                        problems.append("data perusahaan lain bisa diubah")
+                raise _Undo
+        except _Undo:
+            pass
+        results.append({"table": model._meta.db_table, "ok": not problems, "problem": ", ".join(problems),
+            "tried": bool(victim)})
+    return results

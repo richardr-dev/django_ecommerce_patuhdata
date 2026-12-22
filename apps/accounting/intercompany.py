@@ -14,6 +14,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from apps.shops import rls
+
 from .ledger import (
     COGS,
     INTERCO_PAYABLE,
@@ -102,10 +104,12 @@ def group_balances(organization):
     """Receivable and payable between the Organization's stores, as each book shows them."""
     from apps.shops.models import Store
     receivable = payable = Decimal(0)
-    for store in Store.objects.filter(organization=organization):
-        balances = {a.code: a.balance for a in account_balances(store)}
-        receivable += balances.get(INTERCO_RECEIVABLE, Decimal(0))
-        payable += balances.get(INTERCO_PAYABLE, Decimal(0))
+    stores = list(Store.objects.filter(organization=organization))
+    with rls.companies([store.pk for store in stores]):   # both sides of the group, whichever company is open
+        for store in stores:
+            balances = {a.code: a.balance for a in account_balances(store)}
+            receivable += balances.get(INTERCO_RECEIVABLE, Decimal(0))
+            payable += balances.get(INTERCO_PAYABLE, Decimal(0))
     return receivable, payable
 
 

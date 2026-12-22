@@ -68,3 +68,21 @@ def _as_sql_checking_locks(self, *args, **kwargs):
 
 
 _compiler.SQLCompiler.as_sql = _as_sql_checking_locks
+
+
+# --- The whole suite under row-level security ----------------------------------------------------------------------
+# ``RLS_TEST=1 DATABASE_URL=postgresql://<superuser>@... pytest`` installs the policies in the test database and turns
+# them on, so every page any test opens is also checked for work that reaches outside its company (apps/shops/rls.py).
+@pytest.fixture(scope="session")
+def django_db_setup(django_db_setup, django_db_blocker):
+    import os
+    if os.getenv("RLS_TEST") == "1":
+        from apps.shops import rls
+        with django_db_blocker.unblock():
+            rls.enable()
+
+
+@pytest.fixture(autouse=True)
+def _row_security(settings):
+    import os
+    settings.RLS_ENABLED = os.getenv("RLS_TEST") == "1"

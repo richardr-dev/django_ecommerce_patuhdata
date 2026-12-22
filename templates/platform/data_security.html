@@ -1,0 +1,27 @@
+{% extends "platform/admin.html" %}
+{% block title %}Keamanan data{% endblock %}
+{% block content %}
+<div class="pa-head"><div><h1>Keamanan data</h1>
+  <p>Lapisan kedua yang memisahkan data antar perusahaan. Aplikasi sudah menyaring data per perusahaan; di sini database ikut menolak bila ada halaman yang lupa menyaring.</p></div>
+  <form method="post">{% csrf_token %}<button class="pa-btn primary" type="submit"{% if s.protected < s.tables|length or not s.role_ok %} disabled{% endif %}>Uji pemisahan sekarang</button></form>
+</div>
+
+<section class="pa-card">
+  <div class="pa-card-head"><div><h2>Status</h2></div></div>
+  <div class="pa-table-wrap"><table class="pa-table"><tbody>
+    <tr><td><b>Pemisahan di database</b></td><td>{% if s.ready %}<span class="pa-pill ok">Aktif</span>{% elif s.switched_on %}<span class="pa-pill bad">Belum lengkap</span>{% else %}<span class="pa-pill off">Belum dinyalakan</span>{% endif %}</td>
+      <td><small style="white-space:normal">{% if s.ready %}Setiap halaman back office, kasir, dan API hanya bisa menyentuh tabel di bawah untuk perusahaannya sendiri.{% elif s.switched_on %}Sudah dinyalakan, tetapi ada aturan yang belum terpasang. Jalankan <code>manage.py rls enable</code> di server.{% else %}Data dipisahkan oleh aplikasi saja. Dinyalakan di server oleh pengelola teknis, tidak dari halaman ini.{% endif %}</small></td></tr>
+    <tr><td><b>Akses database halaman perusahaan</b></td><td>{% if s.role_ok %}<span class="pa-pill ok">Terbatas</span>{% else %}<span class="pa-pill off">Belum dibuat</span>{% endif %}</td>
+      <td><small style="white-space:normal">Konsol partner dan pekerja latar memakai akses penuh, karena memang bekerja untuk semua perusahaan.</small></td></tr>
+    <tr><td><b>Uji pemisahan terakhir</b></td><td>{% if not last %}<span class="pa-pill off">Belum pernah</span>{% elif last_ok %}<span class="pa-pill ok">Lulus</span>{% else %}<span class="pa-pill bad">Gagal</span>{% endif %}</td>
+      <td><small style="white-space:normal">{% if last %}{{ last.created_at|date:"d M Y H:i" }} · {{ last.actor_name }} · {{ last_result }}{% else %}Uji mencoba membaca dan mengubah data perusahaan lain, lalu membatalkan semuanya. Tidak ada data yang berubah.{% endif %}</small></td></tr>
+  </tbody></table></div>
+</section>
+
+<section class="pa-card">
+  <div class="pa-card-head"><div><h2>Tabel yang dilindungi ({{ s.protected }} dari {{ s.tables|length }})</h2><p>{{ s.unprotected }} tabel perusahaan lain dan tabel rincian (mis. baris invoice, baris jurnal) masih dipisahkan oleh aplikasi saja.</p></div></div>
+  <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Data</th><th>Tabel</th><th>Status</th></tr></thead><tbody>
+  {% for t in s.tables %}<tr><td><b>{{ t.label }}</b></td><td><small>{{ t.table }}</small></td><td>{% if t.protected %}<span class="pa-pill ok">Dilindungi</span>{% else %}<span class="pa-pill bad">Belum</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

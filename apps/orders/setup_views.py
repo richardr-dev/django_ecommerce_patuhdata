@@ -38,6 +38,8 @@ def _setup_store(request):
     if role not in {"admin", "manager", "ops"}:
         raise Http404
     request.session["merchant_store_id"] = store.id
+    from apps.shops import rls
+    rls.narrow(store)
     return store, stores, role
 
 
