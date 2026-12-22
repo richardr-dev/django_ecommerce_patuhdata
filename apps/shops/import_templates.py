@@ -124,18 +124,20 @@ _SHOE = {"name": "Sepatu M2601", "sku_induk": "M2601", "category": "Sepatu", "de
     "material": "Kulit sintetis", "condition": "Baru", "model_number": "M2601", "country_of_origin": "Indonesia",
     "warranty_type": "Garansi toko", "warranty_months": 6, "showcase": "Sepatu Pria",
     "shopee_category": "Sepatu Pria > Sneakers", "tokopedia_category": "Sepatu Pria > Sneakers",
-    "Atribut: Gaya": "Kasual", "price": 1198000, "cost_price": 450000}
+    "Atribut: Gaya": "Kasual", "price": 1198000, "cost_price": 450000, "harga_mitra": 850000}
 _PRODUCT_NOTES = {
     "name": ("Nama produk.", True, "", 26), "sku_induk": (("Kode model untuk produk berukuran (tanpa stok). Kosong: "
         "produk tanpa ukuran."), False, "text", 12),
     "sku": ("SKU barang yang dijual dan dihitung stoknya; sama dengan SKU di marketplace.", True, "text", 16),
     "color": ("Warna / varian (produk berukuran).", False, "", 10), "size": ("Ukuran.", False, "text", 8),
     "price": ("Harga jual.", True, "money", 12), "cost_price": ("Harga pokok per unit.", False, "money", 12),
+    "harga_mitra": (("Harga jual ke mitra / reseller (Harga mitra). Kosong: harga jual. Harga khusus satu mitra "
+        "diisi di halaman mitra."), False, "money", 12),
     "stock": ("Stok awal (tidak untuk baris SKU induk).", False, "number", 8),
     "barcode": ("Barcode / EAN.", False, "text", 15), "category": (("Kategori, sub dengan \">\", mis. Sepatu > "
         "Sneakers."), False, "", 16),
 }
-_PRODUCT_HEAD = ["name", "sku_induk", "sku", "color", "size", "price", "cost_price", "stock", "barcode", "category",
+_PRODUCT_HEAD = ["name", "sku_induk", "sku", "color", "size", "price", "cost_price", "harga_mitra", "stock", "barcode", "category",
     "description", "weight_grams", "length_cm", "width_cm", "height_cm", "brand", "material", "image_url",
     "condition", "model_number", "min_order", "max_order", "country_of_origin", "warranty_type", "warranty_months",
     "shelf_life_days", "bpom_number", "halal_number", "sni_number", "dangerous_goods", "insurance_required",

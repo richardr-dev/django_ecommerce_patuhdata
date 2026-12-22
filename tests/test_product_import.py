@@ -303,7 +303,7 @@ class VariantImportTests(TestCase):
 
     def test_the_downloaded_template_imports_as_it_promises(self):
         template = self.client.get(reverse("merchant-product-import-template") + "?format=csv").content.decode("utf-8-sig")
-        self.assertTrue(template.startswith("name,sku_induk,sku,color,size,price,cost_price,stock"))
+        self.assertTrue(template.startswith("name,sku_induk,sku,color,size,price,cost_price,harga_mitra,stock"))
         url = reverse("merchant-product-import")
         page = self.client.post(url, {"file": csv_file(template), "key": "sku", "action": "preview"})
         self.assertEqual(page.context["summary"]["error"], 0)
@@ -361,3 +361,63 @@ class SupplierAndCustomerProblemsTests(TestCase):
             customer_import.parse([{"nama": "Ani", "batas_kredit": "lima juta"}, {"nama": ""}])
         self.assertEqual(len(caught.exception.problems), 2)
         self.assertIn("“lima juta” bukan angka", caught.exception.problems[0])
+
+
+class PartnerPriceColumnTests(TestCase):
+    """harga_mitra (2026-12-22, onboarding PT Sinar: 28 sizes priced for mitra ABShop): the product import sets the
+    general mitra price on a size or a product without sizes; a blank cell keeps it; a mitra's own list still wins."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user("pp-owner")
+        self.store = Store.objects.create(owner=self.owner, name="Toko", slug="toko-pp")
+        Warehouse.objects.create(store=self.store, code="MAIN", name="Gudang Utama")
+
+    def rows(self, file_rows):
+        from apps.orders.setup_views import normalise_headers
+        return parse_import_rows(normalise_headers(file_rows))
+
+    def test_the_file_sets_the_mitra_price_and_a_blank_cell_keeps_it(self):
+        from apps.settlements.models import ConsignmentPartner, PartnerProductPrice
+        from apps.settlements.pricing import partner_price
+        import_products(self.store, self.rows([
+            {"name": "Sepatu M2601", "sku_induk": "M2601", "sku": "M2601-41", "color": "Hitam", "size": "41",
+                "price": "599.000", "cost_price": "250000", "harga_mitra": "Rp 420.000"},
+            {"name": "Sepatu M2601", "sku_induk": "M2601", "sku": "M2601-42", "color": "Hitam", "size": "42",
+                "price": "599000", "cost_price": "250000", "harga_mitra": ""},
+            {"name": "Kaos kaki", "sku": "KK-1", "price": "25000", "harga mitra": "18000"}]))
+        shoe = Product.objects.get(store=self.store, sku="M2601")
+        size41 = ProductVariant.objects.get(product=shoe, sku="M2601-41")
+        size42 = ProductVariant.objects.get(product=shoe, sku="M2601-42")
+        socks = Product.objects.get(store=self.store, sku="KK-1")
+        self.assertEqual((size41.ab_shop_price, size42.ab_shop_price, socks.ab_shop_price),
+            (Decimal(420000), None, Decimal(18000)))
+        self.assertIsNone(shoe.ab_shop_price)      # the model code holds no price of its own
+        mitra = ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+        self.assertEqual(partner_price(mitra, shoe, size41), Decimal(420000))
+        self.assertEqual(partner_price(mitra, socks), Decimal(18000))
+
+        # A later file: the change is shown in Periksa dulu, a blank cell keeps the saved price.
+        plans = plan_import(self.store, self.rows([
+            {"sku": "KK-1", "harga_mitra": "19.000"}, {"sku": "M2601-41", "harga_mitra": ""}]))
+        self.assertIn("harga mitra", plans[0].changes)
+        import_products(self.store, self.rows([
+            {"sku": "KK-1", "harga_mitra": "19.000"},
+            {"sku_induk": "M2601", "sku": "M2601-41", "color": "Hitam", "size": "41", "harga_mitra": ""}]))
+        socks.refresh_from_db()
+        size41.refresh_from_db()
+        self.assertEqual((socks.ab_shop_price, size41.ab_shop_price), (Decimal(19000), Decimal(420000)))
+        # A mitra's own price still wins over the general one.
+        PartnerProductPrice.objects.create(partner=mitra, product=socks, price=Decimal(17000))
+        self.assertEqual(partner_price(mitra, socks), Decimal(17000))
+
+    def test_a_wrong_mitra_price_names_the_column(self):
+        with self.assertRaises(ValueError) as caught:
+            self.rows([{"name": "Kaos kaki", "sku": "KK-1", "price": "25000", "harga_mitra": "murah"}])
+        self.assertIn("harga mitra", str(caught.exception))
+
+    def test_the_template_has_the_column(self):
+        from apps.shops import import_templates
+        book = import_templates.workbook(import_templates.PRODUCTS)
+        heads = [c.value for c in book.worksheets[0][1]]
+        self.assertIn("harga_mitra", heads)
+        self.assertLess(heads.index("cost_price"), heads.index("harga_mitra"))

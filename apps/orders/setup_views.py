@@ -59,6 +59,8 @@ HEADER_ALIASES = {
     "weight_grams": ("weight_grams", "berat", "berat (gram)", "weight", "berat gram"),
     "image_url": ("image_url", "foto", "url foto", "gambar", "image"),
     "cost_price": ("cost_price", "harga pokok", "harga modal", "hpp", "unit cost", "cost", "harga beli"),
+    # The general mitra price (shown as "Harga mitra"); a mitra's own list still wins (settlements.pricing).
+    "ab_shop_price": ("harga_mitra", "harga mitra", "partner_price", "mitra price", "harga reseller", "ab_shop_price"),
     "length_cm": ("length_cm", "panjang", "panjang (cm)", "length", "p (cm)"),
     "width_cm": ("width_cm", "lebar", "lebar (cm)", "width", "l (cm)"),
     "height_cm": ("height_cm", "tinggi", "tinggi (cm)", "height", "t (cm)"),
@@ -184,7 +186,7 @@ def parse_import_rows(rows, *, key="sku"):
 
 
 # What each number column means, said beside its template title in a message.
-NUMBER_LABELS = {"price": "harga jual", "cost_price": "harga pokok", "stock": "stok", "weight_grams": "berat gram",
+NUMBER_LABELS = {"price": "harga jual", "cost_price": "harga pokok", "ab_shop_price": "harga mitra", "stock": "stok", "weight_grams": "berat gram",
                  "length_cm": "panjang cm", "width_cm": "lebar cm", "height_cm": "tinggi cm"}
 
 
@@ -231,6 +233,7 @@ def _import_row(number, row, key, seen):
     stock = _cell_number(row, "stock", int, number)
     weight = _cell_number(row, "weight_grams", int, number)
     cost = _cell_number(row, "cost_price", Decimal, number)
+    partner = _cell_number(row, "ab_shop_price", Decimal, number)
     dims = [_cell_number(row, name, int, number) for name in ("length_cm", "width_cm", "height_cm")]
     combined = (row.get("dimensions") or "").strip()
     if combined:
@@ -238,11 +241,11 @@ def _import_row(number, row, key, seen):
         if parsed_dims is None:
             raise ValueError(f"Baris {number}: dimensi “{combined}” tidak terbaca (pakai P x L x T, mis. 30x20x12).")
         dims = [dims[i] if dims[i] is not None else parsed_dims[i] for i in range(3)]
-    numbers = [value for value in (price, stock, weight, cost, *dims) if value is not None]
+    numbers = [value for value in (price, stock, weight, cost, partner, *dims) if value is not None]
     if any(not Decimal(value).is_finite() or value < 0 for value in numbers):
         raise ValueError(f"Baris {number}: harga, stok, berat dan dimensi tidak boleh minus.")
-    if (price or 0) >= 10 ** 12 or (cost or 0) >= 10 ** 12:
-        raise ValueError(f"Baris {number}: price (harga jual) atau cost_price (harga pokok) terlalu besar; "
+    if max(price or 0, cost or 0, partner or 0) >= 10 ** 12:
+        raise ValueError(f"Baris {number}: harga jual, harga pokok atau harga mitra terlalu besar; "
             "periksa jumlah angka nolnya.")
     extra = {}
     for col in SMALL_NUMBERS:
@@ -278,7 +281,7 @@ def _import_row(number, row, key, seen):
         raise ValueError(f"Baris {number}: maksimal pembelian lebih kecil dari minimal pembelian.")
     values = {"name": name[:160], "price": price, "weight_grams": weight,
         "description": (row.get("description") or "").strip(),
-        "image_url": (row.get("image_url") or "").strip()[:200], "cost_price": cost,
+        "image_url": (row.get("image_url") or "").strip()[:200], "cost_price": cost, "ab_shop_price": partner,
         "length_cm": dims[0], "width_cm": dims[1], "height_cm": dims[2],
         **{field: (row.get(field) or "").strip()[:160 if field.endswith("category") else 80] for field in TEXT_FIELDS}}
     return {"number": number, "sku": sku, "key": sku if key == "sku" else ident, "stock": stock,
@@ -366,7 +369,7 @@ def _plan_products(store, parsed, *, key="sku"):
                 planned.action = "update"
                 planned.name = planned.name or product.name
                 planned.changes = [label for field, label in (("name", "nama"), ("price", "harga"),
-                    ("cost_price", "harga pokok"), ("description", "deskripsi"), ("weight_grams", "berat"),
+                    ("cost_price", "harga pokok"), ("ab_shop_price", "harga mitra"), ("description", "deskripsi"), ("weight_grams", "berat"),
                     ("image_url", "foto"), ("brand", "merek"), ("barcode", "barcode"), ("color", "warna"),
                     ("size", "ukuran"), ("material", "bahan"), ("condition", "kondisi"), ("model_number", "model"),
                     ("min_order", "min. beli"), ("max_order", "maks. beli"), ("country_of_origin", "negara asal"),
@@ -391,8 +394,8 @@ def _plan_products(store, parsed, *, key="sku"):
 
 
 # Fields a size row gives its size, never the product (a new product made from size rows takes the rest).
-SIZE_FIELDS = ("price", "cost_price", "barcode", "weight_grams")
-SIZE_ONLY = ("color", "size", "barcode", "cost_price", "is_active")
+SIZE_FIELDS = ("price", "cost_price", "ab_shop_price", "barcode", "weight_grams")
+SIZE_ONLY = ("color", "size", "barcode", "cost_price", "ab_shop_price", "is_active")
 
 
 def _parent_problem(product):
@@ -502,7 +505,7 @@ def plan_variants(store, products, variants, product_plans=None):
             elif variant is not None:
                 planned.action = "update"
                 planned.changes += [label for name, label in (("price", "harga"), ("cost_price", "harga pokok"),
-                    ("barcode", "barcode"), ("weight_grams", "berat")) if name in values
+                    ("ab_shop_price", "harga mitra"), ("barcode", "barcode"), ("weight_grams", "berat")) if name in values
                     and values[name] != getattr(variant, name)]
                 stock_now = at(variant, main) if main else variant.stock
             else:

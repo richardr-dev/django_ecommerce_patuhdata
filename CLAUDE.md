@@ -2355,6 +2355,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   Stok & Produk › Impor produk; tests `tests/test_product_import.py`): switch "Pakai SKU sebagai kunci utama" (on: match by
   SKU; off: match by name and give that product the file's SKU, refused when the SKU belongs to another product or two
   products share the name). A blank cell keeps what the product has (stock too); a new product needs name, sku, price.
+  **harga_mitra** (2026-12-22, onboarding PT Sinar's mitra ABShop; `PartnerPriceColumnTests`): the general mitra price
+  (`ab_shop_price`, aliases harga mitra / partner_price / harga reseller) on a size row or a product without sizes;
+  blank keeps it, Periksa dulu lists "harga mitra"; a mitra's own `PartnerProductPrice` still wins.
   "Periksa dulu" (htmx, `_product_import_preview.html`) shows per row baru / perbarui (what changes) / perbaiki and writes
   nothing; one bad row refuses the whole file. Headers in Indonesian and Accurate's item list are mapped by
   `HEADER_ALIASES` (incl. panjang/lebar/tinggi, one "dimensi" column "32x20x12", merek, barcode, warna, ukuran, bahan; any
