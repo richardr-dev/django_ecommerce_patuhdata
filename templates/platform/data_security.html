@@ -19,7 +19,7 @@
 </section>
 
 <section class="pa-card">
-  <div class="pa-card-head"><div><h2>Tabel yang dilindungi ({{ s.protected }} dari {{ s.tables|length }})</h2><p>{{ s.unprotected }} tabel perusahaan lain dan tabel rincian (mis. baris invoice, baris jurnal) masih dipisahkan oleh aplikasi saja.</p></div></div>
+  <div class="pa-card-head"><div><h2>Tabel yang dilindungi ({{ s.protected }} dari {{ s.tables|length }})</h2><p>{{ s.unprotected }} tabel perusahaan lain, beserta tabel rinciannya, masih dipisahkan oleh aplikasi saja.</p></div></div>
   <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Data</th><th>Tabel</th><th>Status</th></tr></thead><tbody>
   {% for t in s.tables %}<tr><td><b>{{ t.label }}</b></td><td><small>{{ t.table }}</small></td><td>{% if t.protected %}<span class="pa-pill ok">Dilindungi</span>{% else %}<span class="pa-pill bad">Belum</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>

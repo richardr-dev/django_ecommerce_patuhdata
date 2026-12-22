@@ -27,11 +27,20 @@ from django.db.backends.signals import connection_created
 ROLE = "patuhdata_tenant"
 POLICY = "company_isolation"
 SETTING = "app.companies"
-# (app label, model): each has its own ``store`` column. Child tables (invoice lines, journal lines) come later.
+# (app label, model): each has its own ``store`` column.
 TABLES = [("tax", "Invoice"), ("shops", "Customer"), ("accounting", "JournalEntry"), ("accounting", "Bill"),
     ("accounting", "BankAccount")]
 LABELS = {"Invoice": "Invoice penjualan", "Customer": "Pelanggan", "JournalEntry": "Jurnal", "Bill": "Tagihan pembelian",
     "BankAccount": "Rekening kas & bank"}
+# (app label, model, its document): no ``store`` of their own, so a row is reachable exactly when its document is.
+CHILDREN = [("tax", "InvoiceItem", "invoice"), ("tax", "InvoicePayment", "invoice"),
+    ("accounting", "JournalLine", "entry"), ("accounting", "BillItem", "bill"), ("accounting", "BillPayment", "bill")]
+LABELS |= {"InvoiceItem": "Baris invoice", "InvoicePayment": "Pembayaran invoice", "JournalLine": "Baris jurnal",
+    "BillItem": "Baris tagihan", "BillPayment": "Pembayaran tagihan"}
+PARENT = {name: parent for _label, name, parent in CHILDREN}
+# Reports add these up by the ten thousand: list the company's documents once instead of looking one up per row. That
+# costs a few milliseconds on a query for one document, so tables read document by document do not use it.
+SUMMED = {"JournalLine"}
 GUARDED_PATHS = ("/books/", "/kasir/")
 
 # None: not guarded (the normal login). A tuple of company ids: guarded, only these.
@@ -48,7 +57,29 @@ def active():
 
 def models():
     from django.apps import apps
-    return [apps.get_model(label, name) for label, name in TABLES]
+    return [apps.get_model(label, name) for label, name in [*TABLES, *(c[:2] for c in CHILDREN)]]
+
+
+def company_path(model):
+    """The lookup from a protected row to its company."""
+    parent = PARENT.get(model.__name__)
+    return f"{parent}__store_id" if parent else "store_id"
+
+
+def _rule(model):
+    quote = connection.ops.quote_name
+    table, parent = quote(model._meta.db_table), PARENT.get(model.__name__)
+    if parent is None:
+        column = quote(model._meta.get_field("store").column)
+        # As a scalar subquery the setting is read once per query, not once per row.
+        return f"{column} = ANY ((SELECT string_to_array(current_setting('{SETTING}', true), ','))::bigint[])"
+    # The document's own policy decides inside this subquery: a hidden document hides its rows.
+    field = model._meta.get_field(parent)
+    documents = quote(field.related_model._meta.db_table)
+    if model.__name__ in SUMMED:
+        return f"{quote(field.column)} IN (SELECT id FROM {documents})"
+    return (f"EXISTS (SELECT 1 FROM {documents} document "
+        f"WHERE document.id = {table}.{quote(field.column)})")
 
 
 def _execute(conn, sql, params=None):
@@ -192,8 +223,7 @@ def enable():
         cursor.execute(f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {ROLE}")
         for model in models():
             table = connection.ops.quote_name(model._meta.db_table)
-            column = connection.ops.quote_name(model._meta.get_field("store").column)
-            rule = f"{column} = ANY (string_to_array(current_setting('{SETTING}', true), ',')::bigint[])"
+            rule = _rule(model)
             cursor.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             cursor.execute(f"DROP POLICY IF EXISTS {POLICY} ON {table}")
             cursor.execute(f"CREATE POLICY {POLICY} ON {table} TO {ROLE} USING ({rule}) WITH CHECK ({rule})")
@@ -253,10 +283,12 @@ def self_test():
     results = []
     for model in models():
         table = connection.ops.quote_name(model._meta.db_table)
-        problems, victim = [], model.objects.order_by("pk").values_list("pk", "store_id").first()
-        stranger = None
+        path = company_path(model)
+        problems, victim = [], model.objects.order_by("pk").values_list("pk", path).first()
+        stranger, foreign = None, []
         if victim:
-            stranger = model.objects.exclude(store_id=victim[1]).values_list("store_id", flat=True).first() or 0
+            stranger = model.objects.exclude(**{path: victim[1]}).values_list(path, flat=True).first() or 0
+            foreign = list(model.objects.exclude(**{path: stranger}).order_by("-pk").values_list("pk", flat=True)[:5000])
         try:
             with transaction.atomic(), connection.cursor() as cursor:
                 cursor.execute(f"SET LOCAL ROLE {ROLE}")
@@ -266,10 +298,10 @@ def self_test():
                     problems.append("terbaca tanpa perusahaan aktif")
                 if victim:
                     cursor.execute("SELECT set_config(%s, %s, true)", [SETTING, str(stranger)])
-                    cursor.execute(f"SELECT count(*) FROM {table} WHERE store_id <> %s", [stranger])
+                    cursor.execute(f"SELECT count(*) FROM {table} WHERE id = ANY(%s)", [foreign])
                     if cursor.fetchone()[0]:
                         problems.append("data perusahaan lain terbaca")
-                    cursor.execute(f"UPDATE {table} SET store_id = store_id WHERE id = %s", [victim[0]])
+                    cursor.execute(f"UPDATE {table} SET id = id WHERE id = %s", [victim[0]])
                     if cursor.rowcount:
                         problems.append("data perusahaan lain bisa diubah")
                 raise _Undo

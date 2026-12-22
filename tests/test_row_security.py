@@ -7,12 +7,21 @@ from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
-from apps.accounting.models import BankAccount, Bill, JournalEntry, Supplier
+from apps.accounting.models import (
+    BankAccount,
+    Bill,
+    BillItem,
+    BillPayment,
+    JournalEntry,
+    JournalLine,
+    Supplier,
+)
 from apps.shops import rls
 from apps.shops.models import Customer, PlatformLog, StoreStaff
 from apps.shops.provisioning import install
-from apps.tax.models import Invoice
+from apps.tax.models import Invoice, InvoiceItem, InvoicePayment
 from apps.tax.sales import create_sales_invoice
+from apps.tax.services import record_payment
 
 
 def _may_create_roles():
@@ -50,10 +59,13 @@ class IsolationTests(TestCase):
         made = install(store_name=name, slug=slug, owner_name=name, owner_email=f"{slug}@example.com")
         store = made["store"]
         Customer.objects.create(store=store, name=f"Pelanggan {name}")
-        create_sales_invoice(store, buyer_name=f"Pembeli {name}", issued_on=date.today(), on_credit=True,
+        invoice = create_sales_invoice(store, buyer_name=f"Pembeli {name}", issued_on=date.today(), on_credit=True,
             lines=[{"product": None, "description": "Jasa", "qty": 1, "unit_price": 100_000}])
-        Bill.objects.create(store=store, supplier=Supplier.objects.create(store=store, name=f"Supplier {name}"),
+        record_payment(invoice, 40_000, date.today(), "transfer")
+        bill = Bill.objects.create(store=store, supplier=Supplier.objects.create(store=store, name=f"Supplier {name}"),
             number=f"T-{slug}", bill_date=date.today(), subtotal=1000, total=1000)
+        BillItem.objects.create(bill=bill, description="Kardus", quantity=1, unit_price=1000, line_total=1000)
+        BillPayment.objects.create(bill=bill, amount=400, paid_on=date.today())
         return store
 
     def setUp(self):
@@ -63,15 +75,18 @@ class IsolationTests(TestCase):
         switched.enable()
         self.addCleanup(switched.disable)
 
-    MODELS = [Invoice, Customer, JournalEntry, Bill, BankAccount]
+    MODELS = [Invoice, Customer, JournalEntry, Bill, BankAccount, InvoiceItem, InvoicePayment, JournalLine, BillItem,
+        BillPayment]
 
     def test_a_query_without_its_company_filter_sees_only_the_active_company(self):
         for model in self.MODELS:
             with self.subTest(model.__name__):
-                self.assertEqual(set(model.objects.values_list("store_id", flat=True)), {self.a.pk, self.b.pk})
+                path = rls.company_path(model)
+                owner = dict(model.objects.values_list("pk", path))          # read before the guard
+                self.assertEqual(set(owner.values()), {self.a.pk, self.b.pk})
                 with rls.guard([self.a.pk]):
-                    self.assertEqual(set(model.objects.values_list("store_id", flat=True)), {self.a.pk})
-                    self.assertFalse(model.objects.filter(store=self.b).exists())
+                    self.assertEqual({pk for pk in model.objects.values_list("pk", flat=True)},
+                        {pk for pk, store in owner.items() if store == self.a.pk})
                 with rls.guard():      # no company: nothing
                     self.assertFalse(model.objects.exists())
 
@@ -88,6 +103,21 @@ class IsolationTests(TestCase):
             Customer.objects.create(store=self.a, name="Baru")                    # its own: as usual
         other.refresh_from_db()
         self.assertEqual(other.name, "Pelanggan Beta")
+
+    def test_lines_and_payments_follow_their_document(self):
+        theirs = InvoiceItem.objects.get(invoice__store=self.b)
+        invoice, mine = Invoice.objects.get(store=self.b), Invoice.objects.get(store=self.a)
+        with rls.guard([self.a.pk]):
+            self.assertEqual(InvoiceItem.objects.filter(pk=theirs.pk).update(description="diubah"), 0)
+            self.assertEqual(InvoicePayment.objects.filter(invoice_id=invoice.pk).delete()[0], 0)
+            line = InvoiceItem.objects.get()
+            with self.assertRaises(ProgrammingError), transaction.atomic():      # a line on Beta's invoice
+                InvoiceItem.objects.filter(pk=line.pk).update(invoice_id=invoice.pk)
+            line.pk = None
+            line._state.adding = True
+            line.save()                                                           # one more on its own
+            self.assertEqual(mine.items.count(), 2)
+        self.assertEqual(invoice.items.get().description, theirs.description)
 
     def test_the_guard_ends_with_the_request_even_after_an_error(self):
         def role():
