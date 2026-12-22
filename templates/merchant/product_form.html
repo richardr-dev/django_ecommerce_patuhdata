@@ -134,9 +134,9 @@
 
     {% if activity %}{% with a=activity %}<section class="panel pf-sec pf-activity" aria-labelledby="pf-act"><header><h2 id="pf-act">Penjualan &amp; stok</h2></header>
       <dl class="pf-act-grid">
-        <div><dt>Terjual {{ a.days }} hari</dt><dd><b>{{ a.units }}</b> unit{% if a.orders %}<small>{{ a.orders }} pesanan · {{ a.value|rp }}</small>{% endif %}</dd></div>
+        <div><dt>Terjual {{ a.days }} hari</dt><dd><span><b>{{ a.units }}</b> unit</span>{% if a.orders %}<small>{{ a.orders }} pesanan · {{ a.value|rp }}</small>{% endif %}</dd></div>
         <div><dt>Terakhir terjual</dt><dd>{% if a.last %}{{ a.last|date:"d M Y" }}{% else %}<span class="pl-muted">Belum pernah</span>{% endif %}</dd></div>
-        <div><dt>Stok bebas</dt><dd><b class="{% if a.free < 0 %}stock-minus{% endif %}">{{ a.free }}</b>{% if a.cover is not None %}<small>cukup ± {{ a.cover }} hari</small>{% elif a.units == 0 and a.free > 0 %}<small>tidak ada penjualan {{ a.days }} hari</small>{% endif %}</dd></div>
+        <div><dt>Stok bebas</dt><dd><b class="{% if a.free < 0 %}stock-minus{% endif %}">{{ a.free }}</b>{% if a.short %}<small class="stock-minus">{{ a.short }} terjual melebihi stok</small>{% endif %}{% if a.cover is not None %}<small>cukup ± {{ a.cover }} hari</small>{% elif a.units == 0 and a.free > 0 %}<small>tidak ada penjualan {{ a.days }} hari</small>{% endif %}</dd></div>
         <div><dt>Nilai stok</dt><dd>{{ a.stock_value|rp }}{% if a.uncosted %}<small class="stock-minus">{{ a.uncosted }} tanpa harga pokok</small>{% endif %}</dd></div>
       </dl>
       <footer class="pf-act-links"><a href="{% url 'merchant-stock-card' %}?sku={{ a.sku|urlencode }}">Kartu stok</a><a href="{% url 'merchant-stock-log' %}?q={{ a.query|urlencode }}">Riwayat stok</a><a href="{% url 'merchant-sales-invoices' %}?q={{ a.query|urlencode }}">Invoice</a></footer>
@@ -163,10 +163,11 @@
       </div>
     </section>
 
-    <section class="panel pf-sec"><header><h2>Saluran penjualan</h2></header>
+    <details class="panel pf-sec pf-fold pf-rail-fold">
+      <summary><span><b>Saluran penjualan</b></span><small>{% if channels_linked %}Terhubung ke {{ channels_linked }} marketplace{% else %}Belum terhubung ke marketplace{% endif %}</small></summary>
       <ul class="pf-channels">{% for pd in channel_platform_list %}<li><span>{{ pd.label }}</span>{% if pd.linked %}<span class="pill pill-ok">Terhubung</span>{% elif pd.active %}<span class="pill pill-info">Toko ada</span>{% else %}<span class="pill">Belum</span>{% endif %}</li>{% endfor %}</ul>
       <footer><a href="{% url 'merchant-channels' %}">Kelola marketplace</a></footer>
-    </section>
+    </details>
 
     <button form="product-form" class="btn-primary pf-save">Simpan produk</button>
     {% if not editing %}<button form="product-form" name="then" value="lagi" class="btn pf-save pf-save-more">Simpan &amp; tambah produk lain</button>{% endif %}

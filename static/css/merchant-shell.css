@@ -2951,3 +2951,39 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
 @media (max-width: 640px) {
   .pd-help .ph-panel { position: fixed; left: 10px; right: 10px; top: 60px; width: auto; }
 }
+
+/* Product pages (2026-12-22). List: the filter card stands clear of the table; on a phone every product is a card, so
+   price, stock and "Ubah" are on the screen instead of off its right edge, and the filters take three lines. */
+.pl-filter { margin-bottom: 16px; }
+@media (max-width: 760px) {
+  .pl-filter .pl-search { flex: 1 1 100%; }
+  .pl-filter .pl-select { flex: 1 1 0; min-width: 0; }
+  .pl-filter .pl-select select { width: 100%; min-width: 0; }
+  .pl-filter .bb-filter-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; }
+  .pl-filter .bb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .pl-filter .bb-chips > label { flex: none; }
+  .pl-bar { flex-wrap: wrap; }
+  .pl-table, .pl-table > tbody { display: block; min-width: 0; }
+  .pl-table > thead { display: none; }
+  .pl-table > tbody > tr.pl-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; gap: 8px 10px;
+    align-items: center; padding: 12px 14px; border-bottom: 1px solid #e3e6eb; }
+  .pl-table > tbody > tr.pl-row > td { display: block; width: auto; height: auto; padding: 0;
+    border: 0; text-align: left; background: none; }
+  .pl-table > tbody > tr.pl-row > td.pl-col-cat, .pl-table > tbody > tr.pl-row > td.pl-c-status:has(.pill-paid) { display: none; }
+  .pl-table > tbody > tr.pl-row > td.pl-col-check { grid-area: 1 / 1; }
+  .pl-table > tbody > tr.pl-row > td.pl-c-name { grid-area: 1 / 2 / auto / 4; }
+  .pl-table > tbody > tr.pl-row > td.pl-col-x { grid-area: 1 / 4; justify-self: end; }
+  .pl-table > tbody > tr.pl-row > td.pl-c-price { grid-area: 2 / 2; font-weight: 600; }
+  .pl-table > tbody > tr.pl-row > td.pl-c-stock { grid-area: 2 / 3; }
+  .pl-table > tbody > tr.pl-row > td.pl-c-stock::before { content: "Stok "; color: #5b7186; font-size: 12px; }
+  .pl-table > tbody > tr.pl-row > td.pl-c-act { grid-area: 2 / 4; }
+  .pl-table > tbody > tr.pl-row > td.pl-c-status { grid-area: 3 / 2 / auto / 5; }
+  .pl-table > tbody > tr.pl-variants, .pl-table > tbody > tr.pl-variants > td { display: block; height: auto; }
+  .pl-table > tbody > tr.pl-variants[hidden] { display: none; }
+  .pl-sizes .pl-more { display: none; }
+  .pl-name { min-width: 0; }
+}
+/* Product page with sizes: a shorter rail (no note about prices, channels folded), so the size table follows the photos
+   without a hole beside it. */
+.pf-wide .pf-varprice { display: none; }
+.pf-wide .pf-save { margin-bottom: 16px; }

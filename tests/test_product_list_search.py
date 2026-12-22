@@ -1,6 +1,7 @@
 """Product list & search (2026-12-12, user: "product list & search"): search by every word (name, brand, SKU, size
 SKU, barcode, SKU alias), filters by category (with its sub-categories), stock (ada / habis / minus) and missing
 data (harga pokok, foto, kategori), sort (terlaris, stok paling sedikit…), tiles, bulk changes and the CSV."""
+from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -14,8 +15,9 @@ from apps.catalog.models import (
     SkuAlias,
     Warehouse,
 )
-from apps.orders.models import Order, OrderItem
+from apps.orders.models import Order, OrderItem, StockDeficit
 from apps.shops.models import AuditLog, Store, StoreStaff
+from apps.tax.models import Invoice
 
 D = Decimal
 URL = "/books/setup/products/"
@@ -159,6 +161,40 @@ class ProductListTests(TestCase):
         self.assertContains(page, "Penjualan &amp; stok")
         runner = self.client.get(f"/books/setup/products/{self.runner.pk}/").context["activity"]
         self.assertEqual((runner["stock"], runner["stock_value"], runner["query"]), (5, D(750_000), "Runner Hitam"))
+
+    def both(self, product):
+        """(stock, units sold) of a product on the list and on its own page: always the same two figures."""
+        row = next(r for r in self.client.get(URL + "?varian=semua").context["products"] if r["product"].pk == product.pk)
+        page = self.client.get(f"{URL}{product.pk}/")
+        activity = page.context["activity"]
+        self.assertEqual((activity["free"], activity["units"]), (row["stock"], row["product"].sold))
+        self.assertEqual(row["product"].stock_all, row["stock"])               # what the stock filter and the CSV read
+        return activity, page
+
+    def test_the_list_and_the_product_page_show_the_same_stock_and_sales(self):
+        """2026-12-22: the page showed 37 where the list said 31 (stok minus left out) and 25 sold where the list
+        said 38 (invoices on tempo left out)."""
+        size = self.runner.variants.get(sku="RUN-42")
+        self.assertEqual(self.both(self.runner)[0]["free"], 5)
+        order = Order.objects.create(store=self.store, customer_name="Mitra", phone="1", shipping_address="-",
+            subtotal=D(960_000), total=D(960_000), status="pending", idempotency_key="pl-2")   # on tempo, not paid yet
+        line = OrderItem.objects.create(order=order, product=self.runner, variant=size, name="Runner", sku="RUN-42",
+            unit_price=D(320_000), quantity=8, line_total=D(2_560_000))
+        StockDeficit.objects.create(store=self.store, product=self.runner, variant=size, order_item=line, quantity=8,
+            covered=1, provisional_cost=D(150_000))
+        activity, page = self.both(self.runner)
+        self.assertEqual((activity["free"], activity["short"], activity["units"]), (-2, 7, 8))   # 5 on the shelf - 7
+        self.assertContains(page, "7 terjual melebihi stok")
+        self.assertEqual(self.names("?stok=ada&status=aktif"), [])
+        self.assertIn("Runner Hitam", self.names("?stok=minus"))
+        # A product without sizes, with safety stock.
+        InventoryLevel.objects.filter(product=self.topi).update(safety_stock=2)
+        self.assertEqual(self.both(self.topi)[0]["free"], 10)
+        # A voided invoice is not a sale, on either screen.
+        Invoice.objects.create(store=self.store, order=order, number="INV-PL-2", issued_on=date(2026, 12, 22),
+            seller_name="Ruuma", buyer_name="Mitra", subtotal=D(2_560_000), tax_base=D(2_560_000), total=D(2_560_000),
+            status=Invoice.STATUS_VOID)
+        self.assertEqual(self.both(self.runner)[0]["units"], 0)
 
     def test_barcode_labels_one_per_sku_or_as_many_as_the_stock(self):
         page = self.client.get(f"/books/products/label/?ids={self.runner.pk}&ids={self.kaos.pk}&ids={self.topi.pk}")

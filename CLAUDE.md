@@ -2301,6 +2301,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   with `set_quantity` "correction" and switched off: a size with stock movements can never be deleted, `InventoryMovement.variant`
   is PROTECT and the table is append-only; `_product_rows(show_off=)`, link `?varian=semua`, a search that names the size shows
   it; test `test_switched_off_sizes_stay_out_of_the_opened_list_until_asked_for`). The product page's edit table still lists them.
+  **One stock and one sold figure, list and product page** (2026-12-22, user: "please improve the products here";
+  `test_the_list_and_the_product_page_show_the_same_stock_and_sales`): stock = free units less open stok minus
+  (`stock_all`, `product_activity.summary["free"]`, with "n terjual melebihi stok" on the page), sold 30 days =
+  `product_activity.sold_lines` (tempo and mitra invoices count while unpaid; voided invoices, returned and opening
+  orders do not). On phones (≤ 760px) each product is a card with price, stock and Ubah (CSS block "Product pages"),
+  and the opened sizes hide barcode, harga pokok and nilai stok (`pl-more`).
   **Opened variants are full width** (2026-12-11, user: "make this full"): one block per colour (the `VariantGroup`, else
   `attributes["Varian"]`, else the part before " / " in the name), its head with sizes, stock and stock value; columns
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the

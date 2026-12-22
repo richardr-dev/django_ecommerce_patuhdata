@@ -2925,6 +2925,7 @@ def merchant_entity_edit(request, section, object_id=None):
              "linked": code in linked_skus, "active": code in active_platforms}
             for code, label, color in PLATFORM_META
         ]
+        extra["channels_linked"] = sum(1 for row in extra["channel_platform_list"] if row["linked"])
         if instance and instance.pk:
             from apps.settlements.models import ConsignmentPartner, PartnerProductPrice
             mitra_partners = list(ConsignmentPartner.objects.filter(store=store, is_active=True))

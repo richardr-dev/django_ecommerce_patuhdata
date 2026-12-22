@@ -3,7 +3,7 @@ search"). The view (``orders/views.merchant_entity_list``, section ``products``)
 these; the rows themselves are drawn by ``orders/views._product_rows``.
 
 Stock here is the back-office figure: a product without variants is its free stock less open stok minus
-(``stock_shown``); a product with variants is the free units of its active sizes (``stock - reserved``), so a
+(``stock_shown``); a product with variants is the free units of its active sizes (``stock - reserved``) less their open stok minus, so a
 filter never needs a query per row. Stok minus is any open ``StockDeficit`` of the product or one of its sizes."""
 import csv
 from datetime import timedelta
@@ -16,6 +16,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 
 from .models import Category, Product, ProductImage, ProductVariant, SkuAlias, annotate_stock_shown
+from .product_activity import sold_lines
 
 SOLD_DAYS = 30
 STOCK_FILTERS = {"ada": "Ada stok", "habis": "Habis", "minus": "Minus"}
@@ -35,19 +36,21 @@ class BulkError(ValueError):
 
 def annotate(rows):
     """Add ``variant_count``, ``stock_all`` (see the module note), ``owes`` (open stok minus), ``sold`` (units
-    sold in the last ``SOLD_DAYS`` days, every channel, cancelled orders out), ``size_without_cost`` and
+    sold in the last ``SOLD_DAYS`` days, ``product_activity.sold_lines``), ``size_without_cost`` and
     ``no_photo``. Filters and counts read these fields (an ``Exists`` inside an aggregate's filter loses its outer
     reference on PostgreSQL)."""
     from apps.orders.models import OrderItem, StockDeficit
     active = ProductVariant.objects.filter(product=OuterRef("pk"), is_active=True).values("product")
     since = timezone.now() - timedelta(days=SOLD_DAYS)
-    sold = (OrderItem.objects.filter(product=OuterRef("pk"), order__created_at__gte=since)
-        .exclude(order__status__in=("cancelled", "refunded", "expired", "payment_failed")).values("product")
+    sold = (sold_lines(OrderItem.objects.filter(product=OuterRef("pk"), order__created_at__gte=since)).values("product")
         .annotate(n=Sum("quantity")).values("n"))
+    owed = StockDeficit.objects.filter(variant__product=OuterRef("pk"), variant__is_active=True,
+        released_at__isnull=True).values("variant__product").annotate(n=Sum(F("quantity") - F("covered"))).values("n")
     return annotate_stock_shown(rows).annotate(
         variant_count=Subquery(active.annotate(n=Count("id")).values("n"), output_field=models.IntegerField()),
         variant_stock=Subquery(active.annotate(n=Sum(F("stock") - F("reserved"))).values("n"),
-            output_field=models.IntegerField()),
+            output_field=models.IntegerField())
+            - Coalesce(Subquery(owed, output_field=models.IntegerField()), Value(0)),
         stock_all=Coalesce(F("variant_stock"), F("stock_shown"), Value(0)),
         owes=Exists(StockDeficit.objects.filter(Q(product=OuterRef("pk")) | Q(variant__product=OuterRef("pk")),
             released_at__isnull=True)),
