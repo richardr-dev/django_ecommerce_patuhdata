@@ -2987,3 +2987,19 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
    without a hole beside it. */
 .pf-wide .pf-varprice { display: none; }
 .pf-wide .pf-save { margin-bottom: 16px; }
+
+/* Generic setup pages (2026-12-22): Kategori, Gudang & outlet, Pengiriman, Promosi… (entity_list / entity_form). */
+.es-form { max-width: 860px; }
+.es-form form { display: grid; gap: 0; }
+.es-form form .panel, .es-form > .panel { margin-bottom: 16px; }
+.es-pad { padding: 16px 18px 18px; }
+.es-pad .warehouse-location { margin: 0; padding: 0; border: 0; }
+.es-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.es-no { color: var(--ds-muted, #5b7186); }
+.pg-kicker a { color: inherit; text-decoration: none; }
+.pg-kicker a:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+  .es-form .pf-body.pf-two { grid-template-columns: minmax(0, 1fr); }
+  .es-actions { display: grid; grid-template-columns: 1fr 2fr; }
+  .es-actions > * { justify-content: center; }
+}

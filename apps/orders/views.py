@@ -81,6 +81,7 @@ from apps.shops.storefront_templates import STOREFRONT_TEMPLATES, apply_storefro
 from apps.shops.tenancy import store_url
 from apps.shops.trust import store_trust
 
+from . import setup_labels
 from .access import (
     find_guest_order,
     get_customer_order_or_404,
@@ -2527,11 +2528,13 @@ def merchant_entity_list(request, section):
         elif entity is ProductReview: rows = rows.filter(models.Q(product__name__icontains=query) | models.Q(body__icontains=query))
         elif hasattr(entity, "name"): rows = rows.filter(name__icontains=query)
     page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
-    table_rows = [{"object": row, "values": [_list_cell(getattr(row, column), column) for column in columns]}
+    table_rows = [{"object": row, "cells": [{"value": _list_cell(getattr(row, column), column),
+            "num": column in NUMBER_COLUMNS, "status": column in STATUS_COLUMNS} for column in columns]}
         for row in page.object_list]
     return render(request, "merchant/entity_list.html", _merchant_context(request, store,
-        section=section, title=title, columns=[_column_label(entity, column) for column in columns],
-        table_rows=table_rows, page_obj=page,
+        section=section, title=title, columns=[{"label": _column_label(entity, column),
+            "num": column in NUMBER_COLUMNS} for column in columns], wording=setup_labels.page(section, title),
+        table_rows=table_rows, page_obj=page, query=query,
         page_range=page_range, page_query=page_query,
         can_create=section not in NO_CREATE_SECTIONS, can_edit=section not in READ_ONLY_SECTIONS))
 
@@ -2687,6 +2690,9 @@ COLUMN_LABELS = {"id": "ID Produk", "path": "Kategori", "product_count": "Produk
     "sale_price": "Harga promo", "stock_limit": "Kuota", "per_customer_limit": "Maks. per pembeli",
     "pickup_enabled": "Ambil di outlet", "variant_count": "Varian"}
 MONEY_COLUMNS = {"price", "flat_rate", "free_above", "minimum_spend", "sale_price"}
+NUMBER_COLUMNS = MONEY_COLUMNS | {"product_count", "on_hand", "reserved", "safety_stock", "available", "value",
+    "used_count", "stock_limit", "per_customer_limit", "position", "rating"}
+STATUS_COLUMNS = {"is_active", "is_subscribed"}   # Aktif / Nonaktif; any other yes-no column reads Ya / Tidak
 
 
 def _column_label(entity, column):
@@ -2840,6 +2846,8 @@ def merchant_entity_edit(request, section, object_id=None):
         if copy_of is not None:
             initial = {**product_copy.form_initial(copy_of, form_class), **(initial or {})}
     form = form_class(request.POST or None, request.FILES or None, instance=instance, store=store, initial=initial)
+    if entity is not Product:
+        setup_labels.word(form, section)
     # A post without the variant block (an older client or script) leaves the variants alone.
     variant_data = request.POST if "variants-TOTAL_FORMS" in request.POST else None
     variants = (ProductVariantFormSet(variant_data, instance=instance or Product(store=store),
@@ -2942,6 +2950,7 @@ def merchant_entity_edit(request, section, object_id=None):
     template = "merchant/product_form.html" if section == "products" else "merchant/entity_form.html"
     return render(request, template, _merchant_context(request, store,
         section=section, title=title, form=form, editing=bool(instance), variants=variants,
+        wording=setup_labels.page(section, title),
         **extra))
 
 

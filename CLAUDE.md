@@ -2998,7 +2998,10 @@ foreign currency; no fiscal loss carry-forward ledger (it is a manual negative c
 threshold (only the one-off manual journal is).
 
 Legacy pages still on the old markup (scan of `templates/merchant` for `bo-card`, `kpi-grid`, `data-table`,
-`bo-heading`, `bo-button`, `entity-form`, Tailwind `bg-gray-*`): abshop, billing_demo_pay, entity_form (generic sections only), import. (Customers, customer detail, Pesanan list, order detail and order new were rebuilt 2026-11-19; the mitra sales list and entry form, Ringkasan penjualan (`sales`, service `channels/sales_summary.py`, bars `bb-bar-row`/`bb-cols`) and the payment-link page 2026-11-20.)
+`bo-heading`, `bo-button`, `entity-form`, Tailwind `bg-gray-*`): none since 2026-12-22 (Pesanan mitra, the demo payment page and the generic
+`entity_list` / `entity_form` behind Kategori, Gudang & outlet, Lokasi stok, Pengiriman, Promosi and Toko online were rebuilt; their
+wording, Indonesian labels and help live in `orders/setup_labels.py`, presentation only; a new field or section there needs its
+label; tests `tests/test_setup_pages.py`). (Customers, customer detail, Pesanan list, order detail and order new were rebuilt 2026-11-19; the mitra sales list and entry form, Ringkasan penjualan (`sales`, service `channels/sales_summary.py`, bars `bb-bar-row`/`bb-cols`) and the payment-link page 2026-11-20.)
 The whole Pengaturan menu (settings, payments, delivery, WhatsApp, integrations, tracking, staff, access, activity, billing)
 is rebuilt. The rest work and take the blue palette; large ones need care: `sales` (htmx replaces the whole page).
 The product page is its own template since 2026-11-30: `merchant/product_form.html` (numbered sections, sticky rail with
