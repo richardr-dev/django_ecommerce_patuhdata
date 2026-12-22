@@ -279,7 +279,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   item sold beyond the shelf has no harga pokok (`no_cost`; Buat used to refuse the whole file after Periksa said ready). **A mitra's sale without a price takes the mitra
   price** (`settlements.pricing.partner_price`: the mitra's own, else the size's / product's Harga mitra; then the
   customer's list, then retail), as "Jual ke mitra" on the invoice form; "Harga dari katalog" shows each SKU per
-  "Dasar harga" (`Planned.price_basis`). FUFUFAFA's sheet has no Penjualan, so its ABShop orders were at retail.
+  "Dasar harga" (`Planned.price_basis`). FUFUFAFA's sheet has no Penjualan, so its ABShop orders were at retail. A mitra's sale that still falls to retail (no mitra price at all) gets basis `MITRA_AT_RETAIL` and Periksa
+  shows "n SKU dijual ke mitra dengan harga jual" (`#ib-mitra-retail`, 2026-12-22,
+  `test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged`).
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker

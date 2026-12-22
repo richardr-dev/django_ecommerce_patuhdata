@@ -162,8 +162,9 @@
 {% if price_rows %}
 <section class="panel" id="ib-prices">
   <header><div><h2>Harga dari katalog ({{ price_rows|length }} SKU)</h2><p>Baris ini tidak punya kolom penjualan di file, jadi harganya diambil dari katalog: penjualan lewat mitra memakai harga mitra (Harga mitra di produk), lainnya daftar harga pelanggan atau harga jual. Periksa sebelum membuat invoice: harga yang salah akan ikut ke setiap invoice. Ubah harganya di produk, lalu tekan Periksa lagi.</p></div></header>
+  {% if mitra_missing %}<div class="notice warn" id="ib-mitra-retail"><strong>{{ mitra_missing }} SKU dijual ke mitra dengan harga jual</strong>, karena harga mitranya belum diisi. Isi Harga mitra di produk (atau kolom harga_mitra di Impor produk), lalu tekan Periksa lagi; bila memang dijual dengan harga jual, lanjutkan saja.</div>{% endif %}
   <div class="scroll-x"><table class="tbl"><thead><tr><th>SKU</th><th>Barang</th><th>Dasar harga</th><th class="num">Unit</th><th class="num">Harga dipakai</th><th class="num">Nilai</th></tr></thead><tbody>
-  {% for r in price_rows %}<tr><td><a href="{% url 'merchant-entity-edit' 'products' r.product_id %}" target="_blank" rel="noopener">{{ r.sku }}</a></td><td>{{ r.name }}</td><td>{{ r.basis }}</td><td class="num">{{ r.qty|floatformat:"-2" }}</td>
+  {% for r in price_rows %}<tr><td><a href="{% url 'merchant-entity-edit' 'products' r.product_id %}" target="_blank" rel="noopener">{{ r.sku }}</a></td><td>{{ r.name }}</td><td>{% if r.mitra_missing %}<span class="pill pill-warn">{{ r.basis }}</span>{% else %}{{ r.basis }}{% endif %}</td><td class="num">{{ r.qty|floatformat:"-2" }}</td>
     <td class="num">{% if r.high == 0 %}<span class="pill pill-overdue">{{ r.high|rp }}</span>{% elif r.low == r.high %}{{ r.low|rp }}{% else %}{{ r.low|rp }} – {{ r.high|rp }}{% endif %}</td><td class="num">{{ r.value|rp }}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>

@@ -229,11 +229,12 @@ def merchant_invoice_batch(request):
     lines = [{"item": i, "qty": q, "price": p, "discount": d} for i, q, p, d in zip(
         post.getlist("item[]"), post.getlist("qty[]"), post.getlist("price[]"), post.getlist("line_discount[]"),
         strict=False)] if post is not None and mode == "pelanggan" else []
+    price_rows = batch.price_rows(plans or [])
     return render(request, "merchant/invoice_batch.html", _merchant_context(request, store,
         modes=MODES, mode=mode, plans=plans, file_notes=file_notes, file_problems=file_problems, summary=batch.summary(plans) if plans else None,
         channel_rows=channel_rows, skipped_channel=batch.SKIPPED_CHANNEL, from_order_file=batch.FROM_ORDER_FILE,
         stock=stock, unknown=unknown, catalog_codes=batch.catalog_codes(store) if unknown else [],
-        may_add_products=can(request.user, store, "catalog.edit"), price_rows=batch.price_rows(plans or []),
+        may_add_products=can(request.user, store, "catalog.edit"), price_rows=price_rows, mitra_missing=sum(1 for r in price_rows if r["mitra_missing"]),
         size_groups=batch.size_groups([u["code"] for u in unknown]) if unknown else [],
         out_of_range=batch.OUT_OF_RANGE, left_to_fix=batch.LEFT_TO_FIX,
         status_rows=status_choice.table(status_choice.SHEET_KIND, batch.statuses_in((post or {}).get("rows", "")),

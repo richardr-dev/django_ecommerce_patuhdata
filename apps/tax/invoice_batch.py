@@ -180,6 +180,9 @@ def _looks_like_sku(text):
         and any(ch.isdigit() or ch in "-_./" for ch in text))
 
 
+MITRA_AT_RETAIL = "Harga jual · harga mitra belum diisi"
+
+
 def _line(text, qty, price, discount, *, products, customer, partner=None):
     """One line from its typed cells: ``(line, error)``. Without a price a mitra's sale takes the mitra's price
     (as "Jual ke mitra" on the invoice form), else the customer's price list, else retail."""
@@ -204,6 +207,8 @@ def _line(text, qty, price, discount, *, products, customer, partner=None):
             listed, basis = customer_price(customer, product, variant), "Daftar harga pelanggan"
         if listed is None:   # the lists say nothing: sell at retail
             listed, basis = (variant.effective_price if variant else product.price), "Harga jual"
+            if partner is not None:   # a mitra sale at retail is almost always a harga mitra not filled in yet
+                basis = MITRA_AT_RETAIL
         unit_price = Decimal(listed)
     elif _looks_like_sku(text):
         return None, (f"SKU “{text}” belum ada di katalog: cocokkan di daftar “SKU belum dikenal” di bawah, "
@@ -659,7 +664,7 @@ def price_rows(plans):
             price = Decimal(line["unit_price"])
             row = rows.setdefault(key, {"sku": (variant.sku if variant else product.sku), "basis": basis,
                 "name": product.name + (f" · {variant.name}" if variant else ""), "product_id": product.pk,
-                "qty": ZERO, "low": price, "high": price, "value": ZERO})
+                "qty": ZERO, "low": price, "high": price, "value": ZERO, "mitra_missing": basis == MITRA_AT_RETAIL})
             row["qty"] += Decimal(line["qty"])
             row["low"], row["high"] = min(row["low"], price), max(row["high"], price)
             row["value"] += Decimal(line["qty"]) * price - Decimal(line.get("discount") or 0)

@@ -164,3 +164,17 @@ class PartialImportTests(Base):
         self.assertEqual(prices, {("KBL", "Harga mitra ABShop"): D(70_000), ("LMP", "Harga mitra ABShop"): D(35_000),
             ("KBL", "Harga jual"): D(100_000)})
         self.assertContains(self.post(rows), "Harga mitra ABShop")
+
+    def test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged(self):
+        """A mitra sale falls back to retail when neither the mitra's own price nor the product's Harga mitra is
+        filled in. That is almost always a price not entered yet (PT Sinar's ABShop rows), so Periksa says so."""
+        ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+        rows = "A;Budi;;;KBL;2;;;;;Shopee ABShop\nB;Sari;;;KBL;1;\n"
+        plans = list(batch.parse_paste(self.store, rows))
+        flagged = {(r["sku"], r["basis"], r["mitra_missing"]) for r in batch.price_rows(plans)}
+        self.assertEqual(flagged, {("KBL", batch.MITRA_AT_RETAIL, True), ("KBL", "Harga jual", False)})
+        page = self.post(rows)
+        self.assertContains(page, 'id="ib-mitra-retail"')
+        self.assertContains(page, "1 SKU dijual ke mitra dengan harga jual")
+        Product.objects.filter(pk=self.kabel.pk).update(ab_shop_price=D(70_000))
+        self.assertNotContains(self.post(rows), 'id="ib-mitra-retail"')
