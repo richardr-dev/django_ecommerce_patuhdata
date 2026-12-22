@@ -1696,7 +1696,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     only: payment pickers use `PAYMENT_WITHHOLDING_KINDS`. PP 9/2022 construction kinds: `pph4_2_konstruksi` 1,75%,
     `pph4_2_konstr_265` 2,65%, `pph4_2_konstr_4` 4%, `pph4_2_konsultan` 3,5%, `pph4_2_konsultan_6` 6% (all on BPPU).
   - **Proyeksi kas** (`accounting/cash_forecast.py`, Kas & bank › Proyeksi kas `/books/accounting/bank/proyeksi/`): 13
-    weeks from today's money accounts; in = open invoices by due date (overdue → this week, shown apart), 1300 in week
+    weeks from today's money accounts (Beranda runs it on every visit: open invoices are summed in the database, and
+    this month's tax duties are passed in as `duties=`); in = open invoices by due date (overdue → this week, shown apart), 1300 in week
     2, recurring invoices (before PPN); out = open bills, payroll (posted unpaid now, then the last run each month end +
     BPJS on the 10th), unpaid loan installments, tax calendar duties with an amount. Reads only. Beranda row when a week
     closes below zero (`todo.py`).

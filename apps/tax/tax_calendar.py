@@ -92,10 +92,12 @@ def obligations(store, year, month, today):
     return items
 
 
-def attention(store, today):
+def attention(store, today, duties=None):
     """Duties of the current month (and last month's late ones) that are overdue or due within a week: for Beranda."""
     year, month = today.year, today.month
     rows = obligations(store, year, month, today)
+    if duties is not None:
+        duties[(year, month)] = list(rows)
     py, pm = _prev(year, month)
     rows += [r for r in obligations(store, py, pm, today) if r["status"] == "overdue"]
     return [r for r in rows if r["status"] in ("overdue", "soon")]

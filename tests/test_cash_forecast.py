@@ -64,3 +64,27 @@ class CashForecastTests(Base):
         self.assertContains(page, "Proyeksi kas 13 minggu")
         self.assertContains(page, "B-1 · Pabrik")
         self.assertContains(page, "terlambat")
+
+    def test_part_paid_and_credited_invoices_count_what_is_still_owed(self):
+        """Rp222.000, two payments of Rp50.000 and Rp20.000, a return of one unit (Rp111.000): Rp41.000 is still to
+        come. Voiding the note brings its Rp111.000 back. Always the same figure as ``Invoice.amount_due``."""
+        from apps.tax.credit_notes import create_credit_note, void_credit_note
+        from apps.tax.models import Invoice
+        from apps.tax.services import record_payment
+        before = cash_forecast.build(self.store, self.today)["total_in"]
+        invoice = self.invoice(kabel=2, due_days=12)
+
+        def expected():
+            build = cash_forecast.build(self.store, self.today)
+            self.assertEqual(build["total_in"], sum((i.amount_due for i in Invoice.objects.filter(store=self.store)
+                if i.status in {"issued", "partial", "overdue"}), D(0)))
+            return build["total_in"] - before
+        self.assertEqual(expected(), D(222_000))
+        for amount in (50_000, 20_000):
+            record_payment(Invoice.objects.get(pk=invoice.pk), D(amount), self.today, "transfer")
+        self.assertEqual(expected(), D(152_000))
+        note = create_credit_note(invoice, issued_on=self.today, lines=[{"item": invoice.items.get(),
+            "description": "Retur", "quantity": 1, "unit_price": D(100_000), "restock": False}])
+        self.assertEqual(expected(), D(41_000))
+        void_credit_note(note)
+        self.assertEqual(expected(), D(152_000))

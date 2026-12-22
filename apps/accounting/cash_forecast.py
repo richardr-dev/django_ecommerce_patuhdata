@@ -68,7 +68,8 @@ def _month_ends(start, end):
         day = nxt
 
 
-def build(store, today=None, *, weeks=WEEKS):
+def build(store, today=None, *, weeks=WEEKS, duties=None):
+    """``duties``: tax duties already worked out on this page, ``{(year, month): obligations}`` (Beranda)."""
     from django.utils import timezone
 
     from .bank import balances, bank_accounts
@@ -106,7 +107,7 @@ def build(store, today=None, *, weeks=WEEKS):
         put(day, "out", kind, amount, label)
     for item in _loans(store):
         put(item[0], "out", "loan", *item[1:])
-    for item in _taxes(store, today, horizon):
+    for item in _taxes(store, today, horizon, duties or {}):
         put(item[0], "out", "tax", *item[1:])
 
     running = sum(cash.values(), ZERO)
@@ -125,14 +126,19 @@ def build(store, today=None, *, weeks=WEEKS):
 def _invoices(store):
     from django.urls import reverse
 
-    from apps.tax.models import Invoice
+    from apps.tax.models import CreditNote, Invoice, InvoicePayment
     invoices = Invoice.objects.filter(store=store, status__in=[Invoice.STATUS_ISSUED, Invoice.STATUS_PARTIAL,
-        Invoice.STATUS_OVERDUE]).prefetch_related("payments", "credit_notes")
-    for invoice in invoices:
-        due = invoice.amount_due
+        Invoice.STATUS_OVERDUE])
+    # ``Invoice.amount_due`` summed in the database: Beranda asks this on every visit, for every open invoice.
+    ids = invoices.order_by().values("pk")
+    paid = dict(InvoicePayment.objects.filter(invoice__in=ids).order_by().values_list("invoice").annotate(Sum("amount")))
+    credited = dict(CreditNote.objects.filter(invoice__in=ids).exclude(status=CreditNote.STATUS_VOID).order_by()
+        .values_list("invoice").annotate(Sum("applied")))
+    for pk, total, due_date, issued_on, number, buyer in invoices.values_list(
+            "pk", "total", "due_date", "issued_on", "number", "buyer_name"):
+        due = total - paid.get(pk, ZERO) - credited.get(pk, ZERO)
         if due > 0:
-            yield (invoice.due_date or invoice.issued_on, due, f"{invoice.number} · {invoice.buyer_name}",
-                reverse("merchant-invoice-detail", args=[invoice.pk]))
+            yield due_date or issued_on, due, f"{number} · {buyer}", reverse("merchant-invoice-detail", args=[pk])
 
 
 def _marketplace_held(store):
@@ -205,12 +211,13 @@ def _loans(store):
             reverse("merchant-loans"))
 
 
-def _taxes(store, today, horizon):
+def _taxes(store, today, horizon, known):
     from apps.tax import tax_calendar
     seen = set()
     year, month = today.year, today.month
     for _ in range(4):
-        for duty in tax_calendar.obligations(store, year, month, today):
+        rows = known.get((year, month))
+        for duty in tax_calendar.obligations(store, year, month, today) if rows is None else rows:
             if duty["code"] in seen or duty["status"] == "done" or not duty["amount"] or duty["amount"] <= 0:
                 continue
             seen.add(duty["code"])

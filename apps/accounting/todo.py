@@ -46,7 +46,8 @@ def todo_items(store, today, user=None):
         "Cocokkan →", "cash", "warn")
 
     from apps.tax import tax_calendar
-    due = tax_calendar.attention(store, today)
+    duties = {}       # this month's, used again by the cash forecast below
+    due = tax_calendar.attention(store, today, duties)
     late = [r for r in due if r["status"] == "overdue"]
     add(len(late), "kewajiban pajak lewat jatuh tempo", reverse("merchant-tax-calendar"), "Periksa →", "alert", "danger")
     add(len(due) - len(late), "kewajiban pajak jatuh tempo dalam 7 hari", reverse("merchant-tax-calendar"), "Lihat →", "clock", "warn")
@@ -78,7 +79,7 @@ def todo_items(store, today, user=None):
     from apps.shops.dates import tgl
 
     from . import cash_forecast
-    short = cash_forecast.build(store, today)["short"]
+    short = cash_forecast.build(store, today, duties=duties)["short"]
     if short:
         items.append({"count": 1, "label": f"kas diperkirakan minus mulai minggu {tgl(short.start)}",
             "url": reverse("merchant-cash-forecast"), "action": "Lihat proyeksi →", "icon": "trend-down",
