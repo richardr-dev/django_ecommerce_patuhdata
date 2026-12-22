@@ -55,7 +55,8 @@ HELP = [
     ("No. HP, Alamat, Kecamatan, Provinsi", ("Opsional. Disimpan di pelanggan baru dan dicetak di invoice. Pelanggan "
      "lama dikenali dari No. HP (0812…, 62812… atau +62 812… sama saja).")),
     ("Saluran Penjualan *", ("Pilih dari daftar. Shopee, Tokopedia, TikTok Shop, Lazada: dibayar lewat marketplace "
-     "(Piutang marketplace). Nama mitra (mis. Shopee ABShop): penjualan dicatat atas mitra itu. Langsung, "
+     "(Piutang marketplace). Nama mitra (mis. Shopee ABShop): penjualan dicatat atas mitra itu, dengan "
+     "Harga mitra produk bila kolom Penjualan kosong. Langsung, "
      "WhatsApp, Website, Toko offline: penjualan sendiri.")),
     ("Status", ("Pilih dari daftar. Penjualan: dibuat invoice. Retur: invoice lalu nota kredit, barang kembali ke stok. "
      "Sample: barang diberikan gratis (sampel, endorse, hadiah): tidak ada invoice, stoknya keluar sebagai Penyesuaian "
@@ -112,9 +113,10 @@ def examples(store, catalog=None, channels=None):
         ([day(5), "", three, 1, "Ibu Sari", "", "", "", "", "Langsung", "Penjualan", "", "", ""],
          "Pembeli, tanggal dan saluran sama dengan baris di atas, tanpa No. Pesanan: digabung jadi satu invoice."),
         ([day(4), "NOTA-0012", two, 3, "CV Maju Jaya", "", "Jl. Gatot Subroto No. 31", "Comal", "Jawa Tengah",
-          mitra or "WhatsApp", "Penjualan", price(p2, 3), net(price(p2, 3)) if mitra else "", ""],
-         (f"Penjualan lewat mitra ({mitra.split(' ', 1)[1]}): dicatat atas mitra itu; selisih Penjualan Bersih jadi "
-          "diskon baris." if mitra else "Penjualan lewat WhatsApp dengan nomor nota sendiri.")),
+          mitra or "WhatsApp", "Penjualan", "" if mitra else price(p2, 3), "", ""],
+         (f"Penjualan lewat mitra ({mitra.split(' ', 1)[1]}) tanpa kolom Penjualan: harganya diambil dari Harga "
+          "mitra produk (atau ukurannya), dicatat atas mitra itu dan masuk rekening mitra. Bila kolom Penjualan "
+          "diisi, harga itu yang dipakai." if mitra else "Penjualan lewat WhatsApp dengan nomor nota sendiri.")),
         ([day(3), f"{stamp}2FGHIJ", three, 1, "Dewi", "", "", "", "", "Shopee", "Retur", price(p3), "", ""],
          "Barang kembali: invoice dibuat lalu nota kredit, barang masuk stok lagi."),
         ([day(2), f"{stamp}3KLMNO", one, 1, "Andi", "", "", "", "", "Shopee", "Batal", price(p1), "", ""],

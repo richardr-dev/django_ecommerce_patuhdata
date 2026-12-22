@@ -178,3 +178,21 @@ class PartialImportTests(Base):
         self.assertContains(page, "1 SKU dijual ke mitra dengan harga jual")
         Product.objects.filter(pk=self.kabel.pk).update(ab_shop_price=D(70_000))
         self.assertNotContains(self.post(rows), 'id="ib-mitra-retail"')
+
+    def test_a_mitra_sale_is_named_on_the_invoice_and_the_contoh_shows_it_priced_by_harga_mitra(self):
+        """The invoice page says which mitra bought (with its Rekening mitra), the list marks the row, and the
+        template's Contoh has a mitra row without Penjualan, priced from Harga mitra as the explanation says."""
+        from apps.tax import sales_template
+        partner = ConsignmentPartner.objects.create(store=self.store, name="ABShop")
+        Product.objects.filter(pk=self.kabel.pk).update(ab_shop_price=D(70_000))
+        self.post("A;Budi;;;KBL;2;;;;;Shopee ABShop\n", action="create")
+        invoice = Invoice.objects.get()
+        self.assertEqual(invoice.order.consignment_partner, partner)
+        self.assertEqual(invoice.subtotal, D(140_000))
+        page = self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk]))
+        self.assertContains(page, "<dt>Mitra</dt>", html=False)
+        self.assertContains(page, reverse("partner-statement", args=[partner.pk]))
+        self.assertContains(self.client.get(reverse("merchant-sales-invoices")), "Mitra ABShop")
+        mitra_rows = [row for row, why in sales_template.examples(self.store) if row[9] == "Shopee ABShop"]
+        self.assertEqual(len(mitra_rows), 1)
+        self.assertEqual(mitra_rows[0][11], "")           # no Penjualan: Harga mitra is used

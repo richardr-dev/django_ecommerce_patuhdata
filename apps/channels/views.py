@@ -651,7 +651,7 @@ def merchant_sales_invoices(request):
 
     params = request.GET
     qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
-        "invoice", "customer").order_by("-created_at")
+        "invoice", "customer", "consignment_partner").order_by("-created_at")
     qs, active_filters = apply_filters(qs, params, _dt.date.today())
     channel_filter, status_filter = values(params, "channel"), params.get("status", "")
     inv_filter = params.get("inv", "")
@@ -1237,7 +1237,7 @@ def merchant_invoices_csv(request):
 
     from .invoice_filters import apply_filters, apply_tab
     qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
-        "invoice", "customer").order_by("-created_at")
+        "invoice", "customer", "consignment_partner").order_by("-created_at")
     qs, _active = apply_filters(qs, request.GET)
     qs = apply_tab(qs, request.GET.get("inv", ""))
 

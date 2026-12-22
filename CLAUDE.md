@@ -281,7 +281,9 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   customer's list, then retail), as "Jual ke mitra" on the invoice form; "Harga dari katalog" shows each SKU per
   "Dasar harga" (`Planned.price_basis`). FUFUFAFA's sheet has no Penjualan, so its ABShop orders were at retail. A mitra's sale that still falls to retail (no mitra price at all) gets basis `MITRA_AT_RETAIL` and Periksa
   shows "n SKU dijual ke mitra dengan harga jual" (`#ib-mitra-retail`, 2026-12-22,
-  `test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged`).
+  `test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged`). The invoice page shows "Mitra: <name> · harga mitra · rekening mitra" and the
+  invoice list a "Mitra <name>" pill (`consignment_partner` joined in the list query); the template's Contoh mitra row
+  has no Penjualan (priced from Harga mitra), `test_a_mitra_sale_is_named_on_the_invoice_*`.
   **Large runs in the background** (2026-12-03, `tests/test_invoice_batch_jobs.py`): an invoice takes ~0,2 s and gunicorn
   allows 60 s, so above 40 new invoices "Buat" queues an `InvoiceBatchJob` (migration `tax/0025`: rows, options,
   status, made/skipped) and shows `/books/sales/invoices/banyak/proses/<id>/` (htmx refresh every 3 s). The worker
