@@ -12,6 +12,7 @@ from apps.accounting.models import (
     Bill,
     BillItem,
     BillPayment,
+    Employee,
     JournalEntry,
     JournalLine,
     Supplier,
@@ -89,6 +90,24 @@ class IsolationTests(TestCase):
                         {pk for pk, store in owner.items() if store == self.a.pk})
                 with rls.guard():      # no company: nothing
                     self.assertFalse(model.objects.exists())
+
+    def test_every_protected_table_shows_exactly_the_active_companys_rows(self):
+        """Suppliers, employees, orders, credit notes...: whatever this data holds, on every table in the list."""
+        for store in (self.a, self.b):
+            Employee.objects.create(store=store, name=f"Karyawan {store.name}")
+        self.assertEqual(len(rls.models()), len(rls.TABLES) + len(rls.CHILDREN))
+        filled = set()
+        for model in rls.models():
+            with self.subTest(model.__name__):
+                owner = dict(model.objects.values_list("pk", rls.company_path(model)))
+                filled |= {model.__name__} if set(owner.values()) == {self.a.pk, self.b.pk} else set()
+                for store in (self.a, self.b):
+                    with rls.guard([store.pk]):
+                        self.assertEqual(set(model.objects.values_list("pk", flat=True)),
+                            {pk for pk, owned_by in owner.items() if owned_by == store.pk})
+                with rls.guard():
+                    self.assertFalse(model.objects.exists())
+        self.assertLessEqual({"Order", "Supplier", "Employee", "InvoiceItem", "JournalLine"}, filled)
 
     def test_another_companys_row_cannot_be_changed_deleted_or_written(self):
         other = Customer.objects.get(store=self.b, name="Pelanggan Beta")

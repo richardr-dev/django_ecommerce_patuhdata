@@ -13,9 +13,12 @@ def own_external_id(order, provider, external_id, kind="payment"):
     companies (the same shop's file uploaded into a second brand, a company installed again): the second company's
     payment gets the key ``<id>~<store id>`` instead of taking over the first company's row, which used to move that
     payment (with its journal entry and payout) into the other company's books."""
-    taken = PaymentTransaction.objects.filter(provider=provider, external_id=external_id, kind=kind).exclude(
-        order__store_id=order.store_id).exists()
-    return f"{external_id}~{order.store_id}"[:160] if taken else external_id
+    from apps.shops import rls
+    store_id = order.store_id
+    with rls.system():      # the one question about other companies: is this key taken?
+        taken = PaymentTransaction.objects.filter(provider=provider, external_id=external_id, kind=kind).exclude(
+            order__store_id=store_id).exists()
+    return f"{external_id}~{store_id}"[:160] if taken else external_id
 
 
 @transaction.atomic

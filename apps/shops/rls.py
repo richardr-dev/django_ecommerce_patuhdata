@@ -30,14 +30,28 @@ POLICY = "company_isolation"
 SETTING = "app.companies"
 # (app label, model): each has its own ``store`` column.
 TABLES = [("tax", "Invoice"), ("shops", "Customer"), ("accounting", "JournalEntry"), ("accounting", "Bill"),
-    ("accounting", "BankAccount")]
+    ("accounting", "BankAccount"), ("orders", "Order"), ("tax", "CreditNote"), ("tax", "Quote"),
+    ("tax", "CustomerReceipt"), ("tax", "CustomerCredit"), ("accounting", "Supplier"), ("accounting", "Expense"),
+    ("accounting", "CashTransaction"), ("accounting", "BankStatementLine"), ("accounting", "Employee"),
+    ("accounting", "PayrollRun"), ("settlements", "ConsignmentPartner"), ("settlements", "Settlement")]
 LABELS = {"Invoice": "Invoice penjualan", "Customer": "Pelanggan", "JournalEntry": "Jurnal", "Bill": "Tagihan pembelian",
-    "BankAccount": "Rekening kas & bank"}
+    "BankAccount": "Rekening kas & bank", "Order": "Pesanan", "CreditNote": "Nota kredit", "Quote": "Penawaran",
+    "CustomerReceipt": "Penerimaan pelanggan", "CustomerCredit": "Kredit pelanggan", "Supplier": "Supplier",
+    "Expense": "Biaya operasional", "CashTransaction": "Transaksi kas & bank", "BankStatementLine": "Mutasi bank",
+    "Employee": "Karyawan", "PayrollRun": "Penggajian", "ConsignmentPartner": "Mitra",
+    "Settlement": "Settlement mitra"}
 # (app label, model, its document): no ``store`` of their own, so a row is reachable exactly when its document is.
 CHILDREN = [("tax", "InvoiceItem", "invoice"), ("tax", "InvoicePayment", "invoice"),
-    ("accounting", "JournalLine", "entry"), ("accounting", "BillItem", "bill"), ("accounting", "BillPayment", "bill")]
+    ("accounting", "JournalLine", "entry"), ("accounting", "BillItem", "bill"), ("accounting", "BillPayment", "bill"),
+    ("orders", "OrderItem", "order"), ("orders", "PaymentTransaction", "order"), ("orders", "Refund", "order"),
+    ("tax", "CreditNoteItem", "note"), ("tax", "QuoteItem", "quote"),
+    ("accounting", "CashTransactionLine", "transaction"), ("accounting", "PayrollLine", "run"),
+    ("settlements", "PartnerProductPrice", "partner"), ("settlements", "SettlementPayment", "settlement")]
 LABELS |= {"InvoiceItem": "Baris invoice", "InvoicePayment": "Pembayaran invoice", "JournalLine": "Baris jurnal",
-    "BillItem": "Baris tagihan", "BillPayment": "Pembayaran tagihan"}
+    "BillItem": "Baris tagihan", "BillPayment": "Pembayaran tagihan", "OrderItem": "Baris pesanan",
+    "PaymentTransaction": "Pembayaran pesanan", "Refund": "Pengembalian dana", "CreditNoteItem": "Baris nota kredit",
+    "QuoteItem": "Baris penawaran", "CashTransactionLine": "Baris transaksi kas & bank",
+    "PayrollLine": "Gaji per karyawan", "PartnerProductPrice": "Harga mitra", "SettlementPayment": "Pembayaran mitra"}
 PARENT = {name: parent for _label, name, parent in CHILDREN}
 # Reports add these up by the ten thousand: list the company's documents once instead of looking one up per row. That
 # costs a few milliseconds on a query for one document, so tables read document by document do not use it.

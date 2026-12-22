@@ -1736,16 +1736,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `manage.py rls status|enable|ensure|disable|test`, setting `RLS_ENABLED` (0), Konsol partner › Keamanan data
   `/platform/keamanan-data/` (superuser; status and a self-test, no off switch), PlatformLog `system.rls_tested`; tests
   `tests/test_row_security.py`, which skip without PostgreSQL and a superuser login). PostgreSQL itself hides other
-  companies' rows in `rls.TABLES` (invoices, customers, journal entries, bills, bank accounts) and in `rls.CHILDREN`
-  (invoice lines and payments, journal lines, bill lines and payments: reachable exactly when their document is; a new
-  entry needs a `LABELS` name and `rls enable` run again): requests to
+  companies' rows in 32 tables: `rls.TABLES` (invoices, customers, orders, credit notes, quotes, receipts, suppliers,
+  bills, expenses, kas & bank, bank mutations, journals, employees, payroll, mitra, settlements) and `rls.CHILDREN`
+  (their lines and payments: reachable exactly when their document is; a new entry needs a `LABELS` name): requests to
   `GUARDED_PATHS` (`/books/`, `/kasir/`) run as the role `patuhdata_tenant` with `app.companies` = the person's
   companies, narrowed to the open one by `rls.narrow` (`_staff_store`, `_setup_store`, `HasCompanyKey`). Switching on
   (server): `RLS_ENABLED=1` in `.env.production` and restart; `docker/entrypoint.sh` runs `rls ensure` after the
   migrations. Elsewhere `rls enable` first. Back with `RLS_ENABLED=0`. `docker/restore.sh` and the drill create the role
   first (a dump does not carry roles). The Konsol, workers, webhooks and public links
   keep the normal login. New back-office code that touches **two** companies in one request wraps itself in
-  `with rls.companies([a, b])`, and code that works through **every** company in `with rls.system()`. Run the suite with
+  `with rls.companies([a, b])`, and code that works through **every** company in `with rls.system()`. A check that a **key is free across
+  companies** needs `system()` too, or it misses the hidden row and the save fails (`reconciliation.own_external_id`). Run the suite with
   `RLS_TEST=1` after such a change. **Not covered**: every other company table and its detail
   tables, and a streamed response, which is read after the guard ends. It guards
   against a forgotten filter, not against someone holding the database login.
