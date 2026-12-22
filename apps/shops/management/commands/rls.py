@@ -1,4 +1,4 @@
-"""``manage.py rls status|enable|disable|test``: row-level security between companies (apps/shops/rls.py)."""
+"""``manage.py rls status|enable|ensure|disable|test``: row-level security between companies (apps/shops/rls.py)."""
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.shops import rls
@@ -8,7 +8,7 @@ class Command(BaseCommand):
     help = "Row-level security between companies: status, enable, disable, test."
 
     def add_arguments(self, parser):
-        parser.add_argument("action", choices=["status", "enable", "disable", "test"])
+        parser.add_argument("action", choices=["status", "enable", "ensure", "disable", "test"])
 
     def handle(self, *args, action, **options):
         try:

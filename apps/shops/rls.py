@@ -14,7 +14,8 @@ so a query that forgot its company filter returns nothing foreign.
 
 Outside a guarded request every one of these does nothing. Rows of tables without a policy are not protected.
 
-Switching on: ``manage.py rls enable`` (role, grants, policies; deletes and changes no row), then ``RLS_ENABLED=1``.
+Switching on: ``RLS_ENABLED=1`` and restart. The web container's start runs ``manage.py rls ensure`` (role, grants,
+policies; deletes and changes no row) after the migrations; elsewhere run ``manage.py rls enable`` first.
 Switching off: ``RLS_ENABLED=0``; ``manage.py rls disable`` also drops the policies."""
 import contextlib
 from contextvars import ContextVar
@@ -227,6 +228,27 @@ def enable():
             cursor.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             cursor.execute(f"DROP POLICY IF EXISTS {POLICY} ON {table}")
             cursor.execute(f"CREATE POLICY {POLICY} ON {table} TO {ROLE} USING ({rule}) WITH CHECK ({rule})")
+            cursor.execute(f"COMMENT ON POLICY {POLICY} ON {table} IS {_literal(rule)}")    # what ensure() compares
+
+
+def _literal(text):
+    return "'" + text.replace("'", "''") + "'"
+
+
+def ensure():
+    """``enable()`` only when something is missing or a rule changed: run at every start of the web container, where
+    locking the tables for nothing could collide with the worker. Returns whether it had to do anything."""
+    _need_postgres()
+    wanted = {model._meta.db_table: _rule(model) for model in models()}
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT c.relname, obj_description(p.oid, 'pg_policy') FROM pg_policy p "
+            "JOIN pg_class c ON c.oid = p.polrelid WHERE c.relrowsecurity AND p.polname = %s "
+            "AND c.relnamespace = 'public'::regnamespace", [POLICY])
+        installed = dict(cursor.fetchall())
+    if installed == wanted and status()["role_ok"]:
+        return False
+    enable()
+    return True
 
 
 @transaction.atomic

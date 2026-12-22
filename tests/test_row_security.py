@@ -155,6 +155,30 @@ class IsolationTests(TestCase):
         self.assertEqual({r.store.pk for r in both.context["p"]["rows"]}, {self.a.pk, self.b.pk})
         self.assertTrue(all(r.cash is not None for r in both.context["p"]["rows"]))
 
+    def test_the_start_of_the_container_installs_the_rules_once(self):
+        self.assertFalse(rls.ensure())                                  # in place: nothing locked
+        with connection.cursor() as cursor:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+            cursor.execute(f"COMMENT ON POLICY {rls.POLICY} ON tax_invoice IS 'an older rule'")
+        self.assertTrue(rls.ensure())
+        rls.disable()
+        self.assertTrue(rls.ensure())
+        self.assertTrue(rls.status()["ready"])
+        self.assertFalse(rls.ensure())
+
+    def test_the_superadmin_sees_every_company_on_the_konsol_and_none_in_the_books(self):
+        admin = User.objects.create_superuser("partner", "p@example.com", "x")
+        self.client.force_login(admin)
+        page = self.client.get(reverse("platform-companies"))
+        self.assertContains(page, "Alfa")
+        self.assertContains(page, "Beta")
+        books = reverse("merchant-sales-invoices")
+        self.assertNotEqual(self.client.get(books, {"store": self.b.pk}).status_code, 200)
+        StoreStaff.objects.create(store=self.a, user=admin, role="admin")      # what Akses partner opens
+        page = self.client.get(books, {"store": self.b.pk})
+        self.assertContains(page, "Pembeli Alfa")
+        self.assertNotContains(page, "Pembeli Beta")
+
     def test_the_konsol_test_passes_and_notices_a_missing_rule(self):
         self.client.force_login(User.objects.create_superuser("partner", "p@example.com", "x"))
         url = reverse("platform-data-security")

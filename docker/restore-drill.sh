@@ -20,6 +20,8 @@ trap cleanup EXIT
 cleanup
 createdb "$drill"
 echo "restoring $dump ($(du -h "$dump" | cut -f1)) into $drill"
+# The rules of row-level security name this role; roles are not part of a dump, so a new server lacks it.
+psql -v ON_ERROR_STOP=1 -q -d "$drill" -c "DO \$\$ BEGIN CREATE ROLE patuhdata_tenant NOLOGIN NOSUPERUSER NOBYPASSRLS; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$"
 if ! pg_restore --no-owner --exit-on-error --dbname="$drill" "$dump"; then
     echo "FAIL: pg_restore stopped with an error"
     exit 1
