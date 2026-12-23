@@ -15,8 +15,12 @@ from apps.accounting.models import (
     Employee,
     JournalEntry,
     JournalLine,
+    PurchaseOrder,
     Supplier,
 )
+from apps.catalog.models import InventoryLevel, Product, ProductVariant, Warehouse
+from apps.channels.models import SalesChannel
+from apps.integrations.models import StorePaymentSettings
 from apps.shops import rls
 from apps.shops.models import Customer, PlatformLog, StoreStaff
 from apps.shops.provisioning import install
@@ -108,6 +112,43 @@ class IsolationTests(TestCase):
                 with rls.guard():
                     self.assertFalse(model.objects.exists())
         self.assertLessEqual({"Order", "Supplier", "Employee", "InvoiceItem", "JournalLine"}, filled)
+
+    def test_products_stock_and_stored_keys_stay_with_their_company(self):
+        rows = {}
+        for store in (self.a, self.b):
+            shelf = Warehouse.objects.filter(store=store).first()
+            product = Product.objects.create(store=store, sku="SAMA-1", name=f"Sepatu {store.name}", slug="sama-1",
+                price=100_000, cost_price=60_000)
+            size = ProductVariant.objects.create(product=product, sku="SAMA-1-41", name="Hitam / 41", price=100_000)
+            level = InventoryLevel.objects.create(warehouse=shelf, product=product, on_hand=0)
+            order = PurchaseOrder.objects.create(store=store, supplier=Supplier.objects.get(store=store),
+                number="PO-1", order_date=date.today())
+            channel = SalesChannel.objects.create(store=store, name="Shopee", platform="shopee")
+            keys, _ = StorePaymentSettings.objects.get_or_create(store=store)
+            rows[store.pk] = [product, size, level, order, channel, keys]
+        with rls.guard([self.a.pk]):
+            for mine, theirs in zip(rows[self.a.pk], rows[self.b.pk], strict=True):
+                with self.subTest(type(mine).__name__):
+                    self.assertTrue(type(mine).objects.filter(pk=mine.pk).exists())
+                    self.assertFalse(type(theirs).objects.filter(pk=theirs.pk).exists())
+            self.assertEqual(Product.objects.get(sku="SAMA-1").name, "Sepatu Alfa")   # the same SKU in both
+            with self.assertRaises(ProgrammingError), transaction.atomic():         # a size on Beta's product
+                ProductVariant.objects.bulk_create([ProductVariant(product=rows[self.b.pk][0], sku="X", name="X", price=1)])
+            with self.assertRaises(ProgrammingError), transaction.atomic():         # stock in Beta's warehouse
+                InventoryLevel.objects.bulk_create([InventoryLevel(warehouse=rows[self.b.pk][2].warehouse,
+                    product=rows[self.a.pk][0], on_hand=0)])
+
+    def test_every_rule_reaches_a_company_and_has_a_name(self):
+        tables = [model._meta.db_table for model in rls.models()]
+        self.assertEqual(len(tables), len(set(tables)))
+        for model in rls.models():
+            with self.subTest(model.__name__):
+                self.assertIn(model.__name__, rls.LABELS)
+                parent = rls.PARENT.get(model.__name__)
+                field = model._meta.get_field(parent or "store")
+                self.assertFalse(field.null)            # an empty one would hide the row from its own company
+                if parent:
+                    self.assertIn(field.related_model, rls.models())
 
     def test_another_companys_row_cannot_be_changed_deleted_or_written(self):
         other = Customer.objects.get(store=self.b, name="Pelanggan Beta")

@@ -40,6 +40,30 @@ LABELS = {"Invoice": "Invoice penjualan", "Customer": "Pelanggan", "JournalEntry
     "Expense": "Biaya operasional", "CashTransaction": "Transaksi kas & bank", "BankStatementLine": "Mutasi bank",
     "Employee": "Karyawan", "PayrollRun": "Penggajian", "ConsignmentPartner": "Mitra",
     "Settlement": "Settlement mitra"}
+# Second group (2026-12-23): catalog, stock, purchasing documents, assets, sales documents, marketplace, stored keys.
+MORE_TABLES = [
+    ("catalog", "Category", "Kategori"), ("catalog", "Product", "Produk"), ("catalog", "Warehouse", "Gudang & outlet"),
+    ("catalog", "PriceList", "Daftar harga"), ("catalog", "SkuAlias", "Nama lain SKU"), ("catalog", "Bundle", "Paket produk"),
+    ("orders", "InventoryMovement", "Mutasi stok"), ("orders", "StockDeficit", "Stok minus"),
+    ("orders", "StockRequest", "Permintaan stok"), ("orders", "StockLot", "Lot & kedaluwarsa"),
+    ("accounting", "PurchaseOrder", "Pesanan pembelian"), ("accounting", "GoodsReceipt", "Penerimaan barang"),
+    ("accounting", "DebitNote", "Nota debit"), ("accounting", "SupplierAdvance", "Uang muka pembelian"),
+    ("accounting", "LandedCost", "Biaya perolehan"), ("accounting", "StockCount", "Stok opname"),
+    ("accounting", "StockAdjustment", "Penyesuaian stok"), ("accounting", "FixedAsset", "Aset tetap"),
+    ("accounting", "Loan", "Pinjaman"), ("accounting", "Payout", "Pencairan dana"),
+    ("accounting", "Withholding", "PPh dipotong"), ("accounting", "Attachment", "Lampiran"),
+    ("accounting", "DocumentScan", "Tagihan yang dibaca"),
+    ("tax", "SalesOrder", "Pesanan penjualan"), ("tax", "Delivery", "Surat jalan"),
+    ("tax", "RecurringInvoice", "Invoice berulang"), ("tax", "InvoiceDraft", "Draft invoice"),
+    ("tax", "SalesCommission", "Komisi penjual"),
+    ("settlements", "ConsignmentStock", "Stok di mitra"),
+    ("channels", "SalesChannel", "Toko marketplace"), ("channels", "ImportBatch", "Impor pesanan"),
+    ("channels", "ChannelBuyer", "Pembeli marketplace"),
+    ("integrations", "IntegrationCredential", "Kunci integrasi"),
+    ("integrations", "StorePaymentSettings", "Kunci pembayaran"),
+    ("integrations", "StoreWhatsAppSettings", "Kunci WhatsApp")]
+TABLES += [row[:2] for row in MORE_TABLES]
+LABELS |= {name: label for _app, name, label in MORE_TABLES}
 # (app label, model, its document): no ``store`` of their own, so a row is reachable exactly when its document is.
 CHILDREN = [("tax", "InvoiceItem", "invoice"), ("tax", "InvoicePayment", "invoice"),
     ("accounting", "JournalLine", "entry"), ("accounting", "BillItem", "bill"), ("accounting", "BillPayment", "bill"),
@@ -52,6 +76,35 @@ LABELS |= {"InvoiceItem": "Baris invoice", "InvoicePayment": "Pembayaran invoice
     "PaymentTransaction": "Pembayaran pesanan", "Refund": "Pengembalian dana", "CreditNoteItem": "Baris nota kredit",
     "QuoteItem": "Baris penawaran", "CashTransactionLine": "Baris transaksi kas & bank",
     "PayrollLine": "Gaji per karyawan", "PartnerProductPrice": "Harga mitra", "SettlementPayment": "Pembayaran mitra"}
+MORE_CHILDREN = [
+    ("catalog", "ProductVariant", "product", "Varian produk"), ("catalog", "VariantGroup", "product", "Warna / model"),
+    ("catalog", "ProductImage", "product", "Foto produk"), ("catalog", "ProductUnit", "product", "Satuan barang"),
+    ("catalog", "WholesalePrice", "product", "Harga grosir"),
+    ("catalog", "InventoryLevel", "warehouse", "Stok per gudang"),
+    ("catalog", "VariantStock", "warehouse", "Stok varian per gudang"),
+    ("catalog", "PriceListItem", "price_list", "Baris daftar harga"), ("catalog", "BundleItem", "bundle", "Isi paket produk"),
+    ("orders", "StockDeficitCover", "deficit", "Penutup stok minus"),
+    ("orders", "StockRequestLine", "request", "Baris permintaan stok"), ("orders", "StockLotMove", "lot", "Mutasi lot"),
+    ("accounting", "PurchaseOrderLine", "po", "Baris pesanan pembelian"),
+    ("accounting", "GoodsReceiptLine", "receipt", "Baris penerimaan barang"),
+    ("accounting", "DebitNoteItem", "note", "Baris nota debit"),
+    ("accounting", "SupplierAdvanceRefund", "advance", "Pengembalian uang muka"),
+    ("accounting", "LandedCostLine", "landed_cost", "Baris biaya perolehan"),
+    ("accounting", "StockCountLine", "count", "Baris stok opname"),
+    ("accounting", "StockAdjustmentLine", "adjustment", "Baris penyesuaian stok"),
+    ("accounting", "LoanInstallment", "loan", "Angsuran pinjaman"), ("accounting", "PayoutLine", "payout", "Baris pencairan"),
+    ("tax", "SalesOrderLine", "order", "Baris pesanan penjualan"), ("tax", "DeliveryLine", "delivery", "Baris surat jalan"),
+    ("tax", "RecurringInvoiceItem", "recurring", "Baris invoice berulang"),
+    ("tax", "MarketplaceSaleCost", "invoice", "Potongan marketplace"),
+    ("settlements", "SettlementLine", "settlement", "Baris settlement"),
+    ("channels", "ChannelOrder", "channel", "Pesanan marketplace"),
+    ("channels", "ChannelOrderIncome", "channel_order", "Penghasilan per pesanan"),
+    ("channels", "ChannelListing", "channel", "Produk di marketplace"),
+    ("channels", "ChannelSku", "channel", "Pemetaan SKU"), ("channels", "MarketplaceHold", "channel", "Stok ditahan marketplace")]
+CHILDREN += [row[:3] for row in MORE_CHILDREN]
+LABELS |= {name: label for _app, name, _parent, label in MORE_CHILDREN}
+# Left out on purpose: books_api.ApiKey (read to find out which company calls), staff, subscriptions and the logs
+# (read across companies by sign-in, the Konsol and the workers' own pages).
 PARENT = {name: parent for _label, name, parent in CHILDREN}
 # Reports add these up by the ten thousand: list the company's documents once instead of looking one up per row. That
 # costs a few milliseconds on a query for one document, so tables read document by document do not use it.
@@ -78,7 +131,9 @@ def models():
 def company_path(model):
     """The lookup from a protected row to its company."""
     parent = PARENT.get(model.__name__)
-    return f"{parent}__store_id" if parent else "store_id"
+    if parent is None:
+        return "store_id"
+    return f"{parent}__{company_path(model._meta.get_field(parent).related_model)}"      # a line of a line: further up
 
 
 def _rule(model):

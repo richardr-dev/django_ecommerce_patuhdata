@@ -460,7 +460,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   invoice keeps `Invoice.prices_include_tax`; edit and duplicate show the prices with PPN again
   (`invoice_form_views._typed_with_tax`) and an edit passes `rounding=` / `prices_include_tax=` to `update_sales_invoice`
   (saved unchanged: nothing is rebooked). "Jual dari gudang" (new invoices, shown with two or more active warehouses) passes
-  `warehouse=` to `create_sales_invoice`. The invoice list and
+  `warehouse=` to `create_sales_invoice`. Lists that show many sizes read their open minus once with
+  `catalog.models.with_owed(store, variants)` (2026-12-23), never `stock_shown` / `available_shown` bare in a loop. The invoice list and
   receivables prefetch `payments` and `credit_notes` (`amount_due` reads both); `tests/test_invoice_query_counts.py` pins it.
 - **An invoice that asks for more than the shelf holds is refused** (`StockShortage` in
   `tax/sales.py`): stock leaves and HPP is booked in the same transaction, so the shelf and
@@ -1736,8 +1737,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   `manage.py rls status|enable|ensure|disable|test`, setting `RLS_ENABLED` (0), Konsol partner › Keamanan data
   `/platform/keamanan-data/` (superuser; status and a self-test, no off switch), PlatformLog `system.rls_tested`; tests
   `tests/test_row_security.py`, which skip without PostgreSQL and a superuser login). PostgreSQL itself hides other
-  companies' rows in 32 tables: `rls.TABLES` (invoices, customers, orders, credit notes, quotes, receipts, suppliers,
-  bills, expenses, kas & bank, bank mutations, journals, employees, payroll, mitra, settlements) and `rls.CHILDREN`
+  companies' rows in 98 tables (32 until 2026-12-23): `rls.TABLES` (invoices, customers, orders, credit notes, quotes, receipts, suppliers,
+  bills, expenses, kas & bank, bank mutations, journals, employees, payroll, mitra, settlements; `MORE_TABLES`: catalog, warehouses, stock movements, purchasing and sales documents, assets, loans, marketplace shops, stored payment / WhatsApp / integration keys) and `rls.CHILDREN`
   (their lines and payments: reachable exactly when their document is; a new entry needs a `LABELS` name): requests to
   `GUARDED_PATHS` (`/books/`, `/kasir/`) run as the role `patuhdata_tenant` with `app.companies` = the person's
   companies, narrowed to the open one by `rls.narrow` (`_staff_store`, `_setup_store`, `HasCompanyKey`). Switching on
@@ -1747,8 +1748,7 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   keep the normal login. New back-office code that touches **two** companies in one request wraps itself in
   `with rls.companies([a, b])`, and code that works through **every** company in `with rls.system()`. A check that a **key is free across
   companies** needs `system()` too, or it misses the hidden row and the save fails (`reconciliation.own_external_id`). Run the suite with
-  `RLS_TEST=1` after such a change. **Not covered**: every other company table and its detail
-  tables, and a streamed response, which is read after the guard ends. It guards
+  `RLS_TEST=1` after such a change. **Not covered**: `ApiKey` (read to learn which company calls), staff, subscriptions, logs, settings and the rest of the company tables, and a streamed response, which is read after the guard ends. It guards
   against a forgotten filter, not against someone holding the database login.
   Speed: `rls.SUMMED` (journal lines) lists the company's documents once per query, the other children look up one
   document per row. Measured with 45.000 journal entries: ledger pages about 20-45% slower with it on, lists the same.
