@@ -5,7 +5,6 @@ from . import (
     views,
     views_adjust,
     views_advances,
-    views_scan,
     views_books,
     views_cash_import,
     views_cash_purchase,
@@ -28,6 +27,7 @@ from . import (
     views_quarter,
     views_receipts,
     views_reorder,
+    views_scan,
     views_stock_adjust,
     views_supplier,
 )
