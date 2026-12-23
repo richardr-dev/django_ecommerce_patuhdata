@@ -23,6 +23,9 @@
 </main>
 <script>
 (function () {
+  // The selling screen kept for working offline belongs to whoever was signed in: forget it here.
+  if (window.caches) caches.delete("pd-pos-1").catch(function () {});
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("pd-pos-last:") === 0) localStorage.removeItem(k); }); } catch (e) { /* storage off */ }
   var field = document.getElementById("ln-password"), toggle = document.getElementById("ln-toggle");
   toggle.addEventListener("click", function () {
     var show = field.type === "password";

@@ -221,7 +221,7 @@ a cost centre of PT A. Group consolidation stays unbuilt (architecture item 6).
 | 1 ✅ | Register + cash account, open/close shift with variance entry and deposit, selling screen (cash/QRIS/EDC/transfer, split tender, line and ticket discount, rounding), receipt print, e-receipt link, shift (Z) report, controls `pos_receipts` / `pos_shifts`, cashier home and sidebar | done 2026-11-17; a per-outlet sales report beyond the shift report is still open |
 | 2 ✅ | Refund and exchange at the register, void in open shift, paid-in/paid-out, deposit to bank, approvals on variance, fraud checks, todo rows, month-end step, SPT digunggung and XML exclusion | phase 1 |
 | 3 | Variant stock per warehouse (then variants at the register), customer on ticket with loyalty and customer credit, gift cards, promotions, outlet price lists, WhatsApp e-receipt, outbox stock push | phase 2 |
-| 4 | Offline queue (IndexedDB replay), local print agent (ESC/POS, drawer kick), EDC integration, multi-register per outlet dashboard | phase 3 |
+| 4 | ~~Offline queue~~ (built 2026-12-23, `localStorage` replay with the idempotency key), local print agent (ESC/POS, drawer kick), EDC integration, multi-register per outlet dashboard | phase 3 |
 
 Estimate: phase 0+1 about 3 weeks, phase 2 about 2 weeks, phase 3 depends mostly on variant stock per warehouse.
 
@@ -234,7 +234,7 @@ Estimate: phase 0+1 about 3 weeks, phase 2 about 2 weeks, phase 3 depends mostly
 3. **Cashier is a new role**, pinned to one outlet, with no back-office pages except their own shift.
 4. **Retail prices are PPN-inclusive** on the receipt for PKP stores (what Indonesian retail prints);
    the books still split 4100 and 2100.
-5. **Online-only in v1**; the offline queue is phase 4.
+5. **Online-only in v1**; the offline queue was added 2026-12-23 (selling only; shifts, refunds and voids need a connection).
 6. **Void only in the open shift**; afterwards a credit note.
 
 ## 10. What phase 1 changed from this plan

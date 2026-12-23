@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path("struk/<str:token>/", views.public_receipt, name="pos-receipt-public"),
     path("kasir/", views.kasir_home, name="pos-app"),
+    path("kasir/sw.js", views.pos_worker, name="pos-worker"),
     path("kasir/login/", views.PosLoginView.as_view(), name="pos-login"),
     path("kasir/keluar/", views.pos_logout, name="pos-logout"),
     path("books/pos/", views.merchant_pos, name="merchant-pos"),

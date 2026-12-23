@@ -10,8 +10,9 @@
   <div class="pos-where"><b>{{ register.outlet.name }}</b><span>{{ register.name }} · {{ request.user.get_full_name|default:request.user.username }}</span></div>
   <label class="pos-search"><span class="sr">Cari produk</span><input id="q" type="search" autocomplete="off" placeholder="Cari nama atau scan SKU, lalu Enter…" autofocus></label>
   <div class="pos-shift"><span>Shift ini</span><b id="shift-total">{{ summary.total|rp }}</b><small id="shift-count">{{ summary.count }} struk</small></div>
-  <a class="pos-link" href="{% url 'merchant-pos-shift' shift.pk %}">Tutup shift</a>
+  <a class="pos-link" id="close-shift" href="{% url 'merchant-pos-shift' shift.pk %}">Tutup shift</a>
 </header>
+<div id="offline-bar" class="pos-offline" role="status" hidden><span id="offline-text"></span><button type="button" id="queue-open">Lihat struk</button></div>
 <main class="pos-main">
   <section class="pos-catalog" aria-label="Produk">
     <div id="cats" class="pos-cats" role="tablist"></div>
@@ -57,6 +58,13 @@
     <p id="done-number"></p><div class="pos-due"><span>Kembalian</span><b id="done-change">Rp0</b></div>
     <footer><a id="done-print" class="pos-btn" target="_blank" rel="noopener" href="#">Cetak struk</a><button type="button" id="done-next" class="pos-pay">Transaksi baru <kbd>Enter</kbd></button></footer></div>
 </dialog>
+<dialog id="queue-dialog" class="pos-dialog" aria-labelledby="queue-title">
+  <div class="pos-queue"><header><h2 id="queue-title">Struk menunggu dikirim</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <p>Struk ini tersimpan di perangkat ini dan belum masuk pembukuan. Jangan hapus data browser sebelum semuanya terkirim.</p>
+    <ul id="queue-list"></ul>
+    <footer><button type="button" class="pos-btn" data-close>Tutup</button><button type="button" id="queue-send" class="pos-pay">Kirim sekarang</button></footer></div>
+</dialog>
+<pre id="temp-receipt" class="pos-temp" aria-hidden="true"></pre>
 <div id="toast" class="pos-toast" role="status" hidden></div>
 <form hidden>{% csrf_token %}</form>
 {{ setup|json_script:"pos-setup" }}

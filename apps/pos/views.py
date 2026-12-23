@@ -12,9 +12,11 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -23,6 +25,7 @@ from apps.catalog.models import Product, ProductVariant, Warehouse
 from apps.orders.forms import MerchantLoginForm
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions, sites
+from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.auth import sign_out
 from apps.shops.models import Customer
@@ -187,13 +190,16 @@ def merchant_pos_sell(request, register_id):
     config, drawers = pos.settings_for(register.outlet), set(PosRegister.objects.filter(store=store).values_list(
         "cash_account_id", flat=True))
     profile = tax_profile(store)
-    setup = {"products": pos.catalog(store, register.outlet), "rounding": config.rounding_step,
+    summary = pos.shift_summary(shift)
+    setup = {"at": timezone.now().timestamp(), "register": register.pk, "shift": shift.pk, "count": summary["count"], "total": float(summary["total"]), "cashier": request.user.get_full_name() or request.user.username,
+        "canDrop": permissions.can(request.user, store, "pos.refund"),
+        "products": pos.catalog(store, register.outlet), "rounding": config.rounding_step,
         "inclusive": bool(config.prices_include_tax), "taxRate": float(store.tax_rate if profile.is_pkp else 0),
         "maxDiscount": float(config.max_discount_pct),
         "override": permissions.can(request.user, store, "pos.discount_override"),
         "accounts": [{"id": a.id, "name": a.name} for a in bank.bank_accounts(store) if a.id not in drawers]}
     return render(request, "merchant/pos_sell.html", {"merchant_store": store, "register": register, "shift": shift,
-        "setup": setup, "summary": pos.shift_summary(shift)})
+        "setup": setup, "summary": summary})
 
 
 def _cart_lines(store, posted):
@@ -213,9 +219,39 @@ def _cart_lines(store, posted):
     return lines
 
 
+def _offline_note(data):
+    """``offline``: ``{"at", "by"}`` of a receipt rung up while the connection was down and sent afterwards. It is
+    booked when it arrives, in the shift that is open then; the note keeps when and by whom it was sold."""
+    offline = data.get("offline")
+    if not isinstance(offline, dict):
+        return ""
+    sold = parse_datetime(str(offline.get("at") or ""))
+    when = f" {timezone.localtime(sold):%d/%m/%Y %H.%M}" if sold and timezone.is_aware(sold) else ""
+    by = str(offline.get("by") or "").strip()[:80]
+    return f"Dijual saat offline{when}" + (f" oleh {by}" if by else "")
+
+
+def _drop_offline(request, store, register, data):
+    """A manager gives up on a receipt kept on the tablet that cannot be booked (goods never handed over, money
+    given back). Nothing was booked, so nothing is reversed: the log keeps what it was."""
+    if not permissions.can(request.user, store, "pos.refund"):
+        return JsonResponse({"error": "Hanya manajer yang bisa menghapus struk tertunda."}, status=403)
+    reason = str(data.get("reason") or "").strip()
+    if len(reason) < 5:
+        return JsonResponse({"error": "Tulis alasannya (minimal 5 huruf)."}, status=400)
+    key = str(data.get("drop") or "")[:64]
+    if PosSale.objects.filter(store=store, idem_key=key).exists():
+        return JsonResponse({"dropped": False})        # it did arrive: the sale stands, the tablet may forget its copy
+    audit_log(store, request.user, "pos.offline_dropped", register, key=key, total=str(data.get("total") or "")[:20],
+        items=str(data.get("items") or "")[:500], reason=reason[:300], note=_offline_note(data))
+    return JsonResponse({"dropped": True})
+
+
 def _ring_up(request, store, register):
     try:
         data = json.loads(request.body or b"{}")
+        if data.get("drop"):
+            return _drop_offline(request, store, register, data)
         lines = _cart_lines(store, data.get("lines", []))
         tenders = [{"method": t.get("method"), "amount": t.get("amount"), "reference": t.get("reference", ""),
             "bank_account": _account(store, t.get("account"))} for t in data.get("tenders", [])]
@@ -225,13 +261,28 @@ def _ring_up(request, store, register):
     try:
         sale = pos.sell(register, cashier=request.user, lines=lines, tenders=tenders, customer=customer,
             buyer_name=str(data.get("buyer") or ""), ticket_discount=data.get("discount") or 0,
-            note=str(data.get("note") or ""), idem_key=str(data.get("idem") or ""))
+            note=_offline_note(data) or str(data.get("note") or ""), idem_key=str(data.get("idem") or ""))
     except pos.PosError as error:
         return JsonResponse({"error": str(error)}, status=400)
     from django.urls import reverse
-    return JsonResponse({"number": sale.number, "total": float(sale.total), "change": float(sale.change),
+    return JsonResponse({"at": timezone.now().timestamp(), "number": sale.number, "total": float(sale.total), "change": float(sale.change),
         "receipt": reverse("merchant-pos-receipt", args=[sale.pk]),
         "products": pos.catalog(store, register.outlet)})
+
+
+def pos_worker(request):
+    """The service worker that keeps the selling screen on the tablet, so it still opens without a connection.
+    Served from ``/kasir/`` (the cashier host has it) and allowed to cover the selling pages."""
+    from django.contrib.staticfiles import finders
+    from django.contrib.staticfiles.storage import staticfiles_storage
+    try:
+        with staticfiles_storage.open("js/pos-sw.js") as script:
+            body = script.read()
+    except (OSError, NotImplementedError):              # before collectstatic (development, tests)
+        with open(finders.find("js/pos-sw.js"), "rb") as script:
+            body = script.read()
+    return HttpResponse(body, content_type="text/javascript; charset=utf-8",
+        headers={"Service-Worker-Allowed": "/books/pos/", "Cache-Control": "no-cache"})
 
 
 @login_required(login_url=LOGIN)

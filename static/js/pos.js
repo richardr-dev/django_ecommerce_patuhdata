@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var setup = JSON.parse(document.getElementById("pos-setup").textContent);
-  var products = setup.products, cart = [], category = "", idem = newKey(), busy = false;
+  var fromServer = setup.products, products = fromServer, cart = [], category = "", idem = newKey(), busy = false;
   var $ = function (id) { return document.getElementById(id); };
   var grid = $("grid"), linesBox = $("lines"), q = $("q"), disc = $("disc"), payDialog = $("pay-dialog"), doneDialog = $("done-dialog");
 
@@ -99,6 +99,95 @@
     $("total").textContent = rp(f.payable); $("pay").disabled = !cart.length || f.payable <= 0;
   }
 
+  /* ---- selling without a connection ----
+     A receipt the server could not be reached for stays in this browser with its key and is sent again until the
+     server answers. The key makes a second arrival return the first receipt, so sending twice is safe. */
+  var QUEUE = "pd-pos-queue:" + setup.register, sending = false, online = true, WAIT = 12000;
+  function queued() { try { return JSON.parse(localStorage.getItem(QUEUE)) || []; } catch (e) { return []; } }
+  function keep(list) { try { localStorage.setItem(QUEUE, JSON.stringify(list)); return true; } catch (e) { return false; } }
+  function change(key, how) { keep(queued().map(function (s) { return s.body.idem === key ? how(s) : s; }).filter(Boolean)); }
+  function held(list) {   // the server's stock less what the waiting receipts already handed over
+    var out = {};
+    queued().forEach(function (s) { s.body.lines.forEach(function (l) { out[l.id] = (out[l.id] || 0) + l.qty; }); });
+    return list.map(function (p) { return p.stock === null || !out[p.id] ? p : Object.assign({}, p, {stock: Math.max(p.stock - out[p.id], 0)}); });
+  }
+  function post(body) {   // {status: "ok" | "refused" | "unreachable" | "login", data}
+    var stop = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (stop) stop.abort(); }, WAIT);
+    return fetch(window.location.pathname + window.location.search, {method: "POST", credentials: "same-origin", signal: stop ? stop.signal : undefined,
+      headers: {"Content-Type": "application/json", "X-CSRFToken": csrf()}, body: JSON.stringify(body)})
+      .then(function (r) {
+        if ((r.headers.get("Content-Type") || "").indexOf("json") < 0) return {status: r.status >= 500 ? "unreachable" : "login"};
+        return r.json().then(function (data) { return {status: r.ok ? "ok" : "refused", data: data}; });
+      })
+      .catch(function () { return {status: "unreachable"}; })
+      .then(function (res) { clearTimeout(timer); online = res.status !== "unreachable"; return res; });
+  }
+  function showQueue() {
+    var list = queued(), refused = list.filter(function (s) { return s.error; }).length;
+    $("offline-bar").hidden = online && !list.length;
+    $("offline-bar").classList.toggle("bad", refused > 0);
+    $("offline-text").textContent = (online ? "" : "Tidak ada koneksi. Anda tetap bisa berjualan. ") +
+      (list.length ? list.length + " struk menunggu dikirim" + (refused ? ", " + refused + " perlu diperiksa." : ".") : "");
+    $("queue-open").hidden = !list.length;
+    var box = $("queue-list"); box.innerHTML = "";
+    list.forEach(function (s) {
+      var li = document.createElement("li");
+      li.innerHTML = "<div><b>" + esc(s.temp) + "</b><span>" + rp(s.total) + "</span></div><small>" + esc(new Date(s.body.offline.at).toLocaleString("id-ID")) + " · " + esc(s.body.offline.by) + " · " + esc(s.items) + "</small>" +
+        (s.error ? '<p class="pos-error">' + esc(s.error) + "</p>" : "");
+      if (s.error && setup.canDrop) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "pos-text"; b.textContent = "Hapus struk ini…";
+        b.addEventListener("click", function () { drop(s, li); }); li.appendChild(b);
+      }
+      box.appendChild(li);
+    });
+    if (!list.length && $("queue-dialog").open) $("queue-dialog").close();
+  }
+  function drop(sale, li) {
+    if (li.querySelector("form")) return;
+    var form = document.createElement("form");
+    form.innerHTML = '<label>Alasan (barang dan uang sudah dikembalikan)<input maxlength="300" required minlength="5"></label><button class="pos-btn">Hapus</button>';
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      post({drop: sale.body.idem, reason: form.querySelector("input").value, total: sale.total, items: sale.items, offline: sale.body.offline}).then(function (res) {
+        if (res.status !== "ok") { toast((res.data && res.data.error) || "Belum terhubung. Coba lagi nanti."); return; }
+        change(sale.body.idem, function () { return null; }); refresh();
+        toast(res.data.dropped ? "Struk dihapus dan dicatat." : "Struk ini ternyata sudah masuk pembukuan.");
+      });
+    });
+    li.appendChild(form); form.querySelector("input").focus();
+  }
+  function refresh() { products = held(fromServer); draw(); showQueue(); showShift(); }
+  function sendQueue() {
+    if (sending || busy) return Promise.resolve();
+    var list = queued(); if (!list.length) return Promise.resolve();
+    sending = true; var sent = 0;
+    function next(i) {
+      if (i >= list.length) return Promise.resolve();
+      return post(list[i].body).then(function (res) {
+        if (res.status === "unreachable") return;                     // still down: the rest waits too
+        if (res.status === "login") { toast("Sesi habis. Muat ulang halaman dan masuk lagi untuk mengirim struk."); return; }
+        if (res.status === "ok") { sent += 1; book(res.data); change(list[i].body.idem, function () { return null; }); }
+        else change(list[i].body.idem, function (s) { s.error = (res.data && res.data.error) || "Ditolak."; return s; });
+        return next(i + 1);
+      });
+    }
+    return next(0).then(function () { sending = false; if (sent) toast(sent + " struk offline sudah terkirim."); refresh(); });
+  }
+  function sellOffline(body, f, tenderSum) {
+    var now = new Date(), temp = "SMT-" + body.idem.slice(0, 6).toUpperCase();
+    var items = cart.map(function (l) { return l.qty + " × " + l.name; }).join(", ");
+    body.offline = {at: now.toISOString(), by: setup.cashier};
+    // The price the buyer paid: a price changed meanwhile is refused for a cashier and settled by a manager.
+    body.lines.forEach(function (l, i) { l.price = cart[i].price; });
+    if (!keep(queued().concat([{body: body, temp: temp, total: f.payable, items: items}]))) return false;
+    var rows = cart.map(function (l) { return l.name + "\n  " + l.qty + " x " + rp(l.price) + (l.discount ? " - " + rp(l.discount) : "") + " = " + rp(l.qty * l.price - l.discount); });
+    $("temp-receipt").textContent = [document.querySelector(".pos-where b").textContent, "STRUK SEMENTARA " + temp, now.toLocaleString("id-ID"), "Kasir: " + setup.cashier, ""]
+      .concat(rows, ["", f.discount ? "Diskon " + rp(f.discount) : null, setup.taxRate ? $("tax-label").textContent + " " + rp(f.tax) : null, "TOTAL " + rp(f.payable), "Dibayar " + rp(tenderSum), "Kembali " + rp(tenderSum - f.payable), "", "Struk resmi dibuat setelah kasir terhubung lagi."])
+      .filter(function (x) { return x !== null; }).join("\n");
+    done("Struk sementara " + temp + " · " + rp(f.payable) + ". Dikirim otomatis saat koneksi kembali.", tenderSum - f.payable, "");
+    return true;
+  }
+
   /* ---- payment ---- */
   var tenderInputs = Array.prototype.slice.call(document.querySelectorAll("[data-tender]"));
   function tendered() { var t = {}; tenderInputs.forEach(function (el) { t[el.dataset.tender] = digits(el.value); }); return t; }
@@ -130,23 +219,39 @@
       if (t[method]) tenders.push({method: method, amount: t[method], reference: method === "cash" ? "" : $("ref").value, account: method === "transfer" ? $("acct").value : null});
     });
     busy = true; payState(); $("pay-error").hidden = true;
-    fetch(window.location.pathname + window.location.search, {method: "POST", credentials: "same-origin",
-      headers: {"Content-Type": "application/json", "X-CSRFToken": csrf()},
-      body: JSON.stringify({idem: idem, discount: f.discount, buyer: $("buyer").value, tenders: tenders,
-        lines: cart.map(function (l) { return {id: l.id, qty: l.qty, discount: l.discount}; })})})
-      .then(function (r) { return r.json().then(function (data) { return {ok: r.ok, data: data}; }); })
-      .then(function (res) {
-        busy = false;
-        if (!res.ok) { $("pay-error").textContent = res.data.error || "Transaksi gagal disimpan."; $("pay-error").hidden = false; payState(); return; }
-        payDialog.close(); products = res.data.products || products;
-        $("done-number").textContent = "Struk " + res.data.number + " · " + rp(res.data.total);
-        $("done-change").textContent = rp(res.data.change); $("done-print").href = res.data.receipt + "?print=1";
-        bumpShift(res.data.total); doneDialog.showModal(); $("done-next").focus();
-      })
-      .catch(function () { busy = false; $("pay-error").textContent = "Koneksi terputus. Tekan Selesaikan lagi: transaksi tidak akan tercatat dua kali."; $("pay-error").hidden = false; payState(); });
+    var body = {idem: idem, discount: f.discount, buyer: $("buyer").value, tenders: tenders,
+      lines: cart.map(function (l) { return {id: l.id, qty: l.qty, discount: l.discount}; })};
+    post(body).then(function (res) {
+      busy = false;
+      var refused = res.status === "refused" ? (res.data.error || "Transaksi gagal disimpan.") : "";
+      if (res.status === "ok") { book(res.data); products = held(fromServer); showQueue(); done("Struk " + res.data.number + " · " + rp(res.data.total), res.data.change, res.data.receipt + "?print=1"); sendQueue(); return; }
+      if (!refused && !sellOffline(body, f, t.cash + t.qris + t.edc + t.transfer)) refused = "Koneksi terputus dan perangkat ini tidak bisa menyimpan struk. Tekan Selesaikan lagi: transaksi tidak akan tercatat dua kali.";
+      if (refused) { $("pay-error").textContent = refused; $("pay-error").hidden = false; payState(); return; }
+      if (res.status === "login") toast("Sesi habis. Struk disimpan; muat ulang halaman dan masuk lagi untuk mengirimnya.");
+      products = held(fromServer); showQueue();
+    });
   }
-  var shiftTotal = digits($("shift-total").textContent), shiftCount = digits($("shift-count").textContent);
-  function bumpShift(amount) { shiftTotal += Math.round(amount); shiftCount += 1; $("shift-total").textContent = rp(shiftTotal); $("shift-count").textContent = shiftCount + " struk"; }
+  function done(text, back, receipt) {
+    payDialog.close(); $("done-number").textContent = text; $("done-change").textContent = rp(back);
+    var print = $("done-print"); print.href = receipt || "#"; print.dataset.temp = receipt ? "" : "1";
+    if (receipt) print.target = "_blank"; else print.removeAttribute("target");
+    showShift(); doneDialog.showModal(); $("done-next").focus();
+  }
+  /* The shift's figures: what the server booked plus the receipts still waiting here. The newest stock and figures
+     are remembered, because a page reopened without a connection is the copy from when it was last loaded. */
+  var LAST = "pd-pos-last:" + setup.register, booked = {shift: setup.shift, count: setup.count, total: setup.total};
+  try {
+    var last = JSON.parse(localStorage.getItem(LAST));
+    if (last && last.shift === setup.shift && last.at > setup.at) { booked = {shift: last.shift, count: last.count, total: last.total}; fromServer = last.products; }
+  } catch (e) { /* nothing remembered */ }
+  function book(data) {
+    fromServer = data.products || fromServer; booked.count += 1; booked.total += data.total;
+    try { localStorage.setItem(LAST, JSON.stringify({at: data.at, shift: booked.shift, count: booked.count, total: booked.total, products: fromServer})); } catch (e) { /* full: the page's own stock is used */ }
+  }
+  function showShift() {
+    var list = queued(); $("shift-total").textContent = rp(list.reduce(function (n, s) { return n + s.total; }, booked.total));
+    $("shift-count").textContent = (booked.count + list.length) + " struk";
+  }
   function reset() { cart = []; disc.value = ""; $("buyer").value = ""; idem = newKey(); q.value = ""; doneDialog.close(); render(); draw(); q.focus(); }
 
   /* ---- wiring ---- */
@@ -173,5 +278,29 @@
     if (e.key === "F4") { e.preventDefault(); disc.focus(); }
     if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); q.focus(); }
   });
-  categories(); draw(); render();
+  $("done-print").addEventListener("click", function (e) { if (e.currentTarget.dataset.temp) { e.preventDefault(); window.print(); } });
+  $("queue-open").addEventListener("click", function () { $("queue-dialog").showModal(); });
+  $("queue-send").addEventListener("click", function () { sendQueue().then(function () { if (!online) toast("Belum ada koneksi."); }); });
+  $("close-shift").addEventListener("click", function (e) {
+    if (!queued().length) return;
+    e.preventDefault(); $("queue-dialog").showModal(); toast("Kirim semua struk dulu, baru tutup shift.");
+  });
+  // Another tab of this register kept, sent or dropped a receipt: this tab shows it too.
+  window.addEventListener("storage", function (e) { if (e.key === QUEUE) refresh(); });
+  window.addEventListener("online", function () { online = true; showQueue(); sendQueue(); });
+  window.addEventListener("offline", function () { online = false; showQueue(); });
+  setInterval(function () { if (queued().some(function (s) { return !s.error; })) sendQueue(); }, 20000);
+  if (navigator.onLine === false) online = false;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();   // ask the browser not to clear it
+  if (navigator.serviceWorker && window.caches) navigator.serviceWorker.register("/kasir/sw.js", {scope: "/books/pos/"}).then(function () { return navigator.serviceWorker.ready; }).then(function () {
+    return Promise.all([caches.open("pd-pos-1"), caches.match(location.pathname)]);
+  }).then(function (found) {
+    // The first visit loaded before the worker was there: keep a copy now. Later visits are kept by the worker.
+    var c = found[0]; if (found[1]) return;
+    var files = [].map.call(document.querySelectorAll("link[rel=stylesheet],script[src]"), function (el) { return el.href || el.src; });
+      files.forEach(function (url) { fetch(url, {mode: url.indexOf(location.origin) === 0 ? "same-origin" : "no-cors"}).then(function (r) { c.put(url, r); }).catch(function () {}); });
+      return fetch(location.href, {credentials: "same-origin"}).then(function (r) { if (r.ok && !r.redirected) return c.put(location.pathname, r); });
+  }).catch(function () {});
+  products = held(fromServer); showShift();
+  categories(); draw(); render(); showQueue(); sendQueue();
 })();

@@ -633,7 +633,19 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     receipt rounded up too); a cheaper swap's change is rounded up to the outlet's step; a swap or refund needing
     more cash than the drawer holds is refused (nothing left behind). A swap of a swap and a refund of a
     replacement work.
-  - Not built (phases 3 to 4): outlet price lists, customer picker and loyalty, offline queue, printer agent, device pairing
+  - **Selling without internet** (2026-12-23; `static/js/pos.js`, `static/js/pos-sw.js` served at `kasir/sw.js`
+    (`pos-worker`), tests `tests/test_pos_offline.py` with the worked example). When the server cannot be reached a paid
+    receipt stays in the browser (`localStorage` `pd-pos-queue:<register>`) with its `idem` key and goes out again every
+    20 s, on `online`, on load, or by "Kirim sekarang", so it is booked **once**. The buyer gets "Struk sementara
+    SMT-…"; the real number comes on arrival. It is booked on the day it arrives, in the shift open then, note
+    "Dijual saat offline <time> oleh <cashier>". A receipt the server refuses (price changed, stock gone, no open shift)
+    stays with its reason; a manager (`pos.refund`) may drop one with a reason (audit `pos.offline_dropped`). The
+    service worker keeps the selling page and its static files (cache `pd-pos-1`, network first), so the page reopens
+    offline once it was opened online; `pd-pos-last:<register>` holds the newest stock and shift figures. "Tutup shift"
+    is stopped while receipts wait on that device (the server cannot know about them). The kasir sign-in page forgets
+    the kept page, never the queue. Still needs a connection: signing in, opening / closing a shift, refund, void, tukar.
+    Changing the set of files the page needs → raise the cache name in `pos-sw.js`, `pos.js` and `pos/login.html`.
+  - Not built (phases 3 to 4): outlet price lists, customer picker and loyalty, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):
   one `transfer_out` movement at the warehouse and one `transfer_in` at the outlet, same quantity. No

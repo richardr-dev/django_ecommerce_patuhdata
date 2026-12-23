@@ -24,6 +24,8 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
 <div class="pg-head"><div><span class="pg-kicker">Kasir (POS) › {{ register.outlet.name }}</span><h1>Shift {{ register.name }}</h1>
   <p>Dibuka {{ shift.opened_at|date:"d M Y H.i" }} oleh {{ shift.opened_by.get_full_name|default:shift.opened_by.username }}{% if not shift.is_open %} · ditutup {{ shift.closed_at|date:"d M Y H.i" }} oleh {{ shift.closed_by.get_full_name|default:shift.closed_by.username }}{% endif %}</p></div>
   <div class="dp-actions">{% if shift.is_open %}<a class="btn" href="{% url 'merchant-pos-sell' register.pk %}">{% icon "cash" %} Masuk kasir</a>{% endif %}<button type="button" class="btn" onclick="window.print()">{% icon "printer" %} Cetak laporan</button></div></div>
+{% if shift.is_open %}<div class="notice" id="offline-waiting" hidden>{% icon "alert" %}<span><b></b> struk offline di perangkat ini belum terkirim, jadi belum dihitung di bawah. <a href="{% url 'merchant-pos-sell' register.pk %}">Masuk kasir untuk mengirimnya</a> sebelum menutup shift.</span></div>
+<script>(function () { try { var n = (JSON.parse(localStorage.getItem("pd-pos-queue:{{ register.pk }}")) || []).length, box = document.getElementById("offline-waiting"); if (n) { box.querySelector("b").textContent = n; box.hidden = false; } } catch (e) {} })();</script>{% endif %}
 <div class="tiles">
   <div class="tile accent"><small>Penjualan shift</small><strong>{{ summary.total|rp }}</strong><span>{{ summary.count }} struk{% if summary.voided %} · {{ summary.voided }} dibatalkan{% endif %}</span></div>
   <div class="tile"><small>Modal awal</small><strong>{{ summary.opening_float|rp }}</strong><span>uang di laci saat buka</span></div>

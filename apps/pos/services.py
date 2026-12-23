@@ -711,6 +711,11 @@ def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", tic
     shift = open_shift_of(register, lock=True)
     if shift is None:
         raise PosError("Buka shift kasir lebih dulu.")
+    if idem_key:
+        # Again under the lock: a tablet that gave up waiting sends the same receipt while the first is still saving.
+        earlier = PosSale.objects.filter(store=store, idem_key=idem_key).first()
+        if earlier:
+            return earlier
     if not permissions.can(cashier, store, "pos.sell"):
         raise PosError("Anda tidak punya hak menjual di kasir.")
     outlet, today = register.outlet, timezone.localdate()
