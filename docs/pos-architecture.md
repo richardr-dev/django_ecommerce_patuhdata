@@ -220,7 +220,7 @@ a cost centre of PT A. Group consolidation stays unbuilt (architecture item 6).
 | 0 ✅ | `stock_out(warehouse=)`, `create_sales_invoice(warehouse=, number_series=)`, accounts 1210/4950/6980/7250/6155, `Warehouse.cost_center`, role `cashier` + `StoreStaff.outlet`, `pos.*` keys, `exclusive_price` | done 2026-11-17 |
 | 1 ✅ | Register + cash account, open/close shift with variance entry and deposit, selling screen (cash/QRIS/EDC/transfer, split tender, line and ticket discount, rounding), receipt print, e-receipt link, shift (Z) report, controls `pos_receipts` / `pos_shifts`, cashier home and sidebar | done 2026-11-17; a per-outlet sales report beyond the shift report is still open |
 | 2 ✅ | Refund and exchange at the register, void in open shift, paid-in/paid-out, deposit to bank, approvals on variance, fraud checks, todo rows, month-end step, SPT digunggung and XML exclusion | phase 1 |
-| 3 | Variant stock per warehouse (then variants at the register), customer on ticket with loyalty and customer credit, gift cards, promotions, outlet price lists, WhatsApp e-receipt, outbox stock push | phase 2 |
+| 3 | Variant stock per warehouse (then variants at the register), customer on ticket (built 2026-12-23) with loyalty and customer credit, gift cards, promotions, outlet price lists, WhatsApp e-receipt (built 2026-12-23), outbox stock push | phase 2 |
 | 4 | ~~Offline queue~~ (built 2026-12-23, `localStorage` replay with the idempotency key), local print agent (ESC/POS, drawer kick), EDC integration, multi-register per outlet dashboard | phase 3 |
 
 Estimate: phase 0+1 about 3 weeks, phase 2 about 2 weeks, phase 3 depends mostly on variant stock per warehouse.

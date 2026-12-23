@@ -8,10 +8,12 @@ endpoints (``merchant_pos_open``, ``merchant_pos_sell``, ``merchant_pos_shift``)
 them one system rather than two."""
 import json
 from decimal import Decimal
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
+from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,6 +24,7 @@ from django.views.decorators.http import require_POST
 
 from apps.accounting import bank, idempotency
 from apps.catalog.models import Product, ProductVariant, Warehouse
+from apps.integrations.whatsapp import msisdn
 from apps.orders.forms import MerchantLoginForm
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions, sites
@@ -255,19 +258,39 @@ def _ring_up(request, store, register):
         lines = _cart_lines(store, data.get("lines", []))
         tenders = [{"method": t.get("method"), "amount": t.get("amount"), "reference": t.get("reference", ""),
             "bank_account": _account(store, t.get("account"))} for t in data.get("tenders", [])]
-        customer = Customer.objects.filter(store=store, pk=data.get("customer") or 0).first()
-    except (ValueError, TypeError, KeyError, AttributeError):
+        customer = Customer.objects.filter(store=store, pk=data["customer"]).first() if data.get("customer") else None
+    except (ValueError, TypeError, KeyError, AttributeError, ValidationError):
         return JsonResponse({"error": "Data transaksi tidak terbaca."}, status=400)
     try:
         sale = pos.sell(register, cashier=request.user, lines=lines, tenders=tenders, customer=customer,
             buyer_name=str(data.get("buyer") or ""), ticket_discount=data.get("discount") or 0,
-            note=_offline_note(data) or str(data.get("note") or ""), idem_key=str(data.get("idem") or ""))
+            note=_offline_note(data) or str(data.get("note") or ""), idem_key=str(data.get("idem") or ""),
+            phone=str(data.get("phone") or ""))
     except pos.PosError as error:
         return JsonResponse({"error": str(error)}, status=400)
-    from django.urls import reverse
     return JsonResponse({"at": timezone.now().timestamp(), "number": sale.number, "total": float(sale.total), "change": float(sale.change),
-        "receipt": reverse("merchant-pos-receipt", args=[sale.pk]),
+        "receipt": reverse("merchant-pos-receipt", args=[sale.pk]), "whatsapp": _whatsapp_link(request, sale),
         "products": pos.catalog(store, register.outlet)})
+
+
+def _whatsapp_link(request, sale):
+    """Opens WhatsApp with the buyer's e-receipt ready to send; empty when the buyer has no usable number."""
+    number = msisdn(sale.customer.phone) if sale.customer else ""
+    if not number:
+        return ""
+    link = request.build_absolute_uri(reverse("pos-receipt-public", args=[sale.token]))
+    text = f"Halo {sale.customer.name}, terima kasih sudah berbelanja di {sale.store.name}. " \
+        f"Struk {sale.number} sebesar {pos.rp(sale.total)}: {link}"
+    return f"https://wa.me/{number}?text={quote(text)}"
+
+
+@login_required(login_url=LOGIN)
+def merchant_pos_customers(request, register_id):
+    """JSON for the payment sheet: customers matching what the cashier typed."""
+    store = _staff_store(request)
+    _require_roles(request, store, SELL_ROLES)
+    _register(request, store, register_id)
+    return JsonResponse({"customers": pos.find_customers(store, request.GET.get("q", ""))})
 
 
 def pos_worker(request):
@@ -372,7 +395,7 @@ def merchant_pos_receipt(request, sale_id):
         store=store)
     _register(request, store, sale.register_id)
     return render(request, "pos/receipt.html", {**_receipt_context(store, sale),
-        "auto_print": "print" in request.GET,
+        "auto_print": "print" in request.GET, "whatsapp": _whatsapp_link(request, sale),
         "can_void": permissions.can(request.user, store, "pos.void"),
         "can_refund": permissions.can(request.user, store, "pos.refund")})
 

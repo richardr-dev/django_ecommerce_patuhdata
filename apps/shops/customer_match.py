@@ -24,6 +24,14 @@ def text_key(text):
     return " ".join(re.sub(r"[^\w]+", " ", str(text or "").casefold()).split())
 
 
+def by_phone(store, phone):
+    """The company's customer with this phone number in any spelling, or None."""
+    key = phone_key(phone)
+    rows = Customer.objects.filter(store=store).exclude(phone="").order_by("pk").values_list("pk", "phone") if key else ()
+    found = next((pk for pk, text in rows if phone_key(text) == key), None)
+    return Customer.objects.get(pk=found) if found else None
+
+
 class Matcher:
     """The company's customers indexed once; ``add`` keeps the index current as an import makes new ones."""
 

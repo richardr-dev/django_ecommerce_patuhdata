@@ -45,7 +45,10 @@
       <label class="pos-ref"><span>No. referensi / approval</span><input id="ref" maxlength="120" placeholder="opsional"></label>
       <label><span>Transfer bank</span><input data-tender="transfer" inputmode="numeric" placeholder="0"></label>
       <label class="pos-ref" id="acct-wrap" hidden><span>Rekening penerima</span><select id="acct"></select></label>
-      <label class="pos-ref"><span>Nama pembeli</span><input id="buyer" maxlength="120" placeholder="Pelanggan umum"></label>
+      <label class="pos-ref"><span>Nama pembeli</span><input id="buyer" maxlength="120" autocomplete="off" placeholder="Pelanggan umum" aria-controls="buyer-list"></label>
+      <label class="pos-ref" id="phone-wrap"><span>No. WhatsApp (opsional)</span><input id="phone" type="tel" inputmode="tel" maxlength="30" autocomplete="off" placeholder="untuk kirim struk"></label>
+      <div id="buyer-list" class="pos-buyers" aria-label="Pelanggan yang cocok" hidden></div>
+      <div id="buyer-picked" class="pos-picked" hidden><span></span><button type="button" class="pos-text">Lepas</button></div>
     </div>
     <div class="pos-change"><span id="change-label">Kurang</span><b id="change">Rp0</b></div>
     <p id="pay-error" class="pos-error" role="alert" hidden></p>
@@ -56,6 +59,7 @@
 <dialog id="done-dialog" class="pos-dialog" aria-labelledby="done-title">
   <div class="pos-done"><div class="pos-check" aria-hidden="true">✓</div><h2 id="done-title">Transaksi selesai</h2>
     <p id="done-number"></p><div class="pos-due"><span>Kembalian</span><b id="done-change">Rp0</b></div>
+    <a id="done-wa" class="pos-btn" target="_blank" rel="noopener" href="#" hidden>Kirim struk lewat WhatsApp</a>
     <footer><a id="done-print" class="pos-btn" target="_blank" rel="noopener" href="#">Cetak struk</a><button type="button" id="done-next" class="pos-pay">Transaksi baru <kbd>Enter</kbd></button></footer></div>
 </dialog>
 <dialog id="queue-dialog" class="pos-dialog" aria-labelledby="queue-title">

@@ -211,6 +211,27 @@
     });
     payDialog.showModal(); payState(); tenderInputs[0].focus();
   }
+  /* The buyer: type a name or a number, pick the customer found, or leave a new number and the server adds them. */
+  var picked = null, lookup;
+  function pick(c) {
+    picked = c; $("buyer-list").hidden = true; $("buyer-picked").hidden = !c; $("phone-wrap").hidden = !!c;
+    if (c) { $("buyer").value = c.name; $("phone").value = ""; $("buyer-picked").firstChild.textContent = "Pelanggan terdaftar" + (c.phone ? " · " + c.phone : ""); }
+  }
+  function findBuyer(text) {
+    clearTimeout(lookup); $("buyer-list").hidden = true;
+    if (text.trim().length < 3 || !online) return;
+    lookup = setTimeout(function () {
+      fetch("/books/pos/" + setup.register + "/pelanggan/?q=" + encodeURIComponent(text), {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (data) {
+        if (picked || (text !== $("buyer").value && text !== $("phone").value)) return;      // typed on meanwhile
+        var box = $("buyer-list"); box.innerHTML = ""; box.hidden = !data.customers.length;
+        data.customers.forEach(function (c) {
+          var b = document.createElement("button"); b.type = "button";
+          b.innerHTML = "<b>" + esc(c.name) + "</b><span>" + esc([c.company, c.phone].filter(Boolean).join(" · ")) + "</span>";
+          b.addEventListener("click", function () { pick(c); }); box.appendChild(b);
+        });
+      }).catch(function () { /* no connection: the name and number typed still go with the receipt */ });
+    }, 250);
+  }
   function csrf() { return document.querySelector("[name=csrfmiddlewaretoken]").value; }
   function finish() {
     if (busy) return;
@@ -218,20 +239,23 @@
     Object.keys(t).forEach(function (method) {
       if (t[method]) tenders.push({method: method, amount: t[method], reference: method === "cash" ? "" : $("ref").value, account: method === "transfer" ? $("acct").value : null});
     });
+    var phone = picked ? "" : $("phone").value.trim();
+    if (phone && phone.replace(/\D/g, "").length < 9) { $("pay-error").textContent = "Nomor HP pembeli tidak lengkap."; $("pay-error").hidden = false; $("phone").focus(); return; }
     busy = true; payState(); $("pay-error").hidden = true;
-    var body = {idem: idem, discount: f.discount, buyer: $("buyer").value, tenders: tenders,
+    var body = {idem: idem, discount: f.discount, buyer: $("buyer").value, customer: picked ? picked.id : null, phone: phone, tenders: tenders,
       lines: cart.map(function (l) { return {id: l.id, qty: l.qty, discount: l.discount}; })};
     post(body).then(function (res) {
       busy = false;
       var refused = res.status === "refused" ? (res.data.error || "Transaksi gagal disimpan.") : "";
-      if (res.status === "ok") { book(res.data); products = held(fromServer); showQueue(); done("Struk " + res.data.number + " · " + rp(res.data.total), res.data.change, res.data.receipt + "?print=1"); sendQueue(); return; }
+      if (res.status === "ok") { book(res.data); products = held(fromServer); showQueue(); done("Struk " + res.data.number + " · " + rp(res.data.total), res.data.change, res.data.receipt + "?print=1", res.data.whatsapp); sendQueue(); return; }
       if (!refused && !sellOffline(body, f, t.cash + t.qris + t.edc + t.transfer)) refused = "Koneksi terputus dan perangkat ini tidak bisa menyimpan struk. Tekan Selesaikan lagi: transaksi tidak akan tercatat dua kali.";
       if (refused) { $("pay-error").textContent = refused; $("pay-error").hidden = false; payState(); return; }
       if (res.status === "login") toast("Sesi habis. Struk disimpan; muat ulang halaman dan masuk lagi untuk mengirimnya.");
       products = held(fromServer); showQueue();
     });
   }
-  function done(text, back, receipt) {
+  function done(text, back, receipt, whatsapp) {
+    $("done-wa").hidden = !whatsapp; $("done-wa").href = whatsapp || "#";
     payDialog.close(); $("done-number").textContent = text; $("done-change").textContent = rp(back);
     var print = $("done-print"); print.href = receipt || "#"; print.dataset.temp = receipt ? "" : "1";
     if (receipt) print.target = "_blank"; else print.removeAttribute("target");
@@ -252,12 +276,15 @@
     var list = queued(); $("shift-total").textContent = rp(list.reduce(function (n, s) { return n + s.total; }, booked.total));
     $("shift-count").textContent = (booked.count + list.length) + " struk";
   }
-  function reset() { cart = []; disc.value = ""; $("buyer").value = ""; idem = newKey(); q.value = ""; doneDialog.close(); render(); draw(); q.focus(); }
+  function reset() { cart = []; disc.value = ""; $("buyer").value = ""; $("phone").value = ""; pick(null); idem = newKey(); q.value = ""; doneDialog.close(); render(); draw(); q.focus(); }
 
   /* ---- wiring ---- */
   var acct = $("acct"); setup.accounts.forEach(function (a) { var o = document.createElement("option"); o.value = a.id; o.textContent = a.name; acct.appendChild(o); });
   tenderInputs.forEach(function (el) { money(el); el.addEventListener("input", payState); }); money(disc);
   disc.addEventListener("input", render);
+  $("buyer").addEventListener("input", function () { if (picked) pick(null); findBuyer(this.value); });
+  $("phone").addEventListener("input", function () { findBuyer(this.value); });
+  $("buyer-picked").querySelector("button").addEventListener("click", function () { pick(null); $("buyer").value = ""; $("buyer").focus(); });
   q.addEventListener("input", draw);
   q.addEventListener("keydown", function (e) {
     if (e.key !== "Enter") return; e.preventDefault();

@@ -645,7 +645,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     is stopped while receipts wait on that device (the server cannot know about them). The kasir sign-in page forgets
     the kept page, never the queue. Still needs a connection: signing in, opening / closing a shift, refund, void, tukar.
     Changing the set of files the page needs → raise the cache name in `pos-sw.js`, `pos.js` and `pos/login.html`.
-  - Not built (phases 3 to 4): outlet price lists, customer picker and loyalty, printer agent, device pairing
+  - **The buyer at the register** (2026-12-23, `pos.find_customers` / `pos.customer_for`, `customer_match.by_phone`, JSON
+    `/books/pos/<register>/pelanggan/` `merchant-pos-customers` (also on the cashier host); tests
+    `tests/test_pos_customer.py` with the worked example): the payment sheet finds a customer by name or ≥ 4 digits of
+    the number (3 characters typed, 6 rows, only the last four digits shown, blocked ones left out); a new number makes
+    a customer inside the sale's own transaction (`sell(phone=)`, audit `customer.created` source `kasir`), the same
+    number in any spelling is the same customer, a name alone makes none. The number travels with the receipt, so it
+    works offline too. "Kirim struk lewat WhatsApp" is a wa.me link with the e-receipt (done dialog, receipt page).
+    The customer's price list is not applied at the register.
+  - Not built (phases 3 to 4): outlet price lists, loyalty, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):
   one `transfer_out` movement at the warehouse and one `transfer_in` at the outlet, same quantity. No

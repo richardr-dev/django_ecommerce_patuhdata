@@ -14,6 +14,7 @@ urlpatterns = [
     path("books/pos/outlet/<int:outlet_id>/settings/", views.merchant_pos_settings, name="merchant-pos-settings"),
     path("books/pos/<int:register_id>/open/", views.merchant_pos_open, name="merchant-pos-open"),
     path("books/pos/<int:register_id>/sell/", views.merchant_pos_sell, name="merchant-pos-sell"),
+    path("books/pos/<int:register_id>/pelanggan/", views.merchant_pos_customers, name="merchant-pos-customers"),
     path("books/pos/shift/<int:shift_id>/", views.merchant_pos_shift, name="merchant-pos-shift"),
     path("books/pos/shift/<int:shift_id>/paid-out/", views.merchant_pos_paid_out, name="merchant-pos-paid-out"),
     path("books/pos/shift/<int:shift_id>/paid-in/", views.merchant_pos_paid_in, name="merchant-pos-paid-in"),

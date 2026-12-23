@@ -8,7 +8,7 @@
 hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
 .row{display:flex;justify-content:space-between;gap:10px}.row b:last-child,.row span:last-child{text-align:right;white-space:nowrap}
 .item{margin-bottom:5px}.total{font-size:15px;font-weight:800}
-.bar{display:flex;gap:8px;justify-content:center;margin:14px auto;width:302px;max-width:100%}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px auto;width:302px;max-width:100%}
 .bar button,.bar a{border:0;border-radius:999px;padding:9px 18px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;background:#0b6fb8;color:#fff;text-decoration:none}
 .bar a{background:#eaf7fe;color:#0b6fb8}
 .note-bar{width:302px;max-width:100%;margin:16px auto 0}.note{border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;background:#eaf7fe;color:#095f9e;border:1px solid #bfe8fb}
@@ -41,7 +41,7 @@ hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
   <hr>
   <div class="c m">{{ config.receipt_footer|default:"Terima kasih atas kunjungan Anda." }}<br>No. invoice {{ invoice.number }}</div>
 </div>
-{% if not public %}<div class="bar"><button type="button" onclick="window.print()">Cetak struk</button><a href="{% url 'pos-receipt-public' sale.token %}" target="_blank" rel="noopener">Link struk pembeli</a>
+{% if not public %}<div class="bar"><button type="button" onclick="window.print()">Cetak struk</button><a href="{% url 'pos-receipt-public' sale.token %}" target="_blank" rel="noopener">Link struk pembeli</a>{% if whatsapp and sale.status == 'paid' %}<a href="{{ whatsapp }}" target="_blank" rel="noopener">Kirim WhatsApp</a>{% endif %}
 {% if sale.status == 'paid' and can_refund %}<a href="{% url 'merchant-pos-exchange' sale.pk %}">Tukar</a><a href="{% url 'merchant-pos-refund' sale.pk %}">Retur/refund</a>{% endif %}</div>
 {% if auto_print %}<script>window.addEventListener("load",function(){window.print();});</script>{% endif %}{% endif %}
 </body></html>

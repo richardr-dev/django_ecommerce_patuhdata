@@ -66,10 +66,15 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-tenders label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
 .pos-tenders input,.pos-tenders select{width:190px;height:44px;border-radius:12px;border:var(--line);background:var(--sub);padding:0 12px;text-align:right;outline:none;font-weight:600}
 .pos-tenders .pos-ref{font-weight:500;color:var(--muted);font-size:13px}.pos-tenders .pos-ref input,.pos-tenders .pos-ref select{text-align:left;font-weight:500}
+.pos-buyers{display:grid;gap:4px;max-height:190px;overflow:auto;border:var(--line);border-radius:12px;padding:6px}
+.pos-buyers button{display:flex;justify-content:space-between;gap:12px;border:0;border-radius:8px;background:none;padding:10px;color:var(--ink);cursor:pointer;text-align:left}
+.pos-buyers button:hover,.pos-buyers button:focus-visible{background:var(--nested)}.pos-buyers span{color:var(--muted);font-size:13px}
+.pos-picked{display:flex;justify-content:space-between;align-items:center;background:var(--nested);border-radius:12px;padding:8px 14px;font-size:13px;font-weight:600}
 .pos-quick{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .pos-quick button{border:var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;color:var(--primary);cursor:pointer}
 .pos-quick button:hover{background:var(--nested)}
 .pos-dialog footer{display:grid;grid-template-columns:auto 1fr;gap:10px}
+#pay-form footer{position:sticky;bottom:0;background:#fff;margin:0 -20px -20px;padding:10px 20px 20px}
 .pos-error{margin:0;background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:10px 14px;font-weight:600}
 .pos-done{text-align:center}.pos-done p{margin:0;color:var(--muted)}
 .pos-check{width:64px;height:64px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:32px;display:grid;place-items:center;margin:0 auto}

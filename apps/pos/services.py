@@ -24,8 +24,9 @@ from apps.accounting.ledger import (
 )
 from apps.accounting.models import EXPENSE_CATEGORIES, CashTransaction, Expense
 from apps.orders.models import Order, OrderStatusEvent
-from apps.shops import permissions
+from apps.shops import customer_match, permissions
 from apps.shops.audit import log as audit_log
+from apps.shops.models import Customer
 from apps.tax.credit_notes import (
     CreditNoteError,
     create_credit_note,
@@ -695,14 +696,49 @@ def _next_number(register, today):
     return f"{prefix}{(int(last.number.rsplit('-', 1)[1]) if last else 0) + 1:04d}"
 
 
+def find_customers(store, text, limit=6):
+    """Customers a cashier may mean: a part of the name, or at least four digits of the phone number in any spelling.
+    Only the end of a number is shown: the register helps to recognise a buyer, it is no customer list."""
+    text = (text or "").strip()
+    words, digits = customer_match.text_key(text).split(), "".join(c for c in text if c.isdigit())
+    if len(text) < 3:
+        return []
+    digits = "0" + digits[2:] if digits.startswith("62") else digits
+    found = []
+    rows = Customer.objects.filter(store=store).exclude(status=Customer.STATUS_BLOCKED).order_by("name", "pk")
+    for pk, name, company, phone in rows.values_list("pk", "name", "company_name", "phone").iterator():
+        key, label = customer_match.phone_key(phone), customer_match.text_key(f"{name} {company}")
+        if (words and all(word in label for word in words)) or (len(digits) >= 4 and digits in key):
+            found.append({"id": str(pk), "name": name, "company": company, "phone": f"•••• {key[-4:]}" if key else ""})
+            if len(found) == limit:
+                break
+    return found
+
+
+def customer_for(store, name, phone, *, actor=None):
+    """The customer with this phone number, else a new one under the name typed. No number: no customer (the name
+    alone stays on the receipt, as before)."""
+    phone = (phone or "").strip()[:30]
+    if not phone:
+        return None
+    if not customer_match.phone_key(phone):
+        raise PosError("Nomor HP pembeli tidak lengkap.")
+    customer = customer_match.by_phone(store, phone)
+    if customer is None:
+        name = (name or "").strip()[:120] or f"Pelanggan {phone[-4:]}"
+        customer = Customer.objects.create(store=store, name=name, phone=phone, status=Customer.STATUS_ACTIVE)
+        audit_log(store, actor, "customer.created", customer, name=name, source="kasir")
+    return customer
+
+
 @transaction.atomic
 def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", ticket_discount=0, note="",
-        idem_key=""):
+        idem_key="", phone=""):
     """Ring up one receipt: the invoice (stock off this outlet, HPP, PPN), one payment per tender, and
     the receipt itself. ``lines`` is ``[{"product" or "variant", "qty", "unit_price"?, "discount"?}]`` at shelf
     prices; ``tenders`` is ``[{"method", "amount", "reference"?, "bank_account"?}]`` with the cash
     amount as handed over (change is worked out here). Returns the ``PosSale``; the same ``idem_key``
-    returns the first sale again."""
+    returns the first sale again. ``phone`` names the customer when none is given (``customer_for``)."""
     store, idem_key = register.store, (idem_key or "").strip()[:64]
     if idem_key:
         earlier = PosSale.objects.filter(store=store, idem_key=idem_key).first()
@@ -727,12 +763,14 @@ def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", tic
     if payable <= 0:
         raise PosError("Total belanja harus lebih dari nol.")
     cleaned, tendered = _clean_tenders(store, tenders, payable)
+    customer = customer or customer_for(store, buyer_name, phone, actor=cashier)
     name = (buyer_name or "").strip() or (customer.name if customer else WALK_IN)
     try:
         invoice = create_sales_invoice(store, lines=figures["lines"], buyer_name=name, issued_on=today,
             channel="pos", customer=customer, discount=figures["discount"], on_credit=True, due_date=today,
             actor=cashier, warehouse=outlet, number_series="POS", rounding=figures["rounding"],
-            cost_center=outlet.cost_center, notes=(note or "").strip()[:300])
+            cost_center=outlet.cost_center, notes=(note or "").strip()[:300],
+            phone=(customer.phone if customer else "") or "-", early_pay_percent=0)   # paid here: no terms to offer
         change = tendered - payable
         sale = PosSale.objects.create(store=store, register=register, shift=shift, invoice=invoice, cashier=cashier,
             customer=customer, number=_next_number(register, today), total=payable, tendered=tendered,
