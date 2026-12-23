@@ -157,6 +157,7 @@ NAV = [
             Link("Pusat biaya", "merchant-cost-centers"),
         ]),
         Group("Tutup buku & kontrol", "lock", [
+            Link("Tutup bulan", "merchant-month-close"),
             Link("Pemeriksaan pembukuan", "merchant-books-checks"),
             Link("Tutup buku", "merchant-year-close"),
             Link("Persetujuan", "merchant-approvals", badge="approvals_pending"),
@@ -264,6 +265,7 @@ CORE = {
     "Kas & bank": {"Kas & bank", "Pusat rekonsiliasi", "Posisi uang", "Biaya operasional", "Pencairan dana"},
     "Stok & Produk": {"Semua produk", "Kategori", "Stok gudang", "Impor produk"},
     "Laporan persediaan": {"Riwayat stok (masuk / keluar)", "Kartu stok", "Posisi stok per tanggal"},
+    "Tutup buku & kontrol": {"Tutup bulan"},
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
     "Pajak": {"PPN & PPh", "Pajak marketplace"},
     "Marketplace": {"Bulan marketplace", "Toko marketplace", "Impor pesanan", "Penghasilan & biaya",

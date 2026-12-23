@@ -1577,6 +1577,17 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   opinion (only a KAP gives one). Two years only when the earlier year has entries other than the Saldo awal (`has_prev`),
   else the prior column is the saldo awal. Amounts on statements use `|acct` (negatives in parentheses). Not computed:
   employee benefit liability (PP 35/2021), PPh badan / deferred tax, related parties (placeholders in the notes).
+- **Tutup bulan** (2026-12-23; `accounting/month_close.build`, page Tutup buku & kontrol › Tutup bulan
+  `/books/accounting/tutup-bulan/` `merchant-month-close` (`?month=YYYY-MM`, default last month), CORE, `books.view`;
+  tests `tests/test_month_close.py`): one month as seven steps for a person without an accounting background (penjualan
+  per marketplace shop, pembelian & biaya & gaji, bank statement per account, stok, pemeriksaan + penyusutan, pajak
+  from the tax calendar, kunci). Rows are `todo` (holds the step), `info` (advice: no statement yet, no opname, a
+  shop never used, income still within 14 days after the month) or `ok`; a step with only advice reads "Belum dicek,
+  tidak wajib". Reads only, joins the existing services; the lock is `merchant-ledger-lock` with `next=month`, and
+  its button (here and on Tutup buku) is hidden for a month already locked, since pressing it moved the lock back.
+  Stok and pemeriksaan are as of today, said on the page. **Checks stay quick**: `stock_audit` asks one grouped query
+  per kind (it asked one per item: 6.500 queries for 6.000 sizes) and `invoice_open_balance` prefetches payments and
+  credit notes; `QuickChecksTests` pins it. `booked_by_invoice` reads `payment_transactions.all()`: prefetch it.
 - **Year-end closing** (`accounting/closing.py`): `close_year` posts one `("year_close", year)` entry on
   31 Dec that zeroes revenue and expense into Laba ditahan 3300 and locks the books through that day;
   years close in order, never the current year, and only an admin reopens the newest one (the entry is

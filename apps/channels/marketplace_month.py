@@ -22,6 +22,10 @@ ZERO = Decimal(0)
 NOT_SALES = ["pending", "payment_failed", "cancelled", "expired"]
 
 
+def _rp(value):
+    return f"Rp{value:,.0f}".replace(",", ".")      # only the amount: the sentence keeps its own commas
+
+
 def _step(key, title, state, text, url="", action=""):
     return {"key": key, "title": title, "state": state, "text": text, "url": url, "action": action}
 
@@ -48,16 +52,15 @@ def shop_month(store, channel, start, end, row, locked):
             "todo" if not order_count else ("warn" if missing else "ok"),
             (f"{missing} pesanan belum punya invoice. Invoice terbit otomatis oleh pekerja buku; periksa pesanan "
              "yang ditandai bila tetap kosong.") if missing else
-            (f"{row['invoices']} invoice, penjualan bersih Rp{row['net_sales']:,.0f}.".replace(",", ".")
-             if order_count else "Menunggu pesanan."),
+            (f"{row['invoices']} invoice, penjualan bersih {_rp(row['net_sales'])}." if order_count else "Menunggu pesanan."),
             reverse("merchant-sales-invoices") + "?inv=none" if missing else
             reverse("merchant-sales-invoices") + f"?channel={channel.platform}", "Lihat invoice"),
         _step("income", "Impor penghasilan",
             "todo" if not row["invoices"] else ("warn" if row["awaiting_count"] else "ok"),
-            (f"{row['released_count']} pesanan sudah cair: Rp{row['net']:,.0f} masuk rekening, biaya "
-             f"Rp{row['fees_total']:,.0f}, PPh 22 Rp{row['pph22']:,.0f}.").replace(",", ".") +
-            (f" {row['awaiting_count']} invoice (Rp{row['awaiting_value']:,.0f}) belum ada laporan penghasilannya: "
-             "masih piutang marketplace.".replace(",", ".") if row["awaiting_count"] else "")
+            f"{row['released_count']} pesanan sudah cair: {_rp(row['net'])} masuk rekening, biaya "
+            f"{_rp(row['fees_total'])}, PPh 22 {_rp(row['pph22'])}." +
+            (f" {row['awaiting_count']} invoice ({_rp(row['awaiting_value'])}) belum ada laporan penghasilannya: "
+             "masih piutang marketplace." if row["awaiting_count"] else "")
             if row["invoices"] else "Setelah ada invoice, impor laporan penghasilan / settlement dari marketplace.",
             reverse("merchant-income-import"), "Impor penghasilan"),
         _step("check", "Cek selisih",

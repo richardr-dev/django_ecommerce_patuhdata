@@ -74,7 +74,8 @@ def booked_by_invoice(invoice):
     order = invoice.order
     if invoice.status in UNPOSTED_STATUSES or order.order_type == "reseller_sell_through":
         return False
-    return not order.payment_transactions.filter(kind="payment", status="succeeded").exists()
+    # Filtered here, not in the database, so a list that prefetched the payments asks nothing per invoice.
+    return not any(p.kind == "payment" and p.status == "succeeded" for p in order.payment_transactions.all())
 
 
 OPENING = "opening"  # Order.order_type of an invoice carried over from the old books

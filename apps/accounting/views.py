@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.billing.plans import can_reconcile_payouts
@@ -144,6 +145,8 @@ def merchant_ledger_lock(request):
         messages.success(request, f"Pembukuan sampai {through:%d/%m/%Y} ditutup.")
     AuditLog.objects.create(store=store, actor=request.user, action=action,
         object_type="LedgerLock", object_id=str(store.id), details=detail)
+    if value and request.POST.get("next") == "month":   # locked from Tutup bulan: show that month as finished
+        return redirect(f"{reverse('merchant-month-close')}?month={through:%Y-%m}")
     return redirect("merchant-accounting")
 
 

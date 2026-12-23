@@ -288,15 +288,20 @@ def stock_audit(store):
     is accounted for."""
     drift = []
     delta = Sum(F("new_on_hand") - F("previous_on_hand"))
-    for level in InventoryLevel.objects.filter(warehouse__store=store).select_related(
-            "product", "warehouse"):
-        explained = InventoryMovement.objects.filter(inventory_level=level).aggregate(
-            total=delta)["total"] or 0
+
+    def moved(key, **where):
+        # One query for every item; order_by() keeps the model's ordering out of the GROUP BY.
+        return dict(InventoryMovement.objects.filter(**where).order_by().values(key).annotate(
+            total=delta).values_list(key, "total"))
+
+    by_level = moved("inventory_level_id", inventory_level__warehouse__store=store)
+    for level in InventoryLevel.objects.filter(warehouse__store=store).select_related("product", "warehouse"):
+        explained = by_level.get(level.pk) or 0
         if explained != level.on_hand:
             drift.append((level, level.on_hand, explained))
+    by_variant = moved("variant_id", variant__product__store=store)
     for variant in ProductVariant.objects.filter(product__store=store).select_related("product"):
-        explained = InventoryMovement.objects.filter(variant=variant).aggregate(
-            total=delta)["total"] or 0
+        explained = by_variant.get(variant.pk) or 0
         if explained != variant.stock:
             drift.append((variant, variant.stock, explained))
     return drift

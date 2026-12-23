@@ -1,0 +1,51 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Tutup bulan{% endblock %}
+{% block content %}
+<div class="pg-head">
+  <div><span class="pg-kicker">Tutup buku & kontrol</span><h1>Tutup bulan {{ close.first|date:"F Y" }}</h1>
+    <p>Tujuh langkah dari penjualan sampai kunci bulan. Kerjakan dari atas; setiap langkah tercentang sendiri begitu beres.</p></div>
+  <div class="ms-actions mc-months">
+    <a class="btn" href="?month={{ close.before|date:'Y-m' }}">← {{ close.before|date:"M Y" }}</a>
+    {% if close.after %}<a class="btn" href="?month={{ close.after|date:'Y-m' }}">{{ close.after|date:"M Y" }} →</a>{% endif %}
+  </div>
+</div>
+
+{% if not close.over %}<div class="notice">{% icon "clock" %}<span>{{ close.first|date:"F Y" }} belum berakhir. Anda sudah bisa mencicil langkahnya; bulan ini dikunci setelah {{ close.last|date:"d F Y" }}.</span></div>{% endif %}
+
+<section class="panel ms-progress">
+  <header><div><h2>{% if close.locked %}{{ close.first|date:"F Y" }} sudah dikunci{% else %}{{ close.done }} dari {{ close.total }} langkah selesai{% endif %}</h2>
+    <p>{% if close.locked %}{% if close.open %}Masih ada {{ close.open }} hal terbuka di bawah. Perbaikan untuk bulan yang terkunci dicatat di bulan berjalan.{% else %}Tidak ada yang tersisa untuk bulan ini.{% endif %}{% elif close.upcoming %}Berikutnya: <b>{{ close.upcoming.title }}</b>.{% endif %}</p></div></header>
+  <div class="dp-card-body"><div class="ms-bar" role="progressbar" aria-valuenow="{{ close.pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Kemajuan"><i style="width:{{ close.pct|stringformat:'s' }}%"></i></div></div>
+</section>
+
+<ol class="ms-steps">
+  {% for s in close.steps %}
+  <li class="panel ms-step{% if s.done and not s.unchecked %} is-done{% endif %}{% if s == close.upcoming %} is-next{% endif %}">
+    <details{% if s == close.upcoming %} open{% endif %}>
+      <summary>
+        <span class="ms-num" aria-hidden="true">{% if s.done and not s.unchecked %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+        <span class="ms-title"><b>{{ s.title }}</b><small>{{ s.why }}</small></span>
+        <span class="pill {% if s.unchecked %}pill-draft{% elif s.done %}pill-paid{% elif s.open %}pill-partial{% else %}pill-draft{% endif %}">{% if s.unchecked %}Belum dicek, tidak wajib{% elif s.done %}Beres{% elif s.open %}{{ s.open }} perlu dikerjakan{% else %}Belum{% endif %}</span>
+      </summary>
+      <div class="ms-body mc-body">
+        {% if s.key == "lock" %}
+          {% if close.locked %}<p>Pembukuan terkunci sampai {{ close.locked_through|date:"d F Y" }}. Admin bisa membukanya kembali lewat Ringkasan akuntansi.</p>
+            {% if close.december %}<div class="ms-actions"><a class="btn" href="{% url 'merchant-year-close' %}">Lanjut tutup tahun {{ close.first|date:"Y" }} →</a></div>{% endif %}
+          {% elif not close.over %}<p>Bisa dikunci setelah {{ close.last|date:"d F Y" }}.</p>
+          {% else %}<p>{% if close.open %}Masih ada {{ close.open }} hal yang perlu dikerjakan di langkah sebelumnya. Sebaiknya selesaikan dulu; mengunci sekarang tetap bisa.{% else %}Semua langkah sebelumnya sudah beres.{% endif %}</p>
+            {% if can_close %}<form method="post" action="{% url 'merchant-ledger-lock' %}">{% csrf_token %}<input type="hidden" name="next" value="month"><input type="hidden" name="locked_through" value="{{ close.last|date:'Y-m-d' }}">
+              <button class="{% if close.open %}btn{% else %}btn-primary{% endif %}" data-confirm="Kunci pembukuan sampai {{ close.last|date:'d F Y' }}? {% if close.open %}Masih ada {{ close.open }} hal terbuka. {% endif %}Jurnal pada atau sebelum tanggal itu tidak bisa diubah lagi." data-confirm-ok="Kunci bulan" data-confirm-tone="neutral">{% icon "lock" %} Kunci {{ close.first|date:"F Y" }}</button></form>
+            {% else %}<p>Minta admin, manajer atau bagian keuangan untuk menguncinya.</p>{% endif %}{% endif %}
+        {% else %}
+          <ul class="mc-rows">{% for r in s.rows %}<li class="is-{{ r.state }}">
+            <span class="mc-mark" aria-hidden="true">{% if r.state == "ok" %}✓{% elif r.state == "todo" %}!{% else %}i{% endif %}</span>
+            <span class="mc-text"><span class="sr-only">{% if r.state == "ok" %}Beres: {% elif r.state == "todo" %}Perlu dikerjakan: {% else %}Info: {% endif %}</span>{{ r.text }}</span>
+            {% if r.url %}<a class="btn" href="{{ r.url }}">{{ r.action }} →</a>{% endif %}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ol>
+<p class="dp-help">Stok, pemeriksaan dan stok minus dilihat menurut keadaan hari ini, bukan pada akhir bulan. Untuk tutup kuartal dan tahun, buka <a href="{% url 'merchant-year-close' %}">Tutup buku</a>.</p>
+{% endblock %}

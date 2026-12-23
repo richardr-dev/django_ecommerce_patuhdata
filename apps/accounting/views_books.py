@@ -1151,6 +1151,20 @@ def merchant_withholding_slip(request, withholding_id):
 
 
 @login_required(login_url="/login/")
+def merchant_month_close(request):
+    """Tutup bulan: closing one month as steps to follow (``month_close.build``). The lock itself is the ordinary
+    ``merchant-ledger-lock``."""
+    from . import month_close
+
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    today = timezone.localdate()
+    year, month = month_close.parse_month(request.GET.get("month"), today)
+    return render(request, "merchant/month_close.html", _merchant_context(request, store,
+        close=month_close.build(store, year, month, today), can_close=_can_edit(request, store)))
+
+
+@login_required(login_url="/login/")
 def merchant_year_close(request):
     """Tutup buku: the month-end checklist, the year-end closing to Laba ditahan, and the lock."""
     from . import closing

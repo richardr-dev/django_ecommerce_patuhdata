@@ -1411,7 +1411,8 @@ def merchant_abshop(request):
         models.Q(channel="abshop") |
         models.Q(order_type__in=["reseller_sell_in", "reseller_sell_through"])
     )
-    orders = base_qs.select_related("pickup_outlet").prefetch_related("items").order_by("-created_at")
+    orders = base_qs.select_related("pickup_outlet", "consignment_partner").prefetch_related("items__product",
+        "items__variant").order_by("-created_at")
 
     source_filter = request.GET.get("source", "")
     if source_filter:

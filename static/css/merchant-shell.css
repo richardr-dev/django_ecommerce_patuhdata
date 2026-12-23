@@ -3003,3 +3003,16 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
   .es-actions { display: grid; grid-template-columns: 1fr 2fr; }
   .es-actions > * { justify-content: center; }
 }
+
+/* ── Tutup bulan (2026-12-23): the rows inside each ms-step ── */
+.mc-body > p { margin: 0 0 12px; }
+.mc-rows { list-style: none; margin: 0; padding: 0; }
+.mc-rows li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #d6e6f0; }
+.mc-rows li:first-child { border-top: 0; }
+.mc-mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #eaf7fe; color: #0b6fb8; }
+.mc-rows .is-ok .mc-mark { background: #e6f7ee; color: #0d7a3e; }
+.mc-rows .is-todo .mc-mark { background: #fff4e5; color: #b85d00; }
+.mc-text { flex: 1; min-width: 0; color: #5b7186; }
+.mc-rows .is-todo .mc-text { color: #012441; }
+.mc-rows .btn { flex: none; }
+@media (max-width: 640px) { .mc-rows li { flex-wrap: wrap; } .mc-text { flex-basis: calc(100% - 40px); } .mc-rows .btn { margin-left: 34px; } }

@@ -41,7 +41,7 @@ class SimpleMenuTests(TestCase):
         self.assertIn("Impor pesanan", shown)
         self.assertNotIn("Jurnal penyesuaian", shown)
         self.assertIn("Jurnal penyesuaian", nav)                  # still there for the menu search
-        self.assertLess(len(shown), 43)   # grew by Riwayat stok, Posisi stok (2026-12-08), Analisis x3 (2026-12-11)
+        self.assertLess(len(shown), 44)   # Riwayat + Posisi stok (12-08), Analisis x3 (12-11), Tutup bulan (12-23)
         self.assertIn('data-default="simple"', nav)
         self.assertIn("Tampilkan menu lengkap", nav)
 

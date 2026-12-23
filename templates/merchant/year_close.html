@@ -23,7 +23,8 @@
     </li>
   {% endfor %}
   </ul>
-  {% if can_close %}<footer style="padding:14px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><form method="post" action="{% url 'merchant-ledger-lock' %}">{% csrf_token %}<input type="hidden" name="locked_through" value="{{ month_end|date:'Y-m-d' }}">
+  {% if can_close and locked_through and locked_through >= month_end %}<footer style="padding:14px 18px"><small style="color:var(--ds-muted)">Periode ini sudah dikunci (terkunci sampai {{ locked_through|date:"d M Y" }}). Buka kembali lewat Ringkasan akuntansi (admin).</small></footer>
+  {% elif can_close %}<footer style="padding:14px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><form method="post" action="{% url 'merchant-ledger-lock' %}">{% csrf_token %}<input type="hidden" name="locked_through" value="{{ month_end|date:'Y-m-d' }}">
     <button class="btn-primary" data-confirm="Kunci pembukuan sampai {{ month_end|date:'d F Y' }}? Jurnal pada atau sebelum tanggal itu tidak bisa diubah lagi." data-confirm-ok="Kunci periode" data-confirm-tone="neutral">{% icon "check" %} Kunci sampai {{ month_end|date:"d M Y" }}</button></form>
     <small style="color:var(--ds-muted)">{% if locked_through %}Terkunci sampai {{ locked_through|date:"d M Y" }}.{% else %}Belum ada periode terkunci.{% endif %} Buka kembali lewat Ringkasan akuntansi (admin).</small></footer>{% endif %}
 </section>

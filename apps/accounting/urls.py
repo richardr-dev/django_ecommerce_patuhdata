@@ -143,6 +143,7 @@ urlpatterns = [
     path("books/accounting/sak-emkm/", views_books.merchant_emkm_pack, name="merchant-emkm-pack"),
     path("books/accounting/laporan-keuangan-lengkap/", views_books.merchant_full_statements,
         name="merchant-full-statements"),
+    path("books/accounting/tutup-bulan/", views_books.merchant_month_close, name="merchant-month-close"),
     path("books/accounting/tutup-buku/", views_books.merchant_year_close, name="merchant-year-close"),
     path("books/accounting/", views.merchant_accounting, name="merchant-accounting"),
     path("books/accounting/lock/", views.merchant_ledger_lock, name="merchant-ledger-lock"),

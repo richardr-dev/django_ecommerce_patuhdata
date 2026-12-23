@@ -138,7 +138,8 @@ def invoice_open_balance(store, today, ledger):
     from apps.tax.models import CreditNote, Invoice, InvoicePayment
     from apps.tax.posting import UNPOSTED_STATUSES, booked_by_invoice
     invoices = [i for i in Invoice.objects.filter(store=store).exclude(status__in=UNPOSTED_STATUSES)
-        .select_related("order") if booked_by_invoice(i)]
+        .select_related("order").prefetch_related("order__payment_transactions", "payments", "credit_notes")
+        if booked_by_invoice(i)]
     if not invoices:
         return Check("invoice_open_balance", "Piutang tiap invoice sesuai", OK, "Belum ada invoice yang dijurnal.")
     owner = {("invoice", str(i.pk)): i.pk for i in invoices}

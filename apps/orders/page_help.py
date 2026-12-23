@@ -54,6 +54,8 @@ PAGE_HELP = {
                    "Isi tanggal mulai dulu, lalu saldo setiap rekening."),
     "Pemeriksaan pembukuan": ("Apakah semua angka saling cocok: kas, piutang, utang, stok, pajak.",
                               "Baris merah atau kuning menjelaskan selisihnya dan tempat memperbaikinya."),
+    "Tutup bulan": ("Tujuh langkah menutup satu bulan: penjualan, pembelian, uang, stok, pemeriksaan, pajak, lalu kunci.",
+                    "Kerjakan dari atas. Setiap baris yang belum beres punya tombol ke halaman yang menyelesaikannya."),
     "Tutup buku": ("Langkah akhir bulan dan akhir tahun; periode yang ditutup tidak bisa diubah lagi.", ""),
     "Laba rugi": ("Penjualan dikurangi HPP dan biaya untuk periode yang dipilih.", ""),
     "Neraca": ("Harta, utang dan modal pada satu tanggal.", ""),
