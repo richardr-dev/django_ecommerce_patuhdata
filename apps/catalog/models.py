@@ -284,6 +284,19 @@ def annotate_stock_shown(queryset):
         stock_shown=F("stock_available") - F("stock_owed"))
 
 
+def with_owed(store, variants):
+    """The same sizes, each knowing its units sold short, read once for the company. Without this ``stock_shown`` asks
+    the database per size, which made the invoice form take seconds with thousands of them (2026-12-23)."""
+    from django.apps import apps
+    owed = dict(apps.get_model("orders", "StockDeficit").objects.filter(store=store, variant__isnull=False,
+        released_at__isnull=True).values("variant").annotate(n=Sum(F("quantity") - F("covered")))
+        .values_list("variant", "n"))
+    variants = list(variants)
+    for variant in variants:
+        variant.owed_units = owed.get(variant.pk, 0)
+    return variants
+
+
 class WholesalePrice(models.Model):
     """Harga grosir: from ``min_quantity`` units of this product in one order (all variants
     counted together), each unit costs ``price``. Variants with their own price drop by the
@@ -519,7 +532,8 @@ class ProductVariant(models.Model):
     @property
     def stock_shown(self):
         """The shelf less what was sold short and not yet received (stok minus): -2 means two units owed."""
-        from django.db.models import F, Sum
+        if hasattr(self, "owed_units"):   # read for the whole list (``with_owed``)
+            return self.stock - self.owed_units
         owed = self.stock_deficits.filter(released_at__isnull=True).aggregate(
             n=Sum(F("quantity") - F("covered")))["n"] or 0
         return self.stock - owed

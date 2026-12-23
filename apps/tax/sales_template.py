@@ -139,10 +139,12 @@ def channel_choices(store):
 
 def catalog_rows(store):
     """``[(sku, name, price, stock)]`` the SKU list offers: products without sizes and every active size."""
-    from apps.catalog.models import Product, annotate_stock_shown
+    from apps.catalog.models import Product, annotate_stock_shown, with_owed
     out = []
-    products = annotate_stock_shown(Product.objects.filter(store=store, is_active=True).exclude(sku=""))
-    for product in products.prefetch_related("variants").order_by("name"):
+    products = list(annotate_stock_shown(Product.objects.filter(store=store, is_active=True).exclude(sku=""))
+        .prefetch_related("variants").order_by("name"))
+    with_owed(store, [v for product in products for v in product.variants.all()])
+    for product in products:
         sizes = [v for v in product.variants.all() if v.is_active and v.sku]
         if sizes:
             out.extend((v.sku, f"{product.name} · {v.name}", v.effective_price, v.stock_shown) for v in sizes)

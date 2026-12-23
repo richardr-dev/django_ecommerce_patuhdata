@@ -99,7 +99,13 @@ def _receipt_catalog(store):
     """What the SKU boxes offer: every product without sizes and every size, with its photo, the stock shown (minus
     when sold short), the cost price to start the line's price from and ``codes`` (barcode and SKU aliases, lower case)
     so a scanned code finds the item (2026-12-17)."""
-    from apps.catalog.models import Product, ProductVariant, SkuAlias, annotate_stock_shown
+    from apps.catalog.models import (
+        Product,
+        ProductVariant,
+        SkuAlias,
+        annotate_stock_shown,
+        with_owed,
+    )
     aliases = {}
     for alias, product_id, variant_id in SkuAlias.objects.filter(store=store).values_list(
             "alias", "product_id", "variant_id"):
@@ -112,8 +118,9 @@ def _receipt_catalog(store):
             "cost": f"{product.cost_price:.0f}" if product.cost_price is not None else "",
             "img": photos[0].image_url if photos else "",
             "codes": [code for code in [product.barcode.lower(), *aliases.get(("p", product.id), [])] if code]})
-    for variant in ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True).exclude(
-            sku="").select_related("product", "group").order_by("product__name", "group__position", "id")[:5000]:
+    for variant in with_owed(store, ProductVariant.objects.filter(product__store=store, product__is_active=True,
+            is_active=True).exclude(sku="").select_related("product", "group").order_by(
+            "product__name", "group__position", "id")[:5000]):
         cost = variant.cost_price if variant.cost_price is not None else variant.product.cost_price
         found.append({"sku": variant.sku, "name": variant.product.name,
             "var": " · ".join(x for x in ((variant.group.name if variant.group_id else variant.name),

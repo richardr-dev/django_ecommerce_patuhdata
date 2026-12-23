@@ -25,6 +25,7 @@ from apps.catalog.models import (
     ProductUnit,
     ProductVariant,
     annotate_stock_shown,
+    with_owed,
 )
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
@@ -306,8 +307,8 @@ def _catalog(store):
             "product_id", "name", "factor"):
         units.setdefault(product_id, []).append({"name": name, "factor": factor})
     variants = {}
-    for variant in ProductVariant.objects.filter(product__store=store, product__is_active=True,
-            is_active=True).select_related("group").order_by("product_id", "name"):
+    for variant in with_owed(store, ProductVariant.objects.filter(product__store=store, product__is_active=True,
+            is_active=True).select_related("group").order_by("product_id", "name")):
         variants.setdefault(variant.product_id, []).append(variant)
     variant_lists = {}
     for variant_id, list_id, price in PriceListItem.objects.filter(price_list__store=store,
@@ -331,7 +332,9 @@ def _catalog(store):
             "mitra": mitra.get(p.pk, {}), "lists": lists.get(p.pk, {}), "pick": not sizes,
             "stock": getattr(p, "stock_shown", None), "img": photo, "barcode": p.barcode or "",
             "lots": lots.get((p.pk, None), [])})
-        for v in sizes:   # the parent's list and mitra prices apply unless the variant has its own row
+        for v in sizes:
+            v.product = p   # known already: a size following its product's price asks nothing
+            # the parent's list and mitra prices apply unless the variant has its own row
             found.append({"id": f"v{v.pk}", "label": _label(p, v), "sku": v.sku, "name": f"{p.name} / {v.name}",
                 "price": f"{v.effective_price:.0f}", "ab_price": f"{v.effective_ab_shop_price:.0f}"
                 if v.ab_shop_price is not None or p.ab_shop_price is not None else "",

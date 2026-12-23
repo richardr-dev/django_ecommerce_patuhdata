@@ -114,6 +114,7 @@ def _goods_items(store):
             found.append({"id": str(product.pk), "sku": product.sku, "name": product.name, "price": product.price,
                 "lists": json.dumps(lists.get(product.pk, {}))})
         for v in sizes.get(product.pk, []):
+            v.product = product
             found.append({"id": f"v{v.pk}", "sku": v.sku, "name": f"{product.name} / {v.name}",
                 "price": v.effective_price, "lists": json.dumps({**lists.get(product.pk, {}), **own.get(v.pk, {})})})
     return found
