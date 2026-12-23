@@ -10,6 +10,7 @@ from django.db.models import Count, Min, Q, Sum
 from apps.channels.adapters import PLATFORMS
 from apps.channels.services import parse_amount
 from apps.orders.models import PaymentTransaction
+from apps.shops.currency import angka
 
 from .ledger import post_payout
 from .models import Payout, PayoutLine
@@ -80,7 +81,7 @@ def _match(store, provider, line, claimed):
     owed = payment.amount - line.get("returned", Decimal(0))
     if line["amount"] != owed:
         raise PayoutImportError(f"Baris {line['number']}: nominal {reference} "
-            f"Rp{line['amount']:,.0f} berbeda dari pembayaran Rp{owed:,.0f}. Selisih "
+            f"Rp{angka(line['amount'])} berbeda dari pembayaran Rp{angka(owed)}. Selisih "
             "potongan dicatat di kolom fee.")
     if not 0 <= line["fee"] <= line["amount"]:
         raise PayoutImportError(f"Baris {line['number']}: fee harus antara 0 dan nominal.")

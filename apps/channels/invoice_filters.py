@@ -26,6 +26,7 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Exists, OuterRef, Q
 
 from apps.orders.models import Order, OrderItem
+from apps.shops.currency import angka
 from apps.shops.dates import parse_date
 from apps.tax.models import Invoice
 from apps.tax.services import NOT_INVOICED
@@ -181,8 +182,8 @@ def apply_filters(qs, params, today=None):
     if high is not None and params.get("max_total"):
         qs = qs.filter(total__lte=high)
     if (low is not None and params.get("min_total")) or (high is not None and params.get("max_total")):
-        parts = ([f"≥ Rp{low:,.0f}"] if low is not None and params.get("min_total") else []) + \
-            ([f"≤ Rp{high:,.0f}"] if high is not None and params.get("max_total") else [])
+        parts = ([f"≥ Rp{angka(low)}"] if low is not None and params.get("min_total") else []) + \
+            ([f"≤ Rp{angka(high)}"] if high is not None and params.get("max_total") else [])
         active.append({"label": "Total " + " ".join(parts).replace(",", "."),
             "keys": ["min_total", "max_total"]})
     return qs, active

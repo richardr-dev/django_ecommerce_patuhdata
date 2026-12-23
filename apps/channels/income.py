@@ -12,6 +12,7 @@ from django.db import transaction
 
 from apps.accounting.payouts import PayoutImportError, import_payout
 from apps.orders.models import PaymentTransaction
+from apps.shops.currency import angka
 
 from .models import ChannelOrder, ChannelOrderIncome
 
@@ -96,9 +97,8 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         returned = _platform_credits(order)
         refund = getattr(row, "refund", Decimal(0)) or Decimal(0)
         if refund > returned + 1:
-            summary["errors"].append(f"{row.order_id}: {label} mengembalikan Rp{refund:,.0f} ke pembeli, tetapi returnya "
-                "belum dicatat. Catat retur (dipotong dari pencairan) atau impor ulang file pesanan, lalu unggah lagi."
-                .replace(",", "."))
+            summary["errors"].append(f"{row.order_id}: {label} mengembalikan Rp{angka(refund)} ke pembeli, tetapi returnya "
+                "belum dicatat. Catat retur (dipotong dari pencairan) atau impor ulang file pesanan, lalu unggah lagi.")
             # Listed apart so the page can offer "Catat retur" per order (the error line stays for other callers).
             summary["refunds"].append({"order": row.order_id, "refund": refund, "recorded": returned,
                 "missing": refund - returned, "invoice": _live_invoice(order)})
@@ -111,8 +111,8 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         owed = payment.amount - returned
         fee = owed - row.net
         if fee < 0:
-            summary["warnings"].append(f"{row.order_id}: dana cair Rp{row.net:,.0f} lebih besar "
-                f"dari pembayaran Rp{payment.amount:,.0f}; selisih tidak dicatat sebagai biaya.")
+            summary["warnings"].append(f"{row.order_id}: dana cair Rp{angka(row.net)} lebih besar "
+                f"dari pembayaran Rp{angka(payment.amount)}; selisih tidak dicatat sebagai biaya.")
             fee = Decimal(0)
         # The PPh 22 the marketplace collected comes out of what it deducted first: tax, not a fee.
         pph22 = min(row.fees.get("pph22", Decimal(0)), fee)

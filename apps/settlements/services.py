@@ -16,6 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.orders.models import Order
+from apps.shops.currency import angka
 from apps.shops.models import AuditLog, Store
 
 from .models import ConsignmentPartner, Settlement, SettlementLine, SettlementPayment
@@ -204,8 +205,8 @@ def record_payment(settlement: Settlement, amount: Decimal, payment_date: date_t
     new_total_paid = settlement.amount_paid + amount
     if new_total_paid > settlement.total_due:
         raise SettlementError(
-            f"Total payment (Rp{new_total_paid:,.0f}) melebihi total tagihan "
-            f"(Rp{settlement.total_due:,.0f})."
+            f"Total pembayaran (Rp{angka(new_total_paid)}) melebihi total tagihan "
+            f"(Rp{angka(settlement.total_due)})."
         )
 
     payment = SettlementPayment.objects.create(

@@ -11,6 +11,7 @@ from django.db.models.functions import Coalesce
 
 from apps.catalog.models import InventoryLevel
 from apps.orders.models import InventoryMovement
+from apps.shops.currency import angka
 
 ZERO = Decimal(0)
 OUT_KINDS = ("commit", "deficit", "purchase_return", "consign_out")
@@ -375,7 +376,7 @@ def close_picture(store, today):
         {"title": "Selisih buku dan stok", "figure": data["difference"], "kind": "money", "ok": data["difference"] == 0,
             "detail": "Buku dikurangi nilai stok, barang dalam perjalanan, dan stok minus. Harus nol.", "url_name": "merchant-inventory-value"},
         {"title": "Stok minus (nilai sementara)", "figure": minus["units"], "kind": "units", "ok": minus["units"] == 0,
-            "detail": f"{minus['items']} barang, nilai sementara Rp{minus['value']:,.0f}".replace(",", "."), "url_name": "merchant-stock-minus"},
+            "detail": f"{minus['items']} barang, nilai sementara Rp{angka(minus['value'])}", "url_name": "merchant-stock-minus"},
         {"title": "Penerimaan belum ditagih (GRNI)", "figure": unbilled_value, "kind": "money", "ok": True,
             "detail": f"{len(unbilled)} penerimaan menunggu tagihan supplier. Normal, tapi tinjau yang lama.", "url_name": "merchant-goods-receipts"},
         {"title": "Stok opname belum disetujui", "figure": counts, "kind": "units", "ok": counts == 0,

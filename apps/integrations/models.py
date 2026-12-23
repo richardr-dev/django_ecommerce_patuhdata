@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.db import models
 from django.utils import timezone
 
+from apps.shops.currency import angka
 from apps.shops.models import Store
 
 from .secrets import decrypt, encrypt
@@ -92,7 +93,7 @@ class PlatformPayout(models.Model):
             name="platform_payout_positive")]
 
     def __str__(self):
-        return f"{self.store.name} · Rp{self.amount:,.0f} · {self.get_status_display()}"
+        return f"{self.store.name} · Rp{angka(self.amount)} · {self.get_status_display()}"
 
 
 class OutboxEvent(models.Model):

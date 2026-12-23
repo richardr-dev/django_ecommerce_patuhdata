@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.db import models, transaction
 
 from apps.catalog.models import Product, ProductVariant
+from apps.shops.currency import angka
 from apps.shops.models import Store
 
 
@@ -864,7 +865,7 @@ class GiftCard(models.Model):
         constraints = [models.UniqueConstraint(fields=["store", "code"], name="unique_store_gift_card"),
             models.CheckConstraint(condition=models.Q(balance__gte=0), name="gift_card_balance_nonnegative")]
 
-    def __str__(self): return f"{self.code} · Rp{self.balance:,.0f}"
+    def __str__(self): return f"{self.code} · Rp{angka(self.balance)}"
 
     @property
     def masked(self): return f"•••• {self.code[-4:]}"

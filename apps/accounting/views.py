@@ -15,6 +15,7 @@ from apps.billing.plans import can_reconcile_payouts
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
+from apps.shops.currency import angka
 from apps.shops.models import AuditLog
 from apps.shops.permissions import can, maker_may_not_check, roles
 
@@ -820,8 +821,8 @@ def merchant_journal_new(request):
             total_debit = sum((line[1] for line in lines), Decimal(0))
             total_credit = sum((line[2] for line in lines), Decimal(0))
             if total_debit != total_credit:
-                raise LedgerError(f"Jurnal tidak seimbang: debit Rp{total_debit:,.0f}, "
-                    f"kredit Rp{total_credit:,.0f}.".replace(",", "."))
+                raise LedgerError(f"Jurnal tidak seimbang: debit Rp{angka(total_debit)}, "
+                    f"kredit Rp{angka(total_credit)}.")
             upload = request.FILES.get("attachment")
             if upload:   # refuse a bad file before anything is booked
                 from .attachments import AttachmentError, validate

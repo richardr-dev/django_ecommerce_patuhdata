@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from apps.channels.cleanup import clean
+from apps.shops.currency import angka
 from apps.shops.models import Store
 
 
@@ -25,4 +26,4 @@ class Command(BaseCommand):
                 self.stdout.write(f"    {dup['channel']} {dup['external_order_id']} x{dup['count']}")
             self.stdout.write(f"  look-alike orders (same buyer, total, day): {len(report['look_alikes'])}")
             for row in report["look_alikes"]:
-                self.stdout.write(f"    {row['day']} {row['name']} Rp{row['total']:,.0f} x{row['count']}")
+                self.stdout.write(f"    {row['day']} {row['name']} Rp{angka(row['total'])} x{row['count']}")

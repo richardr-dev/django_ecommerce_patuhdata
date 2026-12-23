@@ -7,6 +7,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from apps.shops.currency import angka
+
 from .ledger import (
     CASH,
     EQUITY,
@@ -71,8 +73,8 @@ def post_bill_payment(payment, *, strict=False, actor=None):
     elif payment.foreign_amount is not None:
         from . import fx
         amounts = fx.payment_amounts(payment, bank_code)
-        memo = (f"Bayar tagihan {bill.supplier.name} {bill.number} {bill.currency} {payment.foreign_amount:,.2f} "
-            f"kurs {payment.rate:,.2f}")
+        memo = (f"Bayar tagihan {bill.supplier.name} {bill.number} {bill.currency} {angka(payment.foreign_amount, 2)} "
+            f"kurs {angka(payment.rate, 2)}")
     else:
         amounts = {PAYABLE: payment.amount, WITHHELD: -payment.withheld, bank_code: -(payment.amount - payment.withheld)}
         memo = f"Bayar tagihan {bill.supplier.name} {bill.number}".strip()
@@ -219,7 +221,7 @@ def pay_bill(bill, *, amount=None, paid_on, method="transfer", reference="", act
     if amount is None or amount <= 0:
         raise PayableError("Jumlah pembayaran harus lebih dari nol.")
     if amount > bill.amount_due:
-        raise PayableError(f"Pembayaran melebihi sisa tagihan (Rp{bill.amount_due:,.0f}).")
+        raise PayableError(f"Pembayaran melebihi sisa tagihan (Rp{angka(bill.amount_due)}).")
     payment = BillPayment.objects.create(bill=bill, paid_on=paid_on, amount=amount,
         method=method, reference=reference, recorded_by=actor, bank_account=bank_account)
     if withholding:

@@ -13,6 +13,7 @@ from django.db.models import Count, F, Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.shops.currency import angka
 from apps.shops.dates import tgl
 
 from .ledger import (
@@ -120,8 +121,8 @@ def invoice_vs_journal(store, today, ledger):
     wrong = []
     for invoice in Invoice.objects.filter(store=store, pk__in=list(posted)):
         if abs(invoice.total - posted[str(invoice.pk)]) > TOLERANCE:
-            wrong.append(f"{invoice.number}: invoice {invoice.total:,.0f}, jurnal "
-                f"{posted[str(invoice.pk)]:,.0f}".replace(",", "."))
+            wrong.append(f"{invoice.number}: invoice {angka(invoice.total)}, jurnal "
+                f"{angka(posted[str(invoice.pk)])}")
     if not wrong:
         return Check("invoice_journal", "Invoice sama dengan jurnalnya", OK,
             f"{len(posted)} invoice yang dijurnal cocok dengan totalnya.")
@@ -178,8 +179,7 @@ def invoice_open_balance(store, today, ledger):
         if invoice.pk in skipped or invoice.pk not in moved:
             continue
         if abs(moved[invoice.pk] - invoice.amount_due) > TOLERANCE:
-            wrong.append(f"{invoice.number}: invoice {invoice.amount_due:,.0f}, buku {moved[invoice.pk]:,.0f}"
-                .replace(",", "."))
+            wrong.append(f"{invoice.number}: invoice {angka(invoice.amount_due)}, buku {angka(moved[invoice.pk])}")
     if not wrong:
         return Check("invoice_open_balance", "Piutang tiap invoice sesuai", OK,
             f"Sisa tagihan {len(moved)} invoice sama dengan piutangnya di buku besar.")
@@ -220,7 +220,7 @@ def bill_open_balance(store, today, ledger):
         bill_id = owner.get((source_type, source_id))
         if bill_id is not None:
             moved[bill_id] += credit - debit
-    wrong = [f"{b.supplier.name} {b.number}: tagihan {b.amount_due:,.0f}, buku {moved[b.pk]:,.0f}".replace(",", ".")
+    wrong = [f"{b.supplier.name} {b.number}: tagihan {angka(b.amount_due)}, buku {angka(moved[b.pk])}"
         for b in bills if b.pk in moved and abs(moved[b.pk] - b.amount_due) > TOLERANCE]
     if not wrong:
         return Check("bill_open_balance", "Utang tiap tagihan sesuai", OK,
@@ -339,8 +339,8 @@ def inventory_by_item(store, today, ledger):
                 "pokok dan dinilai pada harga pokok sekarang (tanda * di Kartu stok).")
         return check
     items = [f"{r['variant'].sku if r['variant'] else r['product'].sku} · {r['product'].name}: kartu "
-        f"Rp{r['moved_value']:,.0f}, stok x harga pokok Rp{r['count_value']:,.0f} (selisih Rp{r['difference']:,.0f})"
-        .replace(",", ".") for r in off[:15]]
+        f"Rp{angka(r['moved_value'])}, stok x harga pokok Rp{angka(r['count_value'])} (selisih Rp{angka(r['difference'])})"
+        for r in off[:15]]
     return Check("inventory_by_item", "Nilai barang berbeda dari Kartu stok", WARN,
         f"{len(off)} dari {len(rows)} barang punya nilai di Kartu stok yang tidak sama dengan jumlah stok x harga pokok.",
         sum((r["moved_value"] for r in off), ZERO), sum((r["count_value"] for r in off), ZERO), "Stok x harga pokok",
@@ -356,8 +356,8 @@ def sale_cost_tie(store, today, ledger):
     if not count:
         return Check("sale_cost_tie", "Stok keluar sama dengan HPP penjualan", OK,
             "Setiap penjualan mengeluarkan stok pada harga pokok yang dibukukan sebagai HPP.")
-    items = [f"{tgl(m.created_at)} · {m.order_item.product.name}: stok keluar Rp{m.unit_cost:,.0f}, HPP Rp{m.order_item.unit_cost:,.0f}"
-        .replace(",", ".") for m in bad.select_related("order_item__product")[:10]]
+    items = [f"{tgl(m.created_at)} · {m.order_item.product.name}: stok keluar Rp{angka(m.unit_cost)}, HPP Rp{angka(m.order_item.unit_cost)}"
+        for m in bad.select_related("order_item__product")[:10]]
     return Check("sale_cost_tie", "Stok keluar berbeda dari HPP penjualan", WARN,
         f"{count} pergerakan penjualan memakai harga pokok yang berbeda dari HPP di jurnalnya.",
         url=reverse("merchant-stock-log"), action="Buka Riwayat stok", items=items)
@@ -848,8 +848,8 @@ def year_close_tie(store, today, ledger):
     if off:
         year, moved, profit = off[0]
         return Check("year_close", "Laba tahun yang ditutup berubah", FAIL,
-            f"Tahun {year}: laba ke Laba ditahan Rp{moved:,.0f}, laba laporan Rp{profit:,.0f}. "
-            "Ada jurnal bertanggal di tahun itu setelah penutupan.".replace(",", "."),
+            f"Tahun {year}: laba ke Laba ditahan Rp{angka(moved)}, laba laporan Rp{angka(profit)}. "
+            "Ada jurnal bertanggal di tahun itu setelah penutupan.",
             moved, profit, "Laba laporan", reverse("merchant-year-close"), "Buka Tutup buku")
     return Check("year_close", "Penutupan tahun cocok dengan laba", OK,
         "Laba setiap tahun yang ditutup sama dengan yang dipindahkan ke Laba ditahan.")
@@ -950,9 +950,11 @@ def backdated_entries(store, today, ledger):
 def voids_after_payment(store, today, ledger):
     """An invoice cancelled after money was received needs an explanation."""
     from apps.tax.models import Invoice, InvoicePayment
-    # An invoice an upload replaced (same No. Pesanan, other rows) passed its money to the replacement.
+    # An invoice an upload replaced (same No. Pesanan, other rows) passed its money to the replacement. A register
+    # receipt voided in its open shift gave the money back from the drawer in the same step; pos_voids watches those.
     paid = set(InvoicePayment.objects.filter(invoice__store=store, invoice__status=Invoice.STATUS_VOID,
-        invoice__replaced_by__isnull=True).values_list("invoice__number", flat=True))
+        invoice__replaced_by__isnull=True).exclude(
+        invoice__order__channel="pos").values_list("invoice__number", flat=True))
     if not paid:
         return Check("voids_after_payment", "Invoice dibatalkan setelah dibayar", OK,
             "Tidak ada invoice yang dibatalkan setelah menerima pembayaran.")

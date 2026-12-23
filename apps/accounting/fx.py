@@ -29,6 +29,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.db import transaction
 
 from apps.shops.audit import log as audit_log
+from apps.shops.currency import angka
 
 from .ledger import FX_GAIN, FX_LOSS, PAYABLE, RECEIVABLE, WITHHELD, LedgerError, money, post_entry
 from .models import Bill, FxRevaluation
@@ -93,7 +94,7 @@ def settle(bill, foreign_amount, rate):
         raise FxError("Jumlah pembayaran harus lebih dari nol.")
     left = foreign_open(bill)
     if foreign_amount > left + Decimal("0.005"):
-        raise FxError(f"Pembayaran melebihi sisa tagihan ({bill.currency} {left:,.2f}).")
+        raise FxError(f"Pembayaran melebihi sisa tagihan ({bill.currency} {angka(left, 2)}).")
     if foreign_amount >= left:
         carrying = bill.amount_due                         # the last payment clears exactly what is left
     else:
@@ -149,7 +150,7 @@ def revalue(store, date, rates, *, actor=None):
             rate=rate, foreign_open=left, amount=amount, created_by=actor)
         kurs = FX_GAIN if amount > 0 else FX_LOSS
         memo = (f"Selisih kurs belum terealisasi piutang {invoice.buyer_name} {invoice.number} "
-            f"({invoice.currency} {rate:,.2f})")
+            f"({invoice.currency} {angka(rate, 2)})")
         try:
             post_entry(store, date=date, strict=True, actor=actor, source=("fx_revalue", row.pk), memo=memo,
                 amounts={RECEIVABLE: amount, kurs: -amount})
@@ -170,7 +171,7 @@ def revalue(store, date, rates, *, actor=None):
         row = FxRevaluation.objects.create(store=store, bill=bill, date=date, currency=bill.currency, rate=rate,
             foreign_open=left, amount=amount, created_by=actor)
         kurs = FX_LOSS if amount > 0 else FX_GAIN
-        memo = f"Selisih kurs belum terealisasi {bill.supplier.name} {bill.number} ({bill.currency} {rate:,.2f})"
+        memo = f"Selisih kurs belum terealisasi {bill.supplier.name} {bill.number} ({bill.currency} {angka(rate, 2)})"
         try:
             post_entry(store, date=date, strict=True, actor=actor, source=("fx_revalue", row.pk), memo=memo,
                 amounts={kurs: amount, PAYABLE: -amount})

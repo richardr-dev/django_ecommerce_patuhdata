@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import trail as audit_trail
+from apps.shops.currency import angka
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 
@@ -530,7 +531,7 @@ def merchant_assets(request):
                 c=Sum("credit", default=0))["c"] for e in posted), Decimal(0))
             if posted:
                 messages.success(request, f"{len(posted)} jurnal penyusutan dicatat, total "
-                    f"Rp{total:,.0f}.".replace(",", "."))
+                    f"Rp{angka(total)}.")
             else:
                 messages.success(request, "Penyusutan sudah tercatat sampai tanggal itu.")
             return redirect("merchant-assets")

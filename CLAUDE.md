@@ -2781,6 +2781,12 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
   `dp-*` (detail/document pages), `pd-dialog`, `pill pill-{status}`, `btn`, `btn-primary`.
 - **Dates in text** (messages, WhatsApp, warnings, labels built in Python): `apps.shops.dates.tgl(value, time=, year=,
   long=)` → "06 Des 2026". Never `%b` / `%B` in an f-string (English month names; a worker has no request locale).
+- **Amounts in text** (messages, warnings, memos built in Python): `apps.shops.currency.angka(value, places=0)` →
+  "1.663.000" / "1.234,50" (2026-12-23). Never `{x:,.0f}` alone, nor `.replace(",", ".")` over a sentence with commas;
+  `IndonesianNumbersTests` in `tests/test_architecture.py` fails on both.
+- **One of every transaction**: `tests/test_transactions_day.py` books a day (purchase, payment, cash and credit sale, returns
+  good and damaged, void, rent, damaged stock, transfer, a register shift, refusals) and pins every account each step
+  moves; `SHOW_TRANSACTIONS=1 pytest -s` prints the journals. Extend it when a posting changes.
 - **Money boxes are text boxes** (2026-12-11, user: "you make mistakes on creating the product"; `MoneyBoxTests` in
   `tests/test_product_save.py`): a `data-rupiah` box must never be `type="number"`. Rows cloned after load (the
   product page's "+ Tambah varian" / "Buat varian sekaligus") were never wired, so typing 1250000 became "1.250.000",

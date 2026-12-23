@@ -18,6 +18,8 @@ from django.db.models import Min, Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.shops.currency import angka
+
 from . import controls
 from .bank import balances, bank_accounts, open_ledger_lines
 from .models import BankStatementLine
@@ -91,7 +93,7 @@ def _account_row(bank, book, today):
         row.status = "fail"
         first = row.breaks[0]
         row.notes.append(f"Saldo berjalan bank putus di {len(row.breaks)} tempat (pertama {first['date']:%d/%m/%Y}, "
-            f"selisih {first['gap']:,.0f}): ada mutasi yang belum diimpor atau terimpor dua kali.".replace(",", "."))
+            f"selisih {angka(first['gap'])}): ada mutasi yang belum diimpor atau terimpor dua kali.")
     if row.unexplained:
         row.status = "fail"
         row.notes.append("Saldo bank tidak bisa dijelaskan oleh mutasi yang belum cocok: ada mutasi yang belum "

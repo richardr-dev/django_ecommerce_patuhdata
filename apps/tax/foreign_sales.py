@@ -26,6 +26,7 @@ accounts (money arrives in a book-currency account at the day's rate) and fetchi
 from decimal import ROUND_HALF_UP, Decimal
 
 from apps.accounting.fx import CURRENCIES, FxError, check_currency, foreign, parse_rate, to_book  # noqa: F401
+from apps.shops.currency import angka
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
@@ -74,7 +75,7 @@ def settle(invoice, amount_in, rate):
         raise FxError("Jumlah yang diterima harus lebih dari nol.")
     left = foreign_open(invoice)
     if amount_in > left + Decimal("0.005"):
-        raise FxError(f"Pembayaran melebihi sisa tagihan ({invoice.currency} {left:,.2f}).")
+        raise FxError(f"Pembayaran melebihi sisa tagihan ({invoice.currency} {angka(left, 2)}).")
     if amount_in >= left:
         carrying = invoice.amount_due                   # the last payment clears exactly what is left
     else:

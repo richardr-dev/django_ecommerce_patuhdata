@@ -219,3 +219,28 @@ class MigrationHistoryTests(SimpleTestCase):
                 if isinstance(operation, ops.RunSQL) and operation.reverse_sql is None:
                     wrong.append(f"{key[0]}.{key[1]}: RunSQL without reverse_sql")
         self.assertEqual(wrong, [])
+
+
+class IndonesianNumbersTests(SimpleTestCase):
+    """Text built in Python spells amounts "1.663.000" through ``shops.currency.angka``. ``{x:,.0f}`` alone prints
+    "1,663,000"; with ``.replace(",", ".")`` over the sentence, the sentence's own commas become full stops too."""
+
+    ALLOWED = {"apps/shops/currency.py", "apps/accounting/exports.py", "apps/catalog/product_history.py"}
+
+    def test_no_message_prints_english_thousands(self):
+        wrong = []
+        for path in sorted((ROOT / "apps").rglob("*.py")):
+            name = path.relative_to(ROOT).as_posix()
+            tree = ast.parse(path.read_text())
+            parent = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+            for node in ast.walk(tree):
+                if name in self.ALLOWED or not isinstance(node, ast.JoinedStr) or isinstance(parent.get(node), ast.FormattedValue):
+                    continue
+                if not any(isinstance(v, ast.FormattedValue) and v.format_spec and "," in ast.unparse(v.format_spec)
+                        for v in node.values):
+                    continue
+                above = parent[node]
+                repaired = isinstance(above, ast.Attribute) and above.attr == "replace"
+                if not repaired or any("," in v.value for v in node.values if isinstance(v, ast.Constant)):
+                    wrong.append(f"{name}:{node.lineno}")
+        self.assertEqual(wrong, [], "use apps.shops.currency.angka")

@@ -109,3 +109,9 @@ def set_currency(store, code, *, actor=None):
     from apps.shops.audit import log
     log(store, actor, "store.currency_changed", store, before=old, after=code)
     return store
+
+
+def angka(value, places=0):
+    """A number in Indonesian spelling for text built in Python: 1663000 is "1.663.000", 1234.5 with two places
+    "1.234,50". Never ``{x:,.0f}`` (it prints "1,663,000"), nor a ``.replace(",", ".")`` over a whole sentence."""
+    return f"{value:,.{places}f}".translate(str.maketrans(",.", ".,"))

@@ -9,6 +9,7 @@ import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from apps.accounting.exports import Sheet
+from apps.shops.currency import angka
 from apps.tax.models import CreditNote, Invoice
 from apps.tax.services import vat_amount
 
@@ -120,8 +121,8 @@ def workbook(store, year, month):
     if data["digunggung"]["count"]:
         notes_sheet.blank()
         notes_sheet.line(f"{data['digunggung']['count']} struk kasir tanpa NPWP/NIK pembeli (DPP "
-            f"Rp{data['digunggung']['dpp']:,.0f}, PPN Rp{data['digunggung']['tax']:,.0f}) dilaporkan sebagai "
-            "satu angka digunggung, bukan per struk.".replace(",", "."))
+            f"Rp{angka(data['digunggung']['dpp'])}, PPN Rp{angka(data['digunggung']['tax'])}) dilaporkan sebagai "
+            "satu angka digunggung, bukan per struk.")
     notes_sheet.finish()
 
     sheet = Sheet(wb, "Faktur keluaran", store, f"{month:02d}/{year}")
@@ -296,8 +297,8 @@ def retur_masukan(store, year, month):
                 "other_base": other_base, "vat": vat})
         dpp, other_base, vat = (sum((line[key] for line in lines), ZERO) for key in ("dpp", "other_base", "vat"))
         if abs(vat - note.tax) > 1:
-            problems.append((note.number, f"PPN retur dihitung {vat:,.0f}, nota debit mencatat {note.tax:,.0f}; "
-                "samakan dengan faktur penjual".replace(",", ".")))
+            problems.append((note.number, (f"PPN retur dihitung {angka(vat)}, nota debit mencatat {angka(note.tax)}; "
+                "samakan dengan faktur penjual")))
         problems.append((note.number, (f"satuan diisi {DEFAULT_UNIT} (Unit) dan flag DPP Nilai Lain "
             f"“{'Yes' if other else 'No'}”: samakan dengan faktur penjual")))
         out.append({"note": note, "number": number or bill.number, "seller": seller, "date": note.note_date,

@@ -39,6 +39,7 @@ from apps.accounting.ledger import (
 from apps.channels.adapters import PLATFORMS
 from apps.orders.inventory import return_order_inventory
 from apps.orders.models import OrderStatusEvent
+from apps.shops.currency import angka
 
 from .models import CustomerCredit, Invoice, InvoicePayment
 
@@ -136,7 +137,7 @@ def post_invoice_payment(payment, *, strict=False, actor=None):
         amounts[received] += payment.fx_difference
         amounts[FX_GAIN if payment.fx_difference > 0 else FX_LOSS] = -payment.fx_difference
     if payment.foreign_amount:
-        memo += f" · {invoice.currency} {payment.foreign_amount:,.2f} @ {payment.fx_rate:,.2f}"
+        memo += f" · {invoice.currency} {angka(payment.foreign_amount, 2)} @ {angka(payment.fx_rate, 2)}"
     return post_entry(invoice.store, date=payment.paid_on, strict=strict, actor=actor,
         cost_center=invoice.cost_center, source=("invoice_payment", payment.pk), memo=memo, amounts=amounts)
 

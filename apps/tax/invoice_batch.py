@@ -33,6 +33,7 @@ from django.utils import timezone
 from apps.accounting.ledger import LedgerError
 from apps.accounting.opening_paste import parse_amount, parse_date
 from apps.catalog.models import Product, ProductVariant
+from apps.shops.currency import angka
 from apps.shops.customer_match import Matcher, phone_key
 from apps.shops.models import Customer
 
@@ -446,9 +447,8 @@ def _locked(invoice, planned):
         description__startswith=f"Ongkir {invoice.number} ·").first()
     if expense is not None:
         if expense.amount != planned.shipping_cost:
-            return (f"ongkir dibayar {expense.amount:,.0f} sudah dibukukan sebagai biaya; ongkir di file "
-                    f"{planned.shipping_cost:,.0f}. Samakan, atau ganti invoicenya lewat halaman invoice"
-                    ).replace(",", ".")
+            return (f"ongkir dibayar {angka(expense.amount)} sudah dibukukan sebagai biaya; ongkir di file "
+                    f"{angka(planned.shipping_cost)}. Samakan, atau ganti invoicenya lewat halaman invoice")
         planned.keep_expense = True
     return ""
 

@@ -21,6 +21,8 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Q
 
+from apps.shops.currency import angka
+
 from .bank import BankError, create_and_match, is_matched, match_group, open_ledger_lines
 from .ledger import CONTROL_ACCOUNTS, LedgerError, chart_of_accounts, is_cash_code
 from .models import Account, BankRule, BankStatementLine, JournalLine
@@ -124,10 +126,10 @@ def _gaps(line, docs, quoted, *, money_in):
             base = doc.subtotal - doc.discount
             for rate, name in PPH_RATES:
                 if abs((base * rate / 100).quantize(Decimal(1), rounding="ROUND_HALF_UP") - gap) <= 1:
-                    found.append((doc, {"withheld": gap}, f"{name} dipotong pembeli ({gap:,.0f})"))
+                    found.append((doc, {"withheld": gap}, f"{name} dipotong pembeli ({angka(gap)})"))
                     break
         if gap <= fee_cap(doc.amount_due) and (doc in quoted or close == [doc]):
-            found.append((doc, {"fee": gap}, f"Selisih {gap:,.0f} sebagai biaya transfer"))
+            found.append((doc, {"fee": gap}, f"Selisih {angka(gap)} sebagai biaya transfer"))
     return [(doc, extra, why.replace(",", ".")) for doc, extra, why in found]
 
 

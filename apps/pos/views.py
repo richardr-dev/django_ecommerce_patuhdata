@@ -31,6 +31,7 @@ from apps.shops import permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.auth import sign_out
+from apps.shops.currency import angka
 from apps.shops.models import Customer
 from apps.shops.permissions import roles
 from apps.tax.services import tax_profile
@@ -443,7 +444,7 @@ def merchant_pos_refund(request, sale_id):
         except pos.PosError as error:
             messages.error(request, str(error))
         else:
-            messages.success(request, f"Nota kredit {note.number} dibuat, Rp{note.total:,.0f} dikembalikan dari laci.".replace(",", "."))
+            messages.success(request, f"Nota kredit {note.number} dibuat, Rp{angka(note.total)} dikembalikan dari laci.")
             return redirect("merchant-pos-shift", sale.shift_id)
     rows = creditable(sale.invoice)
     return render(request, "merchant/pos_refund.html", _merchant_context(request, store, sale=sale, rows=rows))
