@@ -652,8 +652,14 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
     a customer inside the sale's own transaction (`sell(phone=)`, audit `customer.created` source `kasir`), the same
     number in any spelling is the same customer, a name alone makes none. The number travels with the receipt, so it
     works offline too. "Kirim struk lewat WhatsApp" is a wa.me link with the e-receipt (done dialog, receipt page).
-    The customer's price list is not applied at the register.
-  - Not built (phases 3 to 4): outlet price lists, loyalty, printer agent, device pairing
+    **Customer prices** (2026-12-23, `PosOutletSettings.customer_prices`, migration `pos/0004`, off by default, "Pakai
+    daftar harga pelanggan" in Pengaturan kasir; `CustomerPriceTests` with the worked example): on, a customer **picked**
+    in the sheet pays their active price list (`pos.price_list_for`; a number only typed pays the shelf price, so the
+    screen always shows what is booked). `?harga=<customer>` gives the screen `pricing.list_prices` (the whole catalog,
+    same rule as `list_price`, pinned); the list price replaces the shelf price in `_clean_cart`, so a cashier still
+    cannot type a price. The cart keeps `price_list`, and an exchange prices the replacement from it
+    (`sale_price_list`). Audit `pos.sale` names the customer and the list.
+  - Not built (phases 3 to 4): prices per outlet, loyalty, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
 - **An outlet asking the warehouse for goods is a transfer, not a sale** (`orders/stock.py:transfer_stock`):
   one `transfer_out` movement at the warehouse and one `transfer_in` at the outlet, same quantity. No

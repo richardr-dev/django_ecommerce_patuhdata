@@ -23,6 +23,7 @@ from apps.accounting.ledger import (
     unposted,
 )
 from apps.accounting.models import EXPENSE_CATEGORIES, CashTransaction, Expense
+from apps.catalog.models import PriceList
 from apps.orders.models import Order, OrderStatusEvent
 from apps.shops import customer_match, permissions
 from apps.shops.audit import log as audit_log
@@ -35,6 +36,7 @@ from apps.tax.credit_notes import (
 )
 from apps.tax.models import CreditNote, InvoiceExchange, InvoicePayment
 from apps.tax.posting import void_invoice
+from apps.tax.pricing import list_price
 from apps.tax.sales import create_sales_invoice, line_net, price_lines
 from apps.tax.services import InvoiceError, exclusive_price, record_payment, tax_profile
 
@@ -70,7 +72,7 @@ def settings_for(outlet):
 
 
 def update_settings(outlet, *, prices_include_tax, rounding_step, max_discount_pct, receipt_header="",
-        receipt_footer="", actor=None):
+        receipt_footer="", customer_prices=False, actor=None):
     """How an outlet sells: PPN-inclusive shelf prices, cash rounding, the cashier's discount limit and
     the text on its receipts."""
     try:
@@ -84,9 +86,11 @@ def update_settings(outlet, *, prices_include_tax, rounding_step, max_discount_p
     config = settings_for(outlet)
     config.prices_include_tax, config.rounding_step, config.max_discount_pct = bool(prices_include_tax), rounding_step, limit
     config.receipt_header, config.receipt_footer = (receipt_header or "").strip()[:200], (receipt_footer or "").strip()[:200]
+    config.customer_prices = bool(customer_prices)
     config.save()
     audit_log(outlet.store, actor, "pos.settings_changed", config, outlet=outlet.name, pembulatan=rounding_step,
-        batas_diskon=limit, harga_termasuk_ppn=config.prices_include_tax)
+        batas_diskon=limit, harga_termasuk_ppn=config.prices_include_tax,
+        daftar_harga_pelanggan=config.customer_prices)
     return config
 
 
@@ -453,7 +457,8 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
         raise PosError("Barang pengganti sama dengan barang yang ditukar.")
     outlet, today = register.outlet, timezone.localdate()
     paid = _shelf_paid(sale, item, quantity)
-    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}])
+    price_list = sale_price_list(sale)
+    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}], price_list)
     original_price = _cart_price(sale, item)
     if product.pk == item.product_id and paid is not None and original_price == cart[0]["unit_price"]:
         # Another size of the same article at the same shelf price keeps the discount the buyer had on it: a size
@@ -461,7 +466,7 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
         carried = (cart[0]["qty"] * cart[0]["unit_price"] - paid).quantize(Decimal(1), ROUND_HALF_UP)
         if carried > 0:
             cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity,
-                "discount": carried}])
+                "discount": carried}], price_list)
     figures = quote(store, outlet, cart)
     try:
         note = create_credit_note(invoice, lines=[{"item": item, "quantity": quantity,
@@ -504,7 +509,8 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
             tendered=used + tendered, change=change, idem_key=idem_key, token=secrets.token_urlsafe(18),
             exchanged_from=sale, cart=[{"name": line["name"], "sku": line["sku"], "qty": int(line["qty"]),
                 "price": str(line["unit_price"]), "discount": str(line["discount"]),
-                "total": str(line["qty"] * line["unit_price"] - line["discount"])} for line in cart])
+                "total": str(line["qty"] * line["unit_price"] - line["discount"]),
+                **({"price_list": price_list.pk} if price_list else {})} for line in cart])
         PosTender.objects.create(sale=new, method=PosTender.EXCHANGE, amount=used, tendered=used,
             reference=note.number, payment=credit_payment if isinstance(credit_payment, InvoicePayment) else None)
         give_back = change if owed > 0 else ZERO
@@ -598,9 +604,22 @@ def _round_payable(amount, step):
     return amount.quantize(Decimal(1), ROUND_HALF_UP)
 
 
-def _clean_cart(store, lines):
+def price_list_for(outlet, customer):
+    """The price list this customer pays at this outlet's register, or None for the shelf price."""
+    chosen = customer.price_list if customer is not None and customer.price_list_id else None
+    return chosen if chosen and chosen.is_active and settings_for(outlet).customer_prices else None
+
+
+def sale_price_list(sale):
+    """The list a receipt was priced from (kept on its cart), so a swap later stays at the buyer's own prices."""
+    used = next((line.get("price_list") for line in sale.cart or [] if line.get("price_list")), None)
+    return PriceList.objects.filter(store=sale.store, pk=used).first() if used else None
+
+
+def _clean_cart(store, lines, price_list=None):
     """Each line names a product without sizes, or one size (``variant``) of a product: a product that has
-    sizes is never sold from itself, the register must name which size leaves the shelf."""
+    sizes is never sold from itself, the register must name which size leaves the shelf. ``price_list`` replaces the
+    shelf price of the items it prices."""
     cart = []
     for line in lines:
         product, variant = line.get("product"), line.get("variant")
@@ -619,7 +638,8 @@ def _clean_cart(store, lines):
             raise PosError("Jumlah tidak dikenali.") from exc
         if qty <= 0 or qty != qty.to_integral_value():
             raise PosError(f"Jumlah {name} harus bilangan bulat lebih dari nol.")
-        shelf = _money(variant.effective_price if variant else product.price)
+        own = list_price(price_list, product, variant)
+        shelf = _money(own if own is not None else variant.effective_price if variant else product.price)
         price = _money(line["unit_price"]) if line.get("unit_price") not in (None, "") else shelf
         discount = _money(line.get("discount"))
         if price < 0 or discount < 0 or discount > qty * price:
@@ -696,7 +716,7 @@ def _next_number(register, today):
     return f"{prefix}{(int(last.number.rsplit('-', 1)[1]) if last else 0) + 1:04d}"
 
 
-def find_customers(store, text, limit=6):
+def find_customers(store, text, limit=6, outlet=None):
     """Customers a cashier may mean: a part of the name, or at least four digits of the phone number in any spelling.
     Only the end of a number is shown: the register helps to recognise a buyer, it is no customer list."""
     text = (text or "").strip()
@@ -704,12 +724,16 @@ def find_customers(store, text, limit=6):
     if len(text) < 3:
         return []
     digits = "0" + digits[2:] if digits.startswith("62") else digits
-    found = []
+    found, lists = [], {}
+    if outlet is not None and settings_for(outlet).customer_prices:
+        lists = dict(PriceList.objects.filter(store=store, is_active=True).values_list("pk", "name"))
     rows = Customer.objects.filter(store=store).exclude(status=Customer.STATUS_BLOCKED).order_by("name", "pk")
-    for pk, name, company, phone in rows.values_list("pk", "name", "company_name", "phone").iterator():
+    for pk, name, company, phone, price_list in rows.values_list("pk", "name", "company_name", "phone",
+            "price_list_id").iterator():
         key, label = customer_match.phone_key(phone), customer_match.text_key(f"{name} {company}")
         if (words and all(word in label for word in words)) or (len(digits) >= 4 and digits in key):
-            found.append({"id": str(pk), "name": name, "company": company, "phone": f"•••• {key[-4:]}" if key else ""})
+            found.append({"id": str(pk), "name": name, "company": company, "phone": f"•••• {key[-4:]}" if key else "",
+                "list": lists.get(price_list, "")})
             if len(found) == limit:
                 break
     return found
@@ -755,7 +779,8 @@ def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", tic
     if not permissions.can(cashier, store, "pos.sell"):
         raise PosError("Anda tidak punya hak menjual di kasir.")
     outlet, today = register.outlet, timezone.localdate()
-    cart = _clean_cart(store, lines)
+    price_list = price_list_for(outlet, customer)          # only a customer picked by name, never a number typed
+    cart = _clean_cart(store, lines, price_list)
     ticket_discount = _money(ticket_discount)
     _check_authority(store, cashier, cart, ticket_discount, settings_for(outlet).max_discount_pct)
     figures = quote(store, outlet, cart, ticket_discount)
@@ -777,7 +802,8 @@ def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", tic
             change=change, idem_key=idem_key, token=secrets.token_urlsafe(18), discount=ticket_discount,
             cart=[{"name": line["name"], "sku": line["sku"], "qty": int(line["qty"]),
                 "price": str(line["unit_price"]), "discount": str(line["discount"]),
-                "total": str(line["qty"] * line["unit_price"] - line["discount"])} for line in cart])
+                "total": str(line["qty"] * line["unit_price"] - line["discount"]),
+                **({"price_list": price_list.pk} if price_list else {})} for line in cart])
         for tender in cleaned:
             applied = tender["amount"]
             if tender["method"] == PosTender.CASH and change:
@@ -798,5 +824,6 @@ def sell(register, *, cashier, lines, tenders, customer=None, buyer_name="", tic
     OrderStatusEvent.objects.create(order_id=invoice.order_id, status="completed",
         note=f"Diserahkan di kasir {register.code} · struk {sale.number}")
     invoice.order.status = "completed"
-    audit_log(store, cashier, "pos.sale", sale, struk=sale.number, total=payable, register=register.code)
+    audit_log(store, cashier, "pos.sale", sale, struk=sale.number, total=payable, register=register.code,
+        **({"daftar_harga": price_list.name, "pelanggan": customer.name} if price_list else {}))
     return sale

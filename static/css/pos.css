@@ -69,6 +69,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-buyers{display:grid;gap:4px;max-height:190px;overflow:auto;border:var(--line);border-radius:12px;padding:6px}
 .pos-buyers button{display:flex;justify-content:space-between;gap:12px;border:0;border-radius:8px;background:none;padding:10px;color:var(--ink);cursor:pointer;text-align:left}
 .pos-buyers button:hover,.pos-buyers button:focus-visible{background:var(--nested)}.pos-buyers span{color:var(--muted);font-size:13px}
+.pos-cart-buyer{margin:0 16px 8px;padding:6px 12px;border-radius:10px;background:var(--nested);font-size:13px;font-weight:600}
 .pos-picked{display:flex;justify-content:space-between;align-items:center;background:var(--nested);border-radius:12px;padding:8px 14px;font-size:13px;font-weight:600}
 .pos-quick{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .pos-quick button{border:var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;color:var(--primary);cursor:pointer}

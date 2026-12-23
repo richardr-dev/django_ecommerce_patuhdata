@@ -22,6 +22,8 @@ class PosOutletSettings(models.Model):
     # A cashier may discount up to this share of a line or receipt; more needs pos.discount_override.
     max_discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=10,
         verbose_name="Batas diskon kasir (%)")
+    # Off: everyone pays the shelf price. On: a registered customer picked at payment pays their price list.
+    customer_prices = models.BooleanField(default=False, verbose_name="Pakai daftar harga pelanggan")
     receipt_header = models.CharField(max_length=200, blank=True, verbose_name="Kepala struk")
     receipt_footer = models.CharField(max_length=200, blank=True, verbose_name="Kaki struk")
 

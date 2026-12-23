@@ -14,6 +14,10 @@
   function toast(text) { var t = $("toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(function () { t.hidden = true; }, 3200); }
   function money(el) { el.addEventListener("input", function () { var n = digits(el.value); el.value = n ? n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") : ""; }); }
 
+  /* A picked customer's own prices (outlet setting "Pakai daftar harga pelanggan"), else the shelf price. */
+  var BUYERS = "/books/pos/" + setup.register + "/pelanggan/", ownPrices = {};
+  function priceOf(x) { var own = ownPrices[x.id]; return own === undefined ? (x.shelf === undefined ? x.price : x.shelf) : own; }
+
   /* ---- catalog ---- */
   function categories() {
     var seen = {}, list = [];
@@ -40,7 +44,7 @@
     found.slice(0, 240).forEach(function (p) {
       var b = document.createElement("button"); b.type = "button"; b.className = "pos-item" + (p.stock === 0 ? " out" : "");
       var stock = p.stock === null ? "" : '<span class="' + (p.stock <= 3 ? "low" : "") + '">stok ' + p.stock + "</span>";
-      b.innerHTML = "<b>" + esc(p.name) + "</b>" + (p.variant ? '<em class="pos-size">' + esc(p.variant) + "</em>" : "") + '<small><span>' + esc(p.sku) + "</span>" + stock + '</small><span class="price">' + rp(p.price) + "</span>";
+      b.innerHTML = "<b>" + esc(p.name) + "</b>" + (p.variant ? '<em class="pos-size">' + esc(p.variant) + "</em>" : "") + '<small><span>' + esc(p.sku) + "</span>" + stock + '</small><span class="price">' + rp(priceOf(p)) + "</span>";
       b.addEventListener("click", function () { add(p); });
       grid.appendChild(b);
     });
@@ -50,7 +54,7 @@
     var want = (line ? line.qty : 0) + 1;
     var label = p.variant ? p.name + " / " + p.variant : p.name;
     if (p.stock !== null && want > p.stock) { toast("Stok " + label + " di outlet ini tinggal " + p.stock + "."); return; }
-    if (line) line.qty = want; else cart.push({id: p.id, name: label, sku: p.sku, price: p.price, qty: 1, discount: 0, stock: p.stock});
+    if (line) line.qty = want; else cart.push({id: p.id, name: label, sku: p.sku, shelf: p.price, price: priceOf(p), qty: 1, discount: 0, stock: p.stock});
     render();
   }
 
@@ -200,6 +204,9 @@
   }
   function openPay() {
     if (!cart.length) return;
+    payDialog.showModal(); startSheet();
+  }
+  function startSheet() {
     var f = figures(); $("due").textContent = rp(f.payable); $("pay-error").hidden = true;
     tenderInputs.forEach(function (el) { el.value = ""; }); $("ref").value = "";
     var quick = $("quick"); quick.innerHTML = "";
@@ -209,25 +216,37 @@
       b.addEventListener("click", function () { var cash = tenderInputs[0]; cash.value = n; cash.dispatchEvent(new Event("input")); payState(); });
       quick.appendChild(b);
     });
-    payDialog.showModal(); payState(); tenderInputs[0].focus();
+    payState(); tenderInputs[0].focus();
   }
   /* The buyer: type a name or a number, pick the customer found, or leave a new number and the server adds them. */
   var picked = null, lookup;
+  function choose(c) {
+    if (!c.list) { pick(c); return; }
+    // The customer has their own prices: they are on the screen before the money is counted, or the pick is refused.
+    fetch(BUYERS + "?harga=" + encodeURIComponent(c.id), {credentials: "same-origin"}).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (data) { ownPrices = data.prices; pick(c); }).catch(function () { toast("Harga khusus " + c.name + " tidak bisa dimuat. Coba lagi."); });
+  }
+  function reprice() {
+    var before = figures().payable;
+    cart.forEach(function (l) { l.price = priceOf(l); l.discount = Math.min(l.discount, l.qty * l.price); });
+    render(); draw(); if (payDialog.open && figures().payable !== before) startSheet();
+  }
   function pick(c) {
-    picked = c; $("buyer-list").hidden = true; $("buyer-picked").hidden = !c; $("phone-wrap").hidden = !!c;
-    if (c) { $("buyer").value = c.name; $("phone").value = ""; $("buyer-picked").firstChild.textContent = "Pelanggan terdaftar" + (c.phone ? " · " + c.phone : ""); }
+    picked = c; if (!c || !c.list) ownPrices = {};
+    $("cart-buyer").hidden = !c; $("cart-buyer").textContent = c ? c.name + (c.list ? " · harga " + c.list : "") : ""; reprice(); $("buyer-list").hidden = true; $("buyer-picked").hidden = !c; $("phone-wrap").hidden = !!c;
+    if (c) { $("buyer").value = c.name; $("phone").value = ""; $("buyer-picked").firstChild.textContent = "Pelanggan terdaftar" + (c.phone ? " · " + c.phone : "") + (c.list ? " · harga " + c.list : ""); }
   }
   function findBuyer(text) {
     clearTimeout(lookup); $("buyer-list").hidden = true;
     if (text.trim().length < 3 || !online) return;
     lookup = setTimeout(function () {
-      fetch("/books/pos/" + setup.register + "/pelanggan/?q=" + encodeURIComponent(text), {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (data) {
+      fetch(BUYERS + "?q=" + encodeURIComponent(text), {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (data) {
         if (picked || (text !== $("buyer").value && text !== $("phone").value)) return;      // typed on meanwhile
         var box = $("buyer-list"); box.innerHTML = ""; box.hidden = !data.customers.length;
         data.customers.forEach(function (c) {
           var b = document.createElement("button"); b.type = "button";
-          b.innerHTML = "<b>" + esc(c.name) + "</b><span>" + esc([c.company, c.phone].filter(Boolean).join(" · ")) + "</span>";
-          b.addEventListener("click", function () { pick(c); }); box.appendChild(b);
+          b.innerHTML = "<b>" + esc(c.name) + "</b><span>" + esc([c.company, c.phone, c.list].filter(Boolean).join(" · ")) + "</span>";
+          b.addEventListener("click", function () { choose(c); }); box.appendChild(b);
         });
       }).catch(function () { /* no connection: the name and number typed still go with the receipt */ });
     }, 250);
@@ -294,7 +313,7 @@
     var found = exact.length ? exact : matches();
     if (found.length === 1) { add(found[0]); q.value = ""; draw(); } else if (!found.length) toast("Produk tidak ditemukan: " + q.value);
   });
-  $("clear").addEventListener("click", function () { cart = []; render(); });
+  $("clear").addEventListener("click", function () { cart = []; $("buyer").value = ""; $("phone").value = ""; pick(null); });
   $("pay").addEventListener("click", openPay);
   $("pay-form").addEventListener("submit", function (e) { e.preventDefault(); if (!$("finish").disabled) finish(); });
   $("done-next").addEventListener("click", reset);

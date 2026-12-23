@@ -7,7 +7,7 @@ server fills a missing due date from ``due_date_for``. Mitra prices are a separa
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from apps.catalog.models import PriceList, PriceListItem
+from apps.catalog.models import PriceList, PriceListItem, Product, ProductVariant
 
 
 def list_price(price_list, product, variant=None):
@@ -28,6 +28,25 @@ def list_price(price_list, product, variant=None):
         return (Decimal(base) * (Decimal(100) - price_list.discount_percent) / Decimal(100)).quantize(
             Decimal(1), rounding=ROUND_HALF_UP)
     return None
+
+
+def list_prices(price_list):
+    """``{"<product pk>" or "v<variant pk>": price}`` for every active item the list prices: ``list_price`` for the
+    whole catalog in three queries (the register shows it before the sale is made)."""
+    rows = {(p, v): price for p, v, price in PriceListItem.objects.filter(price_list=price_list).values_list(
+        "product_id", "variant_id", "price")}
+    share = Decimal(100) - price_list.discount_percent
+    def of(product_id, variant_id, retail):
+        own = rows.get((product_id, variant_id), rows.get((product_id, None)))
+        if own is not None or not price_list.discount_percent:
+            return own
+        return (Decimal(retail) * share / Decimal(100)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    found = {str(pk): of(pk, None, price) for pk, price in Product.objects.filter(
+        store=price_list.store_id, is_active=True).values_list("pk", "price")}
+    found.update({f"v{pk}": of(product, pk, price if price is not None else retail) for pk, product, price, retail in
+        ProductVariant.objects.filter(product__store=price_list.store_id, product__is_active=True, is_active=True
+            ).values_list("pk", "product_id", "price", "product__price")})
+    return {key: price for key, price in found.items() if price is not None}
 
 
 def customer_price(customer, product, variant=None):

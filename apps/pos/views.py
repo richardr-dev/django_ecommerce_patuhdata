@@ -34,6 +34,7 @@ from apps.shops.auth import sign_out
 from apps.shops.currency import angka
 from apps.shops.models import Customer
 from apps.shops.permissions import roles
+from apps.tax.pricing import list_prices
 from apps.tax.services import tax_profile
 
 from . import services as pos
@@ -156,7 +157,7 @@ def merchant_pos_settings(request, outlet_id):
         pos.update_settings(outlet, prices_include_tax=request.POST.get("prices_include_tax") == "1",
             rounding_step=request.POST.get("rounding_step"), max_discount_pct=request.POST.get("max_discount_pct"),
             receipt_header=request.POST.get("receipt_header", ""), receipt_footer=request.POST.get("receipt_footer", ""),
-            actor=request.user)
+            customer_prices=request.POST.get("customer_prices") == "1", actor=request.user)
     except pos.PosError as error:
         messages.error(request, str(error))
     else:
@@ -287,11 +288,19 @@ def _whatsapp_link(request, sale):
 
 @login_required(login_url=LOGIN)
 def merchant_pos_customers(request, register_id):
-    """JSON for the payment sheet: customers matching what the cashier typed."""
+    """JSON for the payment sheet: customers matching what the cashier typed, or with ``?harga=<customer>`` what that
+    customer pays per item when the outlet uses customer price lists."""
     store = _staff_store(request)
     _require_roles(request, store, SELL_ROLES)
-    _register(request, store, register_id)
-    return JsonResponse({"customers": pos.find_customers(store, request.GET.get("q", ""))})
+    outlet = _register(request, store, register_id).outlet
+    if request.GET.get("harga"):
+        try:
+            customer = Customer.objects.filter(store=store, pk=request.GET["harga"]).first()
+        except ValidationError:
+            raise Http404 from None
+        price_list = pos.price_list_for(outlet, customer)
+        return JsonResponse({"prices": {k: float(v) for k, v in list_prices(price_list).items()} if price_list else {}})
+    return JsonResponse({"customers": pos.find_customers(store, request.GET.get("q", ""), outlet=outlet)})
 
 
 def pos_worker(request):
@@ -481,7 +490,11 @@ def merchant_pos_exchange(request, sale_id):
                 messages.success(request, f"Barang ditukar: struk {new.number}.")
             return redirect(reverse("merchant-pos-receipt", args=[new.pk]) + "?print=1")
     rows = [row for row in creditable(sale.invoice) if row["item"].product_id and row["item"].unit_factor == 1]
-    products = pos.catalog(store, register.outlet)
+    products, price_list = pos.catalog(store, register.outlet), pos.sale_price_list(sale)
+    if price_list:
+        prices = list_prices(price_list)
+        for entry in products:
+            entry["price"] = float(prices.get(str(entry["id"]), entry["price"]))
     for row in rows:
         same = [entry for entry in products if entry["name"] == row["item"].product.name
             and entry["sku"] != row["item"].sku and entry["variant"]]
