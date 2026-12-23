@@ -1587,7 +1587,8 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   its button (here and on Tutup buku) is hidden for a month already locked, since pressing it moved the lock back.
   Stok and pemeriksaan are as of today, said on the page. **Checks stay quick**: `stock_audit` asks one grouped query
   per kind (it asked one per item: 6.500 queries for 6.000 sizes) and `invoice_open_balance` prefetches payments and
-  credit notes; `QuickChecksTests` pins it. `booked_by_invoice` reads `payment_transactions.all()`: prefetch it.
+  credit notes; `QuickChecksTests` pins it. Beranda mentions an open last month from the 5th
+  (`todo.CLOSE_FROM`). Every sidebar page of the books has its `PAGE_HELP` text; a new link needs one (tested). `booked_by_invoice` reads `payment_transactions.all()`: prefetch it.
 - **Year-end closing** (`accounting/closing.py`): `close_year` posts one `("year_close", year)` entry on
   31 Dec that zeroes revenue and expense into Laba ditahan 3300 and locks the books through that day;
   years close in order, never the current year, and only an admin reopens the newest one (the entry is

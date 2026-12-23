@@ -12,9 +12,12 @@ from test_sales_docs import Base
 from apps.accounting import month_close
 from apps.accounting.bank import bank_accounts
 from apps.accounting.ledger import locked_through
-from apps.accounting.models import BankStatementLine, Bill, Supplier
+from apps.accounting.models import BankStatementLine, Bill, JournalEntry, LedgerLock, Supplier
+from apps.accounting.todo import todo_items
 from apps.catalog.models import Product, ProductVariant
+from apps.orders.page_help import PAGE_HELP
 from apps.orders.stock import stock_audit
+from apps.orders.templatetags.merchant_nav import NAV
 from apps.shops.models import StoreStaff
 
 
@@ -69,6 +72,27 @@ class MonthCloseTests(Base):
         for name in ("merchant-month-close", "merchant-year-close"):
             page = self.client.get(reverse(name), {"month": f"{earlier:%Y-%m}"})
             self.assertNotContains(page, 'name="locked_through"')
+
+    def test_home_mentions_an_open_last_month_from_the_fifth_until_it_is_locked(self):
+        def shown(today):
+            return any("bulan belum ditutup" in item["label"] for item in todo_items(self.store, today, self.owner))
+        after = self.last + timedelta(days=1)
+        self.assertFalse(shown(after.replace(day=10)))                   # nothing was recorded that month
+        invoice = self.invoice(kabel=1)
+        JournalEntry.objects.filter(source_type="invoice", source_id=str(invoice.pk)).update(date=self.last)
+        self.assertFalse(shown(after.replace(day=4)))
+        self.assertTrue(shown(after.replace(day=5)))
+        LedgerLock.objects.create(store=self.store, locked_through=self.last, locked_by=self.owner)
+        self.assertFalse(shown(after.replace(day=10)))
+
+    def test_every_page_of_the_books_has_help(self):
+        # The online shop's own pages are switched off; the short list below needs no words.
+        skip = {"Toko online", "Promosi"}
+        plain = {"Rekap produksi", "Saldo pembayaran Patuhdata", "Stok per channel", "Pembeli marketplace", "Pembayaran",
+            "Pengiriman", "WhatsApp", "Integrasi", "API", "Pelacakan & pixel", "Jadwal & pre-order", "Broadcast"}
+        missing = [link.label for _title, groups in NAV for group in groups if group.label not in skip
+            for link in group.links if link.label not in PAGE_HELP and link.label not in plain]
+        self.assertEqual(missing, [])
 
     def test_a_running_month_cannot_be_locked_and_a_reader_gets_no_button(self):
         page = self.client.get(self.url, {"month": f"{self.today:%Y-%m}"})

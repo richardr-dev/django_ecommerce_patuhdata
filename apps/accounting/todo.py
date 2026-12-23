@@ -4,8 +4,11 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.urls import reverse
+from django.utils.formats import date_format
 
 from .models import BankStatementLine, FixedAsset
+
+CLOSE_FROM = 5      # day of the month from which an open last month is mentioned
 
 
 def depreciation_due(store, today):
@@ -106,6 +109,14 @@ def todo_items(store, today, user=None):
     if (today.day >= 5 and PayrollRun.objects.filter(store=store, period__lt=last_month).exists()
             and not PayrollRun.objects.filter(store=store, period=last_month).exclude(status="void").exists()):
         add(1, f"penggajian {last_month:%m/%Y} belum disusun", reverse("merchant-payroll"), "Susun →", "users", "warn")
+    # From the 5th: last month has entries and is still open. ``last_month`` is its first day.
+    from .ledger import locked_through
+    from .models import JournalEntry
+    lock, month_end = locked_through(store), today.replace(day=1) - timedelta(days=1)
+    if (today.day >= CLOSE_FROM and not (lock and lock >= month_end)
+            and JournalEntry.objects.filter(store=store, date__range=(last_month, month_end)).exists()):
+        add(1, f"bulan belum ditutup ({date_format(last_month, 'F Y')})", reverse("merchant-month-close"),
+            "Tutup bulan →", "lock")
     due = depreciation_due(store, today)
     if due:
         add(1, f"penyusutan aset belum dicatat (Rp{due:,.0f})".replace(",", "."),
