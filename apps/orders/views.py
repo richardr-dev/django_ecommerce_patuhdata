@@ -1564,6 +1564,32 @@ def merchant_returns(request):
 
 
 @login_required(login_url="/login/")
+def merchant_return_photo(request, return_id):
+    """The photo of a returned item, for the company's own team only."""
+    import mimetypes
+
+    from django.core.files.storage import default_storage
+    from django.http import FileResponse
+    store = _staff_store(request)
+    _require_roles(request, store, RETURN_ROLES)
+    ret = get_object_or_404(ReturnRequest, pk=return_id, order__store=store)
+    if not ret.photo:
+        raise Http404
+    try:
+        file = ret.photo.open("rb")
+    except FileNotFoundError:      # uploaded before photos were private: still in the old folder
+        if not default_storage.exists(ret.photo.name):
+            raise Http404 from None
+        file = default_storage.open(ret.photo.name, "rb")
+    kind = mimetypes.guess_type(ret.photo.name)[0]
+    reply = FileResponse(file, content_type=kind if kind in {"image/png", "image/jpeg", "image/webp"}
+        else "application/octet-stream")
+    reply["Cache-Control"] = "private, no-store"
+    reply["X-Content-Type-Options"] = "nosniff"
+    return reply
+
+
+@login_required(login_url="/login/")
 def merchant_return_detail(request, return_id):
     """Merchant-side return/exchange detail with status transition actions."""
     store = _staff_store(request)

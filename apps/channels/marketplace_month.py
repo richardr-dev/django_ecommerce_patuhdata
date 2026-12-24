@@ -40,7 +40,7 @@ def shop_month(store, channel, start, end, row, locked):
     unmapped = UnmappedSku.objects.filter(channel=channel, resolved=False).count()
     last = ImportBatch.objects.filter(channel=channel).order_by("-imported_at").first()
     row = row or marketplace_tax._blank(channel)
-    import_url = reverse("merchant-import") + f"?platform={channel.platform}"
+    import_url = reverse("merchant-import") + f"?platform={channel.platform}&toko={channel.pk}"
     steps = [
         _step("orders", "Impor pesanan",
             "ok" if order_count else "todo",

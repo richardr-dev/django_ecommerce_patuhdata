@@ -2,8 +2,10 @@ import uuid
 from decimal import Decimal
 
 from django.db import models, transaction
+from django.utils.deconstruct import deconstructible
 
 from apps.catalog.models import Product, ProductVariant
+from apps.catalog.private_files import private_storage_callable
 from apps.shops.currency import angka
 from apps.shops.models import Store
 
@@ -701,6 +703,14 @@ class ShipmentTrackingEvent(models.Model):
             name="unique_order_tracking_event")]
 
 
+@deconstructible
+class ReturnPhotoPath:
+    """returns/<store>/<random>/<file name>, in the private storage."""
+    def __call__(self, instance, filename):
+        safe = "".join(c for c in filename if c.isalnum() or c in "._- ")[-100:] or "foto"
+        return f"returns/{instance.order.store.slug}/{uuid.uuid4().hex}/{safe}"
+
+
 class ReturnRequest(models.Model):
     """Full enterprise return/exchange workflow with photo evidence and tracking."""
     STATUS = [
@@ -739,7 +749,9 @@ class ReturnRequest(models.Model):
     replacement_variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.PROTECT,
         related_name="return_replacements", null=True, blank=True)
     # Photo evidence (required before processing); FileField avoids Pillow dependency
-    photo = models.FileField(upload_to="returns/photos/%Y/%m/", null=True, blank=True)
+    # Private: it may show a parcel label with the buyer's address (``merchant-return-photo`` streams it).
+    photo = models.FileField(upload_to=ReturnPhotoPath(), storage=private_storage_callable, max_length=300,
+        null=True, blank=True)
     # Return shipment tracking
     return_tracking_number = models.CharField(max_length=100, blank=True)
     return_courier = models.CharField(max_length=60, blank=True)

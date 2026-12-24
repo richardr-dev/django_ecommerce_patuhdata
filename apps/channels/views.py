@@ -30,9 +30,12 @@ from .models import ChannelBuyer, ImportBatch, SalesChannel
 from .services import (
     CSV_COLUMNS,
     ChannelImportError,
+    ShopNotChosen,
+    channel_for_import,
     get_or_create_channel,
     import_orders,
     match_listings,
+    shops_on,
 )
 
 logger = logging.getLogger(__name__)
@@ -344,8 +347,15 @@ def merchant_import(request):
     if request.method == "POST" and selected:
         form = OrdersImportForm(request.POST, request.FILES)
         uploads = request.FILES.getlist("file")
+        channel, shop_error = None, ""
+        try:
+            channel = channel_for_import(store, platform, request.POST.get("shop", ""))
+        except ShopNotChosen as error:
+            shop_error = str(error)
         if len(uploads) > 20:
             form.add_error("file", "Maksimal 20 file sekaligus.")
+        elif shop_error:
+            form.add_error(None, shop_error)
         elif form.is_valid():
             uploads = uploads or [form.cleaned_data["file"]]
             soft = request.POST.get("soft") == "1"
@@ -385,8 +395,9 @@ def merchant_import(request):
                         summary.setdefault("errors", []).append(f"{upload.name}: file tidak dapat dibaca: {error}")
                     continue
                 parsed.append((upload, orders, skipped))
-            if sum(len(orders) for _u, orders, _s in parsed) > order_jobs.DIRECT_LIMIT:
+            if parsed and channel is None:
                 channel = get_or_create_channel(store, platform, name=f"Toko {selected['label']}")
+            if sum(len(orders) for _u, orders, _s in parsed) > order_jobs.DIRECT_LIMIT:
                 options = {"soft": soft, "category": category, "finished_only": platform != "manual",
                     "include_cancelled": True, "states": sorted(states) if states is not None else None,
                     "show_in_orders": show_in_orders, "status_map": status_map, "replace_sheet": replace_sheet}
@@ -396,7 +407,6 @@ def merchant_import(request):
                     messages.error(request, error)
                 return redirect(reverse("merchant-import-jobs") + "?" + "&".join(f"id={job.pk}" for job in jobs))
             for upload, orders, skipped in parsed:
-                channel = get_or_create_channel(store, platform, name=f"Toko {selected['label']}")
                 one = import_orders(channel, orders, soft=soft,
                     file_name=upload.name, imported_by=request.user, skipped=skipped,
                     category=category, finished_only=platform != "manual",
@@ -462,6 +472,7 @@ def merchant_import(request):
         chosen_category=request.POST.get("category") if request.method == "POST" else pref.category,
         chosen_soft=(request.POST.get("soft") == "1") if request.method == "POST" else pref.soft,
         chosen_show=(request.POST.get("show_in_orders", "1") == "1") if request.method == "POST" else pref.show_in_orders,
+        shops=shops_on(store, platform) if selected else [], chosen_shop=request.POST.get("shop") or request.GET.get("toko", ""),
         platform=platform, selected=selected, sheet_sales=_sheet_sales(store, platform),
         chosen_replace=(request.POST.get("replace_sheet") == "1") if request.method == "POST" else True,
         form=form, summary=summary,
@@ -531,7 +542,12 @@ def merchant_import_statuses(request):
         orders += found
         skipped += unpaid
     mapping = {**status_choice.saved(request.user, store, platform), **status_choice.from_post(request.POST, platform)}
-    report = None
+    report, channel = None, None
+    try:
+        channel = channel_for_import(store, platform, request.POST.get("shop", ""))
+    except ShopNotChosen as error:      # what is new or already in depends on the shop
+        problems.append(str(error))
+        orders = []
     if orders:
         states = None
         if platform != "manual":
@@ -539,7 +555,7 @@ def merchant_import_statuses(request):
             states = {st for st in IMPORT_STATES if st in chosen}
         report = import_check.check(store, platform, orders, states=states,
             status_map=mapping if platform != "manual" else None, soft=request.POST.get("soft") == "1",
-            skipped=skipped)
+            skipped=skipped, channel=channel)
     from apps.tax.invoice_batch import catalog_codes
     return render(request, "merchant/_import_status_map.html", {
         "rows": status_choice.table(platform, texts, mapping) if platform != "manual" else [],

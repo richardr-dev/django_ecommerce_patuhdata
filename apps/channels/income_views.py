@@ -14,6 +14,7 @@ from .parsers.income import parse_income
 from .services import ChannelImportError
 
 INCOME_ROLES = roles("channels.income")
+TIME_LIMIT = 40      # seconds of booking per upload: the server ends a request at 60
 
 
 class IncomeUploadForm(forms.Form):
@@ -53,12 +54,12 @@ def merchant_income_import(request):
         channel, upload = form.cleaned_data["channel"], form.cleaned_data["file"]
         try:
             rows = parse_income(upload, upload.name)
-            summary = import_income(channel, rows, actor=request.user,
+            summary = import_income(channel, rows, actor=request.user, seconds=TIME_LIMIT,
                 default_release=form.cleaned_data["release_date"],
                 bank_account=form.cleaned_data["bank_account"] or channel.payout_bank_account)
             AuditLog.objects.create(store=store, actor=request.user, action="channel.income_imported",
                 object_type="SalesChannel", object_id=str(channel.id),
-                details={"orders": summary["orders"], "payouts": summary["payouts"],
+                details={"file": upload.name[:200], "orders": summary["orders"], "payouts": summary["payouts"],
                     "errors": len(summary["errors"])})
             if summary["orders"]:
                 messages.success(request, f"{summary['orders']} pesanan dicocokkan dengan "

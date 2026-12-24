@@ -192,7 +192,8 @@ def apply_filters(qs, params, today=None):
 def apply_sort(qs, code):
     order = {"oldest": ("created_at",), "total_desc": ("-total", "-created_at"),
         "total_asc": ("total", "-created_at"), "due": ("invoice__due_date", "-created_at")}
-    return qs.order_by(*order.get(code, ("-created_at",)))
+    # Invoices of one day share their time: the id keeps them in place, so no row repeats or goes missing between pages.
+    return qs.order_by(*order.get(code, ("-created_at",)), "-pk")
 
 
 def apply_tab(qs, code):

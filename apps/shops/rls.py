@@ -59,6 +59,12 @@ MORE_TABLES = [
     ("settlements", "ConsignmentStock", "Stok di mitra"),
     ("channels", "SalesChannel", "Toko marketplace"), ("channels", "ImportBatch", "Impor pesanan"),
     ("channels", "ChannelBuyer", "Pembeli marketplace"),
+    ("channels", "OrderImportJob", "Antrean impor pesanan"), ("channels", "UnmappedSku", "SKU belum dikenal"),
+    ("channels", "MarketplaceFeeProfile", "Tarif marketplace perusahaan"),
+    ("channels", "MarketplaceCategoryFee", "Tarif marketplace per kategori"),
+    ("channels", "MarketplaceFlashSale", "Kampanye marketplace"),
+    ("accounting", "MarketplaceAdjustment", "Selisih & klaim marketplace"),
+    ("tax", "InvoiceBatchJob", "Antrean impor penjualan"),
     ("integrations", "IntegrationCredential", "Kunci integrasi"),
     ("integrations", "StorePaymentSettings", "Kunci pembayaran"),
     ("integrations", "StoreWhatsAppSettings", "Kunci WhatsApp")]
@@ -84,6 +90,7 @@ MORE_CHILDREN = [
     ("catalog", "VariantStock", "warehouse", "Stok varian per gudang"),
     ("catalog", "PriceListItem", "price_list", "Baris daftar harga"), ("catalog", "BundleItem", "bundle", "Isi paket produk"),
     ("orders", "StockDeficitCover", "deficit", "Penutup stok minus"),
+    ("orders", "ReturnRequest", "order", "Permintaan retur"),
     ("orders", "StockRequestLine", "request", "Baris permintaan stok"), ("orders", "StockLotMove", "lot", "Mutasi lot"),
     ("accounting", "PurchaseOrderLine", "po", "Baris pesanan pembelian"),
     ("accounting", "GoodsReceiptLine", "receipt", "Baris penerimaan barang"),
@@ -100,6 +107,7 @@ MORE_CHILDREN = [
     ("channels", "ChannelOrder", "channel", "Pesanan marketplace"),
     ("channels", "ChannelOrderIncome", "channel_order", "Penghasilan per pesanan"),
     ("channels", "ChannelListing", "channel", "Produk di marketplace"),
+    ("channels", "MarketplaceFlashSaleItem", "flash_sale", "Produk kampanye marketplace"),
     ("channels", "ChannelSku", "channel", "Pemetaan SKU"), ("channels", "MarketplaceHold", "channel", "Stok ditahan marketplace")]
 CHILDREN += [row[:3] for row in MORE_CHILDREN]
 LABELS |= {name: label for _app, name, _parent, label in MORE_CHILDREN}

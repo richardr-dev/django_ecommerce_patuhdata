@@ -1,7 +1,9 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.http import Http404
 from django.urls import include, path, re_path
+from django.views.defaults import page_not_found
 
 from config.ratelimit import rate_limit
 
@@ -30,4 +32,6 @@ urlpatterns = [
     re_path(r"^merchant/(?P<rest>.*)$", legacy_merchant),
 ]
 if settings.DEBUG:
+    # Like docker/Caddyfile: the private folder is never served, only streamed by the pages that check who asks.
+    urlpatterns.append(re_path(r"^media/private/", page_not_found, {"exception": Http404()}))
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

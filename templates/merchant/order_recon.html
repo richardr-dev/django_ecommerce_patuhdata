@@ -27,20 +27,20 @@
   <div class="tile {% if counts.kurang or counts.batal %}warn{% endif %}"><small>Bisa diklaim / dicek</small><strong>{{ totals.short|rp }}</strong><span>{{ counts.kurang }} potongan lebih besar{% if counts.batal %} · {{ counts.batal }} cair untuk pesanan batal ({{ totals.on_cancelled|rp }}){% endif %}</span></div>
 </div>
 
-{% if rates.source == 'default' %}<p class="notice"><span>Potongan {{ channel.get_platform_display }} masih memakai <b>perkiraan awal</b>, jadi "seharusnya cair" belum tepat. Samakan dengan Seller Center, atau pakai tarif nyata 90 hari terakhir, di <a href="{% url 'merchant-margin-calculator' %}?mp={{ channel.platform }}">Kalkulator harga</a>.</span></p>{% endif %}
+{% if rates.source == 'default' %}<p class="notice"><span>Potongan {{ channel.get_platform_display }} <b>belum diisi</b>, jadi besar potongan belum bisa dicek. Yang tetap dicek: pesanan yang belum cair dan dana untuk pesanan batal. Isi tarif sesuai Seller Center, atau pakai tarif nyata 90 hari terakhir, di <a href="{% url 'merchant-margin-calculator' %}?mp={{ channel.platform }}">Kalkulator harga</a>.</span></p>{% endif %}
 
 <section class="panel">
   <header><div><h2>{% if status == 'masalah' %}Pesanan yang perlu dicek{% elif status %}{% for k, t in statuses.items %}{% if k == status %}{{ t }}{% endif %}{% endfor %}{% else %}Semua pesanan{% endif %}</h2>
-    <p>Seharusnya cair = dibayar pembeli − retur − potongan {{ rates.fee_pct|floatformat:"-2" }}%{% if rates.fixed_fee %} − {{ rates.fixed_fee|rp }} per pesanan{% endif %} dari nilai barang − ongkir pembeli − PPh 22 {{ rates.pph_pct|floatformat:"-2" }}%. Selisih di bawah {{ tolerance_min|rp }} atau {{ tolerance_pct }}% nilai barang dianggap cocok.</p></div></header>
+    <p>{% if rates.source != 'default' %}Seharusnya cair = dibayar pembeli − retur − potongan {{ rates.fee_pct|floatformat:"-2" }}%{% if rates.fixed_fee %} − {{ rates.fixed_fee|rp }} per pesanan{% endif %} dari nilai barang (memakai biaya admin per kategori bila diisi) − ongkir pembeli − PPh 22 {{ rates.pph_pct|floatformat:"-2" }}%. Selisih di bawah {{ tolerance_min|rp }} atau {{ tolerance_pct }}% nilai barang dianggap cocok.{% else %}Dana cair per pesanan, tanpa pembanding tarif.{% endif %}</p></div></header>
   {% if shown %}
   <div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Tanggal</th><th>Status</th><th class="num">Dibayar pembeli</th><th class="num">Retur</th><th class="num">Seharusnya cair</th><th class="num">Dana cair</th><th class="num">Selisih</th><th>Cair</th></tr></thead><tbody>
   {% for r in shown %}<tr>
     <td><a href="{% url 'merchant-order-detail' r.order.pk %}"><b>{{ r.number }}</b></a></td>
     <td>{{ r.placed|date:"d M Y" }}</td>
-    <td><span class="pill {% if r.status == 'batal' or r.status == 'kurang' or r.status == 'telat' %}pill-overdue{% elif r.status == 'belum' %}pill-open{% elif r.status == 'lebih' %}pill-info{% else %}pill-paid{% endif %}">{{ r.label }}</span></td>
+    <td><span class="pill {% if r.status == 'batal' or r.status == 'kurang' or r.status == 'telat' %}pill-overdue{% elif r.status == 'belum' or r.status == 'tarif' %}pill-open{% elif r.status == 'lebih' %}pill-info{% else %}pill-paid{% endif %}">{{ r.label }}</span></td>
     <td class="num">{{ r.paid|rp }}{% if r.shipping %}<br><small>ongkir {{ r.shipping|rp }}</small>{% endif %}</td>
     <td class="num">{% if r.returns %}({{ r.returns|rp }}){% else %}-{% endif %}</td>
-    <td class="num" data-tip="Potongan {{ r.expected_cut|rp }} · PPh 22 {{ r.expected_pph|rp }}">{{ r.expected|rp }}</td>
+    <td class="num" {% if r.checkable %}data-tip="Potongan {{ r.expected_cut|rp }} · PPh 22 {{ r.expected_pph|rp }}"{% endif %}>{% if r.expected is None %}-{% else %}{{ r.expected|rp }}{% endif %}</td>
     <td class="num">{% if r.released is None %}-{% else %}<span data-tip="Biaya {{ r.fees|rp }}{% if r.ads %} · iklan {{ r.ads|rp }}{% endif %} · PPh 22 {{ r.pph22|rp }}">{{ r.released|rp }}</span>{% endif %}</td>
     <td class="num {% if r.status == 'kurang' or r.status == 'batal' %}stock-minus{% endif %}">{% if r.gap is None %}-{% else %}{{ r.gap|signed_rp }}{% endif %}</td>
     <td>{% if r.released_on %}{{ r.released_on|date:"d M Y" }}<br><small>{{ r.days }} hari{% if r.reference %} · {{ r.reference }}{% endif %}</small>{% else %}<small>{{ r.days }} hari menunggu</small>{% endif %}</td>

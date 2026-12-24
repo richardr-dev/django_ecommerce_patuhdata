@@ -16,11 +16,11 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.accounting.ledger import post_pending_entries
-from apps.catalog.models import InventoryLevel, Product, Warehouse
+from apps.catalog.models import Category, InventoryLevel, Product, Warehouse
 from apps.channels import margin_guard, order_recon
 from apps.channels.adapters import MarketplaceOrder, OrderLine
 from apps.channels.income import import_income
-from apps.channels.models import SalesChannel
+from apps.channels.models import MarketplaceFeeProfile, SalesChannel
 from apps.channels.parsers.income import IncomeRow
 from apps.channels.services import import_order
 from apps.orders.models import Order
@@ -77,6 +77,29 @@ class OrderReconTests(TestCase):
     def test_by_release_date_only_released_orders_count(self):
         numbers = {r.number for r in self.build(basis="cair")["rows"]}
         self.assertEqual(numbers, {"S1", "S2", "S4"})
+
+    def test_without_a_fee_table_nothing_is_called_right_or_wrong(self):
+        """The built-in guess is not a rate: S1 and S2 "belum bisa dicek"; late and cancelled need no rate."""
+        MarketplaceFeeProfile.objects.all().delete()
+        data = self.build()
+        self.assertEqual({r.number: r.status for r in data["rows"]},
+            {"S1": "tarif", "S2": "tarif", "S3": "telat", "S4": "batal"})
+        self.assertEqual({r.gap for r in data["rows"] if r.status == "tarif"}, {None})
+        self.assertEqual(data["totals"]["short"], 0)
+        url = f"/books/marketplace/rekonsiliasi/{self.channel.pk}/pesanan/?month={self.today:%Y-%m}"
+        page = self.client.get(url)
+        self.assertContains(page, "Belum bisa dicek")
+        self.assertNotContains(page, ">Cocok<")
+        self.assertEqual(self.client.get(url + "&format=csv&status=tarif").status_code, 200)
+
+    def test_an_items_category_fee_is_used(self):
+        """Admin 10% in the table, 19% for the category Kopi: S2 (kept 20.000) is now as expected, S1 released more."""
+        kopi = Product.objects.get(sku="KOPI")
+        kopi.category = Category.objects.create(store=self.store, name="Kopi", slug="kopi")
+        kopi.save()
+        margin_guard.save_category_fees(self.store, "shopee", {kopi.category_id: "19"})
+        rows = {r.number: r for r in self.build()["rows"]}
+        self.assertEqual((rows["S2"].expected, rows["S2"].status, rows["S1"].status), (D(80500), "cocok", "lebih"))
 
     def test_the_page_and_the_csv(self):
         url = f"/books/marketplace/rekonsiliasi/{self.channel.pk}/pesanan/?month={self.today:%Y-%m}"

@@ -10,6 +10,8 @@ Statuses, worst first:
 - ``batal``: money released for an order cancelled or returned in full (or whose invoice was voided);
 - ``kurang``: released less than expected by more than the tolerance: the cut was higher than the table;
 - ``telat``: sold ``recon.LATE_DAYS`` or more days ago and nothing released yet;
+- ``tarif``: released, but the company has no fee table of its own and the partner set none, so the cut cannot be
+  checked: never called right or wrong from the built-in guess;
 - ``belum``: not released yet, still within the usual wait;
 - ``lebih``: released more than expected (a lower cut, a subsidy): fine, shown for completeness;
 - ``cocok``: within the tolerance.
@@ -30,7 +32,7 @@ HUNDRED = Decimal(100)
 TOLERANCE_MIN = Decimal(1000)      # rupiah: rounding, a Rp500 voucher… never a claim
 TOLERANCE_PCT = Decimal(3)         # % of the goods value: the table is an average, single orders vary
 STATUSES = {"batal": "Cair untuk pesanan batal", "kurang": "Potongan lebih besar", "telat": "Belum cair, lewat",
-    "belum": "Belum cair", "lebih": "Cair lebih besar", "cocok": "Cocok"}
+    "tarif": "Belum bisa dicek", "belum": "Belum cair", "lebih": "Cair lebih besar", "cocok": "Cocok"}
 ORDER = list(STATUSES)
 BASES = (("jual", "Terjual di periode"), ("cair", "Dana cair di periode"))
 
@@ -58,6 +60,7 @@ class Row:
     days: int = 0
     status: str = "cocok"
     cancelled: bool = False
+    checkable: bool = True        # False: no fee table to compare with
     breakdown: dict = field(default_factory=dict)
 
     @property
@@ -70,15 +73,17 @@ class Row:
 
     @property
     def expected(self):
-        """What should reach the seller: paid less returns, the cut and PPh 22."""
+        """What should reach the seller: paid less returns, the cut and PPh 22. None without a fee table."""
         if self.cancelled:
             return ZERO
+        if not self.checkable:
+            return None
         return _money(self.paid - self.returns - self.expected_cut - self.expected_pph)
 
     @property
     def gap(self):
         """Released − expected: negative means the marketplace kept more than the table says."""
-        return None if self.released is None else _money(self.released - self.expected)
+        return None if self.released is None or self.expected is None else _money(self.released - self.expected)
 
     @property
     def label(self):
@@ -100,9 +105,22 @@ def _returns(order_ids):
     return found
 
 
+def _fee_pct(rates, order, fees, categories):
+    """The cut (%) for one order: the table's, with the admin fee of each item's own category, weighed by value."""
+    if not fees:
+        return rates.fee_pct
+    from .margin_guard import for_product
+    lines = [(item.line_total or ZERO, item.product) for item in order.items.all()]
+    total = sum((value for value, _ in lines), ZERO)
+    if total <= 0:
+        return rates.fee_pct
+    return sum((value * (for_product(rates, product, fees, categories) if product else rates).fee_pct
+        for value, product in lines), ZERO) / total
+
+
 def build(channel, start, end, *, basis="jual", today=None):
     """``{"rows", "counts", "totals", "rates"}`` for one shop and period, worst status first, oldest first."""
-    from .margin_guard import rates_for
+    from .margin_guard import _store_categories, category_fees, rates_for
     today = today or timezone.localdate()
     basis = basis if basis in dict(BASES) else "jual"
     found = ChannelOrder.objects.filter(channel=channel).select_related("order", "order__invoice", "income")
@@ -110,21 +128,26 @@ def build(channel, start, end, *, basis="jual", today=None):
         found = found.filter(income__released_on__range=(start, end))
     else:
         found = found.filter(order__created_at__date__range=(start, end))
+    rates = rates_for(channel.store, channel.platform)
+    fees = category_fees(channel.store, channel.platform)
+    categories = _store_categories(channel.store) if fees else {}
+    if fees:
+        found = found.prefetch_related("order__items__product")
     found = list(found.filter(Q(income__isnull=False) | Q(order__invoice__isnull=False)).exclude(
         Q(income__isnull=True) & (Q(order__status__in=NOT_SALES) | Q(order__invoice__status="void"))))
-    rates = rates_for(channel.store, channel.platform)
     returns = _returns([co.order_id for co in found])
     rows = []
     for co in found:
         order = co.order
         invoice = getattr(order, "invoice", None)
         row = Row(channel_order=co, number=co.external_order_id, placed=timezone.localdate(order.created_at),
-            paid=order.total, shipping=order.shipping_cost or ZERO, returns=returns[order.pk])
+            paid=order.total, shipping=order.shipping_cost or ZERO, returns=returns[order.pk],
+            checkable=rates.source != "default")
         row.cancelled = order.status in NOT_SALES or (invoice is not None and invoice.status == "void") or (
             row.returns >= row.paid > 0)
         goods = max(row.goods, ZERO)
         if goods > 0:
-            row.expected_cut = _money(goods * rates.fee_pct / HUNDRED + rates.fixed_fee + row.shipping)
+            row.expected_cut = _money(goods * _fee_pct(rates, order, fees, categories) / HUNDRED + rates.fixed_fee + row.shipping)
             row.expected_pph = _money(goods * rates.pph_pct / HUNDRED)
         income = co.income if hasattr(co, "income") else None
         if income is not None:
@@ -139,6 +162,8 @@ def build(channel, start, end, *, basis="jual", today=None):
             row.status = "telat" if row.days >= LATE_DAYS else "belum"
         elif row.cancelled and row.released > TOLERANCE_MIN:
             row.status = "batal"
+        elif not row.checkable and not row.cancelled:
+            row.status = "tarif"
         elif row.gap < -_tolerance(row):
             row.status = "kurang"
         elif row.gap > _tolerance(row):

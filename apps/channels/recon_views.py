@@ -99,7 +99,7 @@ def _order_recon_csv(channel, data, rows):
         return "" if value is None else f"{value:.0f}"
     for r in rows:
         w.writerow([r.number, f"{r.placed:%d/%m/%Y}", r.label, n(r.paid), n(r.shipping), n(r.returns),
-            n(r.expected_cut), n(r.expected_pph), n(r.expected), n(r.released), n(r.gap), n(r.fees), n(r.ads),
+            n(r.expected_cut if r.checkable else None), n(r.expected_pph if r.checkable else None), n(r.expected), n(r.released), n(r.gap), n(r.fees), n(r.ads),
             n(r.pph22), f"{r.released_on:%d/%m/%Y}" if r.released_on else "", r.reference, r.days])
     return response
 

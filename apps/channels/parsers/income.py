@@ -86,6 +86,39 @@ def _classify(headers, used):
     return columns
 
 
+def _cell(row, index):
+    """The amount in a cell, zero when it is empty or missing."""
+    value = row[index] if index < len(row) else None
+    return Decimal(0) if _norm(value) in SKIPPABLE else _amount(value)
+
+
+def _charge_signs(rows, columns):
+    """``{column index: 1 or -1}``: the sign the file writes a deduction with (Shopee: minus; other reports: plus).
+    The most used sign of the column is the deduction, so the odd one out is a fee given back. A column with as many of
+    each follows the other columns; one with only plus figures is money given back when at least two other columns all
+    write their deductions with a minus."""
+    counts = {index: [0, 0] for index in columns}     # [positive, negative]
+    for row in rows:
+        for index in columns:
+            try:
+                value = _cell(row, index)
+            except ChannelImportError:
+                continue    # reported with its row number when the row is read
+            if value:
+                counts[index][value < 0] += 1
+    signs = {}
+    for index, (plus, minus) in counts.items():
+        others = [c for other, c in counts.items() if other != index and any(c)]
+        total = [sum(c[0] for c in others), sum(c[1] for c in others)]
+        if plus == minus:
+            signs[index] = 1 if total[0] > total[1] else -1
+        elif not minus and len(others) >= 2 and total[0] == 0:
+            signs[index] = -1
+        else:
+            signs[index] = 1 if plus > minus else -1
+    return signs
+
+
 def _date(value):
     if isinstance(value, datetime):
         return value.date()
@@ -124,6 +157,20 @@ def _header(rows):
     return None
 
 
+def _missing(sheets):
+    """Which needed column a refused file lacks."""
+    heads = [[_norm(cell) for cell in row] for rows in sheets for row in rows[:10]
+        if sum(cell not in (None, "") for cell in row) > 1]       # a title line is not a header
+    order = any(_find(head, ORDER_WORDS) is not None for head in heads)
+    net = any(_find(["" if any(word in cell for word in TAX_WORDS) else cell for cell in head], NET_WORDS) is not None
+        for head in heads)
+    if order and not net:
+        return "Kolom jumlah dana yang dicairkan (mis. Total Penghasilan) tidak ditemukan."
+    if net and not order:
+        return "Kolom nomor pesanan (mis. No. Pesanan) tidak ditemukan."
+    return "Kolom nomor pesanan dan jumlah dana yang dicairkan tidak ditemukan."
+
+
 def _control(rows):
     """The released total a summary sheet states (Shopee: "3. Total yang Dilepas"), else None."""
     for row in rows:
@@ -156,8 +203,7 @@ def parse_income(upload, name="income.xlsx"):
     sheets = _sheets(upload, name)
     found = next(((rows, header) for rows in sheets for header in [_header(rows)] if header), None)
     if found is None:
-        raise ChannelImportError("Kolom nomor pesanan dan jumlah dana yang dicairkan tidak "
-            "ditemukan. Pastikan ini laporan penghasilan / settlement dari marketplace.")
+        raise ChannelImportError(f"{_missing(sheets)} Pastikan ini laporan penghasilan / settlement dari marketplace.")
     rows, (start, headers, untaxed, order_col) = found
     control = next((total for other in sheets if other is not rows for total in [_control(other)]
         if total is not None), None)
@@ -167,6 +213,9 @@ def parse_income(upload, name="income.xlsx"):
     refund_col = _find(headers, REFUND_WORDS)
     credit_cols = {index for index, header in enumerate(headers) if any(word in header for word in SHIPPING_CREDIT_WORDS)}
     fee_cols = _classify(headers, {order_col, net_col, date_col, refund_col, level_col} | credit_cols)
+    orders = [row for row in rows[start + 1:] if _norm(row[order_col] if order_col < len(row) else "") not in SKIPPABLE
+        and not _norm(row[order_col]).startswith("total")]
+    signs = _charge_signs(orders, fee_cols)
     result = []
     for number, row in enumerate(rows[start + 1:], start=start + 2):
         order_id = str(row[order_col] if order_col < len(row) else "").strip()
@@ -178,10 +227,7 @@ def parse_income(upload, name="income.xlsx"):
             net = _amount(row[net_col] if net_col < len(row) else 0)
             fees = {}
             for index, category in fee_cols.items():
-                value = row[index] if index < len(row) else 0
-                if _norm(value) in SKIPPABLE:
-                    continue
-                fees[category] = fees.get(category, Decimal(0)) + abs(_amount(value))
+                fees[category] = fees.get(category, Decimal(0)) + signs[index] * _cell(row, index)
             credit = sum((abs(_amount(row[index])) for index in credit_cols if index < len(row)
                 and _norm(row[index]) not in SKIPPABLE), Decimal(0))
             if credit and fees.get("shipping_fee"):

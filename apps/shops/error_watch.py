@@ -14,6 +14,7 @@ STALE = {"process_outbox": timedelta(minutes=15), "run_books": timedelta(hours=1
 LOOP_NAMES = {"process_outbox": "Pekerja latar (impor, posting jurnal, email)",
     "run_books": "Pekerja pembukuan harian (run_books)"}
 MAX_IN_EMAIL = 20
+REFUSED = "error-alerts-refused"
 
 
 def stopped_loops(now=None, names=None):
@@ -54,12 +55,15 @@ def _loop_alert_due(name, now):
 def send_alerts(now=None, watch=None):
     """Email the partner what went wrong since the last email. ``watch`` names the loops to check (the caller's own
     is left out: it is running). Returns the number of error kinds and loops told."""
+    from django.core.cache import cache
     from django.core.mail import send_mail
     from django.urls import reverse
 
     from . import platform_log
     from .models import ErrorReport
     now = now or timezone.now()
+    if cache.get(REFUSED):
+        return 0
     recipients = _recipients()
     if not recipients:
         return 0
@@ -88,7 +92,11 @@ def send_alerts(now=None, watch=None):
         f"{name}: {len(fresh)} galat sistem" + (f", {len(down)} pekerja berhenti" if down else ""))
     body = ("Yang terjadi di sistem sejak email terakhir:\n\n" + "\n".join(lines)
         + f"\n\nRincian dan jejaknya di Konsol partner › Galat sistem:\n{url}\n\n{name}")
-    send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+    try:
+        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, recipients)
+    except Exception:       # the mail service refuses: try again in an hour, not every 5 minutes
+        cache.set(REFUSED, 1, timeout=3600)
+        raise
     ErrorReport.objects.filter(pk__in=[report.pk for report in fresh]).update(alerted_at=now)
     for key, label, _last, log_label in down:
         platform_log.log(None, "system.worker_stopped", "Pekerja", log_label, {"pekerja": [None, label]})

@@ -142,6 +142,39 @@ class BookingTests(Base):
         row = wallet.plan(self.channel, self.parsed())[0]
         self.assertEqual((row.kind, row.status), ("income", "done"))
 
+    def test_two_identical_transactions_are_two(self):
+        """Two ads top-ups of 10.000 on one day: a first file with one of them, then the full day with both."""
+        ads = [self.today.isoformat(), "Isi Saldo Iklan", "Iklan Shopee", "", "-10.000", "Selesai", ""]
+        wallet.ensure_wallet(self.channel)
+        self.channel.refresh_from_db()
+
+        def book(count):
+            rows = wallet.plan(self.channel, wallet.parse([HEADER, *[ads] * count]))
+            wallet.apply(self.channel, rows, bank_account=None)
+            return [r.status for r in rows]
+        self.assertEqual((book(1), book(2), book(2)), (["new"], ["done", "new"], ["done", "done"]))
+        self.assertEqual(_balance(self.store, "6410"), D(20000))
+
+    def test_a_second_settlement_of_an_order_is_booked_once_a_person_says_what_it_is(self):
+        """S1 releases 93.500, then 7.000 return shipping is taken back: the wallet holds 86.500."""
+        day = self.today.isoformat()
+        lines = [HEADER, [day, "Penghasilan dari Pesanan", "Dana pesanan", "S1", "93.500", "Selesai", ""],
+            [day, "Penghasilan dari Pesanan", "Ongkir retur", "S1", "-7.000", "Selesai", ""]]
+        account = wallet.ensure_wallet(self.channel)
+        self.channel.refresh_from_db()
+        extra = wallet.plan(self.channel, wallet.parse(lines))[1]
+        self.assertEqual((extra.kind, extra.status), ("other", "wait"))
+        self.assertIn("Penyelesaian lain", extra.note)
+        for expected in (["new", "new"], ["done", "done"]):
+            rows = wallet.plan(self.channel, wallet.parse(lines), choices={extra.key: "6130"})
+            self.assertEqual([r.status for r in rows], expected)
+            wallet.apply(self.channel, rows, bank_account=None)
+        self.assertEqual(_balance(self.store, account.account.code), D(86500))
+        alone = wallet.plan(self.channel, wallet.parse([HEADER, [day, "Penghasilan dari Pesanan", "x", "S1", "7.000",
+            "Selesai", ""]]))[0]
+        self.assertEqual(alone.status, "wait")
+        self.assertIn("tercatat cair 93.500", alone.note)
+
     def test_a_withdrawal_needs_a_bank(self):
         wallet.ensure_wallet(self.channel)
         rows = wallet.plan(self.channel, self.parsed())

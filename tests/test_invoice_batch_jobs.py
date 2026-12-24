@@ -28,6 +28,7 @@ class BatchJobTests(Base):
         batch.run_jobs(seconds=120)
         job.refresh_from_db()
         self.assertEqual((job.status, job.made, Invoice.objects.count()), ("done", 60, 60))
+        self.assertEqual(job.rows, "")                        # buyers' names and addresses are not kept
         self.assertContains(self.client.get(reverse("merchant-invoice-batch-job", args=[job.pk])), "Selesai")
 
     def test_a_run_out_of_time_goes_back_in_the_queue(self):
@@ -48,6 +49,7 @@ class BatchJobTests(Base):
         batch.run_jobs(seconds=120)
         job.refresh_from_db()
         self.assertEqual((job.status, job.made, Invoice.objects.count()), ("failed", 25, 25))
+        self.assertEqual(job.rows, "")
         self.assertIn("Stok", job.error)
         InventoryLevel.objects.filter(product=self.kabel).update(on_hand=100)
         plans = batch.parse_paste(self.store, rows(50))

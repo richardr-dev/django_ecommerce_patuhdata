@@ -1,0 +1,51 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Penjualan per outlet{% endblock %}
+{% block content %}{% with t=report.total %}
+<div class="pg-head">
+  <div><a class="pg-kicker" href="{% url 'merchant-pos' %}">Kasir (POS)</a><h1>Penjualan per outlet</h1>
+    <p>Penjualan kasir {{ start|date:"d M Y" }}{% if start != end %} sampai {{ end|date:"d M Y" }}{% endif %}, seperti yang dibayar pembeli (termasuk PPN bila ada).</p></div>
+  <div class="dp-actions"><a class="btn" data-no-soft href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&format=csv">{% icon "download" %} CSV</a></div>
+</div>
+
+<form class="toolbar no-print" method="get">
+  <nav class="seg">{% for code, text in presets %}<a href="?period={{ code }}" class="{% if preset == code %}on{% endif %}">{{ text }}</a>{% endfor %}</nav>
+  <label class="bb-range"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
+  <label class="bb-range"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
+  <button class="btn">Terapkan</button>
+</form>
+
+{% if not report.outlets %}<section class="panel"><div class="empty-box"><b>Belum ada register kasir.</b><span>Buat register untuk outlet Anda di <a href="{% url 'merchant-pos' %}">Kasir (POS)</a>.</span></div></section>{% else %}
+<div class="tiles">
+  <div class="tile accent"><span>Penjualan bersih</span><b>{{ t.net|rp }}</b><small>{% if t.change is not None %}{% if t.change >= 0 %}▲{% else %}▼{% endif %} {{ t.change|floatformat:"1"|cut:"-" }}% dari {{ report.before.0|date:"d M" }}–{{ report.before.1|date:"d M" }}{% else %}belum ada pembanding{% endif %}</small></div>
+  <div class="tile"><span>Struk</span><b>{{ t.count }}</b><small>rata-rata {{ t.average|rp }}{% if t.swaps %}, {{ t.swaps }} tukar barang{% endif %}</small></div>
+  <div class="tile"><span>Retur</span><b>{{ t.returned|rp }}</b><small>penjualan sebelum retur {{ t.sold|rp }}</small></div>
+  <div class="tile"><span>Diskon kasir</span><b>{{ t.discount|rp }}</b><small>{{ t.voids }} struk dibatalkan</small></div>
+</div>
+
+<section class="panel"><header><div><h2>Per outlet</h2><p>Penjualan bersih = penjualan dikurangi retur. Pembanding: {{ report.before.0|date:"d M Y" }} sampai {{ report.before.1|date:"d M Y" }}.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Outlet</th><th class="num">Struk</th><th class="num">Rata-rata</th><th class="num">Penjualan</th><th class="num">Retur</th><th class="num">Bersih</th><th class="num">Porsi</th><th class="num">Sebelumnya</th><th class="num">Perubahan</th>{% if can_analyse %}<th></th>{% endif %}</tr></thead><tbody>
+{% for r in report.outlets %}<tr><td><b>{{ r.name }}</b></td><td class="num">{{ r.count }}</td><td class="num">{{ r.average|rp }}</td><td class="num">{{ r.sold|rp }}</td><td class="num">{% if r.returned %}({{ r.returned|rp }}){% else %}-{% endif %}</td><td class="num"><b>{{ r.net|rp }}</b></td><td class="num">{{ r.share|floatformat:"0" }}%</td><td class="num">{{ r.before|rp }}</td><td class="num">{% if r.change is not None %}{% if r.change >= 0 %}▲{% else %}▼{% endif %} {{ r.change|floatformat:"1"|cut:"-" }}%{% else %}-{% endif %}</td>
+  {% if can_analyse %}<td class="actions"><a class="btn" href="{% url 'merchant-analysis-dashboard' %}?gudang={{ r.pk }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">Barang terlaris</a></td>{% endif %}</tr>{% endfor %}
+</tbody><tfoot><tr><th>Semua outlet</th><th class="num">{{ t.count }}</th><th class="num">{{ t.average|rp }}</th><th class="num">{{ t.sold|rp }}</th><th class="num">{% if t.returned %}({{ t.returned|rp }}){% else %}-{% endif %}</th><th class="num">{{ t.net|rp }}</th><th></th><th class="num">{{ t.before|rp }}</th><th></th>{% if can_analyse %}<th></th>{% endif %}</tr></tfoot></table></div></section>
+
+<section class="panel" id="kasir"><header><div><h2>Per kasir</h2><p>Yang perlu dilihat: diskon, harga khusus, struk dibatalkan dan kas kurang yang jauh lebih besar dari kasir lain.</p></div></header>
+{% if report.cashiers %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Kasir</th><th class="num">Struk</th><th class="num">Bersih</th><th class="num">Diskon</th><th class="num">Harga khusus</th><th class="num">Dibatalkan</th><th class="num">Kas kurang</th><th class="num">Kas lebih</th></tr></thead><tbody>
+{% for r in report.cashiers %}<tr><td><b>{{ r.name }}</b><small>{{ r.outlets|join:", " }}</small></td><td class="num">{{ r.count }}</td><td class="num"><b>{{ r.net|rp }}</b></td><td class="num">{% if r.discount %}{{ r.discount|rp }}{% else %}-{% endif %}</td><td class="num">{% if r.special_count %}{{ r.special|rp }}<small>{{ r.special_count }} struk</small>{% else %}-{% endif %}</td><td class="num">{% if r.voids %}{{ r.voided|rp }}<small>{{ r.voids }} struk</small>{% else %}-{% endif %}</td><td class="num">{% if r.short %}{{ r.short|rp }}{% else %}-{% endif %}</td><td class="num">{% if r.over %}{{ r.over|rp }}{% else %}-{% endif %}</td></tr>{% endfor %}
+</tbody><tfoot><tr><th>Jumlah</th><th class="num">{{ t.count }}</th><th class="num">{{ t.net|rp }}</th><th class="num">{{ t.discount|rp }}</th><th class="num">{{ t.special|rp }}</th><th class="num">{{ t.voided|rp }}</th><th class="num">{{ t.short|rp }}</th><th class="num">{{ t.over|rp }}</th></tr></tfoot></table></div>
+{% else %}<p class="dp-help" style="padding:20px">Belum ada penjualan kasir di periode ini.</p>{% endif %}</section>
+
+{% if report.special %}<section class="panel" id="harga-khusus"><header><div><h2>Struk dengan harga khusus</h2><p>Dijual dengan daftar harga pelanggan yang dipilih kasir. {% if t.special_count > report.special|length %}{{ report.special|length }} terbaru dari {{ t.special_count }}.{% endif %}</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Struk</th><th>Waktu</th><th>Outlet</th><th>Kasir</th><th>Pelanggan</th><th>Daftar harga</th><th class="num">Total</th></tr></thead><tbody>
+{% for s in report.special %}<tr><td><a data-no-soft href="{% url 'merchant-pos-receipt' s.pk %}">{{ s.number }}</a></td><td>{{ s.at|date:"d M Y H.i" }}</td><td>{{ s.outlet }}</td><td>{{ s.cashier }}</td><td>{{ s.customer }}</td><td>{{ s.list }}</td><td class="num">{{ s.total|rp }}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+
+{% if report.methods %}<section class="panel"><header><div><h2>Cara bayar</h2><p>Jumlahnya sama dengan penjualan sebelum retur.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>Cara bayar</th>{% for r in report.outlets %}<th class="num">{{ r.name }}</th>{% endfor %}<th class="num">Jumlah</th></tr></thead><tbody>
+{% for m in report.methods %}<tr><td>{{ m.label }}</td>{% for amount in m.cells %}<td class="num">{% if amount %}{{ amount|rp }}{% else %}-{% endif %}</td>{% endfor %}<td class="num"><b>{{ m.total|rp }}</b></td></tr>{% endfor %}
+</tbody><tfoot><tr><th>Jumlah</th>{% for r in report.outlets %}<th class="num">{{ r.sold|rp }}</th>{% endfor %}<th class="num">{{ t.sold|rp }}</th></tr></tfoot></table></div></section>{% endif %}
+
+{% if report.buckets %}<section class="panel"><header><div><h2>{% if report.monthly %}Per bulan{% else %}Per hari{% endif %}</h2><p>Penjualan bersih. Retur dihitung di hari returnya.</p></div></header>
+<div class="scroll-x"><table class="tbl"><thead><tr><th>{% if report.monthly %}Bulan{% else %}Tanggal{% endif %}</th>{% for r in report.outlets %}<th class="num">{{ r.name }}</th>{% endfor %}<th class="num">Jumlah</th></tr></thead><tbody>
+{% for b in report.buckets %}<tr><td>{% if report.monthly %}{{ b.day|date:"F Y" }}{% else %}{{ b.day|date:"D, d M Y" }}{% endif %}</td>{% for amount in b.cells %}<td class="num">{% if amount %}{{ amount|signed_rp }}{% else %}-{% endif %}</td>{% endfor %}<td class="num"><b>{{ b.net|signed_rp }}</b></td></tr>{% endfor %}
+</tbody><tfoot><tr><th>Jumlah</th>{% for r in report.outlets %}<th class="num">{{ r.net|signed_rp }}</th>{% endfor %}<th class="num">{{ t.net|signed_rp }}</th></tr></tfoot></table></div></section>{% endif %}
+{% endif %}{% endwith %}{% endblock %}

@@ -6,7 +6,9 @@ roles that manage the store. ``/kasir/`` is the outlet's own app: its own sign-i
 chrome at any step, so a tablet left open at the counter never shows the books. Both post to the same
 endpoints (``merchant_pos_open``, ``merchant_pos_sell``, ``merchant_pos_shift``), which is what keeps
 them one system rather than two."""
+import csv
 import json
+from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import quote
 
@@ -23,6 +25,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from apps.accounting import bank, idempotency
+from apps.accounting import reports as period_tools
 from apps.catalog.models import Product, ProductVariant, Warehouse
 from apps.integrations.whatsapp import msisdn
 from apps.orders.forms import MerchantLoginForm
@@ -32,6 +35,7 @@ from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.auth import sign_out
 from apps.shops.currency import angka
+from apps.shops.dates import parse_date
 from apps.shops.models import Customer
 from apps.shops.permissions import roles
 from apps.tax.pricing import list_prices
@@ -87,6 +91,50 @@ def merchant_pos(request):
         can_settings=permissions.can(request.user, store, "pos.settings"),
         can_shift=permissions.can(request.user, store, "pos.shift"),
         can_sell=permissions.can(request.user, store, "pos.sell")))
+
+
+REPORT_PRESETS = [("today", "Hari ini"), ("this_month", "Bulan ini"), ("last_month", "Bulan lalu"),
+    ("this_quarter", "Kuartal ini"), ("this_year", "Tahun ini")]
+
+
+@login_required(login_url=LOGIN)
+def merchant_pos_outlet_report(request):
+    """Penjualan per outlet: all outlets together, side by side, per cashier (``outlet_report.build``)."""
+    from . import outlet_report
+    store = _staff_store(request)
+    _require_roles(request, store, ADMIN_ROLES)
+    today = timezone.localdate()
+    preset = request.GET.get("period", "this_month")
+    start, end = parse_date(request.GET.get("start", "")), parse_date(request.GET.get("end", ""))
+    if start and end:
+        start, end, preset = min(start, end), max(start, end), "custom"
+        start = max(start, end - timedelta(days=366))
+    elif preset == "today":
+        start = end = today
+    else:
+        start, end, _label = period_tools.period(preset, today)
+        end = min(end, today)                    # a month still running is compared with as many days before it
+    report = outlet_report.build(store, request.user, start, end)
+    if request.GET.get("format") == "csv":
+        return _outlet_report_csv(report)
+    return render(request, "merchant/pos_outlet_report.html", _merchant_context(request, store, report=report,
+        presets=REPORT_PRESETS, preset=preset, start=start, end=end,
+        # The dashboard adds up every site, so a person limited to some of them gets no link to it.
+        can_analyse=sites.allowed(request.user, store) is None and permissions.can(request.user, store, "reports.view")))
+
+
+def _outlet_report_csv(report):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="penjualan-per-outlet-{report["start"]}-{report["end"]}.csv"')
+    writer = csv.writer(response)
+    writer.writerow(["Kelompok", "Nama", "Struk", "Tukar", "Penjualan", "Retur", "Bersih", "Rata-rata per struk", "Diskon",
+        "Struk harga khusus", "Nilai harga khusus", "Struk dibatalkan", "Nilai dibatalkan", "Kas kurang", "Kas lebih"])
+    for group, rows in (("Outlet", report["outlets"]), ("Kasir", report["cashiers"]), ("Jumlah", [report["total"]])):
+        for r in rows:
+            writer.writerow([group, r["name"], r["count"], r["swaps"], r["sold"], r["returned"], r["net"], r["average"],
+                r["discount"], r["special_count"], r["special"], r["voids"], r["voided"], r["short"], r["over"]])
+    return response
 
 
 def _cashier_context(request, store):

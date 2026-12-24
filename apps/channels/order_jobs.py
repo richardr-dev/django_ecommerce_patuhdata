@@ -102,8 +102,9 @@ def run_job(job, deadline=None):
             job.summary = summary
             job.save(update_fields=["position", "summary", "batch", "updated_at"])
     except Exception as error:  # noqa: BLE001 - the job stops with the reason shown; what was imported stays
-        job.status, job.error, job.finished_at = OrderImportJob.FAILED, str(error)[:1000], timezone.now()
-        job.save(update_fields=["status", "error", "finished_at", "updated_at"])
+        # The orders (buyers' names and addresses) are not kept: uploading the file again finishes the import.
+        job.status, job.error, job.finished_at, job.orders = OrderImportJob.FAILED, str(error)[:1000], timezone.now(), []
+        job.save(update_fields=["status", "error", "finished_at", "orders", "updated_at"])
         return job
     job.status, job.finished_at = OrderImportJob.DONE, timezone.now()
     job.orders = []   # the file's content is not kept once imported

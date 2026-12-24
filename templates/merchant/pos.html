@@ -1,6 +1,6 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Kasir (POS){% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Kasir (POS)</h1><p>Setiap register adalah satu laci kas dengan akun kasnya sendiri. Penjualan kasir langsung menjadi invoice, mengurangi stok outlet, dan masuk ke pembukuan.</p></div>
-  <div class="dp-actions">{% if can_settings %}{% for config in outlet_settings %}<button type="button" class="btn" data-open="settings-{{ config.outlet_id }}">{% icon "sliders" %} Pengaturan {{ config.outlet.name }}</button>{% endfor %}<button type="button" class="btn-primary" data-open="register-dialog">+ Register baru</button>{% endif %}</div></div>
+  <div class="dp-actions">{% if rows %}<a class="btn" href="{% url 'merchant-pos-outlet-report' %}">{% icon "bar-chart" %} Penjualan per outlet</a>{% endif %}{% if can_settings %}{% for config in outlet_settings %}<button type="button" class="btn" data-open="settings-{{ config.outlet_id }}">{% icon "sliders" %} Pengaturan {{ config.outlet.name }}</button>{% endfor %}<button type="button" class="btn-primary" data-open="register-dialog">+ Register baru</button>{% endif %}</div></div>
 {% if rows %}<div class="pos-registers">
 {% for row in rows %}<section class="panel pos-register">
   <header><div><small>{{ row.register.outlet.name }}</small><h2>{{ row.register.name }} <span class="pos-code">{{ row.register.code }}</span></h2></div>

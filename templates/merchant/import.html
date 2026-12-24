@@ -33,6 +33,10 @@
       </label></div>
 
       {% if saved_default %}<div class="notice info" style="margin-top:14px">{% icon "check-circle" %}<span>Pilihan di bawah memakai <b>bawaan Anda</b> yang tersimpan. Ubah untuk impor ini saja, atau centang “Simpan sebagai bawaan saya”.</span></div>{% endif %}
+      {% for error in form.non_field_errors %}<div class="notice" style="margin-top:14px">{% icon "alert" %}<span>{{ error }}</span></div>{% endfor %}
+      {% if shops|length > 1 %}<label class="field" style="margin-top:18px"><span>Toko pemilik file ini</span>
+        <select name="shop" required><option value="">Pilih toko…</option>{% for s in shops %}<option value="{{ s.pk }}"{% if s.pk|stringformat:"s" == chosen_shop %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        <small style="color:var(--ds-muted)">Perusahaan ini punya {{ shops|length }} toko {{ selected.label }}. Setiap file hanya untuk satu toko.</small></label>{% endif %}
       <label class="field" style="margin-top:18px"><span>Kategori penjualan</span>
         <select name="category" id="id_category">{% for code, label in categories %}<option value="{{ code }}"{% if code == chosen_category %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
         <small style="color:var(--ds-muted)">Untuk pengelompokan dan laporan di Invoice penjualan.</small></label>

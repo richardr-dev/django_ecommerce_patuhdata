@@ -138,6 +138,48 @@ class IsolationTests(TestCase):
                 InventoryLevel.objects.bulk_create([InventoryLevel(warehouse=rows[self.b.pk][2].warehouse,
                     product=rows[self.a.pk][0], on_hand=0)])
 
+    def test_import_queues_returns_and_campaigns_stay_with_their_company(self):
+        """The tables added on 2026-12-24: queued buyer data, return requests, fee tables, campaigns, claims."""
+        from django.utils import timezone
+
+        from apps.accounting.models import Account, MarketplaceAdjustment
+        from apps.catalog.models import Category
+        from apps.channels.models import (
+            MarketplaceCategoryFee,
+            MarketplaceFeeProfile,
+            MarketplaceFlashSale,
+            MarketplaceFlashSaleItem,
+            OrderImportJob,
+            UnmappedSku,
+        )
+        from apps.orders.models import Order, OrderItem, ReturnRequest
+        from apps.tax.models import InvoiceBatchJob
+        rows, now = {}, timezone.now()
+        for store in (self.a, self.b):
+            channel = SalesChannel.objects.create(store=store, name="Shopee", platform="shopee")
+            product = Product.objects.create(store=store, sku="KMP", name="Kampanye", slug="kmp", price=1000)
+            category = Category.objects.create(store=store, name="Sepatu", slug="sepatu")
+            order = Order.objects.filter(store=store).first()
+            item = OrderItem.objects.create(order=order, product=product, name="Kampanye", sku="KMP", unit_price=1000,
+                quantity=1, line_total=1000)
+            sale = MarketplaceFlashSale.objects.create(store=store, channel=channel, name="12.12", starts_at=now, ends_at=now)
+            rows[store.pk] = [OrderImportJob.objects.create(store=store, channel=channel, orders=[{"buyer": "x"}]),
+                UnmappedSku.objects.create(store=store, channel=channel, sku="X"),
+                MarketplaceFeeProfile.objects.create(store=store, platform="shopee"),
+                MarketplaceCategoryFee.objects.create(store=store, platform="shopee", category=category, admin_pct=1),
+                sale, MarketplaceFlashSaleItem.objects.create(flash_sale=sale, product=product, flash_price=900, quota=1),
+                MarketplaceAdjustment.objects.create(store=store, provider="shopee", kind="charge",
+                    account=Account.objects.get(store=store, code="6130"),
+                    amount=1000, date=date.today(), description="Ongkir"),
+                InvoiceBatchJob.objects.create(store=store, rows="R-1;Budi"),
+                ReturnRequest.objects.create(order=order, order_item=item, quantity=1, reason="defective")]
+        self.assertEqual(len(rows[self.a.pk]), 9)
+        with rls.guard([self.a.pk]):
+            for mine, theirs in zip(rows[self.a.pk], rows[self.b.pk], strict=True):
+                with self.subTest(type(mine).__name__):
+                    self.assertTrue(type(mine).objects.filter(pk=mine.pk).exists())
+                    self.assertFalse(type(theirs).objects.filter(pk=theirs.pk).exists())
+
     def test_every_rule_reaches_a_company_and_has_a_name(self):
         tables = [model._meta.db_table for model in rls.models()]
         self.assertEqual(len(tables), len(set(tables)))

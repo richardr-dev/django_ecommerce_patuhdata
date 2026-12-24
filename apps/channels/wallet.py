@@ -22,6 +22,7 @@ two overlapping ones, books nothing twice. Headers are read by keywords, Indones
 against a real Shopee or TikTok wallet export.**"""
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -30,6 +31,7 @@ from django.db import transaction
 
 from apps.accounting import bank
 from apps.accounting.models import BankAccount, CashTransaction
+from apps.shops.currency import angka
 
 from .adapters import PLATFORMS
 from .models import ChannelOrder, ChannelOrderIncome
@@ -318,8 +320,11 @@ def plan(channel, rows, *, choices=None):
                 "")
         row.kind = classify(row.text, row.amount, row.order_id)
         row.key = _key(channel, row)
-    booked = set(CashTransaction.objects.filter(store=channel.store, voided=False,
+    # Two transactions of one day may look exactly alike (same amount and text): the n-th one in the file is booked
+    # already only when n of them are in the books.
+    booked = Counter(CashTransaction.objects.filter(store=channel.store, voided=False,
         reference__in=[row.key for row in rows]).values_list("reference", flat=True))
+    met = Counter()
     ids = [row.order_id for row in rows if row.kind == "income" and row.order_id]
     orders = {co.external_order_id: co for co in ChannelOrder.objects.filter(channel=channel,
         external_order_id__in=ids).select_related("order")}
@@ -327,28 +332,32 @@ def plan(channel, rows, *, choices=None):
         channel_order__channel=channel, channel_order__external_order_id__in=ids).select_related("channel_order")}
     seen_orders = set()
     for row in rows:
+        if row.kind == "income" and row.order_id in seen_orders:
+            # One release settles an order; a later one (an adjustment) is real money too: a person says what it is.
+            row.kind = "other"
         if row.kind == "income":
             row.account = ""
             if not row.order_id:
                 row.status, row.note = "wait", "Nomor pesanan tidak terbaca. Pilih akun bila ini bukan penghasilan pesanan."
                 row.kind = "other"
-            elif row.order_id in seen_orders:
-                row.status, row.note = "skip", "Pesanan ini sudah ada di baris sebelumnya."
             elif row.order_id not in orders:
                 row.status, row.note = "wait", "Pesanan belum diimpor. Impor pesanannya dulu, lalu periksa lagi."
             elif row.order_id in incomes and incomes[row.order_id].payout_reference:
                 income = incomes[row.order_id]
-                row.status = "done"
-                row.note = "Sudah tercatat dari laporan penghasilan." if income.net_released == row.amount else (
-                    f"Sudah tercatat dengan jumlah berbeda (laporan penghasilan: {income.net_released:,.0f})."
-                    .replace(",", "."))
+                if income.net_released == row.amount:
+                    row.status, row.note = "done", "Sudah tercatat dari laporan penghasilan."
+                else:
+                    sign = "-" if income.net_released < 0 else ""
+                    row.status, row.note = "wait", (f"Pesanan ini tercatat cair {sign}{angka(abs(income.net_released))}. "
+                        "Bila baris ini penyelesaian tambahan, catat di Selisih & klaim; bila bukan, periksa laporannya.")
             elif orders[row.order_id].order.status in {"cancelled", "returned", "refunded"}:
                 row.status, row.note = "wait", "Pesanan dibatalkan/diretur di buku. Periksa pesanannya."
             else:
                 row.status, row.note = "new", "Dicatat sebagai dana cair pesanan (biaya = dibayar pembeli − dana cair)."
             seen_orders.add(row.order_id)
             continue
-        if row.key in booked:
+        met[row.key] += 1
+        if booked[row.key] >= met[row.key]:
             row.status, row.note = "done", "Sudah dicatat dari file sebelumnya."
             row.account = choices.get(row.key, "") or default_account(channel, row.kind)
             continue
@@ -362,7 +371,8 @@ def plan(channel, rows, *, choices=None):
         if row.account:
             row.status = "new"
         else:
-            row.status, row.note = "wait", "Pilih akun untuk baris ini."
+            row.status, row.note = "wait", ("Penyelesaian lain untuk pesanan di baris sebelumnya. Pilih akunnya."
+                if row.order_id in seen_orders else "Pilih akun untuk baris ini.")
     return rows
 
 

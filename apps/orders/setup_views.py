@@ -28,8 +28,8 @@ from .models import InventoryMovement, ShippingMethod
 def _setup_store(request):
     stores = (Store.objects.filter(owner=request.user) |
         Store.objects.filter(staff_members__user=request.user)).distinct().order_by("name")
-    requested = request.GET.get("store") or request.POST.get("store")
-    if requested and stores.filter(id=requested).exists():
+    requested = str(request.GET.get("store") or request.POST.get("store") or "").strip()
+    if requested.isdigit() and stores.filter(id=requested).exists():
         request.session["merchant_store_id"] = int(requested)
     store = stores.filter(id=request.session.get("merchant_store_id")).first() or stores.first()
     if not store:

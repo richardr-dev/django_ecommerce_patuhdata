@@ -81,14 +81,15 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              # Images: the app writes, reads and deletes under media/ only.
+              # Images: the app writes, reads and deletes under media/ (public) and private/ (attachments,
+              # receipts, return photos: no public rule covers it) only.
               - Effect: Allow
                 Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
-                Resource: !Sub "${StorageBucket.Arn}/media/*"
+                Resource: [!Sub "${StorageBucket.Arn}/media/*", !Sub "${StorageBucket.Arn}/private/*"]
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt StorageBucket.Arn
-                Condition: {StringLike: {"s3:prefix": ["media/*"]}}
+                Condition: {StringLike: {"s3:prefix": ["media/*", "private/*"]}}
               # Backups: upload only. A compromised server cannot delete or overwrite past
               # backups, because the bucket keeps every version.
               - {Effect: Allow, Action: s3:PutObject, Resource: !Sub "${StorageBucket.Arn}/backups/*"}

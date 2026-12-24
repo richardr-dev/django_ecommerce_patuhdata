@@ -12,6 +12,12 @@ from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
 
 logger = logging.getLogger(__name__)
+# Reserved names that never receive mail (RFC 2606): demo and test accounts. Sending there only costs quota.
+UNREACHABLE = (".test", ".example", ".invalid", ".localhost", "@example.com", "@example.org", "@example.net")
+
+
+def reachable(addresses):
+    return [a for a in addresses or [] if not a.strip().rstrip(">").lower().endswith(UNREACHABLE)]
 
 
 class Smtp2goBackend(BaseEmailBackend):
@@ -42,15 +48,15 @@ class Smtp2goBackend(BaseEmailBackend):
 
     @staticmethod
     def payload(message):
-        recipients = message.to
-        if not (recipients or message.cc or message.bcc):
+        recipients, cc, bcc = reachable(message.to), reachable(message.cc), reachable(message.bcc)
+        if not (recipients or cc or bcc):
             return None
         data = {"sender": message.from_email or settings.DEFAULT_FROM_EMAIL, "to": recipients,
             "subject": message.subject}
-        if message.cc:
-            data["cc"] = message.cc
-        if message.bcc:
-            data["bcc"] = message.bcc
+        if cc:
+            data["cc"] = cc
+        if bcc:
+            data["bcc"] = bcc
         html = next((content for content, mimetype in getattr(message, "alternatives", [])
             if mimetype == "text/html"), None)
         if message.content_subtype == "html":

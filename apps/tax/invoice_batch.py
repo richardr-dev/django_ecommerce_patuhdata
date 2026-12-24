@@ -1150,8 +1150,9 @@ def _run_job(job, deadline):
             made = create_all(job.store, chunk, actor=job.created_by, credit_check=options.get("credit_check", True),
                 show_in_orders=options.get("show_in_orders", True), **accounts)
         except InvoiceError as error:
-            job.status, job.error, job.finished_at = InvoiceBatchJob.FAILED, str(error)[:2000], timezone.now()
-            job.save(update_fields=["status", "error", "finished_at", "updated_at"])
+            # The rows (buyers' names, phones, addresses) go once a run ends: uploading them again finishes it.
+            job.status, job.error, job.finished_at, job.rows = InvoiceBatchJob.FAILED, str(error)[:2000], timezone.now(), ""
+            job.save(update_fields=["status", "error", "finished_at", "rows", "updated_at"])
             return job
         job.made += len(made)
         if made:                     # a chunk of only samples makes no invoice
@@ -1164,8 +1165,8 @@ def _run_job(job, deadline):
         job.status = InvoiceBatchJob.QUEUED
         job.save(update_fields=["status", "updated_at"])
     else:
-        job.status, job.finished_at = InvoiceBatchJob.DONE, timezone.now()
-        job.save(update_fields=["status", "finished_at", "updated_at"])
+        job.status, job.finished_at, job.rows = InvoiceBatchJob.DONE, timezone.now(), ""
+        job.save(update_fields=["status", "finished_at", "rows", "updated_at"])
         if job.created_by_id:
             from apps.shops.models import AuditLog
             AuditLog.objects.create(store=job.store, actor=job.created_by, action="invoice.batch_done",

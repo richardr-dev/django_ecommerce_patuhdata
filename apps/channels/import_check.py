@@ -13,15 +13,9 @@ from apps.catalog.models import Bundle, InventoryLevel, Product, ProductVariant
 from .adapters import PLATFORMS
 from .lifecycle import REVERSING
 from .mapping import find_mapping
-from .models import SalesChannel
 from .services import _catalog_item, decide, import_rule, known_orders
 
 NO_SKU = "[Tanpa SKU:"
-
-
-def channel_for(store, platform):
-    """The shop an import of ``platform`` lands in, or None when it has never been imported (nothing mapped)."""
-    return SalesChannel.objects.filter(store=store, platform=platform, is_active=True).first()
 
 
 def _match(store, channel, sku):
@@ -52,9 +46,9 @@ def _available(product, variant):
     return sum(level.available for level in levels)
 
 
-def check(store, platform, orders, *, states=None, status_map=None, soft=False, skipped=0):
-    """The report the page shows (a dict)."""
-    channel = channel_for(store, platform)
+def check(store, platform, orders, *, states=None, status_map=None, soft=False, skipped=0, channel=None):
+    """The report the page shows (a dict). ``channel`` is the shop the file goes to (``services.channel_for_import``),
+    None when the marketplace has never been imported (nothing mapped)."""
     finished_only, include_cancelled, wanted = import_rule(states, finished_only=platform != "manual")
     known = known_orders(channel, (o.external_id for o in orders)) if channel else set()
     counts = {"new": 0, "update": 0, "cancelled": 0, "not_finished": 0, "cancelled_skipped": 0,

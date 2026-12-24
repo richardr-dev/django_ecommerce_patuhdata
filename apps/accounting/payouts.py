@@ -83,7 +83,9 @@ def _match(store, provider, line, claimed):
         raise PayoutImportError(f"Baris {line['number']}: nominal {reference} "
             f"Rp{angka(line['amount'])} berbeda dari pembayaran Rp{angka(owed)}. Selisih "
             "potongan dicatat di kolom fee.")
-    if not 0 <= line["fee"] <= line["amount"]:
+    # An income report states what was really released, which can be more than the sale (a subsidy) or below zero
+    # (return shipping on a refunded order): ``exact`` books it as it is. A typed payout file keeps the check.
+    if not line.get("exact") and not 0 <= line["fee"] <= line["amount"]:
         raise PayoutImportError(f"Baris {line['number']}: fee harus antara 0 dan nominal.")
     return payment
 

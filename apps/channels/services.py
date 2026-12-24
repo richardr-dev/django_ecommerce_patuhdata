@@ -687,6 +687,32 @@ def import_orders(channel, orders, soft: bool = False,
     return summary
 
 
+class ShopNotChosen(ValueError):
+    """The company has several shops on this marketplace and the upload does not say which."""
+
+
+def shops_on(store, platform):
+    """The company's shops whose files are ``platform``'s. Tokopedia and TikTok Shop share one Seller Center and one
+    file, so a shop added (or connected) as either receives it: an order never lands in a second shop."""
+    platforms = ("tokopedia", "tiktok_shop") if platform in ("tokopedia", "tiktok_shop") else (platform,)
+    return list(SalesChannel.objects.filter(store=store, platform__in=platforms, is_active=True).order_by("pk"))
+
+
+def channel_for_import(store, platform, chosen=""):
+    """The shop an order file belongs to: the one chosen, else the only one there is, or None when there is none yet
+    (``get_or_create_channel`` makes it once the file is read). With several shops and none chosen it is refused, so a
+    file never lands in the wrong shop."""
+    shops = shops_on(store, platform)
+    if chosen:
+        found = next((shop for shop in shops if str(shop.pk) == str(chosen)), None)
+        if found is None:
+            raise ShopNotChosen("Toko yang dipilih tidak ditemukan. Pilih lagi.")
+        return found
+    if len(shops) > 1:
+        raise ShopNotChosen("Pilih toko marketplace pemilik file ini.")
+    return shops[0] if shops else None
+
+
 def get_or_create_channel(store, platform: str, name: str = "") -> "SalesChannel":
     """Return the first active channel for this platform, or create one automatically."""
     channel = SalesChannel.objects.filter(store=store, platform=platform, is_active=True).first()

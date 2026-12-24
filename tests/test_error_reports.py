@@ -49,6 +49,20 @@ class ErrorReportTests(TestCase):
         self.assertEqual((report.kind, report.logger), ("worker", "niagakit.worker"))
         self.assertEqual(errors, ["ledger_posting: division by zero"])
 
+    def test_a_refused_email_is_tried_again_after_an_hour_not_every_five_minutes(self):
+        from unittest import mock
+
+        from django.core.cache import cache
+        self.addCleanup(cache.delete, error_watch.REFUSED)
+        self.boom()
+        with mock.patch("django.core.mail.send_mail", side_effect=RuntimeError("kuota habis")) as send:
+            with self.assertRaises(RuntimeError):
+                error_watch.send_alerts()
+            self.assertEqual(error_watch.send_alerts(), 0)
+            self.assertEqual(send.call_count, 1)
+        cache.delete(error_watch.REFUSED)                       # an hour later
+        self.assertGreaterEqual(error_watch.send_alerts(), 1)
+
     def test_the_partner_is_emailed_each_new_error_once_and_again_when_it_comes_back(self):
         self.boom()
         self.assertEqual(error_watch.send_alerts(), 1)
