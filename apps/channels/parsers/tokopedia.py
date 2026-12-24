@@ -162,8 +162,9 @@ def parse_tokopedia_xlsx(upload):
             "lines": [],
             "status": status,
             "seller_discount": Decimal(0),
-            "sold": 0, "returned": 0, "return_type": "",
+            "sold": 0, "returned": 0, "return_type": "", "rows": [],
         })
+        head["rows"].append(row_num)
         head["lines"].append(line)
         head["sold"] += quantity
         head["return_type"] = head["return_type"] or _get(row, index, "return_type")
@@ -192,6 +193,7 @@ def parse_tokopedia_xlsx(upload):
             phone=_phone(row, index),
             address=_address(row, index),
             lines=head["lines"],
+            rows=head["rows"],
             shipping_cost=parse_amount(_get(row, index, "shipping_fee")),
             discount=head["seller_discount"],
             courier=_get(row, index, "courier"),

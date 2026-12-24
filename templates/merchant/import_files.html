@@ -1,0 +1,22 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}File impor{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>File impor</h1>
+  <p>File asli dari Seller Center yang pernah diimpor. Cari nomor pesanan untuk melihat asalnya, file dan barisnya.</p></div></div>
+<section class="panel">
+  <form method="get" class="toolbar" style="padding:16px 20px 0"><label class="sr-only" for="if-q">Nomor pesanan</label>
+    <input id="if-q" style="width:280px" name="q" value="{{ q }}" placeholder="Nomor pesanan marketplace"><button class="btn">Cari</button>
+    {% if q %}<a class="btn" href="{% url 'merchant-import-files' %}">Semua file</a>{% endif %}</form>
+  {% if page.object_list %}<div class="scroll-x"><table class="tbl">
+    <thead><tr><th>File</th><th>Jenis</th><th>Toko</th><th>Periode isi</th><th class="num">Pesanan</th><th class="num">Baris</th><th>Terakhir diunggah</th></tr></thead>
+    <tbody>{% for f in page %}<tr>
+      <td><a href="{% url 'merchant-import-file' f.pk %}{% if q %}?q={{ q|urlencode }}{% endif %}">{{ f.name }}</a>{% if not f.file %}<br><small>isi file tidak tersimpan</small>{% endif %}</td>
+      <td>{{ f.get_kind_display }}</td><td>{{ f.channel }}</td>
+      <td>{% if f.first_date %}{{ f.first_date|date:"d M Y" }} – {{ f.last_date|date:"d M Y" }}{% else %}-{% endif %}</td>
+      <td class="num">{{ f.order_count }}</td><td class="num">{{ f.row_count }}</td>
+      <td>{{ f.last_uploaded_at|date:"d M Y H:i" }}{% if f.uploads > 1 %}<br><small>{{ f.uploads }} kali diunggah</small>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><p>{% if q %}Nomor pesanan {{ q }} tidak ada di file yang tersimpan.{% else %}Belum ada file yang tersimpan. File pesanan dan penghasilan yang diimpor mulai sekarang muncul di sini.{% endif %}</p></div>{% endif %}
+  {% include "merchant/_import_file_pager.html" %}
+</section>
+{% endblock %}

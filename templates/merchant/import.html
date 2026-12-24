@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Impor pesanan</h1>
   <p>{% if not selected %}Pilih asal file pesanan. Pesanan yang <b>selesai / berhasil</b> dicatat sebagai penjualan, pesanan <b>batal</b> dicatat sebagai batal.{% elif not summary %}Unggah file ekspor dari {{ selected.label }}.{% else %}Hasil impor dari {{ selected.label }}.{% endif %}</p></div>
-  <div class="dp-actions">{% if selected %}<a class="btn" href="{% url 'merchant-import' %}">{% icon "undo" %} Ganti marketplace</a>{% endif %}<a class="btn" href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a></div></div>
+  <div class="dp-actions">{% if selected %}<a class="btn" href="{% url 'merchant-import' %}">{% icon "undo" %} Ganti marketplace</a>{% endif %}<a class="btn" href="{% url 'merchant-import-files' %}">File impor</a><a class="btn" href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a></div></div>
 
 {% if not selected %}
 {# ── Langkah 1: pilih marketplace. Seluruh kartu bisa diklik. ── #}

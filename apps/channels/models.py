@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.db import models
 
 from apps.catalog.models import Bundle, InventoryLevel, Product, ProductVariant
+from apps.catalog.private_files import private_storage_callable
 from apps.integrations.secrets import decrypt, encrypt
 from apps.orders.models import Order
 from apps.shops.dates import tgl
@@ -469,3 +470,51 @@ class AnalysisDigest(models.Model):
     def emails(self):
         import re
         return [e for e in re.split(r"[\s,;]+", self.recipients or "") if e]
+
+
+def imported_file_path(instance, filename):
+    import uuid
+    safe = "".join(c for c in filename if c.isalnum() or c in "._- ")[-120:] or "file"
+    return f"imports/{instance.store_id}/{uuid.uuid4().hex}/{safe}"
+
+
+class ImportedFile(models.Model):
+    """The file a marketplace import was read from, kept as uploaded (``import_files.py``). Private: it holds buyers'
+    names and addresses. The same content for the same shop is kept once. ``file`` is empty after a person removed the
+    contents; the row numbers stay."""
+    ORDERS, INCOME = "orders", "income"
+    KINDS = [(ORDERS, "Pesanan"), (INCOME, "Penghasilan")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="imported_files")
+    channel = models.ForeignKey(SalesChannel, on_delete=models.CASCADE, related_name="imported_files")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    file = models.FileField(upload_to=imported_file_path, storage=private_storage_callable, max_length=300, blank=True)
+    name = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64)
+    size = models.PositiveIntegerField(default=0)
+    row_count = models.PositiveIntegerField(default=0)
+    order_count = models.PositiveIntegerField(default=0)
+    # First and last order date (orders) or release date (income) in the file.
+    first_date = models.DateField(null=True, blank=True)
+    last_date = models.DateField(null=True, blank=True)
+    uploads = models.PositiveIntegerField(default=0)
+    uploaded_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    last_uploaded_at = models.DateTimeField(auto_now=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-last_uploaded_at", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["channel", "kind", "sha256"], name="unique_imported_file")]
+
+
+class ImportedRow(models.Model):
+    """One row of an ``ImportedFile`` and the marketplace order it is about. No buyer data."""
+    file = models.ForeignKey(ImportedFile, on_delete=models.CASCADE, related_name="rows")
+    sheet = models.CharField(max_length=100, blank=True)
+    number = models.PositiveIntegerField()
+    reference = models.CharField(max_length=80)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [models.UniqueConstraint(fields=["file", "sheet", "number"], name="unique_imported_row")]
+        indexes = [models.Index(fields=["reference", "file"], name="imported_row_reference")]

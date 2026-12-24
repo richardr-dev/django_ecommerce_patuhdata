@@ -59,6 +59,7 @@ class IncomeRow:
     fees: dict
     line: int
     refund: Decimal = Decimal(0)
+    sheet: str = ""      # the sheet ``line`` is counted on
 
 
 def _norm(value):
@@ -184,15 +185,15 @@ def _control(rows):
 
 
 def _sheets(upload, name):
-    """``[rows]`` per sheet. Shopee's Penghasilan file opens on a Summary sheet; the orders are on another one."""
+    """``[(sheet title, rows)]``. Shopee's Penghasilan file opens on a Summary sheet; the orders are on another one."""
     if name.lower().endswith(".csv"):
         text = upload.read().decode("utf-8-sig") if hasattr(upload, "read") else upload
-        return [[row for row in csv.reader(io.StringIO(text))]]
+        return [("", list(csv.reader(io.StringIO(text))))]
     try:
         workbook = openpyxl.load_workbook(upload, data_only=True)
     except Exception as error:
         raise ChannelImportError(f"File tidak dapat dibaca sebagai Excel: {error}") from error
-    return [[list(row) for row in sheet.iter_rows(values_only=True)] for sheet in workbook.worksheets]
+    return [(sheet.title, [list(row) for row in sheet.iter_rows(values_only=True)]) for sheet in workbook.worksheets]
 
 
 def parse_income(upload, name="income.xlsx"):
@@ -200,11 +201,13 @@ def parse_income(upload, name="income.xlsx"):
     an order number and an amount released; a summary sheet's released total, when there is one, must equal the rows'
     (Shopee's Penghasilan file: Summary, Seller Fee, Penghasilan). Raises ChannelImportError when the columns are not
     found or the file does not add up."""
-    sheets = _sheets(upload, name)
+    named = _sheets(upload, name)
+    sheets = [rows for _title, rows in named]
     found = next(((rows, header) for rows in sheets for header in [_header(rows)] if header), None)
     if found is None:
         raise ChannelImportError(f"{_missing(sheets)} Pastikan ini laporan penghasilan / settlement dari marketplace.")
     rows, (start, headers, untaxed, order_col) = found
+    title = next(title for title, other in named if other is rows)
     control = next((total for other in sheets if other is not rows for total in [_control(other)]
         if total is not None), None)
     net_col = _find(untaxed, NET_WORDS)
@@ -238,7 +241,7 @@ def parse_income(upload, name="income.xlsx"):
             raise ChannelImportError(f"Baris {number}: {error}") from error
         released = _date(row[date_col]) if date_col is not None and date_col < len(row) else None
         result.append(IncomeRow(order_id=order_id[:80], net=net, released_on=released,
-            fees={k: v for k, v in fees.items() if v}, line=number, refund=refund))
+            fees={k: v for k, v in fees.items() if v}, line=number, refund=refund, sheet=title))
     if not result:
         raise ChannelImportError("Tidak ada baris pesanan di file ini.")
     if control is not None:

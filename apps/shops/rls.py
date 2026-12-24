@@ -57,7 +57,7 @@ MORE_TABLES = [
     ("tax", "RecurringInvoice", "Invoice berulang"), ("tax", "InvoiceDraft", "Draft invoice"),
     ("tax", "SalesCommission", "Komisi penjual"),
     ("settlements", "ConsignmentStock", "Stok di mitra"),
-    ("channels", "SalesChannel", "Toko marketplace"), ("channels", "ImportBatch", "Impor pesanan"),
+    ("channels", "SalesChannel", "Toko marketplace"), ("channels", "ImportBatch", "Impor pesanan"), ("channels", "ImportedFile", "File impor"),
     ("channels", "ChannelBuyer", "Pembeli marketplace"),
     ("channels", "OrderImportJob", "Antrean impor pesanan"), ("channels", "UnmappedSku", "SKU belum dikenal"),
     ("channels", "MarketplaceFeeProfile", "Tarif marketplace perusahaan"),
@@ -108,7 +108,7 @@ MORE_CHILDREN = [
     ("channels", "ChannelOrderIncome", "channel_order", "Penghasilan per pesanan"),
     ("channels", "ChannelListing", "channel", "Produk di marketplace"),
     ("channels", "MarketplaceFlashSaleItem", "flash_sale", "Produk kampanye marketplace"),
-    ("channels", "ChannelSku", "channel", "Pemetaan SKU"), ("channels", "MarketplaceHold", "channel", "Stok ditahan marketplace")]
+    ("channels", "ChannelSku", "channel", "Pemetaan SKU"), ("channels", "ImportedRow", "file", "Baris file impor"), ("channels", "MarketplaceHold", "channel", "Stok ditahan marketplace")]
 CHILDREN += [row[:3] for row in MORE_CHILDREN]
 LABELS |= {name: label for _app, name, _parent, label in MORE_CHILDREN}
 # Left out on purpose: books_api.ApiKey (read to find out which company calls), staff, subscriptions and the logs

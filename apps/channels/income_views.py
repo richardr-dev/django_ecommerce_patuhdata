@@ -8,6 +8,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.models import AuditLog
 from apps.shops.permissions import roles
 
+from . import import_files
 from .income import import_income
 from .models import ChannelOrderIncome, SalesChannel
 from .parsers.income import parse_income
@@ -54,13 +55,14 @@ def merchant_income_import(request):
         channel, upload = form.cleaned_data["channel"], form.cleaned_data["file"]
         try:
             rows = parse_income(upload, upload.name)
+            kept = import_files.keep_income(channel, upload, rows, actor=request.user)
             summary = import_income(channel, rows, actor=request.user, seconds=TIME_LIMIT,
                 default_release=form.cleaned_data["release_date"],
                 bank_account=form.cleaned_data["bank_account"] or channel.payout_bank_account)
             AuditLog.objects.create(store=store, actor=request.user, action="channel.income_imported",
                 object_type="SalesChannel", object_id=str(channel.id),
                 details={"file": upload.name[:200], "orders": summary["orders"], "payouts": summary["payouts"],
-                    "errors": len(summary["errors"])})
+                    "errors": len(summary["errors"]), "imported_file": kept.pk})
             if summary["orders"]:
                 messages.success(request, f"{summary['orders']} pesanan dicocokkan dengan "
                     f"pencairan dana ({summary['payouts']} pencairan baru).")

@@ -110,7 +110,8 @@ def parse_lazada(upload):
                 row, index, "shipping_fee")
         except ChannelImportError as exc:
             raise ChannelImportError(f"Baris {number}: {exc}") from exc
-        head = grouped.setdefault(order_id, {"row": row, "items": []})
+        head = grouped.setdefault(order_id, {"row": row, "items": [], "rows": []})
+        head["rows"].append(number)
         head["items"].append({"status": _get(row, index, "status"), "quantity": quantity,
             "price": price, "discount": discount, "shipping": shipping, "row": row})
     orders, skipped = [], 0
@@ -137,7 +138,7 @@ def parse_lazada(upload):
         buyer = _get(first, index, "customer") or _get(first, index, "recipient")
         status = items[0]["status"]
         orders.append(MarketplaceOrder(
-            external_id=order_id[:80], buyer_name=buyer or "Pembeli Lazada",
+            external_id=order_id[:80], rows=head["rows"], buyer_name=buyer or "Pembeli Lazada",
             phone=_get(first, index, "phone") or "-",
             address=", ".join(part for part in [_get(first, index, "address"),
                 _get(first, index, "city"), _get(first, index, "province")] if part) or "-",

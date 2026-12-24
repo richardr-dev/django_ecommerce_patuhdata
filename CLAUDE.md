@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2743 tests, 2026-12-24; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2754 tests, 2026-12-24; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -886,6 +886,15 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   share one file, so `services.shops_on` treats them as one family; error alert emails back off an hour when refused, and
   `integrations.email.reachable` drops reserved domains (.test, example.com). **Penjualan per outlet** (`pos/outlet_report.py`,
   `/books/pos/laporan/`, tests `tests/test_pos_outlet_report.py`): register sales per outlet, cashier, payment method and day.
+- **File impor** (2026-12-24, audit M1; `channels/import_files.py`, `import_file_views.py`, models `ImportedFile` / `ImportedRow`
+  (migration `channels/0024`), `/books/marketplace/import/file/`; tests `tests/test_import_files.py`): every order and income file
+  is kept as uploaded in private storage (one per shop, kind and sha256; a re-upload only counts `uploads`), with one row per
+  file row (sheet, number, order number, no buyer data). Parsers fill `MarketplaceOrder.rows` / `IncomeRow.sheet` + `line`; a new
+  parser must too. `sources(channel, numbers)` feeds the links on Rekonsiliasi per pesanan. Order files are seen with
+  `channels.manage`, income files with `channels.income`. "Hapus isi file" deletes the contents and keeps the rows; downloads and
+  removals are logged. A storage failure is logged and never stops the import. Not kept yet: wallet files, the sales sheet.
+- **One order, the same product on two lines**: loops over `InventoryAllocation` go through `inventory._sharing_levels`, else each
+  line writes the shelf from its own old copy and one is lost (found 2026-12-24, `SameItemTwiceTests`).
 - **Kartu stok & persediaan, roadmap phase "Now"** (2026-12-10, user: "make sure the transaction is correct"; tests
   `tests/test_stock_value_by_item.py` with the worked example, `PostgresInvoiceStockRaceTests` in
   `tests/test_postgres_concurrency.py`): **every movement carries its cost**. A sale's commit freezes the line's cost

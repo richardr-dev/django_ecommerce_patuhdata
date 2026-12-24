@@ -201,7 +201,8 @@ def parse_shopee_xlsx(upload):
             returned=max(0, min(returned, quantity)),
         )
         head = grouped.setdefault(order_id, {"row": row, "lines": [], "status": status,
-            "discount": Decimal(0)})
+            "discount": Decimal(0), "rows": []})
+        head["rows"].append(row_num)
         head["lines"].append(line)
         head["discount"] += seller_discount
 
@@ -224,6 +225,7 @@ def parse_shopee_xlsx(upload):
             phone=_phone(row, index),
             address=_address(row, index),
             lines=lines,
+            rows=head["rows"],
             shipping_cost=_money(row, index, "shipping_cost"),
             discount=head["discount"],
             courier=_extract_courier(_get(row, index, "courier")),

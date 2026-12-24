@@ -17,7 +17,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.permissions import can, roles
 
-from . import order_recon, recon, wallet
+from . import import_file_views, import_files, order_recon, recon, wallet
 from .hub_views import _month
 from .models import SalesChannel
 from .parsers._sheet import rows_of
@@ -77,9 +77,14 @@ def merchant_order_recon(request, channel_id):
         page = 1
     pages = max((len(rows) + PER_PAGE - 1) // PER_PAGE, 1)
     page = min(page, pages)
+    shown = rows[(page - 1) * PER_PAGE:page * PER_PAGE]
+    found_in = import_files.sources(channel, [r.number for r in shown])
+    kinds = import_file_views.visible_kinds(request.user, store)
+    for r in shown:
+        r.files = [s for s in found_in.get(r.number, []) if s["file"].kind in kinds]
     problems = data["counts"]["batal"] + data["counts"]["kurang"] + data["counts"]["telat"]
     return render(request, "merchant/order_recon.html", _merchant_context(request, store, channel=channel,
-        month=f"{year}-{month:02d}", status=status, q=q, shown=rows[(page - 1) * PER_PAGE:page * PER_PAGE],
+        month=f"{year}-{month:02d}", status=status, q=q, shown=shown,
         found=len(rows), page=page, pages=pages, problems=problems, statuses=order_recon.STATUSES,
         bases=order_recon.BASES, tolerance_min=order_recon.TOLERANCE_MIN, tolerance_pct=order_recon.TOLERANCE_PCT,
         late_days=recon.LATE_DAYS, all_shops=recon.shops(store), **data))

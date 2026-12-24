@@ -11,6 +11,13 @@ def _fresh_cache():
 
 
 @pytest.fixture(autouse=True)
+def _own_media(settings, tmp_path):
+    """Files a test uploads never land in the project's own media folder (a test may name its own)."""
+    if str(settings.MEDIA_ROOT) == str(settings.BASE_DIR / "media"):
+        settings.MEDIA_ROOT = tmp_path
+
+
+@pytest.fixture(autouse=True)
 def _storefront_open(settings):
     """Most tests build a bare store; the go-live gate has its own tests (test_store_gate.py)."""
     settings.STOREFRONT_GATE = False

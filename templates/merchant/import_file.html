@@ -1,0 +1,23 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}{{ kept.name }}{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-import-files' %}">File impor</a></span><h1>{{ kept.name }}</h1>
+  <p>{{ kept.get_kind_display }} · {{ kept.channel }}{% if kept.first_date %} · {{ kept.first_date|date:"d M Y" }} – {{ kept.last_date|date:"d M Y" }}{% endif %}</p></div>
+  {% if kept.file %}<div><a class="btn-primary" href="{% url 'merchant-import-file-download' kept.pk %}" data-no-soft>{% icon "download" %} Unduh file asli</a></div>{% endif %}</div>
+{% if not kept.file %}<div class="notice">{% icon "alert" %}<span>{% if kept.removed_at %}Isi file dihapus pada {{ kept.removed_at|date:"d M Y H:i" }}.{% else %}Isi file belum tersimpan. Unggah file yang sama sekali lagi untuk menyimpannya; pesanan tidak dihitung dua kali.{% endif %}</span></div>{% endif %}
+<div class="tiles">
+  <div class="tile accent"><small>Pesanan</small><strong>{{ kept.order_count }}</strong><span>nomor pesanan berbeda</span></div>
+  <div class="tile"><small>Baris</small><strong>{{ kept.row_count }}</strong><span>baris yang dibaca</span></div>
+  <div class="tile"><small>Diunggah</small><strong>{{ kept.uploads }} kali</strong><span>pertama {{ kept.uploaded_at|date:"d M Y H:i" }}{% if kept.uploaded_by %} oleh {{ kept.uploaded_by.get_full_name|default:kept.uploaded_by.username }}{% endif %}</span></div>
+</div>
+<section class="panel"><header><h2>Baris di file</h2></header>
+  <form method="get" class="toolbar" style="padding:16px 20px 0"><label class="sr-only" for="if-q">Nomor pesanan</label>
+    <input id="if-q" style="width:280px" name="q" value="{{ q }}" placeholder="Nomor pesanan"><button class="btn">Cari</button></form>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Baris</th><th>Sheet</th><th>No. pesanan</th></tr></thead>
+  <tbody>{% for r in page %}<tr><td>{{ r.number }}</td><td>{{ r.sheet|default:"-" }}</td><td>{{ r.reference }}</td></tr>
+  {% empty %}<tr><td colspan="3">Tidak ada baris dengan nomor ini.</td></tr>{% endfor %}</tbody></table></div>
+  {% include "merchant/_import_file_pager.html" %}
+</section>
+{% if kept.file %}<section class="panel"><header><div><h2>Hapus isi file</h2><p>File ini memuat nama dan alamat pembeli. Setelah dihapus, file asli tidak bisa diunduh lagi. Nomor baris, invoice, dan jurnal tetap ada.</p></div></header>
+  <footer><form method="post" data-confirm="Hapus isi file {{ kept.name }}? File asli tidak bisa diunduh lagi." data-confirm-ok="Hapus isi file">{% csrf_token %}<input type="hidden" name="action" value="remove"><button class="btn btn-danger">Hapus isi file</button></form></footer></section>{% endif %}
+{% endblock %}

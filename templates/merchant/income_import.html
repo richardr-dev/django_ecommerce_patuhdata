@@ -2,7 +2,7 @@
 {% block title %}Penghasilan marketplace{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Penghasilan marketplace</h1>
-  <p>Unggah laporan penghasilan dari Shopee, TikTok Shop, atau Lazada. Setiap pesanan mendapat biaya sebenarnya (komisi, layanan, ongkir, voucher, afiliasi) dan dana yang cair, sehingga laba bersih per pesanan dan per toko akurat. Pencairan juga masuk ke pembukuan: piutang marketplace menjadi kas, dikurangi biaya.</p></div></div>
+  <p>Unggah laporan penghasilan dari Shopee, TikTok Shop, atau Lazada. Setiap pesanan mendapat biaya sebenarnya (komisi, layanan, ongkir, voucher, afiliasi) dan dana yang cair, sehingga laba bersih per pesanan dan per toko akurat. Pencairan juga masuk ke pembukuan: piutang marketplace menjadi kas, dikurangi biaya.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
 
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}
   <header><div><h2>Impor laporan penghasilan</h2><p>Pesanan harus sudah diimpor lebih dulu. Laporan yang sama aman diunggah ulang: pesanan yang sudah dicairkan dilewati.</p></div></header>

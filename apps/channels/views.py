@@ -107,7 +107,9 @@ def merchant_channel_detail(request, channel_id):
                 try:
                     from .parsers import parse_order_file
                     orders, skipped = parse_order_file(channel.platform, upload)
-                    summary = import_orders(channel, orders)
+                    from . import import_files
+                    kept = import_files.keep_orders(channel, upload, orders, actor=request.user)
+                    summary = import_orders(channel, orders, file_name=upload.name, imported_by=request.user)
                     summary["skipped"] = skipped
                 except (ChannelImportError, UnicodeDecodeError, csv.Error) as error:
                     import_form.add_error("file", f"File tidak dapat dibaca: {error}")
@@ -117,7 +119,8 @@ def merchant_channel_detail(request, channel_id):
                         object_id=str(channel.id), details={"created": summary["created"],
                             "duplicates": summary["duplicates"],
                             "skipped": summary.get("skipped", 0),
-                            "errors": len(summary["errors"])})
+                            "errors": len(summary["errors"]), "file": upload.name[:200],
+                            "imported_file": kept.pk})
         else:
             raise Http404
     listings = channel.listings.select_related("product", "variant")[:500]
@@ -379,7 +382,7 @@ def merchant_import(request):
             summary = None
             # Read every file first: a large upload goes to the worker in parts (``order_jobs``), a small one is
             # imported now.
-            from . import order_jobs
+            from . import import_files, order_jobs
             parsed = []
             for upload in uploads:
                 try:
@@ -397,6 +400,8 @@ def merchant_import(request):
                 parsed.append((upload, orders, skipped))
             if parsed and channel is None:
                 channel = get_or_create_channel(store, platform, name=f"Toko {selected['label']}")
+            files = {upload: import_files.keep_orders(channel, upload, orders, actor=request.user)
+                for upload, orders, _skipped in parsed}
             if sum(len(orders) for _u, orders, _s in parsed) > order_jobs.DIRECT_LIMIT:
                 options = {"soft": soft, "category": category, "finished_only": platform != "manual",
                     "include_cancelled": True, "states": sorted(states) if states is not None else None,
@@ -407,6 +412,7 @@ def merchant_import(request):
                     messages.error(request, error)
                 return redirect(reverse("merchant-import-jobs") + "?" + "&".join(f"id={job.pk}" for job in jobs))
             for upload, orders, skipped in parsed:
+                kept = files[upload]
                 one = import_orders(channel, orders, soft=soft,
                     file_name=upload.name, imported_by=request.user, skipped=skipped,
                     category=category, finished_only=platform != "manual",
@@ -425,7 +431,7 @@ def merchant_import(request):
                              "status_skipped": one["status_skipped"], "status_map": status_map,
                              "states": sorted(states) if states is not None else "all",
                              "show_in_orders": show_in_orders, "replaced_sheet": one["replaced_sheet"],
-                             "soft": soft, "errors": len(one["errors"])})
+                             "soft": soft, "errors": len(one["errors"]), "imported_file": kept.pk})
                 if summary is None:
                     summary = one
                 else:

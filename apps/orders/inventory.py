@@ -75,11 +75,20 @@ def reserve_from_levels(order_item, levels, quantity, *, reason="checkout"):
     return remaining
 
 
+def _sharing_levels(allocations):
+    """The allocations with one ``InventoryLevel`` object per shelf. The query gives each its own copy, so two lines
+    of one order selling the same product each wrote the shelf from the same old figure and one was lost."""
+    levels = {}
+    for allocation in allocations:
+        allocation.inventory_level = levels.setdefault(allocation.inventory_level_id, allocation.inventory_level)
+        yield allocation
+
+
 @transaction.atomic
 def release_order_inventory(order, *, actor=None, reason="order_cancelled"):
     allocations = InventoryAllocation.objects.select_for_update().filter(
         order_item__order=order, committed_at__isnull=True).select_related("inventory_level", "order_item")
-    for allocation in allocations:
+    for allocation in _sharing_levels(allocations):
         if InventoryMovement.objects.filter(order_item=allocation.order_item,
                 inventory_level=allocation.inventory_level, kind="release").exists():
             continue
@@ -127,7 +136,7 @@ def frozen_cost(item):
 def commit_order_inventory(order, *, actor=None):
     allocations = InventoryAllocation.objects.select_for_update().filter(
         order_item__order=order, committed_at__isnull=True).select_related("inventory_level", "order_item")
-    for allocation in allocations:
+    for allocation in _sharing_levels(allocations):
         level = allocation.inventory_level
         if level.reserved < allocation.quantity or level.on_hand < allocation.quantity:
             raise ValueError("Reservasi inventory tidak konsisten dan tidak dapat dikomit.")
@@ -295,7 +304,7 @@ def return_order_inventory(order, *, actor=None, reason="pesanan_dibatalkan"):
     allocations = InventoryAllocation.objects.select_for_update().filter(
         order_item__order=order, committed_at__isnull=False).select_related(
         "inventory_level", "order_item")
-    for allocation in allocations:
+    for allocation in _sharing_levels(allocations):
         if InventoryMovement.objects.filter(order_item=allocation.order_item,
                 inventory_level=allocation.inventory_level, kind="return").exists():
             continue

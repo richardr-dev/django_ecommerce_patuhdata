@@ -90,6 +90,8 @@ class MarketplaceOrder:
     raw: dict = field(default_factory=dict)
     # The category the person chose for this status on the import page (channels/status_choice.py).
     state_override: str = ""
+    # The rows of the uploaded file this order was read from (``import_files``).
+    rows: list[int] = field(default_factory=list)
 
     @property
     def state(self):

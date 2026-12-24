@@ -30,7 +30,15 @@ A second round the same day fixed these too:
 | M1 missing column | The income import names the column that is missing, and its log entry has the file name |
 | New: Tokopedia and TikTok Shop | Their shared order file now goes to the existing shop of either name. Before, it could create a second shop and record an order twice |
 
-Items 9 (original files) and 10 (rates are overwritten) are unchanged, and the verdict below still stands.
+Third round, 24 December (first part of build step 3; written and tested, not yet in production):
+
+| Item | Now |
+|---|---|
+| 9 Original files (M1) | Order and income files are kept privately as uploaded, once per shop and content. Every imported order row links to its file and row number (income rows also to the sheet). Shown on File impor and on Rekonsiliasi per pesanan. Downloads and removals are logged. Wallet files and the sales sheet are not kept yet; there is no automatic retention period |
+| 50,000 rows | A made-up order file of 50,000 rows is read and its rows stored inside the request limit. Booking those orders runs in the background; an income file that size still needs several uploads |
+| New: same product on two rows of one order | For products without sizes, only the last row lowered the stock on the shelf, while both were recorded. Fixed for selling, releasing and returning. No company in production was affected |
+
+Item 10 (rates are overwritten) is unchanged, and the verdict below still stands.
 
 ## 1. Verdict
 

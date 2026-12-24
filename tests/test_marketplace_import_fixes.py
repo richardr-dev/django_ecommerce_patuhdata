@@ -352,3 +352,34 @@ class ProductImportTests(Base):
         plans = mp.plan(self.store, products)
         mp.apply(self.store, plans)
         self.assertEqual(ProductVariant.objects.get(sku="TOPI-M").size, "M")
+
+
+class SameItemTwiceTests(Base):
+    """One order with the same product on two rows (2 + 3 units): the shelf moves by all five, both ways."""
+
+    def test_the_shelf_moves_by_every_line_and_comes_back_whole(self):
+        from apps.orders.inventory import return_order_inventory
+        data = MarketplaceOrder(external_id="DOBEL", buyer_name="Budi", phone="budi", address="Bandung",
+            status_text="Selesai", lines=[OrderLine(sku="KOPI-01", quantity=q, unit_price=Decimal(100000))
+                for q in (2, 3)])
+        import_orders(self.channel, [data], finished_only=True)
+        self.assertEqual(self.stock(), 45)
+        self.assertEqual(self.level.reserved, 0)
+        order = ChannelOrder.objects.get(external_order_id="DOBEL").order
+        return_order_inventory(order)
+        self.assertEqual(self.stock(), 50)
+        self.kopi.refresh_from_db()
+        self.assertEqual(self.kopi.cost_price, Decimal(60000))
+
+    def test_a_reservation_given_back_leaves_nothing_reserved(self):
+        from apps.orders.inventory import release_order_inventory, reserve_from_levels
+        from apps.orders.models import Order, OrderItem
+        order = Order.objects.create(store=self.store, customer_name="Budi", phone="-", shipping_address="-",
+            subtotal=500000, total=500000, idempotency_key="dobel")
+        for quantity in (2, 3):
+            item = OrderItem.objects.create(order=order, product=self.kopi, name="Kopi", sku="KOPI-01",
+                unit_price=100000, quantity=quantity, line_total=100000 * quantity)
+            self.level.refresh_from_db()
+            reserve_from_levels(item, [self.level], quantity)
+        release_order_inventory(order)
+        self.assertEqual((self.stock(), self.level.reserved), (50, 0))

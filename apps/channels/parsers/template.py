@@ -28,9 +28,10 @@ def parse_orders_csv(upload):
                 unit_price=parse_amount(row.get("unit_price")))
         except ChannelImportError as error:
             raise ChannelImportError(f"Baris {number}: {error}") from error
-        head = grouped.setdefault(order_id, {"row": row, "lines": []})
+        head = grouped.setdefault(order_id, {"row": row, "lines": [], "rows": []})
+        head["rows"].append(number)
         head["lines"].append(line)
-    return [MarketplaceOrder(external_id=order_id[:80],
+    return [MarketplaceOrder(external_id=order_id[:80], rows=head["rows"],
         buyer_name=(head["row"].get("buyer_name") or "").strip(),
         phone=(head["row"].get("phone") or "").strip(),
         address=(head["row"].get("address") or "").strip(), lines=head["lines"],

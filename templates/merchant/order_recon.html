@@ -35,7 +35,7 @@
   {% if shown %}
   <div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Tanggal</th><th>Status</th><th class="num">Dibayar pembeli</th><th class="num">Retur</th><th class="num">Seharusnya cair</th><th class="num">Dana cair</th><th class="num">Selisih</th><th>Cair</th></tr></thead><tbody>
   {% for r in shown %}<tr>
-    <td><a href="{% url 'merchant-order-detail' r.order.pk %}"><b>{{ r.number }}</b></a></td>
+    <td><a href="{% url 'merchant-order-detail' r.order.pk %}"><b>{{ r.number }}</b></a>{% for s in r.files %}<br><small><a href="{% url 'merchant-import-file' s.file.pk %}?q={{ r.number|urlencode }}" title="{{ s.file.name }}">File {{ s.file.get_kind_display|lower }} · baris {{ s.numbers|join:", " }}</a></small>{% endfor %}</td>
     <td>{{ r.placed|date:"d M Y" }}</td>
     <td><span class="pill {% if r.status == 'batal' or r.status == 'kurang' or r.status == 'telat' %}pill-overdue{% elif r.status == 'belum' or r.status == 'tarif' %}pill-open{% elif r.status == 'lebih' %}pill-info{% else %}pill-paid{% endif %}">{{ r.label }}</span></td>
     <td class="num">{{ r.paid|rp }}{% if r.shipping %}<br><small>ongkir {{ r.shipping|rp }}</small>{% endif %}</td>

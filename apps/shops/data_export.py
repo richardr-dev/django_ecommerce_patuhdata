@@ -48,6 +48,8 @@ TABLES = [
     ("mutasi_stok", "orders.InventoryMovement"),
     ("penyesuaian_stok", "accounting.StockAdjustment"),
     ("penyesuaian_stok_baris", "accounting.StockAdjustmentLine"),
+    ("file_impor", "channels.ImportedFile"),
+    ("file_impor_baris", "channels.ImportedRow"),
     ("mitra", "settlements.ConsignmentPartner"),
     ("harga_mitra", "settlements.PartnerProductPrice"),
     ("riwayat_aktivitas", "shops.AuditLog"),
