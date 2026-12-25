@@ -1,6 +1,7 @@
 """Rekonsiliasi marketplace and Saldo penjual (wallet history import). Logic in channels/recon.py and wallet.py."""
 import csv
 from datetime import timedelta
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -22,6 +23,7 @@ from .hub_views import _month
 from .models import SalesChannel
 from .parsers._sheet import rows_of
 from .services import ChannelImportError
+from .settlement_lines import UNKNOWN
 
 VIEW_ROLES = roles("channels.income") | roles("books.view")
 EDIT_ROLES = roles("channels.income")
@@ -98,14 +100,17 @@ def _order_recon_csv(channel, data, rows):
     w = csv.writer(response, delimiter=";")
     w.writerow(["No. pesanan", "Tanggal pesanan", "Status", "Dibayar pembeli", "Ongkir pembeli", "Retur",
         "Perkiraan potongan", "Perkiraan PPh 22", "Seharusnya cair", "Dana cair (+ iklan)", "Selisih", "Biaya",
-        "Iklan", "PPh 22", "Tanggal cair", "Ref. pencairan", "Hari"])
+        "Iklan", "PPh 22", "Tanggal cair", "Ref. pencairan", "Hari", "Rincian potongan", "Belum dikenal",
+        "Tidak dirinci"])
 
     def n(value):
         return "" if value is None else f"{value:.0f}"
     for r in rows:
         w.writerow([r.number, f"{r.placed:%d/%m/%Y}", r.label, n(r.paid), n(r.shipping), n(r.returns),
             n(r.expected_cut if r.checkable else None), n(r.expected_pph if r.checkable else None), n(r.expected), n(r.released), n(r.gap), n(r.fees), n(r.ads),
-            n(r.pph22), f"{r.released_on:%d/%m/%Y}" if r.released_on else "", r.reference, r.days])
+            n(r.pph22), f"{r.released_on:%d/%m/%Y}" if r.released_on else "", r.reference, r.days,
+            " | ".join(f"{line.name}: {n(line.amount)}" for line in r.lines),
+            n(sum((line.amount for line in r.lines if line.kind == UNKNOWN), Decimal(0))), n(r.remainder)])
     return response
 
 

@@ -4,6 +4,7 @@ Textract is never called: ``_client`` is replaced by a stub that answers Analyze
 supplier invoice (PT Kain Jaya, NPWP, 2 lines, PPN 11%)."""
 import datetime as dt
 import io
+import time
 from decimal import Decimal
 from unittest import mock
 
@@ -86,7 +87,8 @@ def pdf(pages, blank_after=0, mark=0):
     from pypdf import PdfReader, PdfWriter
     buffer = io.BytesIO()
     first, *rest = [_picture(mark=mark + n) for n in range(pages)]
-    first.save(buffer, "PDF", save_all=True, append_images=rest)
+    made = time.gmtime(0)     # else two copies made in different seconds are different files
+    first.save(buffer, "PDF", save_all=True, append_images=rest, creationDate=made, modDate=made)
     if not blank_after:
         return buffer.getvalue()
     writer = PdfWriter(clone_from=PdfReader(io.BytesIO(buffer.getvalue())))

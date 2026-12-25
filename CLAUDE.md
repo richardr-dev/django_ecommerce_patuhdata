@@ -23,7 +23,7 @@ All user-facing text is Indonesian. Code, comments and tests are English.
 .venv/bin/python manage.py stock_audit   # stock vs movements; --fix
 ```
 
-The full suite passes (2754 tests, 2026-12-24; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
+The full suite passes (2763 tests, 2026-12-24; `.venv/bin/pytest -q -n 8` runs it in about 5 minutes with
 pytest-xdist installed in the venv, single-threaded it takes hours); the four files that used to fail (`test_digital_products`,
 `test_segments`, `test_smoke_urls`, `test_stock_editing`) are green.
 
@@ -893,6 +893,12 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   parser must too. `sources(channel, numbers)` feeds the links on Rekonsiliasi per pesanan. Order files are seen with
   `channels.manage`, income files with `channels.income`. "Hapus isi file" deletes the contents and keeps the rows; downloads and
   removals are logged. A storage failure is logged and never stops the import. Not kept yet: wallet files, the sales sheet.
+- **Settlement lines** (2026-12-24, audit M2; `channels/settlement_lines.py`, `ChannelOrderIncome.lines` JSON (migration
+  `channels/0025`, `None` = settled before lines were kept); tests `tests/test_settlement_lines.py` with the worked example): every
+  deduction keeps the report's own name and sign (`IncomeRow.lines`: name, kind, amount; files and API). A money column no word
+  list knows (`MONEY_WORDS`) is kind `unknown`: still booked in `other_fee`, but named in an import warning and shown as
+  "Belum dikenal". Lines + "Tidak dirinci di laporan" = fees + PPh 22, always. Shown per order and per name (`#potongan`) on
+  Rekonsiliasi per pesanan and in its CSV. Lines never change what is booked. A new income source must fill `lines`.
 - **One order, the same product on two lines**: loops over `InventoryAllocation` go through `inventory._sharing_levels`, else each
   line writes the shelf from its own old copy and one is lost (found 2026-12-24, `SameItemTwiceTests`).
 - **Kartu stok & persediaan, roadmap phase "Now"** (2026-12-10, user: "make sure the transaction is correct"; tests
@@ -2097,6 +2103,11 @@ pytest-xdist installed in the venv, single-threaded it takes hours); the four fi
   onboard it"): each step's tour is one `_page(route, title, text)` (empty `target`): the sidebar link is ringed
   (or "Buka halaman" when the short menu hides it), and once that page opens the guide ends (`tour.js pointTo`,
   `st.moved`); no walk through the fields. Only `intro` still walks the screen.
+  On a phone the sidebar is off screen, so `tour.js drawer` opens it (`nav-open`) before ringing something in it and
+  closes it when the tour moves on (2026-12-24; before, the ring sat on an empty spot and a press opened another page).
+  **Always closable** (2026-12-25, user stuck in it on an iPad): × on the card, a tap on the dark part closes, and
+  `keepInView` holds the card inside `visualViewport` (target dragged away, pinch zoom, on-screen keyboard); the
+  Siapkan perusahaan checklist has × too. Checked in iPad Safari (simulator); keep a way out without a keyboard.
   **Only for new people** (2026-12-21, user: "only check if the user is new"): the tour starts by itself only for an
   account joined in the last `NEW_USER_DAYS` (14; `start_guide.is_new_user`, context `tour_new`, superusers never);
   the floating checklist **Siapkan perusahaan** (`_setup_widget.html`, CSS `sw-*`, bottom right inside `<main>`,

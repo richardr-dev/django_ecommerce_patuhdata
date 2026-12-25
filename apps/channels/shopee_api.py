@@ -230,13 +230,15 @@ def income_from_escrow(order_sn, released_at, payout_amount, detail):
     """One released order as the income import's row: what reached the seller and what Shopee kept."""
     from .parsers.income import IncomeRow
     income = (detail or {}).get("order_income") or {}
-    fees = {}
+    fees, lines = {}, []
     for field, names in ESCROW_FEES.items():
-        value = sum((abs(_money(income.get(name))) for name in names), Decimal(0))
+        parts = [(name, field, abs(_money(income.get(name)))) for name in names]
+        value = sum((amount for *_, amount in parts), Decimal(0))
         if value:
             fees[field] = value
+            lines += [part for part in parts if part[2]]
     net = _money(payout_amount if payout_amount is not None else income.get("escrow_amount"))
-    return IncomeRow(order_id=str(order_sn), net=net, fees=fees, line=0,
+    return IncomeRow(order_id=str(order_sn), net=net, fees=fees, line=0, lines=lines,
         released_on=timezone.localdate(released_at) if released_at else None)
 
 

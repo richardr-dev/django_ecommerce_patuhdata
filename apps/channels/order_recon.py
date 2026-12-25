@@ -24,6 +24,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db.models import Q
 from django.utils import timezone
 
+from . import settlement_lines
 from .models import ChannelOrder, ChannelOrderIncome
 from .recon import LATE_DAYS, NOT_SALES
 
@@ -62,6 +63,8 @@ class Row:
     cancelled: bool = False
     checkable: bool = True        # False: no fee table to compare with
     breakdown: dict = field(default_factory=dict)
+    lines: list = field(default_factory=list)     # each deduction under the report's own name
+    remainder: Decimal = ZERO     # kept, but not itemised in the report
 
     @property
     def order(self):
@@ -156,6 +159,7 @@ def build(channel, start, end, *, basis="jual", today=None):
             row.released_on, row.reference = income.released_on, income.payout_reference
             row.breakdown = {name: getattr(income, name) for name in ChannelOrderIncome.FEE_FIELDS
                 if getattr(income, name)}
+            row.lines, row.remainder = settlement_lines.of(income)
             row.days = (row.released_on - row.placed).days if row.released_on else 0
         if row.released is None:
             row.days = max((min(today, end) - row.placed).days, 0)
@@ -180,7 +184,7 @@ def build(channel, start, end, *, basis="jual", today=None):
         "late": sum((r.paid - r.returns for r in rows if r.status == "telat"), ZERO),
     }
     return {"rows": rows, "counts": counts, "totals": totals, "rates": rates, "basis": basis, "start": start,
-        "end": end}
+        "end": end, "deductions": settlement_lines.summary([co.income for co in found if hasattr(co, "income")])}
 
 
 def search(rows, q="", status=""):

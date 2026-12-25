@@ -241,13 +241,15 @@ def order_from_api(order):
 def income_from_statement(row, released_on):
     """One settled order of a statement as the income import's row: what reached the seller and what was kept."""
     from .parsers.income import IncomeRow
-    fees = {}
+    fees, lines = {}, []
     for field, names in STATEMENT_FEES.items():
-        value = sum((abs(_money(row.get(name))) for name in names), Decimal(0))
+        parts = [(name, field, abs(_money(row.get(name)))) for name in names]
+        value = sum((amount for *_, amount in parts), Decimal(0))
         if value:
             fees[field] = value
+            lines += [part for part in parts if part[2]]
     return IncomeRow(order_id=str(row.get("order_id") or ""), net=_money(row.get("settlement_amount")),
-        released_on=released_on, fees=fees, line=0)
+        released_on=released_on, fees=fees, line=0, lines=lines)
 
 
 def returned_units(returns):

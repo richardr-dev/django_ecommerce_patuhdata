@@ -38,6 +38,16 @@ Third round, 24 December (first part of build step 3; written and tested, not ye
 | 50,000 rows | A made-up order file of 50,000 rows is read and its rows stored inside the request limit. Booking those orders runs in the background; an income file that size still needs several uploads |
 | New: same product on two rows of one order | For products without sizes, only the last row lowered the stock on the shelf, while both were recorded. Fixed for selling, releasing and returning. No company in production was affected |
 
+Fourth round, 24 December (second part of build step 3; written and tested, not yet in production):
+
+| Item | Now |
+|---|---|
+| M2 separate lines | Each deduction of an order keeps its original name and sign from the report, beside the grouped fees used by the books |
+| M2 unknown fees | A money column that is not recognised is listed as "Belum dikenal" under its own name, with a warning at import. It is still booked in other fees |
+| M3 remainder | What a report withholds without naming it is shown as "Tidak dirinci di laporan". Lines plus this remainder always equal the total kept |
+
+Still open in M2: completion date, and separate fields for platform discount and adjustments. Orders settled before this change show the grouped fees only.
+
 Item 10 (rates are overwritten) is unchanged, and the verdict below still stands.
 
 ## 1. Verdict

@@ -7,7 +7,7 @@ number and the amount released are required. Whatever the marketplace deducted b
 it itemises is kept as "other", so a row always reconciles to what was paid out."""
 import csv
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -48,6 +48,11 @@ LEVEL_WORDS = ("lihat berdasarkan", "view by")
 CONTROL_WORDS = ("total yang dilepas", "total released")
 NOT_A_FEE = ("harga", "price", "subtotal", "total pembayaran", "refund", "pengembalian dana",
     "kode", "code", "pro-rata", "pro-rated")   # a voucher's code, Shopee's own share on a return: not a fee
+# A column of money nobody mapped above (a penalty, a new fee, a compensation): kept under its own name as "unknown".
+# Without one of these words a column is not read, so a phone number is never taken for an amount.
+MONEY_WORDS = ("biaya", "fee", "potongan", "denda", "penalt", "penyesuaian", "adjustment", "kompensasi", "compensation",
+    "cashback", "premi", "promo", "subsid", "rebate", "diskon", "discount", "pajak", "tax", "charge", "deduction")
+NOT_MONEY = ("dasar pengenaan", "tax base", "taxable", "metode", "method", "tipe", "type", "nama", "name", "status")
 SKIPPABLE = {"", "none"}
 
 
@@ -60,6 +65,8 @@ class IncomeRow:
     line: int
     refund: Decimal = Decimal(0)
     sheet: str = ""      # the sheet ``line`` is counted on
+    # (name in the report, kind, amount) per deduction, see ``settlement_lines.py``. Never changes what is booked.
+    lines: list = field(default_factory=list)
 
 
 def _norm(value):
@@ -85,6 +92,21 @@ def _classify(headers, used):
                 columns[index] = category
                 break
     return columns
+
+
+def _unknown(headers, used):
+    """Columns that look like money taken or given but that no word list knows. Totals are left out: they repeat others."""
+    return [index for index, header in enumerate(headers) if index not in used and header
+        and not header.startswith("total") and any(word in header for word in MONEY_WORDS)
+        and not any(word in header for word in NOT_A_FEE + NOT_MONEY)]
+
+
+def _optional(row, index):
+    """An unknown column's amount; text in it is not money."""
+    try:
+        return _cell(row, index)
+    except ChannelImportError:
+        return Decimal(0)
 
 
 def _cell(row, index):
@@ -219,6 +241,9 @@ def parse_income(upload, name="income.xlsx"):
     orders = [row for row in rows[start + 1:] if _norm(row[order_col] if order_col < len(row) else "") not in SKIPPABLE
         and not _norm(row[order_col]).startswith("total")]
     signs = _charge_signs(orders, fee_cols)
+    unknown_cols = _unknown(headers, {order_col, net_col, date_col, refund_col, level_col} | credit_cols | set(fee_cols))
+    unknown_signs = _charge_signs(orders, [*fee_cols, *unknown_cols]) if unknown_cols else {}
+    names = [" ".join(str(cell or "").split())[:120] for cell in rows[start]]
     result = []
     for number, row in enumerate(rows[start + 1:], start=start + 2):
         order_id = str(row[order_col] if order_col < len(row) else "").strip()
@@ -239,9 +264,13 @@ def parse_income(upload, name="income.xlsx"):
                 _norm(row[refund_col]) not in SKIPPABLE else Decimal(0)
         except ChannelImportError as error:
             raise ChannelImportError(f"Baris {number}: {error}") from error
+        lines = [(names[index], category, signs[index] * _cell(row, index)) for index, category in fee_cols.items()]
+        lines += [(names[index], "shipping_credit", -abs(_cell(row, index))) for index in sorted(credit_cols)]
+        lines += [(names[index], "unknown", unknown_signs[index] * _optional(row, index)) for index in unknown_cols]
         released = _date(row[date_col]) if date_col is not None and date_col < len(row) else None
         result.append(IncomeRow(order_id=order_id[:80], net=net, released_on=released,
-            fees={k: v for k, v in fees.items() if v}, line=number, refund=refund, sheet=title))
+            fees={k: v for k, v in fees.items() if v}, line=number, refund=refund, sheet=title,
+            lines=[line for line in lines if line[2]]))
     if not result:
         raise ChannelImportError("Tidak ada baris pesanan di file ini.")
     if control is not None:

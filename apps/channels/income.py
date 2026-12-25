@@ -22,6 +22,7 @@ from apps.accounting.payouts import PayoutImportError, import_payout
 from apps.orders.models import PaymentTransaction
 from apps.shops.currency import angka
 
+from . import settlement_lines
 from .models import ChannelOrder, ChannelOrderIncome
 
 logger = logging.getLogger(__name__)
@@ -109,7 +110,8 @@ def _by_order(rows, summary):
                     fees[name] = fees.get(name, Decimal(0)) + value
             result[order_id].append(parts[0] if len(parts) == 1 else replace(parts[0],
                 net=sum((r.net for r in parts), Decimal(0)), fees=fees,
-                refund=sum((r.refund for r in parts), Decimal(0))))
+                refund=sum((r.refund for r in parts), Decimal(0)),
+                lines=[line for part in parts for line in part.lines]))
         result[order_id].sort(key=lambda r: (r.released_on is None, r.released_on or 0))
     return result
 
@@ -218,12 +220,14 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
             summary["warnings"].append(f"{row.order_id}: rincian potongan di file lebih besar {_signed(-unexplained)} dari "
                 "yang benar-benar dipotong. Dana dicatat sesuai laporan; selisihnya mengurangi biaya lain.")
         figures = {**{name: Decimal(0) for name in ChannelOrderIncome.FEE_FIELDS}, **itemised,
-            "pph22": pph22, "net_released": row.net, "released_on": released_on}
+            "pph22": pph22, "net_released": row.net, "released_on": released_on,
+            "lines": settlement_lines.pack(row.lines)}
         ready.setdefault(released_on, []).append((channel_order, figures, owed, returned, row, fee))
         for other in later:
             _extra(channel, other, f"pencairan pertama {_signed(row.net)} dipakai; penyelesaian berikutnya", summary,
                 taken=taken)
     tax_code = pph22_account(channel.store)
+    booked = []
     batches = [(released_on, items[at:at + PAYOUT_ORDERS]) for released_on, items in sorted(ready.items())
         for at in range(0, len(items), PAYOUT_ORDERS)]
     for released_on, items in batches:
@@ -245,12 +249,16 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
             summary["errors"].append(f"Pencairan {released_on:%d/%m/%Y}: {error}")
             continue
         summary["orders"] += len(items)
+        booked += incomes
         if created:
             tax = sum((income.pph22 for income in incomes), Decimal(0))
             summary["payouts"] += 1
             summary["net"] += payout.net
             summary["fees"] += payout.fees - tax
             summary["pph22"] += tax
+    for unknown in settlement_lines.summary(booked)["unknown"]:
+        summary["warnings"].append(f"Kolom “{unknown['name']}” belum dikenal: {_signed(unknown['total'])} di {unknown['orders']} "
+            "pesanan. Dicatat di biaya lain dan ditampilkan dengan nama aslinya di Rekonsiliasi per pesanan.")
     if summary["left"]:
         summary["errors"].insert(0, f"{summary['left']} pesanan belum dicatat karena file ini besar. Unggah file yang sama "
             "sekali lagi untuk melanjutkan; yang sudah dicatat tidak dihitung dua kali.")

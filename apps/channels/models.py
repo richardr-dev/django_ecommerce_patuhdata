@@ -264,6 +264,8 @@ class ChannelOrderIncome(models.Model):
     net_released = models.DecimalField(max_digits=14, decimal_places=2)
     released_on = models.DateField(null=True, blank=True)
     payout_reference = models.CharField(max_length=120, blank=True)
+    # Each deduction under the report's own name (``settlement_lines.py``); None: settled before lines were kept.
+    lines = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     @property
