@@ -141,9 +141,9 @@ window.pdMoney = function (value) {
         var box = slot.querySelector(".sw");
         try { if (window.localStorage.getItem("pd-setup-open") === "1") box.open = true; } catch (e) {}
         box.addEventListener("toggle", function () { try { window.localStorage.setItem("pd-setup-open", box.open ? "1" : "0"); } catch (e) {} });
-        box.querySelector(".sw-hide").addEventListener("click", function () {
-          box.hidden = true; try { window.localStorage.setItem("pd-setup-hidden", day); } catch (e) {}
-        });
+        box.querySelectorAll(".sw-hide, .sw-close").forEach(function (b) { b.addEventListener("click", function (e) {
+          e.preventDefault(); box.hidden = true; try { window.localStorage.setItem("pd-setup-hidden", day); } catch (err) {}
+        }); });
         box.querySelectorAll("[data-tour-start]").forEach(function (b) { b.addEventListener("click", function () { box.open = false; }); });
       }).catch(function () {});
     })();

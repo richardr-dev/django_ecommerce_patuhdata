@@ -146,6 +146,33 @@ class GuidedTourTests(TestCase):
                 for attr, value in re.findall(r"\[([\w-]+)=([\w-]+)\]", selector):
                     self.assertRegex(html, rf'{attr}="{value}"', f"{key}: [{attr}={value}] on {url}")
 
+    def test_the_tour_opens_the_phone_menu_before_pointing_into_it(self):
+        """2026-12-24: on a phone the sidebar waits off the left edge, so the product tour ringed an empty spot and a
+        press there opened whatever lay underneath. The script finds the sidebar by id and opens it by class."""
+        from pathlib import Path
+
+        from django.conf import settings
+
+        page = self.client.get(reverse("merchant-start-guide")).content.decode()
+        self.assertRegex(page, r'<aside class="pd-sidebar" id="pd-sidebar"[\s\S]*id="pd-nav"')
+        script = (Path(settings.BASE_DIR) / "static/js/tour.js").read_text()
+        self.assertIn('getElementById("pd-sidebar")', script)
+        self.assertIn('classList.add("nav-open")', script)
+        css = (Path(settings.BASE_DIR) / "static/css/merchant-shell.css").read_text()
+        self.assertIn(".nav-open .pd-sidebar { transform: none; }", css)
+
+    def test_the_tour_can_always_be_closed_without_a_keyboard(self):
+        """2026-12-25, a tour that could not be closed on an iPad: the card has a close button, a tap on the dark part
+        closes, and the card is kept inside the visible part of the screen."""
+        from pathlib import Path
+
+        from django.conf import settings
+
+        script = (Path(settings.BASE_DIR) / "static/js/tour.js").read_text()
+        self.assertIn('"pd-tour-close", stop', script)
+        self.assertIn('s.addEventListener("click", stop)', script)
+        self.assertIn("window.visualViewport", script)
+
     def test_a_new_company_is_offered_the_short_tour_on_beranda(self):
         page = self.client.get(reverse("merchant-dashboard"))
         self.assertContains(page, 'data-tour-auto="intro"')

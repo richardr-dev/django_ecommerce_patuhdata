@@ -42,19 +42,40 @@
     return null;
   }
 
+  /* On a phone the sidebar waits off the left edge (merchant-shell.css): open it before pointing at something in it,
+     and close it again, only if the tour opened it, when the tour moves on or ends. */
+  var opened = false;
+  function drawer(el) {
+    var side = document.getElementById("pd-sidebar"), inside = !!(el && side && side.contains(el));
+    if (inside && !document.body.classList.contains("nav-open") && window.getComputedStyle(side).transform !== "none") {
+      document.body.classList.add("nav-open"); opened = true;
+    } else if (!inside && opened) { document.body.classList.remove("nav-open"); opened = false; }
+    return inside;
+  }
+
   function build() {
     layer = document.createElement("div");
     layer.className = "pd-tour";
     for (var i = 0; i < 4; i++) {
       var s = document.createElement("div");
       s.className = "pd-tour-shade";
-      s.addEventListener("click", function () { if (ring) { ring.classList.remove("is-nudge"); void ring.offsetWidth; ring.classList.add("is-nudge"); } });
+      s.addEventListener("click", stop);   // a tablet has no Esc key: a tap on the dark part always gets you out
       shades.push(s); layer.appendChild(s);
     }
     ring = document.createElement("div"); ring.className = "pd-tour-ring"; layer.appendChild(ring);
     card = document.createElement("div"); card.className = "pd-tour-card"; card.setAttribute("role", "dialog");
     card.setAttribute("aria-live", "polite"); layer.appendChild(card);
     document.addEventListener("keydown", function (e) { if (layer && layer.isConnected && e.key === "Escape") stop(); });
+  }
+
+  /* The card never leaves the part of the page that can be seen, also when its target is dragged away, the page is
+     zoomed with two fingers or the on-screen keyboard is up: its buttons are the way out of the tour. */
+  function keepInView(x, y) {
+    var v = window.visualViewport, left = v ? v.offsetLeft : 0, top = v ? v.offsetTop : 0;
+    var w = v ? v.width : window.innerWidth, h = v ? v.height : window.innerHeight;
+    card.style.maxWidth = Math.max(w - 16, 0) + "px"; card.style.maxHeight = Math.max(h - 16, 0) + "px";
+    card.style.left = Math.max(Math.min(x, left + w - card.offsetWidth - 8), left + 8) + "px";
+    card.style.top = Math.max(Math.min(y, top + h - card.offsetHeight - 8), top + 8) + "px";
   }
 
   function place() {   // follows the target every frame (scrolling, opening menus, typing that moves the layout)
@@ -70,23 +91,22 @@
       var cw = card.offsetWidth, ch = card.offsetHeight, top = y + h + 12;
       if (top + ch > vh - 8) top = y - ch - 12;
       if (top < 8) top = Math.min(Math.max(vh - ch - 8, 8), y + h + 12);
-      card.style.left = Math.min(Math.max(x, 8), Math.max(vw - cw - 8, 8)) + "px";
-      card.style.top = top + "px";
-      card.classList.remove("is-center");
+      keepInView(x, top);
     } else {
       ring.style.display = "none";
       shades[0].style.cssText = "left:0;top:0;width:100vw;height:100vh;background:rgba(0,0,0,.62)";
       for (var i = 1; i < 4; i++) shades[i].style.cssText = "width:0;height:0";
-      card.style.left = ""; card.style.top = "";
-      card.classList.add("is-center");
+      keepInView((vw - card.offsetWidth) / 2, (vh - card.offsetHeight) / 2);
     }
     frame = window.requestAnimationFrame(place);
   }
 
   function unbind() { if (bound) { bound.el.removeEventListener("click", bound.fn, true); bound = null; } }
   function hide() {
+    token += 1;   // a step still waiting for its page to draw must not bring the tour back after it was closed
     unbind(); window.cancelAnimationFrame(frame); target = null;
     if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+    drawer(null);
   }
   function stop() { var st = load(); if (st) seen(st.key, true); save(null); hide(); }
 
@@ -102,6 +122,7 @@
     if (!layer) build();
     unbind();
     target = el;
+    var inMenu = drawer(el);
     var home = (el && el.closest("dialog[open]")) || document.body;   // a modal dialog leaves the rest of the page inert
     if (layer.parentNode !== home) home.appendChild(layer);
     card.innerHTML = "";
@@ -109,7 +130,8 @@
     count.textContent = info.done ? (total > 1 ? "Tur selesai" : "Panduan") : total > 1 ? "Langkah " + (st.i + 1) + " dari " + total : "Panduan";
     var h = document.createElement("h3"); h.textContent = info.title;
     var p = document.createElement("p"); p.textContent = info.text;
-    card.appendChild(count); card.appendChild(h); card.appendChild(p);
+    var close = button("\u00d7", "pd-tour-close", stop); close.setAttribute("aria-label", "Tutup panduan");
+    card.appendChild(close); card.appendChild(count); card.appendChild(h); card.appendChild(p);
     if (info.click && el) { var hint = document.createElement("p"); hint.className = "pd-tour-hint"; hint.textContent = "Tekan yang dilingkari, atau Lanjut."; card.appendChild(hint); }
     var bar = document.createElement("div"); bar.className = "pd-tour-bar";
     if (info.done) {
@@ -137,7 +159,8 @@
       el.addEventListener("click", bound.fn, true);
     }
     window.cancelAnimationFrame(frame);
-    if (el) el.scrollIntoView({block: "center", behavior: "smooth"});
+    // The menu jumps: a slow scroll would carry the ring past other menu items.
+    if (el) el.scrollIntoView({block: "center", behavior: inMenu ? "auto" : "smooth"});
     place();
     var focus = card.querySelector(".btn-primary"); if (focus) focus.focus({preventScroll: true});
   }
