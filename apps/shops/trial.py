@@ -9,6 +9,7 @@ from django.conf import settings
 from django.shortcuts import render
 from django.utils import timezone
 
+from .dates import local_day
 from .models import AuditLog, Store
 
 LOCKED_PREFIXES = ("/books/", "/kasir/")
@@ -88,7 +89,7 @@ def _log(store, actor, action, **details):
         object_id=str(store.pk), details={k: str(v) for k, v in details.items()})
     from . import platform_log
     platform_log.log(actor, action, "Store", store.name, {k: ["", str(v)] for k, v in details.items()}
-        | {"masa_uji_coba_berakhir": ["", store.trial_ends_at.date().isoformat() if store.trial_ends_at else "akses penuh"]},
+        | {"masa_uji_coba_berakhir": ["", local_day(store.trial_ends_at).isoformat() if store.trial_ends_at else "akses penuh"]},
         store=store)
 
 

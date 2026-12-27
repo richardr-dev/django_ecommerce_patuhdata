@@ -8,9 +8,10 @@ bank, less the fees.
 What is booked is exactly what was released, or the row is refused with its reason:
 * A fee given back is negative. ``other_fee`` is whatever the itemised fees do not explain and may be negative (a
   subsidy, a release above the sale), so owed = net + fees + PPh 22 always holds; a negative one is a warning.
-* An order is settled by one payout. Its rows of one day are added up; a settlement on another day, or one that
-  arrives after the order was settled, is refused (``_extra``) until it is recorded in Selisih & klaim.
-* Money moved for a cancelled or returned order is refused the same way."""
+* An order's normal release is one payout. Its rows of one day are added up. A settlement on another day, one that
+  arrives after the release, or money moved for a cancelled order is booked on its own day when the report's fees and the
+  recorded returns explain it to the rupiah (``later_settlements.py``); if not it is refused (``_extra``) until the return
+  is recorded or a person enters it in Selisih & klaim."""
 import hashlib
 import logging
 import time
@@ -22,11 +23,11 @@ from apps.accounting.payouts import PayoutImportError, import_payout
 from apps.orders.models import PaymentTransaction
 from apps.shops.currency import angka
 
-from . import settlement_lines
-from .models import ChannelOrder, ChannelOrderIncome
+from . import later_settlements, settlement_lines
+from .models import ChannelOrder, ChannelOrderIncome, LaterSettlement
 
 logger = logging.getLogger(__name__)
-NOT_SALES = {"cancelled", "returned", "refunded"}
+NOT_SALES = later_settlements.NOT_SALES
 
 
 PAYOUT_ORDERS = 1000   # a day with more orders than this is booked as several payouts
@@ -54,7 +55,7 @@ def _fee_breakdown(incomes, tax_code, platform=""):
     split = {}
     for income in incomes:
         for name in ChannelOrderIncome.FEE_FIELDS:
-            value = getattr(income, name) or Decimal(0)
+            value = (income.fee(name) if isinstance(income, LaterSettlement) else getattr(income, name)) or Decimal(0)
             if value:
                 code = ADS_ACCOUNTS.get(platform, GENERAL_ADS) if name == "ads" else FEE_ACCOUNTS[name]
                 split[code] = split.get(code, Decimal(0)) + value
@@ -116,28 +117,105 @@ def _by_order(rows, summary):
     return result
 
 
-def _extra(channel, row, why, summary, *, taken):
-    """Money of a settlement that cannot be booked on its order: an error naming it, unless a person already recorded
-    that amount for the order in Selisih & klaim (``taken``: adjustments used by earlier rows)."""
+def _recorded(channel, row, taken):
+    """Did a person already record this money for the order in Selisih & klaim? (``taken``: used by earlier rows)."""
     from apps.accounting.models import MarketplaceAdjustment as Adjustment
     kind = Adjustment.CLAIM if row.net > 0 else Adjustment.CHARGE
-    recorded = Adjustment.objects.filter(store=channel.store, provider=channel.platform, reference=row.order_id,
+    found = Adjustment.objects.filter(store=channel.store, provider=channel.platform, reference=row.order_id,
         kind=kind, amount=abs(row.net), voided=False).exclude(pk__in=taken).first()
-    if recorded:
-        taken.add(recorded.pk)
-        summary["already"] += 1
-        return
+    if found:
+        taken.add(found.pk)
+    return found is not None
+
+
+def _extra(row, why, summary):
+    """Money of a settlement that cannot be booked on its order: an error naming it."""
+    summary["adjust"] = True       # the page then offers the way there
     when = f" tanggal {row.released_on:%d/%m/%Y}" if row.released_on else ""
     summary["errors"].append(f"{row.order_id}: {why} {_signed(row.net)}{when} belum dibukukan. Catat di Selisih & klaim "
         "dengan nomor pesanan ini sebagai referensi.")
+
+
+def _refund_waits(order, row, label, recorded, summary):
+    """The report gives money back to the buyer for a return the books do not have yet."""
+    summary["errors"].append(f"{row.order_id}: {label} mengembalikan Rp{angka(row.refund)} ke pembeli, tetapi returnya "
+        "belum dicatat. Catat retur (dipotong dari pencairan) atau impor ulang file pesanan, lalu unggah lagi.")
+    # Listed apart so the page can offer "Catat retur" per order (the error line stays for other callers).
+    summary["refunds"].append({"order": row.order_id, "refund": row.refund, "recorded": recorded,
+        "missing": row.refund - recorded, "invoice": _live_invoice(order)})
+
+
+def _book_later(channel, waiting, summary, *, label, taken, default_release, actor, bank_account, out_of):
+    """Book the settlements beyond an order's normal release that are explained; say why for the others. ``waiting`` =
+    ``[(channel order, row, why)]``."""
+    from dataclasses import replace
+    waiting = [(co, row if row.released_on else replace(row, released_on=default_release), why)
+        for co, row, why in waiting if row.net or row.refund or any(row.fees.values())]
+    if not waiting:
+        return []
+    # A row whose normal release was refused or left for the next upload waits with it.
+    settled = set(ChannelOrderIncome.objects.filter(channel_order__in=[co.pk for co, *_ in waiting]).exclude(
+        payout_reference="").values_list("channel_order_id", flat=True))
+    still = later_settlements.open_amounts(channel.store, {co.order_id for co, *_ in waiting})
+    days = {}
+    for channel_order, row, why in waiting:
+        order = channel_order.order
+        if channel_order.pk not in settled and order.status not in NOT_SALES:
+            continue
+        if _recorded(channel, row, taken):
+            summary["already"] += 1
+            continue
+        if row.released_on is None:
+            summary["errors"].append(f"{row.order_id}: tanggal pencairan tidak ada di file. "
+                "Isi tanggal pencairan saat mengunggah.")
+            continue
+        seen = later_settlements.in_wallet_history(channel, row)
+        if seen:
+            summary["already"] += 1
+            continue
+        if seen is None:
+            summary["errors"].append(f"{row.order_id}: {_signed(row.net)} tanggal {row.released_on:%d/%m/%Y} mungkin sudah "
+                "dicatat dari riwayat saldo (tanggal dan jumlahnya sama). Periksa dulu supaya tidak tercatat dua kali; "
+                "bila memang belum, catat di Selisih & klaim dengan nomor pesanan ini sebagai referensi.")
+            continue
+        amount = later_settlements.clears(row, still[order.pk])
+        if amount is None:
+            credited = max(-still[order.pk], Decimal(0))
+            if row.refund > credited + 1 and order.status not in NOT_SALES:
+                _refund_waits(order, row, label, credited, summary)
+            else:
+                _extra(row, why, summary)
+            continue
+        still[order.pk] -= amount
+        days.setdefault(row.released_on, []).append((channel_order, row, amount))
+    made = []
+    tax_code = pph22_account(channel.store)
+    for day, items in sorted(days.items()):
+        if out_of(1):
+            summary["left"] += len(items)
+            continue
+        try:
+            payout, settlements = later_settlements.book(channel, day, items, actor=actor, bank_account=bank_account,
+                breakdown=lambda found: _fee_breakdown(found, tax_code, channel.platform))
+        except PayoutImportError as error:
+            summary["errors"].append(f"Pencairan {day:%d/%m/%Y}: {error}")
+            continue
+        tax = sum((s.pph22 for s in settlements), Decimal(0))
+        summary["later"] += len(settlements)
+        summary["payouts"] += 1
+        summary["net"] += payout.net
+        summary["fees"] += payout.fees - tax
+        summary["pph22"] += tax
+        made += settlements
+    return made
 
 
 def _orders(channel, order_ids):
     """``{marketplace order number: ChannelOrder}`` with its order and income, a few queries for the whole file."""
     order_ids, found = list(order_ids), {}
     for at in range(0, len(order_ids), 500):
-        for row in ChannelOrder.objects.select_related("order", "income").filter(channel=channel,
-                external_order_id__in=order_ids[at:at + 500]):
+        for row in ChannelOrder.objects.select_related("order", "income").prefetch_related(
+                "income__settlements").filter(channel=channel, external_order_id__in=order_ids[at:at + 500]):
             found[row.external_order_id] = row
     return found
 
@@ -151,11 +229,11 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
     def out_of(share):
         return seconds is not None and time.monotonic() - started > seconds * share
     summary = {"orders": 0, "payouts": 0, "net": Decimal(0), "fees": Decimal(0), "pph22": Decimal(0),
-        "already": 0, "errors": [], "warnings": [], "refunds": [], "left": 0}
+        "already": 0, "errors": [], "warnings": [], "refunds": [], "missing": [], "left": 0, "later": 0, "adjust": False}
     from .adapters import PLATFORMS
     label = PLATFORMS[channel.platform].label if channel.platform in PLATFORMS else channel.platform
     ready = {}  # release date -> [(channel order, figures, owed after returns, returned, row, fee)]
-    taken = set()
+    taken, waiting = set(), []       # settlements beyond the normal release: booked after it, on their own day
     per_order = _by_order(rows, summary)
     known = _orders(channel, per_order)
     for settlements in per_order.values():
@@ -166,22 +244,22 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
             summary["left"] += 1
             continue
         if not channel_order:
+            summary["missing"].append(row.order_id)
             summary["errors"].append(f"{row.order_id}: pesanan belum diimpor. Impor pesanannya dulu.")
             continue
         order = channel_order.order
         if settled:
-            booked = channel_order.income.net_released
-            same = next((r for r in settlements if r.net == booked), None)
-            summary["already"] += same is not None
+            booked = later_settlements.first_net(channel_order.income)
             for other in settlements:
-                if other is not same:
-                    _extra(channel, other, f"sudah tercatat cair {_signed(booked)}; penyelesaian lain", summary, taken=taken)
+                if later_settlements.is_booked(channel_order.income, other):
+                    summary["already"] += 1
+                else:
+                    waiting.append((channel_order, other, f"sudah tercatat cair {_signed(booked)}; penyelesaian lain"))
             continue
         if order.status in NOT_SALES:
             status = order.get_status_display().lower()
             moved = [r for r in settlements if r.net]
-            for other in moved:
-                _extra(channel, other, f"pesanan {status}, tetapi {label} mencatat dana", summary, taken=taken)
+            waiting += [(channel_order, r, f"pesanan {status}, tetapi {label} mencatat dana") for r in moved]
             if not moved:
                 summary["warnings"].append(f"{row.order_id}: pesanan {status}, dilewati.")
             continue
@@ -195,12 +273,14 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         returned = _platform_credits(order)
         refund = getattr(row, "refund", Decimal(0)) or Decimal(0)
         if refund > returned + 1:
-            summary["errors"].append(f"{row.order_id}: {label} mengembalikan Rp{angka(refund)} ke pembeli, tetapi returnya "
-                "belum dicatat. Catat retur (dipotong dari pencairan) atau impor ulang file pesanan, lalu unggah lagi.")
-            # Listed apart so the page can offer "Catat retur" per order (the error line stays for other callers).
-            summary["refunds"].append({"order": row.order_id, "refund": refund, "recorded": returned,
-                "missing": refund - returned, "invoice": _live_invoice(order)})
+            _refund_waits(order, row, label, returned, summary)
             continue
+        if returned and not refund:
+            # The return may have come after this release (both files uploaded later): it is taken off here only when
+            # that is what the figures say, else it stays open for the settlement that carries it.
+            whole = later_settlements.explained(row, [payment.amount - returned, payment.amount])
+            if whole == payment.amount or (whole is None and row.net > payment.amount - returned):
+                returned = Decimal(0)
         released_on = row.released_on or default_release
         if not released_on:
             summary["errors"].append(f"{row.order_id}: tanggal pencairan tidak ada di file. "
@@ -223,9 +303,8 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
             "pph22": pph22, "net_released": row.net, "released_on": released_on,
             "lines": settlement_lines.pack(row.lines)}
         ready.setdefault(released_on, []).append((channel_order, figures, owed, returned, row, fee))
-        for other in later:
-            _extra(channel, other, f"pencairan pertama {_signed(row.net)} dipakai; penyelesaian berikutnya", summary,
-                taken=taken)
+        waiting += [(channel_order, other, f"pencairan pertama {_signed(row.net)} dipakai; penyelesaian berikutnya")
+            for other in later]
     tax_code = pph22_account(channel.store)
     booked = []
     batches = [(released_on, items[at:at + PAYOUT_ORDERS]) for released_on, items in sorted(ready.items())
@@ -256,6 +335,9 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
             summary["net"] += payout.net
             summary["fees"] += payout.fees - tax
             summary["pph22"] += tax
+    if waiting:
+        _book_later(channel, waiting, summary, label=label, taken=taken, default_release=default_release, actor=actor,
+            bank_account=bank_account, out_of=out_of)
     for unknown in settlement_lines.summary(booked)["unknown"]:
         summary["warnings"].append(f"Kolom “{unknown['name']}” belum dikenal: {_signed(unknown['total'])} di {unknown['orders']} "
             "pesanan. Dicatat di biaya lain dan ditampilkan dengan nama aslinya di Rekonsiliasi per pesanan.")

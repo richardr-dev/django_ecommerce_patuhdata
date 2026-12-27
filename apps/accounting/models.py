@@ -604,7 +604,8 @@ class ApprovalPolicy(models.Model):
         ("bill_void", "Pembatalan tagihan supplier"), ("invoice_writeoff", "Hapus piutang invoice"), ("pos_shift_variance", "Selisih kas tutup shift kasir"),
         ("payroll", "Posting penggajian"), ("stock_adjustment", "Penyesuaian stok"),
         ("commission_pay", "Pembayaran komisi penjual"), ("invoice_issue", "Penerbitan invoice penjualan"),
-        ("credit_limit", "Kenaikan batas kredit pelanggan")]
+        ("credit_limit", "Kenaikan batas kredit pelanggan"),
+        ("intercompany", "Transaksi antar perusahaan")]
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="approval_policies")
     kind = models.CharField(max_length=20, choices=KINDS)
     threshold = models.DecimalField(max_digits=16, decimal_places=2, default=0,
@@ -1624,3 +1625,63 @@ class ScanLineMemory(models.Model):
 
     def __str__(self):
         return self.text_key
+
+
+class GroupMember(models.Model):
+    """Who owns a company of an Organization, and for how much: what the consolidated statements need
+    (``consolidation.py``). A company without a row is owned directly by the group's owner for 100%. The person types
+    the share and the price; the system never guesses them."""
+    GOODWILL, EQUITY = "goodwill", "equity"
+    DIFFERENCES = [(GOODWILL, "Goodwill"), (EQUITY, "Ekuitas (transaksi entitas sepengendali)")]
+    store = models.OneToOneField(Store, on_delete=models.CASCADE, related_name="group_member")
+    parent = models.ForeignKey(Store, on_delete=models.PROTECT, null=True, blank=True, related_name="subsidiaries")
+    percent = models.DecimalField(max_digits=7, decimal_places=4, default=100)
+    # Owned from the end of this day: profit counts from the next day on.
+    since = models.DateField(null=True, blank=True)
+    cost = models.DecimalField(max_digits=16, decimal_places=2, default=0)       # what the parent paid (its 1650)
+    # Net assets of the company on ``since``; empty: read from its own books on that day.
+    equity_at_since = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    difference = models.CharField(max_length=10, choices=DIFFERENCES, default=GOODWILL)
+    updated_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(percent__gt=0) & models.Q(percent__lte=100),
+            name="group_member_percent")]
+
+    def __str__(self):
+        return f"{self.store} {self.percent}%"
+
+
+class IntercompanyEntry(models.Model):
+    """One transaction between two companies of an Organization that moves no goods (a loan, a repayment, a cost paid
+    for the other, a service charged, capital, a dividend): one document, one entry in each company's books
+    (``intercompany_entries.py``). ``from_store`` is the one that gives. Never edited; a mistake is voided."""
+    LOAN, REPAY, COST, SERVICE, CAPITAL, DIVIDEND = "loan", "repay", "cost", "service", "capital", "dividend"
+    KINDS = [(LOAN, "Pinjaman uang"), (REPAY, "Pelunasan utang"), (COST, "Biaya ditalangi"),
+        (SERVICE, "Jasa / bunga ditagihkan"), (CAPITAL, "Setoran modal"), (DIVIDEND, "Dividen")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey("shops.Organization", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    number = models.CharField(max_length=30)
+    from_store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="ic_entries_out")
+    to_store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="ic_entries_in")
+    entry_date = models.DateField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    description = models.CharField(max_length=200)
+    from_code = models.CharField(max_length=10)      # the account of each side that is not 1260 / 2360 / ...
+    to_code = models.CharField(max_length=10)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-entry_date", "-created_at"]
+        constraints = [models.CheckConstraint(condition=~models.Q(from_store=models.F("to_store")),
+            name="ic_entry_two_companies"), models.CheckConstraint(condition=models.Q(amount__gt=0),
+            name="ic_entry_positive")]
+
+    def __str__(self):
+        return self.number

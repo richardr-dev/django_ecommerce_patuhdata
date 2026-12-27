@@ -111,7 +111,8 @@ class SubscriptionBillTests(ConsoleTests):
     def test_a_monthly_bill_paid_by_transfer_extends_the_period_by_a_month(self):
         from apps.billing.models import SubscriptionInvoice
         from apps.shops.models import AuditLog
-        subs.update_subscription(self.store, plan_code="t-big", period_end="2026-12-25", renew_months=1,
+        ends = timezone.localdate() + dt.timedelta(days=5)          # still running when the transfer arrives
+        subs.update_subscription(self.store, plan_code="t-big", period_end=ends.isoformat(), renew_months=1,
             actor=self.partner)
         url = reverse("platform-company", args=[self.store.pk])
         self.client.post(url, {"section": "bill_next"})
@@ -129,7 +130,7 @@ class SubscriptionBillTests(ConsoleTests):
         bill.refresh_from_db()
         self.store.refresh_from_db()
         end = timezone.localtime(self.store.subscription.current_period_end).date()
-        self.assertEqual((bill.status, end), ("paid", dt.date(2026, 12, 25) + dt.timedelta(days=30)))
+        self.assertEqual((bill.status, end), ("paid", ends + dt.timedelta(days=30)))
         self.assertTrue(AuditLog.objects.filter(store=self.store, action="billing.paid_by_transfer",
             details__reference="BCA 24/12 a.n. Toko").exists())
         self.assertTrue(PlatformLog.objects.filter(action="subscription.paid_by_transfer").exists())

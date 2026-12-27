@@ -22,7 +22,7 @@
   </table></div>
   <div class="toolbar">
     <button type="button" class="btn" hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-target="#wl-plan">{% icon "search" %} Periksa lagi</button>
-    <button class="btn-primary" name="action" value="book" data-confirm="Catat {{ summary.counts.new }} baris dari {{ file_name }}? Baris yang perlu tindakan dilewati." data-confirm-ok="Catat" data-confirm-tone="neutral"{% if not summary.counts.new %} disabled{% endif %}>{% icon "check" %} Catat ke pembukuan</button>
+    <button class="btn-primary" name="action" value="book" formaction="{% url 'merchant-wallet-import' channel.pk %}" data-confirm="Catat {{ summary.counts.new }} baris dari {{ file_name }}? Baris yang perlu tindakan dilewati." data-confirm-ok="Catat" data-confirm-tone="neutral"{% if not summary.counts.new %} disabled{% endif %}>{% icon "check" %} Catat ke pembukuan</button>
   </div>
 </div>
 {% else %}<div class="dp-card-body"><p class="dp-help" style="margin:0">Pilih file: isinya diperiksa dulu, belum ada yang dicatat.</p></div>{% endif %}

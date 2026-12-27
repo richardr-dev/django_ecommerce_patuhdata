@@ -31,6 +31,12 @@ class InvoiceFilterTests(Base):
         self.assertEqual(self.numbers(q="LMP"), {self.b.number})                 # product SKU
         self.assertEqual(self.numbers(q="Kabel"), {self.a.number})                # product name
 
+    def test_a_row_shows_the_invoice_total_and_what_is_left(self):
+        page = self.client.get(self.url).content.decode()
+        self.assertIn('<th class="num">Total</th>', page)
+        for order in Order.objects.filter(pk__in=[self.a.order_id, self.b.order_id]):
+            self.assertIn(f"{order.total:,.0f}".replace(",", "."), page)
+
     def test_product_search_does_not_duplicate_rows_or_break_totals(self):
         page = self.client.get(self.url, {"q": "K"})
         ids = [o.pk for o in page.context["orders"]]

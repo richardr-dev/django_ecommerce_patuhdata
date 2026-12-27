@@ -1,12 +1,12 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Banyak invoice{% endblock %}
 {% block content %}
-<nav class="mb-2 flex items-center gap-1.5 text-xs text-slate-500" aria-label="Breadcrumb">
-  <a href="{% url 'merchant-sales-invoices' %}" class="font-medium text-blue-700 hover:underline">Invoice penjualan</a><span>›</span><span>Banyak invoice</span>
+<nav class="dp-crumb" aria-label="Breadcrumb">
+  <a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <span>Banyak invoice</span>
 </nav>
-<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+<div class="pg-head">
   <div>
-    <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Banyak invoice</h1>
+    <h1>Banyak invoice</h1>
     <ol class="mi-steps">
       <li><b>1</b> Isi pelanggan dan barang di setiap kartu</li>
       <li><b>2</b> Tambah invoice lain, atau retur barang</li>

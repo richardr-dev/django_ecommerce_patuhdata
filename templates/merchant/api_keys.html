@@ -32,11 +32,11 @@
 
 <section class="panel">
   <header><div><h2>Cara memakai</h2><p>Kirim kunci di header <code>Authorization: Bearer &lt;kunci&gt;</code>. Jawaban dalam JSON; angka uang berupa teks desimal ("1250000.00"); tanggal YYYY-MM-DD. Daftar dibagi per halaman (100 baris, <code>?page=2</code>, <code>?page_size=</code> sampai 500). Batas 120 permintaan per menit per kunci. Semua alamat, filter dan contoh jawaban ada di <a href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>dokumentasi Swagger</a> (tekan "Authorize", tempel kunci, lalu "Try it out"); skema OpenAPI di <code>{{ base }}schema/</code>.</p></div></header>
-  <pre style="background:#f4f8fb;border:1px solid #d6e6f0;border-radius:8px;padding:12px;overflow-x:auto;font-size:12px">curl -H "Authorization: Bearer pdk_…" "{{ base }}invoices/?from=2026-11-01&amp;to=2026-11-30"</pre>
+  <pre style="margin:16px 18px;background:#f4f8fb;border:1px solid #d6e6f0;border-radius:8px;padding:12px;overflow-x:auto;font-size:12px">curl -H "Authorization: Bearer pdk_…" "{{ base }}invoices/?from=2026-11-01&amp;to=2026-11-30"</pre>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Alamat</th><th>Isi</th><th>Data</th><th>Filter</th></tr></thead><tbody>
   {% for path, label, filters, group in endpoints %}<tr><td><code>{{ base }}{{ path }}</code></td><td>{{ label }}</td><td>{{ group }}</td><td><small>{{ filters|default:"—" }}</small></td></tr>{% endfor %}
   </tbody></table></div>
-  <p class="muted" style="margin-top:12px">Kunci hanya membaca jenis data yang dicentang saat dibuat. Paket tanpa Akuntansi lengkap membaca produk, stok, pelanggan, invoice dan nota kredit. Perusahaan yang terkunci atau dinonaktifkan tidak bisa dibaca lewat API. Pemakaian API tunduk pada <a href="{{ terms_url }}" target="_blank" rel="noopener" data-no-soft>Syarat &amp; Ketentuan</a> dan <a href="{{ privacy_url }}" target="_blank" rel="noopener" data-no-soft>Kebijakan Privasi</a> {{ platform_name }}.</p>
+  <p class="muted" style="padding:14px 18px;margin:0">Kunci hanya membaca jenis data yang dicentang saat dibuat. Paket tanpa Akuntansi lengkap membaca produk, stok, pelanggan, invoice dan nota kredit. Perusahaan yang terkunci atau dinonaktifkan tidak bisa dibaca lewat API. Pemakaian API tunduk pada <a href="{{ terms_url }}" target="_blank" rel="noopener" data-no-soft>Syarat &amp; Ketentuan</a> dan <a href="{{ privacy_url }}" target="_blank" rel="noopener" data-no-soft>Kebijakan Privasi</a> {{ platform_name }}.</p>
 </section>
 
 {% if access %}<dialog class="pd-dialog" id="api-new"{% if posted %} data-open-now{% endif %}><form method="post">{% csrf_token %}<input type="hidden" name="action" value="create">

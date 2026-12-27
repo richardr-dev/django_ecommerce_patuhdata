@@ -7,6 +7,7 @@ from django.utils.deconstruct import deconstructible
 from apps.catalog.models import Product, ProductVariant
 from apps.catalog.private_files import private_storage_callable
 from apps.shops.currency import angka
+from apps.shops.dates import local_day
 from apps.shops.models import Store
 
 
@@ -185,7 +186,7 @@ class Order(models.Model):
     def save(self, *args, **kwargs):
         """Auto-generate a gap-free invoice number on first save."""
         if not self.invoice_number and self.id:
-            year = self.created_at.year if self.created_at else __import__("datetime").date.today().year
+            year = local_day(self.created_at).year if self.created_at else __import__("datetime").date.today().year
             last = (Order.objects.filter(store=self.store,
                 invoice_number__startswith=f"INV-{year}-")
                 .order_by("-invoice_number").values_list("invoice_number", flat=True).first())
@@ -439,6 +440,12 @@ class InventoryMovement(models.Model):
         ("deficit_release", "Stok minus dibatalkan"),
         # A return whose goods stay off the shelf (rusak / dipakai promosi): logged, nothing in or out.
         ("return_kept", "Retur tidak masuk stok")]
+    # What a person reads: the labels above stay as they are (changing choices needs a migration).
+    SHOWN_KINDS = {"reserve": "Dicadangkan", "release": "Cadangan dilepas", "commit": "Terjual", "return": "Retur masuk"}
+    SHOWN_REASONS = {"order_packed": "Terjual", "checkout": "Checkout", "manual_invoice": "Invoice",
+        "marketplace_order": "Pesanan marketplace", "order_cancelled": "Pesanan dibatalkan",
+        "pesanan_dibatalkan": "Pesanan dibatalkan", "correction": "Koreksi jumlah", "opening": "Stok awal",
+        "return": "Barang kembali"}
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="inventory_movements")
     order_item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name="inventory_movements",
         null=True, blank=True)
@@ -463,6 +470,15 @@ class InventoryMovement(models.Model):
     source_id = models.CharField(max_length=64, blank=True)
     unit_cost = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def get_kind_display(self):
+        return self.SHOWN_KINDS.get(self.kind) or dict(self.KIND).get(self.kind, self.kind)
+
+    @property
+    def reason_shown(self):
+        """The reason in words; empty when it only repeats what the kind already says."""
+        text = self.SHOWN_REASONS.get(self.reason, self.reason)
+        return "" if text == self.get_kind_display() else text
 
     class Meta:
         constraints = [models.CheckConstraint(condition=(models.Q(inventory_level__isnull=False) |

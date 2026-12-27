@@ -18,7 +18,7 @@ from apps.shops.models import StoreStaff
 EXPECTED = {
     "books.view": {"admin", "manager", "finance", "viewer", "bookkeeper", "ar_staff", "ap_staff", "tax_staff"}, "books.edit": {"admin", "finance", "bookkeeper", "ap_staff"},
     "approval.decide": {"admin", "manager", "finance"}, "period.close": {"admin", "finance", "bookkeeper"},
-    "period.reopen": {"admin"}, "intercompany.create": {"admin"}, "settings.currency": {"admin"},
+    "period.reopen": {"admin"}, "intercompany.create": {"admin"}, "group.manage": {"admin"}, "settings.currency": {"admin"},
     "payroll.view": {"admin", "finance", "bookkeeper"}, "payroll.edit": {"admin", "finance"},
     "tax.view": {"admin", "manager", "finance", "viewer", "bookkeeper", "tax_staff"}, "tax.edit": {"admin", "finance", "bookkeeper", "tax_staff"},
     "sales.view": {"admin", "manager", "ops", "finance", "viewer", "bookkeeper", "ar_staff", "tax_staff"}, "sales.edit": {"admin", "manager", "ops", "finance", "bookkeeper", "ar_staff"},

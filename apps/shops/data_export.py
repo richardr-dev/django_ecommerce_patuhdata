@@ -48,8 +48,16 @@ TABLES = [
     ("mutasi_stok", "orders.InventoryMovement"),
     ("penyesuaian_stok", "accounting.StockAdjustment"),
     ("penyesuaian_stok_baris", "accounting.StockAdjustmentLine"),
+    ("toko_marketplace", "channels.SalesChannel"),
+    ("toko_marketplace_profil", "channels.ShopTerm"),
+    ("penghasilan_marketplace", "channels.ChannelOrderIncome"),
+    ("penyelesaian_lanjutan_marketplace", "channels.LaterSettlement"),
+    ("tindak_lanjut_pesanan_marketplace", "channels.OrderCheck"),
+    ("batas_pemeriksaan_marketplace", "channels.CheckLimits"),
     ("file_impor", "channels.ImportedFile"),
     ("file_impor_baris", "channels.ImportedRow"),
+    ("kewajiban_perusahaan", "tax.ComplianceDuty"),
+    ("kewajiban_selesai", "tax.TaxFiling"),
     ("mitra", "settlements.ConsignmentPartner"),
     ("harga_mitra", "settlements.PartnerProductPrice"),
     ("riwayat_aktivitas", "shops.AuditLog"),
@@ -71,6 +79,12 @@ def store_path(model):
             related = {f.name for f in field.related_model._meta.get_fields()}
             if "store" in related:
                 return f"{field.name}__store"
+    for field in model._meta.get_fields():      # one step further: a follow-up of an order of a shop
+        if field.many_to_one and field.related_model is not None and not field.auto_created:
+            for parent in field.related_model._meta.get_fields():
+                if parent.many_to_one and parent.related_model is not None and any(
+                        f.name == "store" for f in parent.related_model._meta.get_fields()):
+                    return f"{field.name}__{parent.name}__store"
     return None
 
 

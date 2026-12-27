@@ -5,9 +5,9 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 
-from . import import_hub, marketplace_month
+from . import import_hub, marketplace_month, order_recon, shop_profile
 
 
 @login_required(login_url="/login/")
@@ -51,10 +51,15 @@ def merchant_marketplace_month(request):
     year, month = _month(request)
     start, end = month_bounds(year, month)
     data = marketplace_month.build(store, start, end)
+    for shop in data["shops"]:
+        shop["seller_type"] = shop_profile.seller_type_on(shop["channel"], min(end, timezone.localdate()))
     if not full_books(store):   # Starter has no Tutup buku page: the step stays, without its button
         for shop in data["shops"]:
             for step in shop["steps"]:
                 if step["key"] == "close":
                     step["url"] = ""
     return render(request, "merchant/marketplace_month.html", _merchant_context(request, store,
-        month=f"{year}-{month:02d}", start=start, end=end, everything=full_books(store), **data))
+        month=f"{year}-{month:02d}", start=start, end=end,
+        latest=None if any(shop["row"]["invoices"] for shop in data["shops"]) else order_recon.latest_month(
+            [shop["channel"] for shop in data["shops"]], start), everything=full_books(store),
+        can_upload=can(request.user, store, "channels.manage") or can(request.user, store, "channels.income"), **data))

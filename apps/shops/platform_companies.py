@@ -8,6 +8,7 @@ from apps.tax.models import TaxProfile
 from apps.tax.services import normalize_npwp
 
 from . import platform_log
+from .dates import local_day
 from .models import AuditLog
 from .trial import set_trial_end
 
@@ -52,7 +53,7 @@ def update_company(store, *, name, support_email="", support_phone="", legal_nam
     profile.taxpayer_type, profile.is_pkp = taxpayer_type, bool(is_pkp)
     profile.save()
     if end != store.trial_ends_at and (end is None or store.trial_ends_at is None
-            or end.date() != store.trial_ends_at.astimezone(timezone.get_current_timezone()).date()):
+            or local_day(end) != store.trial_ends_at.astimezone(timezone.get_current_timezone()).date()):
         set_trial_end(store, end, actor)
     after = {"nama": store.name, "email_kontak": store.support_email, "whatsapp_kontak": store.support_phone,
         "nama_badan": profile.legal_name, "npwp": profile.npwp, "alamat": profile.address,

@@ -2,7 +2,7 @@
 {% block title %}Penghasilan marketplace{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Penghasilan marketplace</h1>
-  <p>Unggah laporan penghasilan dari Shopee, TikTok Shop, atau Lazada. Setiap pesanan mendapat biaya sebenarnya (komisi, layanan, ongkir, voucher, afiliasi) dan dana yang cair, sehingga laba bersih per pesanan dan per toko akurat. Pencairan juga masuk ke pembukuan: piutang marketplace menjadi kas, dikurangi biaya.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
+  <p>Unggah laporan penghasilan dari Shopee, TikTok Shop, atau Lazada. Potongan dan dana cair tiap pesanan langsung tercatat di pembukuan.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
 
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}
   <header><div><h2>Impor laporan penghasilan</h2><p>Pesanan harus sudah diimpor lebih dulu. Laporan yang sama aman diunggah ulang: pesanan yang sudah dicairkan dilewati.</p></div></header>
@@ -15,12 +15,13 @@
 </form>
 
 {% if summary %}
-<h2 style="margin:4px 0 -4px;font-size:16px;font-weight:600">Hasil impor</h2>
+<div class="pg-actions" style="justify-content:space-between;align-items:center;margin:4px 0 -4px"><h2 style="font-size:16px;font-weight:600">Hasil impor</h2><a class="btn" href="{% url 'merchant-marketplace-month' %}">Unggah file berikutnya</a></div>
 <div class="tiles">
   <div class="tile accent"><small>Pesanan dicairkan</small><strong>{{ summary.orders }}</strong><span>pesanan pada laporan ini</span></div>
   <div class="tile"><small>Dana masuk</small><strong>{{ summary.net|rp }}</strong><span>setelah biaya marketplace</span></div>
   <div class="tile warn"><small>Biaya marketplace</small><strong>{{ summary.fees|rp }}</strong><span>komisi, layanan, ongkir, voucher</span></div>
   {% if summary.pph22 %}<div class="tile"><small>PPh 22 dipungut</small><strong>{{ summary.pph22|rp }}</strong><span>pajak, bukan biaya (PMK 37/2025)</span></div>{% endif %}
+  {% if summary.later %}<div class="tile"><small>Penyelesaian lanjutan</small><strong>{{ summary.later }}</strong><span>retur atau koreksi setelah dana cair</span></div>{% endif %}
   <div class="tile"><small>Sudah dicairkan sebelumnya</small><strong>{{ summary.already }}</strong><span>dilewati</span></div>
 </div>
 {% if summary.refunds %}
@@ -38,7 +39,13 @@
   </table></div>
 </section>
 {% endif %}
+{% if missing %}<div class="notice warn" id="orders-missing">{% icon "alert" %}<div><b>{{ missing.count }} pesanan di laporan ini belum diimpor.</b> Dananya belum dicatat.
+  {% if missing.elsewhere %}<br>{% for shop in missing.elsewhere %}{{ shop.n }} pesanan ada di toko <b>{{ shop.name }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}. Periksa apakah toko yang dipilih sudah benar.{% endif %}
+  <br>Impor laporan pesanannya, lalu unggah laporan penghasilan ini sekali lagi. Yang sudah dicatat tidak dihitung dua kali.
+  <details><summary>Lihat no. pesanan</summary>{{ missing.numbers|join:", " }}{% if missing.more %} dan {{ missing.more }} lagi{% endif %}</details>
+  <p style="margin:8px 0 0"><a class="btn" href="{% url 'merchant-import' %}?platform={{ missing.channel.platform }}&toko={{ missing.channel.pk }}">Impor pesanan</a></p></div></div>{% endif %}
 {% for message in other_errors %}<div class="notice" style="background:var(--ds-bad-bg);color:var(--ds-bad)">{% icon "alert" %}<span>{{ message }}</span></div>{% endfor %}
+{% if summary.adjust %}<p><a class="btn" href="{% url 'merchant-marketplace-adjustments' %}">Buka Selisih & klaim</a></p>{% endif %}
 {% for message in summary.warnings %}<div class="notice">{% icon "alert" %}<span>{{ message }}</span></div>{% endfor %}
 {% endif %}
 

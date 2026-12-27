@@ -50,6 +50,35 @@ Still open in M2: completion date, and separate fields for platform discount and
 
 Item 10 (rates are overwritten) is unchanged, and the verdict below still stands.
 
+### Step 4, shop profile (built 25 December, not deployed)
+
+Each marketplace shop now has its seller type and programs with dates, and its own NPWP or NIK when it differs from the company's. The profile of any past day can be asked, so an upgrade does not change how older orders are judged. If nobody filled in the seller type, the answer is "not known". No fee is checked against it yet: that needs the rulebook in step 6.
+
+### Step 5, several settlements per order (built 25 December, not deployed)
+
+| Case | What happens now |
+|---|---|
+| Refund taken back after the payout | Booked on its order once the return is recorded; until then the order is named and waits |
+| Fee corrected later, charge on a cancelled order | Booked when the report's own lines explain it to the rupiah |
+| Not explained by the report | Refused by order number, nothing booked |
+| Same file again | Books nothing twice |
+
+Code: `channels/later_settlements.py`, `LaterSettlement`. Tests: `tests/test_later_settlements.py`. Still open for M3: not yet tried with a real balance history file.
+
+### Tried with real Shopee reports (27 December, not deployed)
+
+Two real monthly reports (126 orders) were booked in a throwaway database, with orders rebuilt from a reconciliation sheet because the order files were not available. Released money, admin fees, PPh 22, shipping and refunds equal the sheet, and the same files again book nothing.
+
+Found and fixed: "Ongkir Dibayar Pembeli" was not read, so the courier's whole charge counted as the seller's shipping cost and other fees went negative by nearly the same amount. The money released and total fees were right; only the split was wrong. Orders booked earlier keep the old split.
+
+### Steps 7 and 8, the parts that need no rates (built 25 December, not deployed)
+
+- **Follow-up per order (M6):** late payouts, money for cancelled orders, unknown deductions, and cuts above the seller's own fee table each get a status: open, claimed, recovered, explained or ignored. Rupiah found and rupiah recovered are counted apart. A decision keeps the amount found at that moment.
+- **One-page result (M7):** a new page, Hasil pemeriksaan, with PDF and Excel. It shows sales, returns, deductions by type, net payout, the largest differences, the shops, the files used and what could not be checked.
+- **Fixed on the way:** in the view of a past month, waiting days stopped at the end of that month, so an order sold late in the month and never paid was not reported as late. Days now count to today.
+- **Still open:** the comparison uses the seller's fee table as it is today, not a dated official rate (step 6, questions 1 to 5). A wrong PPh 22 is not an exception type yet: its base and its document need your answers. Lateness counts from the order date, not from delivery.
+- **Added later on 25 December:** each company sets its own limits (late days, smallest difference, days for a withdrawal to reach the bank; question 11 now only asks which starting values you want). New exceptions: an extra charge after the payout, with a warning when the return was already deducted once; a return refunded without the goods back in stock; and withdrawals that no bank statement line matches. The extra charge is found once somebody has entered it in Selisih & klaim, which is where the import sends a settlement it cannot explain.
+
 ## 1. Verdict
 
 **No, you cannot run a paid payout check for a real seller today.** The app imports orders and income reports, books them, and compares each order with one average percentage, but it has no approved, dated rates, so it cannot say whether a deduction was right. Three things block it: there is no rulebook (M4), exceptions are not saved or tracked (M6), and some settlements produce wrong amounts or are dropped (section 3).
@@ -64,11 +93,11 @@ Effort: S = a small change in existing files, M = a new table with its page and 
 |---|---|---|---|---|
 | M1 File import | PARTIAL | Order files: `apps/channels/parsers/shopee.py`, `parsers/tokopedia.py` (these name the missing columns). Income files: `parsers/income.py:parse_income`. No double import: `ChannelOrder` is unique per shop and order number; `income.py:import_income` skips settled orders. Upload history for orders: `ImportBatch`. | The original file is not kept. No row links back to its file and row number. The person picks the marketplace; type and period are not detected. The income import does not say which column is missing. Income uploads have no history record. No TikTok Shop income file has been tested with a real export. | L |
 | M2 Common model | PARTIAL | `apps/channels/models.py:ChannelOrderIncome`: commission, service, admin, shipping, voucher, affiliate, ads, other, PPh 22 and net, all exact decimals. Time zone is Asia/Jakarta. | One total per order instead of separate lines. Admin, payment and processing fees share one field. Dynamic commission, platform discount, refund and adjustment have no field of their own. An unknown fee column loses its name and becomes "other" (tried). Completion date is not stored. | L |
-| M3 Matching | PARTIAL | Order to payout: `accounting/payouts.py:_match`, `PayoutLine`. Payout to bank: `channels/wallet.py`, `accounting/bank.py:auto_match`, `accounting/recon_engine.py`. Partial returns: `channels/lifecycle.py:apply_partial_returns`. Next-period payout: `channels/recon.py`. | One settlement per order only (`PayoutLine.payment` is one-to-one), so later settlements and adjustments are not recorded. Releases for cancelled orders are skipped. A remainder goes into "other" and is not shown as unexplained. | L |
+| M3 Matching | PARTIAL | Order to payout: `accounting/payouts.py:_match`, `PayoutLine`. Payout to bank: `channels/wallet.py`, `accounting/bank.py:auto_match`, `accounting/recon_engine.py`. Partial returns: `channels/lifecycle.py:apply_partial_returns`. Next-period payout: `channels/recon.py`. | Later settlements are recorded since step 5 (above). At the time of the audit: one settlement per order only, releases for cancelled orders skipped. A remainder goes into "other" and is not shown as unexplained. | L |
 | M4 Dated rulebook | MISSING | What exists is a price calculator: `MarketplaceFeeProfile`, `MarketplaceFeeDefault`, `MarketplaceCategoryFee`, `margin_guard.py`. | No versions, start or end dates, seller type, program, calculation base, tax flag, cap, source or approval. Saving overwrites the old rate (`margin_guard.py:save_rates`). Rates are hard-coded (`margin_guard.py:DEFAULTS`). There is no "cannot check" result. | L |
 | M5 Shop profile | PARTIAL | `SalesChannel` stores marketplace and shop name, with several shops per company. NPWP is on the company: `TaxProfile`. | Seller type, programs with dates, and a tax ID per shop. The main import page always uses the company's first shop of that marketplace (`services.py:get_or_create_channel`), so a second Shopee shop's file lands in the wrong shop. | M |
-| M6 Exceptions | PARTIAL | `channels/order_recon.py:build` works out short, late, over and paid-while-cancelled orders each time the page opens. `accounting/marketplace_adjustments.py` holds claims typed by hand. | Nothing is saved: no status, note, reason or rule version. No totals for found and recovered. No checks for double refunds, unclassified fees or PPh 22. Late days (14) and tolerance (3%, at least Rp1.000) are fixed in code. Lateness counts from the order date, not delivery. | L |
-| M7 One-page result | PARTIAL | `channels/recon_views.py` shows sales, fees and payouts per shop. CSV per order: `_order_recon_csv`. | No one-page result, PDF or Excel. No ten largest exceptions, files used, or list of what could not be checked. | M |
+| M6 Exceptions | PARTIAL | `channels/order_recon.py:build` works out short, late, over and paid-while-cancelled orders each time the page opens. `accounting/marketplace_adjustments.py` holds claims typed by hand. | Status, note, and found and recovered totals built 25 December (`channels/order_checks.py`). No rule version. No check for PPh 22. Double refunds, refunds without goods, bank mismatches and the limits per company were added later that day. Lateness counts from the order date, not delivery. | L |
+| M7 One-page result | PARTIAL | `channels/recon_views.py` shows sales, fees and payouts per shop. CSV per order: `_order_recon_csv`. | Built 25 December (`channels/order_checks.py`, page Hasil pemeriksaan, PDF and Excel). Differences are measured against the seller's own fee table until step 6 exists. | M |
 | M8 Security | PARTIAL | See the breakdown below. | See the breakdown below. | L |
 
 **M8 in detail**
@@ -148,7 +177,7 @@ No route was found through which one customer can read another's reconciliation 
 
 ### Smaller, found on the way
 
-- The invoice list sorts by time only. Invoices with the same time can swap places, so a row may repeat or go missing between pages. The totals are right.
+- The invoice list sorts by time only. Invoices with the same time can swap places, so a row may repeat or go missing between pages. The totals are right. **Fixed** (`invoice_filters.apply_sort` also sorts by id).
 
 ## 4. Promises not supported by code
 

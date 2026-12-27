@@ -20,7 +20,7 @@
     {% for c in results %}
       <tr>
         <td><span class="pill {% if c.status == 'ok' %}pill-paid{% elif c.status == 'info' %}pill-issued{% elif c.status == 'warn' %}pill-partial{% else %}pill-overdue{% endif %}">{% if c.status == 'ok' %}Cocok{% elif c.status == 'info' %}Catatan{% elif c.status == 'warn' %}Periksa{% elif c.status == 'fail' %}Gagal{% else %}Error{% endif %}</span></td>
-        <td style="min-width:300px"><strong>{{ c.title }}</strong><small style="white-space:normal">{{ c.summary }}</small>
+        <td style="min-width:260px"><strong>{{ c.title }}</strong><small style="white-space:normal">{{ c.summary }}</small>
           {% for item in c.items %}<small style="white-space:normal">· {{ item }}</small>{% endfor %}</td>
         <td class="num">{% if c.book is not None %}{{ c.book|rp }}{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num">{% if c.other is not None %}{{ c.other|rp }}<small>{{ c.other_label }}</small>{% else %}<span class="muted">–</span>{% endif %}</td>

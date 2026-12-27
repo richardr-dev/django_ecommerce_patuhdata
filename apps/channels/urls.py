@@ -9,12 +9,14 @@ from apps.tax import (
 )
 
 from . import (
+    file_drop_views,
     flash_views,
     hub_views,
     import_file_views,
     income_views,
     mapping_views,
     margin_views,
+    order_check_views,
     profit_views,
     recon_views,
     report_views,
@@ -35,6 +37,10 @@ urlpatterns = [
     path("books/marketplace/import/status/", views.merchant_import_statuses, name="merchant-import-statuses"),
     path("books/marketplace/rekonsiliasi/", recon_views.merchant_marketplace_recon,
         name="merchant-marketplace-recon"),
+    path("books/marketplace/rekonsiliasi/hasil/", order_check_views.merchant_order_checks, name="merchant-order-checks"),
+    path("books/marketplace/rekonsiliasi/hasil/batas/", order_check_views.merchant_check_limits, name="merchant-check-limits"),
+    path("books/marketplace/rekonsiliasi/<int:channel_id>/tindak-lanjut/", order_check_views.merchant_order_check_save,
+        name="merchant-order-check-save"),
     path("books/marketplace/rekonsiliasi/<int:channel_id>/pesanan/", recon_views.merchant_order_recon,
         name="merchant-order-recon"),
     path("books/marketplace/rekonsiliasi/<int:channel_id>/saldo/", recon_views.merchant_wallet_import,
@@ -49,6 +55,7 @@ urlpatterns = [
     path("books/marketplace/import/file/<int:file_id>/unduh/", import_file_views.merchant_import_file_download,
         name="merchant-import-file-download"),
     path("books/marketplace/import/proses/", views.merchant_import_jobs, name="merchant-import-jobs"),
+    path("books/marketplace/bulan/file/", file_drop_views.merchant_file_drop, name="merchant-file-drop"),
     path("books/marketplace/bulan/", hub_views.merchant_marketplace_month, name="merchant-marketplace-month"),
     path("books/impor/", hub_views.merchant_import_hub, name="merchant-import-hub"),
     path("books/impor/template/<slug:key>/", hub_views.merchant_import_template, name="merchant-import-template"),

@@ -92,4 +92,4 @@ class ManualOrderTests(TestCase):
         client = Client()
         client.force_login(clerk)
         self.assertEqual(client.get("/books/orders/new/").status_code, 404)
-        self.assertContains(self.seller.get("/books/orders/"), "+ Buat pesanan")
+        self.assertContains(self.seller.get("/books/orders/"), "Buat pesanan</a>")

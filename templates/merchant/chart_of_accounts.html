@@ -18,6 +18,7 @@
     <div class="field-row"><label class="field"><span>Kode akun</span><input name="code" value="{{ post_code }}" maxlength="10" placeholder="mis. 1610" required></label>
       <label class="field"><span>Tipe</span><select name="type" required><option value="">— pilih —</option>{% for type_key, type_label in account_types %}<option value="{{ type_key }}" {% if post_type == type_key %}selected{% endif %}>{{ type_label }}</option>{% endfor %}</select></label></div>
     <label class="field"><span>Nama akun</span><input name="name" value="{{ post_name }}" maxlength="120" placeholder="mis. Peralatan kantor" required></label>
+    {% if siblings %}<label class="an-check"><input type="checkbox" name="group" value="1" checked> <span>Tambahkan juga di {% for s in siblings %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></label>{% endif %}
     {% for field, text in errors.items %}<p class="dp-help" style="color:#b42318;margin:0">{{ text }}</p>{% endfor %}
   </div>
   <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan akun</button></footer>

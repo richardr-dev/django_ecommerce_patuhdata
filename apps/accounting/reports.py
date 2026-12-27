@@ -14,6 +14,7 @@ from .ledger import (
     COGS,
     DEPRECIATION,
     FIXED_ASSETS,
+    INVESTMENT,
     LOANS,
     account_balances,
     chart_of_accounts,
@@ -150,7 +151,7 @@ def monthly_profit(store, months=6, *, today):
 # ---------------------------------------------------------------------------
 
 def cash_activity(account):
-    if account.code in {FIXED_ASSETS, ACCUMULATED_DEPRECIATION}:
+    if account.code in {FIXED_ASSETS, ACCUMULATED_DEPRECIATION, INVESTMENT}:
         return "investing"
     if account.type == "equity" or account.code == LOANS or account.code.startswith("25"):
         return "financing"
@@ -258,7 +259,27 @@ SOURCE_LABELS = {
     "depreciation": "Penyusutan", "settlement": "Settlement mitra",
     "settlement_payment": "Pembayaran settlement", "consignment": "Konsinyasi",
     "consignment_move": "Konsinyasi", "marketplace_income": "Penghasilan marketplace",
-    "stock": "Persediaan", "": "Lainnya",
+    "stock": "Persediaan", "": "Lainnya", "opening": "Saldo awal", "year_close": "Tutup tahun",
+    "credit_note": "Nota kredit", "credit_note_promo": "Retur untuk promosi", "credit_refund": "Kredit pelanggan dikembalikan",
+    "receipt_deposit": "Uang muka pelanggan", "mp_sale_cost": "Potongan marketplace",
+    "mp_fee_accrual": "Perkiraan potongan marketplace", "mp_fee_accrual_reversal": "Balik perkiraan potongan marketplace",
+    "mp_adjustment": "Selisih & klaim marketplace", "mp_adjustment_settle": "Pelunasan selisih marketplace",
+    "goods_receipt": "Penerimaan barang", "debit_note": "Nota debit", "debit_note_void": "Batal nota debit",
+    "supplier_advance": "Uang muka pembelian", "supplier_advance_refund": "Uang muka dikembalikan supplier",
+    "landed_cost": "Biaya perolehan", "stock_adjustment": "Penyesuaian stok", "stock_count": "Stok opname",
+    "stock_request": "Permintaan stok", "stock_revalue": "Koreksi HPP stok minus", "transfer": "Pindah gudang",
+    "inventory_rounding": "Pembulatan persediaan", "delivery": "Surat jalan", "delivery_cancel": "Batal surat jalan",
+    "delivery_return": "Retur surat jalan", "delivery_return_void": "Batal retur surat jalan",
+    "return_exchange": "Tukar barang", "deficit": "Stok minus", "ic_in": "Transfer antar perusahaan",
+    "ic_out": "Transfer antar perusahaan", "ic_transfer": "Transfer antar perusahaan",
+    "ic_entry": "Transaksi antar perusahaan", "payroll": "Penggajian",
+    "payroll_pay": "Pembayaran gaji", "payroll_bpjs": "Setor BPJS", "pph_deposit": "Setor PPh",
+    "pph_final_accrual": "PPh final bulan berjalan", "pph_badan": "PPh badan", "ppn_settlement": "Setor PPN",
+    "pos_shift": "Selisih kas kasir", "prepaid": "Biaya dibayar di muka", "prepaid_paid": "Pembayaran biaya di muka",
+    "provision": "Cadangan piutang", "jtemplate": "Jurnal berulang", "jtemplate_reversal": "Balik jurnal berulang",
+    "loan": "Pinjaman", "loan_payment": "Angsuran pinjaman", "loan_interest_accrual": "Bunga pinjaman berjalan",
+    "loan_interest_reversal": "Balik bunga pinjaman", "fx_revalue": "Penyesuaian kurs",
+    "fx_revalue_reversal": "Balik penyesuaian kurs",
 }
 
 
@@ -456,6 +477,8 @@ def cash_flow_indirect(store, start, end):
     investing = []
     if fixed:
         investing.append(("Perolehan (pelepasan) aset tetap", -fixed))
+    if change(INVESTMENT):
+        investing.append(("Investasi pada entitas anak", -change(INVESTMENT)))
     # the part of accumulated depreciation that is not this period's charge (a disposal) is investing too
     other_accum = change(ACCUMULATED_DEPRECIATION)
     extra = other_accum + depreciation  # accumulated is a contra-asset: a charge makes it more negative

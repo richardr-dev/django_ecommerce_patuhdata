@@ -1,0 +1,28 @@
+{# Profil toko on the shop page: seller type, programmes and tax ID, each dated (channels/shop_profile.py). #}
+{% load icons %}<section class="panel" id="profil"><header><div><h2>Profil toko</h2><p>Biaya marketplace tergantung jenis toko dan program yang diikuti. Isi sekali, ubah hanya bila toko naik kelas atau ikut program baru.</p></div></header>
+<div class="dp-card-body sp-grid">
+  <div><h3>Jenis toko</h3>
+    <p class="sp-now">{% if profile.current %}<b>{{ profile.current.name }}</b> sejak {{ profile.current.starts_on|date:"d M Y" }}{% else %}Belum diisi{% endif %}</p>
+    {% if can_profile %}<details{% if not profile.types %} open{% endif %}><summary>{% if profile.types %}Jenis toko berubah{% else %}Isi jenis toko{% endif %}</summary><form method="post" class="sp-form">{% csrf_token %}<input type="hidden" name="action" value="profile_type">
+      <label class="field"><span>Jenis toko</span><input name="name" list="sp-types" maxlength="80" required placeholder="{% if profile.type_options %}mis. {{ profile.type_options.0 }}{% else %}seperti tertulis di Seller Center{% endif %}" autocomplete="off"></label>
+      <datalist id="sp-types">{% for option in profile.type_options %}<option value="{{ option }}">{% endfor %}</datalist>
+      <label class="field"><span>Berlaku sejak</span><input type="date" name="starts_on" required></label><button class="btn">Simpan</button></form></details>{% endif %}
+    {% if profile.types|length > 1 or profile.types and not profile.current %}<ul class="sp-list">{% for term in profile.types %}<li><span>{{ term.name }} <small>sejak {{ term.starts_on|date:"d M Y" }}</small></span>{% include "merchant/_shop_profile_remove.html" %}</li>{% endfor %}</ul>
+    {% elif profile.current and can_profile %}{% with term=profile.current %}<div class="sp-wrong">Salah isi? {% include "merchant/_shop_profile_remove.html" %}</div>{% endwith %}{% endif %}</div>
+  <div><h3>Program yang diikuti</h3>
+    {% if profile.programs %}<ul class="sp-list">{% for term in profile.programs %}<li><span>{{ term.name }} <small>{{ term.starts_on|date:"d M Y" }} – {% if term.ends_on %}{{ term.ends_on|date:"d M Y" }}{% else %}sekarang{% endif %}</small>{% if term.running %} <span class="pill pill-paid">berjalan</span>{% elif term.later %} <span class="pill pill-info">belum mulai</span>{% endif %}</span>
+      {% if can_profile and not term.ends_on %}<form method="post" class="sp-end">{% csrf_token %}<input type="hidden" name="action" value="profile_end"><input type="hidden" name="term" value="{{ term.pk }}"><label class="sr-only" for="sp-e{{ term.pk }}">{{ term.name }} selesai tanggal</label><input id="sp-e{{ term.pk }}" type="date" name="ends_on" required><button class="btn">Selesai</button></form>{% endif %}
+      {% include "merchant/_shop_profile_remove.html" %}</li>{% endfor %}</ul>{% else %}<p class="sp-now">Belum ada. Contohnya program gratis ongkir atau cashback.</p>{% endif %}
+    {% if can_profile %}<details><summary>Tambah program</summary><form method="post" class="sp-form">{% csrf_token %}<input type="hidden" name="action" value="profile_program">
+      <label class="field"><span>Nama program</span><input name="name" list="sp-programs" maxlength="80" required placeholder="seperti tertulis di Seller Center" autocomplete="off"></label>
+      <datalist id="sp-programs">{% for option in profile.program_options %}<option value="{{ option }}">{% endfor %}</datalist>
+      <label class="field"><span>Mulai</span><input type="date" name="starts_on" required></label>
+      <label class="field"><span>Selesai (boleh kosong)</span><input type="date" name="ends_on"></label><button class="btn">{% icon "plus" %} Tambah</button></form></details>{% endif %}</div>
+  <div><h3>NPWP / NIK toko</h3>
+    <p class="sp-now">{% if profile.tax_id %}<b>{{ profile.tax_id }}</b> khusus toko ini{% elif profile.company_tax_id %}<b>{{ profile.company_tax_id }}</b> ikut perusahaan{% else %}Belum diisi{% endif %}</p>
+    {% if can_profile %}<details><summary>Toko ini memakai NPWP / NIK lain</summary><form method="post" class="sp-form">{% csrf_token %}<input type="hidden" name="action" value="profile_tax">
+      <label class="field"><span>16 angka (kosongkan untuk ikut perusahaan)</span><input name="tax_id" inputmode="numeric" maxlength="30" autocomplete="off"></label><button class="btn">Simpan</button></form></details>{% endif %}</div>
+</div></section>
+<style>#profil{scroll-margin-top:80px}.sp-grid details{margin-bottom:12px}.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:26px}.sp-grid>div{min-width:0}.sp-grid h3{margin:0 0 4px;font-size:14px;font-weight:600}.sp-now{margin:0 0 12px;font-size:14px;color:var(--ds-muted)}.sp-now b{color:var(--ds-ink,#012441)}
+.sp-form{display:grid;gap:10px;justify-items:start}.sp-form .field{width:100%;margin:0}.sp-list{list-style:none;margin:0 0 14px;padding:0;font-size:13.5px}.sp-list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ds-line,#d6e6f0)}.sp-list small{color:var(--ds-muted)}
+.sp-end{display:flex;gap:6px}.sp-end input[type=date]{width:auto;min-width:0}.sp-del{border:0;background:none;padding:4px 6px;color:var(--ds-bad);font-size:12.5px;cursor:pointer;text-decoration:underline}.sp-wrong{margin-top:10px;font-size:12.5px;color:var(--ds-muted)}.sp-wrong form{display:inline}.sp-grid details summary{cursor:pointer;color:var(--ds-primary,#0b6fb8);font-size:13px;font-weight:600;margin-bottom:10px}</style>

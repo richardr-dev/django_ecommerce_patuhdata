@@ -37,8 +37,9 @@ FEE_WORDS = [
         "ongkir ditanggung", "selisih ongkir", "shipping fee difference", "return shipping",
         "ongkos kirim pengembalian", "dibayarkan ke jasa kirim", "return to seller fee")),
 ]
-# Shipping the marketplace or the courier gave back: it lowers the shipping cost instead of adding to it.
-SHIPPING_CREDIT_WORDS = ("gratis ongkir dari shopee", "potongan ongkos kirim dari jasa kirim",
+# Shipping the buyer paid, or the marketplace or the courier gave back: it lowers the shipping cost instead of adding
+# to it. Shopee lists the courier's full charge beside the buyer's payment for it; only the difference is a cost.
+SHIPPING_CREDIT_WORDS = ("ongkir dibayar pembeli", "gratis ongkir dari shopee", "potongan ongkos kirim dari jasa kirim",
     "pengembalian biaya kirim", "diskon ongkir ditanggung jasa kirim")
 # Money given back to the buyer: a return, settled by its own credit note, never a fee.
 REFUND_WORDS = ("jumlah pengembalian dana ke pembeli", "refund amount", "pengembalian dana ke pembeli")

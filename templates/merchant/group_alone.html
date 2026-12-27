@@ -1,0 +1,7 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>{{ title }}</h1><p>Untuk pemilik dengan lebih dari satu perusahaan.</p></div></div>
+<section class="panel"><div class="empty-box"><strong>{{ merchant_store.name }} belum punya perusahaan lain dalam satu grup</strong>
+  Perusahaan kedua dipasang oleh partner Anda dengan pemilik yang sama. Setelah itu halaman ini langsung bisa dipakai.</div></section>
+{% endblock %}

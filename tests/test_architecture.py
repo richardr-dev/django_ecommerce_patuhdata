@@ -221,6 +221,27 @@ class MigrationHistoryTests(SimpleTestCase):
         self.assertEqual(wrong, [])
 
 
+class JakartaDayTests(SimpleTestCase):
+    """A stored moment is read back in UTC: its own ``.date()`` / ``.year`` is the day before for anything done between
+    00:00 and 07:00 in Jakarta. ``shops.dates.local_day`` gives the day the person saw on the clock."""
+
+    PARTS = {"date", "year", "month", "day", "strftime"}
+
+    def test_no_stored_moment_is_cut_to_a_utc_day(self):
+        wrong = []
+        for path in sorted((ROOT / "apps").rglob("*.py")):
+            if "migrations" in path.parts:
+                continue
+            for node in ast.walk(ast.parse(path.read_text())):
+                cut = (isinstance(node, ast.Attribute) and node.attr in self.PARTS) or (
+                    isinstance(node, ast.FormattedValue) and node.format_spec and "%" in ast.unparse(node.format_spec))
+                moment = node.value if cut else None
+                # ``placed_at`` comes from a marketplace file, already in Jakarta time.
+                if isinstance(moment, ast.Attribute) and moment.attr.endswith("_at") and moment.attr != "placed_at":
+                    wrong.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
+        self.assertEqual(wrong, [], "use apps.shops.dates.local_day")
+
+
 class IndonesianNumbersTests(SimpleTestCase):
     """Text built in Python spells amounts "1.663.000" through ``shops.currency.angka``. ``{x:,.0f}`` alone prints
     "1,663,000"; with ``.replace(",", ".")`` over the sentence, the sentence's own commas become full stops too."""

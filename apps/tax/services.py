@@ -365,9 +365,11 @@ def _turnover(store, start, end):
 
 def marketplace_pph22(store, start, end):
     """PPh 22 marketplaces collected on the payouts released between ``start`` and ``end``."""
+    from apps.channels.later_settlements import moved
     from apps.channels.models import ChannelOrderIncome
-    return ChannelOrderIncome.objects.filter(channel_order__channel__store=store, released_on__range=(start, end)
+    total = ChannelOrderIncome.objects.filter(channel_order__channel__store=store, released_on__range=(start, end)
         ).exclude(payout_reference="").aggregate(total=Sum("pph22"))["total"] or Decimal(0)
+    return total + sum((sign * later.pph22 for sign, later in moved(start, end, __store=store)), Decimal(0))
 
 
 def monthly_tax(store, year, month, profile=None):

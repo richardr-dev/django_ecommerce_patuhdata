@@ -18,7 +18,7 @@
   <small>{{ b.week.start|date:"d M" }}</small><div style="background:#eaf7fe;border-radius:6px;height:12px"><div style="width:{{ b.pct }}%;height:12px;border-radius:6px;background:{% if b.minus %}#c92a2a{% else %}#0b6fb8{% endif %}"></div></div><span class="num {% if b.minus %}stock-minus{% endif %}" style="text-align:right">{{ b.week.closing|rp }}</span></div>{% endfor %}</div></section>
 
 <section class="panel"><header><div><h2>Rincian per minggu</h2><p>Klik baris minggu di bawah untuk melihat dokumennya.</p></div></header>
-<div class="scroll-x"><table class="tbl"><thead><tr><th>Minggu mulai</th>{% for w in f.weeks %}<th class="num">{{ w.start|date:"d M" }}</th>{% endfor %}</tr></thead><tbody>
+<div class="scroll-x"><table class="keep-first tbl"><thead><tr><th>Minggu mulai</th>{% for w in f.weeks %}<th class="num">{{ w.start|date:"d M" }}</th>{% endfor %}</tr></thead><tbody>
   <tr><td><b>Saldo awal</b></td>{% for w in f.weeks %}<td class="num">{{ w.opening|rp }}</td>{% endfor %}</tr>
   {% for label, values in in_rows %}<tr><td>+ {{ label }}</td>{% for v in values %}<td class="num">{% if v %}{{ v|rp }}{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}
   {% for label, values in out_rows %}<tr><td>− {{ label }}</td>{% for v in values %}<td class="num">{% if v %}({{ v|rp }}){% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}
@@ -27,7 +27,7 @@
 
 <section class="panel"><header><h2>Dokumen di balik angka</h2></header><div class="p-4 grid gap-2">
 {% for w in f.weeks %}{% if w.items %}<details class="pf-fold"{% if forloop.first %} open{% endif %}><summary><b>{{ w.start|date:"d M" }}–{{ w.end|date:"d M Y" }}</b> · masuk {{ w.total_in|rp }} · keluar {{ w.total_out|rp }}</summary>
-  <div class="scroll-x"><table class="tbl"><tbody>{% for i in w.items %}<tr><td style="width:110px">{{ i.date|date:"d M Y" }}{% if i.late %} <span class="pill pill-overdue">terlambat</span>{% endif %}</td>
+  <div class="scroll-x"><table class="keep-first tbl"><tbody>{% for i in w.items %}<tr><td style="width:110px">{{ i.date|date:"d M Y" }}{% if i.late %} <span class="pill pill-overdue">terlambat</span>{% endif %}</td>
     <td>{% if i.url %}<a href="{{ i.url }}">{{ i.label }}</a>{% else %}{{ i.label }}{% endif %}</td>
     <td class="num">{% if i.side == "in" %}{{ i.amount|rp }}{% else %}({{ i.amount|rp }}){% endif %}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}{% endfor %}
 </div></section>

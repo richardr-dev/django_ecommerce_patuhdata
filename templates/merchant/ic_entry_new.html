@@ -1,0 +1,68 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Transaksi antar perusahaan baru{% endblock %}
+{% block content %}
+<nav class="text-xs text-blue-700"><a href="{% url 'merchant-ic-entries' %}">Transaksi antar perusahaan</a> › Baru</nav>
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Transaksi antar perusahaan baru</h1><p>Isi sekali. Pembukuan {{ merchant_store.name }} dan perusahaan lawannya dicatat bersamaan.</p></div></div>
+{% if not targets %}<div class="notice">{% icon "alert" %}<span>Anda harus admin di kedua perusahaan untuk mencatat transaksi ini. Minta pemilik grup memberi akses admin di perusahaan lawannya.</span></div>{% else %}
+<form method="post" class="dp-grid" id="ic-form" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+  <div class="space-y-5">
+    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><h2>Apa yang terjadi</h2></div></header><div class="dp-card-body">
+      <div class="field-row"><label class="field"><span>Jenis</span><select name="kind" required>{% for key, label in kinds %}<option value="{{ key }}"{% if post.kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label class="field"><span>Perusahaan lawan</span><select name="other" required>{% for t in targets %}<option value="{{ t.pk }}"{% if post.other == t.pk|stringformat:"s" %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label></div>
+      <fieldset class="gr-way"><legend>Arahnya</legend>
+        <label><input type="radio" name="arah" value="out"{% if post.arah != "in" %} checked{% endif %}> <span data-way="out">{{ merchant_store.name }} memberi</span></label>
+        <label><input type="radio" name="arah" value="in"{% if post.arah == "in" %} checked{% endif %}> <span data-way="in">{{ merchant_store.name }} menerima</span></label></fieldset>
+    </div></section>
+    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><h2>Jumlah dan akun</h2></div></header><div class="dp-card-body">
+      <div class="field-row"><label class="field"><span>Tanggal</span><input type="date" name="entry_date" value="{{ post.entry_date|default:today }}" max="{{ today }}" required></label>
+        <label class="field"><span>Jumlah</span><input name="amount" inputmode="decimal" data-rupiah value="{{ post.amount }}" required></label></div>
+      <div class="field-row">
+        <label class="field" data-side="mine-bank"><span>Rekening {{ merchant_store.name }}</span><select name="mine_bank">{% for a in mine.bank %}<option value="{{ a.code }}"{% if post.mine_bank == a.code %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+        <label class="field" data-side="mine-expense" hidden><span>Akun beban {{ merchant_store.name }}</span><select name="mine_expense">{% for a in mine.expense %}<option value="{{ a.code }}"{% if post.mine_expense == a.code %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+        <label class="field" data-side="theirs-bank"><span>Rekening <b data-other></b></span><select name="theirs_bank" data-chosen="{{ post.theirs_bank }}"></select></label>
+        <label class="field" data-side="theirs-expense" hidden><span>Akun beban <b data-other></b></span><select name="theirs_expense" data-chosen="{{ post.theirs_expense }}"></select></label></div>
+      <label class="field"><span>Keterangan</span><input name="description" value="{{ post.description }}" maxlength="200" placeholder="mis. Modal kerja Desember" required></label>
+    </div></section>
+  </div>
+  <aside class="dp-rail"><div class="bb-summary"><small>Yang dibukukan</small><p id="ic-says" style="margin:8px 0 14px;font-weight:600"></p>
+    <button class="btn-primary btn-block">{% icon "check" %} Bukukan di kedua perusahaan</button>
+    <p class="dp-help">PPN dan PPh atas jasa atau bunga antar perusahaan tidak dihitung di sini. Bila kena pajak, buat invoice dan tagihan biasa.</p></div></aside>
+</form>
+{{ choices|json_script:"ic-choices" }}{{ sides|json_script:"ic-sides" }}{{ merchant_store.name|json_script:"ic-me" }}
+<script>
+(function () {
+  var form = document.getElementById("ic-form"), me = JSON.parse(document.getElementById("ic-me").textContent);
+  var choices = JSON.parse(document.getElementById("ic-choices").textContent), sides = JSON.parse(document.getElementById("ic-sides").textContent);
+  var ways = { loan: "{a} meminjamkan uang ke {b}", repay: "{a} melunasi utangnya ke {b}", cost: "{a} membayarkan biaya milik {b}",
+    service: "{a} menagih jasa atau bunga ke {b}", capital: "{a} menyetor modal ke {b}", dividend: "{a} membagi dividen ke {b}" };
+  var says = { loan: "{a}: piutang antar perusahaan bertambah, kas berkurang. {b}: kas bertambah, utang antar perusahaan bertambah.",
+    repay: "{a}: utang antar perusahaan berkurang, kas berkurang. {b}: kas bertambah, piutang antar perusahaan berkurang.",
+    cost: "{a}: bebannya dipindah menjadi piutang antar perusahaan. {b}: beban dan utang antar perusahaan bertambah.",
+    service: "{a}: pendapatan jasa dan piutang antar perusahaan bertambah. {b}: beban dan utang antar perusahaan bertambah.",
+    capital: "{a}: investasi pada anak bertambah, kas berkurang. {b}: kas dan modal bertambah.",
+    dividend: "{a}: laba ditahan dan kas berkurang. {b}: kas dan pendapatan dividen bertambah." };
+  function put(text, a, b) { return text.replace("{a}", a).replace("{b}", b); }
+  function fill(select, rows) {
+    var keep = select.value || select.dataset.chosen; select.textContent = "";
+    rows.forEach(function (r) { var o = new Option(r.name, r.code); if (r.code === keep) o.selected = true; select.add(o); });
+  }
+  function show(name, on) { var el = form.querySelector("[data-side='" + name + "']"); el.hidden = !on; el.querySelector("select").disabled = !on; }
+  function draw(changed) {
+    var other = choices[form.elements.other.value], kind = form.elements.kind.value, out = form.elements.arah.value === "out";
+    var pair = out ? sides[kind] : sides[kind].slice().reverse();
+    ["bank", "expense"].forEach(function (want) {
+      if (changed !== "way") fill(form.elements["theirs_" + want], other[want]);
+      show("mine-" + want, pair[0] === want); show("theirs-" + want, pair[1] === want);
+    });
+    form.querySelectorAll("[data-other]").forEach(function (el) { el.textContent = other.name; });
+    form.querySelector("[data-way=out]").textContent = put(ways[kind], me, other.name);
+    form.querySelector("[data-way=in]").textContent = put(ways[kind], other.name, me);
+    document.getElementById("ic-says").textContent = out ? put(says[kind], me, other.name) : put(says[kind], other.name, me);
+  }
+  form.elements.other.addEventListener("change", function () { draw("other"); });
+  form.elements.kind.addEventListener("change", function () { draw("way"); });
+  form.querySelectorAll("[name=arah]").forEach(function (el) { el.addEventListener("change", function () { draw("way"); }); });
+  draw("all");
+})();
+</script>{% endif %}
+{% endblock %}

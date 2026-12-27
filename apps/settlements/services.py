@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from apps.orders.models import Order
 from apps.shops.currency import angka
+from apps.shops.dates import local_day
 from apps.shops.models import AuditLog, Store
 
 from .models import ConsignmentPartner, Settlement, SettlementLine, SettlementPayment
@@ -93,7 +94,7 @@ def add_sell_through_orders(settlement: Settlement, order_ids: list) -> int:
             settlement=settlement, order=order,
             defaults={
                 "description": f"{order.invoice_number or str(order.id)[:8]} · {order.customer_name}",
-                "sale_date": order.created_at.date(),
+                "sale_date": local_day(order.created_at),
                 "ab_shop_source": order.ab_shop_source,
                 "line_total": ab_total,
                 "shipping_contribution": order.shipping_cost,

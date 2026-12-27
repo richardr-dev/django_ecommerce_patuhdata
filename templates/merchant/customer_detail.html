@@ -50,7 +50,7 @@
     {% else %}<p class="dp-empty">Belum ada data.</p>{% endif %}</section>
 
   <section class="panel"><header><h2>Info pelanggan</h2></header>
-    <dl class="dp-meta" style="grid-template-columns:1fr;margin:0;border-radius:16px;overflow:hidden">
+    <dl class="dp-meta" style="grid-template-columns:1fr;margin:0;border:0;border-radius:0">
       {% if customer.company_name %}<div><dt>Perusahaan</dt><dd>{{ customer.company_name }}</dd></div>{% endif %}
       {% if customer.npwp %}<div><dt>NPWP</dt><dd>{{ customer.npwp }}</dd></div>{% endif %}
       {% if customer.address %}<div><dt>Alamat</dt><dd style="white-space:pre-line">{{ customer.address }}</dd></div>{% endif %}
@@ -63,7 +63,7 @@
       <div><dt>Ketentuan penjualan</dt><dd>{% if customer.payment_terms_days != None %}Termin {{ customer.payment_terms_days }} hari{% else %}Termin ditanyakan tiap invoice{% endif %} · {% if customer.price_list %}Daftar harga <b>{{ customer.price_list.name }}</b>{% else %}Harga jual (retail){% endif %}{% if customer.early_pay_days %} · Diskon bayar cepat {{ customer.early_pay_percent|stringformat:'s' }}/{{ customer.early_pay_days }}{% endif %}{% if customer.salesperson %} · Penjual <b>{{ customer.salesperson.name }}</b>{% endif %}</dd></div>
     </dl>
     {% if merchant_role != 'viewer' and merchant_role != 'ops' %}
-    <form method="post" action="{% url 'merchant-customer-terms' customer.id %}" style="display:grid;gap:10px;margin-top:12px">{% csrf_token %}
+    <form method="post" action="{% url 'merchant-customer-terms' customer.id %}" style="display:grid;gap:10px;padding:14px 18px">{% csrf_token %}
       <label class="field"><span>Termin pembayaran (hari)</span><input name="payment_terms_days" type="number" min="0" max="365" value="{{ customer.payment_terms_days|default_if_none:'' }}" placeholder="kosong: ditanyakan"></label>
       <label class="field"><span>Diskon bayar cepat (% dan hari)</span><span style="display:flex;gap:8px;align-items:center"><input name="early_pay_percent" inputmode="decimal" value="{% if customer.early_pay_days %}{{ customer.early_pay_percent|stringformat:'s' }}{% endif %}" placeholder="2" style="width:6rem"> % jika lunas dalam <input name="early_pay_days" type="number" min="1" max="365" value="{{ customer.early_pay_days|default_if_none:'' }}" placeholder="10" style="width:6rem"> hari</span></label>
       {% if may_set_credit %}<label class="field"><span>Batas kredit</span><input name="credit_limit" data-rupiah inputmode="numeric" value="{{ customer.credit_limit|default_if_none:''|floatformat:'0' }}" placeholder="kosong: tanpa batas · 0: hanya tunai"></label>{% endif %}
@@ -71,7 +71,7 @@
       {% if salespeople %}<label class="field"><span>Penjual</span><select name="salesperson"><option value="">Tanpa penjual</option>{% for sp in salespeople %}<option value="{{ sp.pk }}"{% if customer.salesperson_id == sp.pk %} selected{% endif %}>{{ sp.name }}</option>{% endfor %}</select></label>{% endif %}
       <button class="btn">Simpan ketentuan</button>
     </form>
-    <form method="post" action="{% url 'merchant-customer-tags' customer.id %}" style="display:grid;gap:10px;margin-top:12px">{% csrf_token %}
+    <form method="post" action="{% url 'merchant-customer-tags' customer.id %}" style="display:grid;gap:10px;padding:14px 18px">{% csrf_token %}
       <label class="field"><span>Tag</span><input name="tags" value="{{ customer.tags }}" placeholder="mis. reseller, vip"></label>
       <button class="btn">Simpan tag</button>
     </form>
@@ -80,7 +80,7 @@
 </div>
 
 {# Order history #}
-<form id="hist-filter" method="get" class="panel" style="display:grid;gap:12px"
+<form id="hist-filter" method="get" class="panel" style="display:grid;gap:12px;padding:16px 18px"
   hx-get="{% url 'merchant-customer-detail' customer.id %}" hx-target="#cust-history" hx-push-url="true" hx-swap="innerHTML" hx-sync="this:replace"
   hx-trigger="input changed delay:350ms from:#hist-q, change">
   <div class="flex flex-wrap items-center gap-2">

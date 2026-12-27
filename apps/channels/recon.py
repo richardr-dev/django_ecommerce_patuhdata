@@ -7,11 +7,11 @@ Per shop and period: the figures of each step (from ``marketplace_tax.build``, t
 transfers and the bank reconciliation), then the lists a person acts on:
 
 * **Dana belum cair**: sold orders (invoice standing, not cancelled or returned) with no release yet, oldest
-  first, with the days since the order; ``LATE_DAYS`` and over is late (a marketplace releases a few days after the
+  first, with the days since the order; ``late_days`` (``limits``, 14 by default) and over is late (a marketplace releases a few days after the
   buyer confirms, so a late one is worth a claim);
 * **Biaya tidak wajar**: releases whose fees are above ``HIGH_FEE`` of what the buyer paid;
 * **Penarikan belum ada di mutasi bank**: withdrawals from the wallet whose line in the receiving bank account no
-  statement line has matched yet (``LATE_TRANSFER`` days and over);
+  statement line has matched yet (``transfer_days`` and over);
 * the wallet's ledger balance at the period end;
 * **Iklan** (``ads``): what the shop spent on ads in the period, by where it was paid: taken out of a release
   (income report ``ads``), paid from the seller wallet (wallet history), or paid otherwise (bank, card: whatever
@@ -29,17 +29,22 @@ from apps.accounting import bank
 from apps.accounting.bank import is_matched
 from apps.accounting.models import CashTransaction, JournalLine
 
-from . import marketplace_tax
-from .models import ChannelOrder, ChannelOrderIncome, SalesChannel
+from . import later_settlements, marketplace_tax
+from .models import ChannelOrder, ChannelOrderIncome, CheckLimits, SalesChannel
 from .reporting import ADS_ACCOUNTS, ad_spend
 from .wallet import wallet_of
 
 ZERO = Decimal(0)
-LATE_DAYS = 14
-LATE_TRANSFER = 5
+LATE_DAYS = CheckLimits.LATE_DAYS            # defaults; a company's own are in ``limits``
+LATE_TRANSFER = CheckLimits.TRANSFER_DAYS
 HIGH_FEE = Decimal("0.30")
 NOT_SALES = ["pending", "payment_failed", "cancelled", "expired", "returned", "refunded"]
 MARKETPLACES = ("shopee", "tokopedia", "tiktok_shop", "lazada")
+
+
+def limits(store):
+    """The company's own limits, else an unsaved row with the defaults."""
+    return CheckLimits.objects.filter(store=store).first() or CheckLimits(store=store)
 
 
 def shops(store):
@@ -52,25 +57,25 @@ def unreleased(channel, *, end=None, limit=200):
     "amount", "late"}]``."""
     today = timezone.localdate()
     end = end or today
-    until = min(end, today)      # days waited so far, never counted into the future
+    late_days = limits(channel.store).late_days
     found = (ChannelOrder.objects.filter(channel=channel, income__isnull=True, order__invoice__isnull=False,
         order__created_at__date__lte=end).exclude(order__status__in=NOT_SALES)
         .exclude(order__invoice__status="void").select_related("order").order_by("order__created_at"))
     rows = []
     for co in found[:limit]:
         placed = timezone.localdate(co.order.created_at)
-        days = (until - placed).days
+        days = max((today - placed).days, 0)      # still waiting today, whatever month is shown
         rows.append({"channel_order": co, "order": co.order, "number": co.external_order_id, "placed": placed,
-            "days": days, "amount": co.order.total, "late": days >= LATE_DAYS})
+            "days": days, "amount": co.order.total, "late": days >= late_days})
     return rows
 
 
 def late_releases(store, today=None):
-    """``(count, total)`` of marketplace orders sold ``LATE_DAYS`` or more days ago and never released."""
+    """``(count, total)`` of marketplace orders sold ``late_days`` or more days ago and never released."""
     today = today or timezone.localdate()
     found = ChannelOrder.objects.filter(channel__store=store, channel__platform__in=MARKETPLACES,
         income__isnull=True, order__invoice__isnull=False,
-        order__created_at__date__lte=today - timedelta(days=LATE_DAYS)).exclude(
+        order__created_at__date__lte=today - timedelta(days=limits(store).late_days)).exclude(
         order__status__in=NOT_SALES).exclude(order__invoice__status="void")
     total = found.aggregate(total=Sum("order__total"))["total"] or ZERO
     return found.count(), total
@@ -92,6 +97,7 @@ def high_fees(channel, start, end):
 def withdrawals(wallet, start, end, today=None):
     """Transfers out of the wallet in the period, each with whether the bank's statement already matched it."""
     today = today or timezone.localdate()
+    transfer_days = limits(wallet.store).transfer_days
     rows = []
     for txn in CashTransaction.objects.filter(store=wallet.store, bank_account=wallet, kind=CashTransaction.TRANSFER,
             voided=False, date__range=(start, end)).select_related("to_bank_account__account").order_by("date"):
@@ -99,7 +105,7 @@ def withdrawals(wallet, start, end, today=None):
             entry__superseded=False, account=txn.to_bank_account.account).first()
         matched = bool(line and is_matched(pk=line.pk))
         rows.append({"txn": txn, "date": txn.date, "amount": txn.total, "to": txn.to_bank_account,
-            "matched": matched, "late": not matched and (today - txn.date).days >= LATE_TRANSFER})
+            "matched": matched, "late": not matched and (today - txn.date).days >= transfer_days})
     return rows
 
 
@@ -107,6 +113,7 @@ def shop_ads(channel, start, end, wallet=None):
     """``{"income", "wallet"}``: ads of this shop taken out of releases and paid from its wallet."""
     from_income = ChannelOrderIncome.objects.filter(channel_order__channel=channel,
         released_on__range=(start, end)).aggregate(total=Sum("ads"))["total"] or ZERO
+    from_income += sum((sign * later.fee("ads") for sign, later in later_settlements.moved(start, end, __pk=channel.pk)), ZERO)
     from_wallet = ZERO
     code = ADS_ACCOUNTS.get(channel.platform)
     if wallet is not None and code:
@@ -161,7 +168,7 @@ def shop(channel, start, end, row=None):
         {"key": "released", "title": "Dana dilepas", "value": row["net"],
             "text": f"{row['released_count']} pesanan · biaya {_rp(row['fees_total'])} · PPh 22 {_rp(row['pph22'])}"},
         {"key": "unreleased", "title": "Belum cair", "value": out["unreleased_total"],
-            "text": f"{len(pending)} pesanan" + (f", {len(late)} lewat {LATE_DAYS} hari" if late else ""),
+            "text": f"{len(pending)} pesanan" + (f", {len(late)} lewat {limits(store).late_days} hari" if late else ""),
             "state": "warn" if late else ("info" if pending else "ok")},
         {"key": "wallet", "title": "Saldo penjual", "value": out["wallet_balance"],
             "text": wallet.name if wallet else "Belum ada akun saldo", "state": "ok" if wallet else "todo"},
@@ -259,7 +266,7 @@ def todo_items(store, today=None, *, full_books=True):
     items = []
     count, total = late_releases(store, today)
     if count:
-        items.append({"count": count, "label": f"pesanan marketplace belum cair lewat {LATE_DAYS} hari "
+        items.append({"count": count, "label": f"pesanan marketplace belum cair lewat {limits(store).late_days} hari "
             f"({_rp(total)})", "url": url, "action": "Periksa →", "icon": "alert", "tone": "warn"})
     from .margin_guard import LABELS, losing_sales
     losing = losing_sales(store, today)

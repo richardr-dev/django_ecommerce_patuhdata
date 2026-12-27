@@ -1,7 +1,8 @@
 """Stock card, slow-moving stock and the inventory close picture."""
 import io
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from unittest import mock
 
 from django.urls import reverse
 from openpyxl import load_workbook
@@ -10,7 +11,7 @@ from test_sales_docs import Base
 from apps.accounting import closing, inventory_reports
 from apps.accounting.models import Supplier
 from apps.accounting.receipts import create_receipt
-from apps.orders.stock import record_opening_balances
+from apps.orders.stock import record_opening_balances, stock_in
 
 
 class InventoryReportTests(Base):
@@ -83,3 +84,12 @@ class InventoryReportTests(Base):
         steps, _first, _last = closing.month_checklist(self.store, self.today.year, self.today.month, self.today)
         step = next(s for s in steps if s["title"] == "Persediaan siap ditutup")
         self.assertIn("/penutupan-persediaan/", step["url"])
+
+    def test_goods_moved_after_midnight_are_on_that_day(self):
+        """01:30 on 11 December in Jakarta is still 10 December in UTC, which is how the moment is stored."""
+        night = datetime(2026, 12, 10, 18, 30, tzinfo=UTC)
+        with mock.patch("django.utils.timezone.now", return_value=night):
+            stock_in(store=self.store, product=self.kabel, quantity=5, kind="adjust", reason="Ditemukan")
+        day = date(2026, 12, 11)
+        card = inventory_reports.stock_card(self.store, self.kabel, start=day, end=day)
+        self.assertEqual([(r["date"], r["in"]) for r in card["rows"]], [(day, 5)])

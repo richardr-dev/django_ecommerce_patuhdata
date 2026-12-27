@@ -53,7 +53,7 @@ def merchant_stock_card(request):
         for r in card["rows"]:
             sheet.add(r["date"], r["document"], r["sku"], r["warehouse"], r["move"].get_kind_display(), r["in"] or "",
                 r["value_in"] or "", r["out"] or "", r["value_out"] or "", r["cost"], r["balance"], r["value"],
-                r["avg"] or "", r["move"].reason, fmt="#,##0")
+                r["avg"] or "", r["move"].reason_shown, fmt="#,##0")
         sheet.add("", "Jumlah", "", "", "", card["total_in"], card["value_in"], card["total_out"], card["value_out"], "",
             card["closing"], card["closing_value"], "", "", fmt="#,##0", total=True)
         sheet.finish("B5")
@@ -63,9 +63,6 @@ def merchant_stock_card(request):
     sizes = list(product.variants.order_by("name")) if product and not variant else []
     return render(request, "merchant/stock_card.html", _merchant_context(request, store, product=product, card=card, query=query,
         start=start, end=end, candidates=candidates, recent=recent, variant=variant, sizes=sizes, warehouses=warehouses, place=place))
-
-
-PLAIN_KINDS = {"commit": "Terjual", "return": "Retur masuk"}  # the model's own labels are in English
 
 
 def _recently_moved(store, limit=12):
@@ -83,7 +80,7 @@ def _recently_moved(store, limit=12):
             continue
         seen.add(key)
         items.append({"sku": variant.sku if variant else product.sku, "name": product.name,
-            "size": variant.name if variant else "", "kind": PLAIN_KINDS.get(move.kind, move.get_kind_display()), "quantity": move.quantity,
+            "size": variant.name if variant else "", "kind": move.get_kind_display(), "quantity": move.quantity,
             "at": move.created_at})
         if len(items) == limit:
             break
@@ -105,7 +102,7 @@ def merchant_stock_log(request):
     warehouses = Warehouse.objects.filter(store=store).order_by("priority", "id")
     place = warehouses.filter(pk=get.get("gudang")).first() if get.get("gudang", "").isdigit() else None
     direction = get.get("arah") if get.get("arah") in ("in", "out") else ""
-    kinds = [(k, label) for k, label in InventoryMovement.KIND if k not in inventory_reports.RESERVATION_KINDS]
+    kinds = [(k, InventoryMovement.SHOWN_KINDS.get(k, label)) for k, label in InventoryMovement.KIND if k not in inventory_reports.RESERVATION_KINDS]
     kind = get.get("jenis") if get.get("jenis") in dict(kinds) else ""
     start, end = _date(get.get("start")), _date(get.get("end"))
     source = (get["sumber"], get["dok"]) if get.get("sumber") and get.get("dok") else None

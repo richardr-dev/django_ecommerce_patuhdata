@@ -1,9 +1,15 @@
 {% extends "merchant/base.html" %}{% load static icons books %}{% block title %}Pelanggan{% endblock %}{% block content %}<link rel="stylesheet" href="{% static 'css/billing.css' %}">
 
+{# ── Existing active customers ────────────────────────────────────────── #}
+<div class="pg-head"><div><span class="pg-kicker">Pelanggan</span><h1>Pelanggan</h1><p>Semua pelanggan perusahaan: dari invoice, pesanan, marketplace, atau ditambah sendiri. Saring menjadi segmen, beri tag, lalu kirim promo ke segmen itu.</p></div>
+  <div class="dp-actions">{% if merchant_role == 'admin' or merchant_role == 'manager' or merchant_role == 'customer_service' %}<a class="btn" href="{% url 'merchant-customer-import' %}">{% icon "upload" %} Impor pelanggan</a>{% endif %}{% if merchant_role == 'admin' or merchant_role == 'manager' or merchant_role == 'customer_service' %}<button type="button" class="btn btn-primary" data-open="customer-dialog">{% icon "plus" %} Tambah pelanggan</button>{% endif %}
+    {% if merchant_role == 'admin' or merchant_role == 'manager' %}<a class="btn" href="{% url 'merchant-broadcasts' %}?{{ segment_query }}">{% icon "megaphone" %} Kirim email ke segmen ({{ audience }})</a>{% endif %}
+    {% if merchant_role == 'admin' or merchant_role == 'manager' or merchant_role == 'customer_service' %}<form method="post" class="inline" data-confirm="Sinkronkan semua pesanan ke profil pelanggan?" data-confirm-tone="neutral">{% csrf_token %}<button type="submit" name="action" value="sync_customers" class="btn">{% icon "swap" %} Sinkron pesanan</button></form>
+    <a class="btn" href="{% url 'merchant-customer-duplicates' %}">{% icon "users" %} Pelanggan ganda</a>{% endif %}</div></div>
 {# ── Pending approval queue ──────────────────────────────────────────── #}
 {% if pending %}
 <section class="panel"><header><div><h2>Antrean konfirmasi pelanggan baru</h2><small>{{ pending_count }} pelanggan baru dari marketplace menunggu persetujuan.</small></div>
-  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve_all"><button type="submit" class="btn btn-primary">Setujui semua ({{ pending_count }})</button></form></header>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve_all"><button type="submit" class="btn">Setujui semua ({{ pending_count }})</button></form></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Platform</th><th>Lokasi</th><th class="num">Pesanan</th><th class="num">Total belanja</th><th class="num">Aksi</th></tr></thead><tbody>
     {% for customer in pending %}<tr>
       <td><b>{{ customer.name }}</b>{% if customer.channel_buyer %}<br><small class="muted">ID: {{ customer.channel_buyer.external_id|truncatechars:30 }}</small>{% endif %}</td>
@@ -12,18 +18,12 @@
       <td class="num">{% if customer.channel_buyer %}{{ customer.channel_buyer.order_count }}{% else %}—{% endif %}</td>
       <td class="num">{% if customer.channel_buyer and customer.channel_buyer.total_spent %}{{ customer.channel_buyer.total_spent|rp }}{% else %}—{% endif %}</td>
       <td class="num" data-no-row><form method="post" class="inline" style="display:inline-flex;gap:8px">{% csrf_token %}<input type="hidden" name="customer_id" value="{{ customer.id }}">
-        <button type="submit" name="action" value="approve" class="btn btn-primary">Setujui</button>
+        <button type="submit" name="action" value="approve" class="btn">Setujui</button>
         <button type="submit" name="action" value="block" class="btn">Blokir</button></form></td></tr>{% endfor %}
   </tbody></table></div></section>
 {% endif %}
 
-{# ── Existing active customers ────────────────────────────────────────── #}
-<div class="pg-head"><div><span class="pg-kicker">Pelanggan</span><h1>Pelanggan</h1><p>Semua pelanggan perusahaan: dari invoice, pesanan, marketplace, atau ditambah sendiri. Saring menjadi segmen, beri tag, lalu kirim promo ke segmen itu.</p></div>
-  <div class="dp-actions">{% if merchant_role == 'admin' or merchant_role == 'manager' or merchant_role == 'customer_service' %}<a class="btn" href="{% url 'merchant-customer-import' %}">{% icon "upload" %} Impor pelanggan</a>{% endif %}{% if merchant_role == 'admin' or merchant_role == 'manager' or merchant_role == 'customer_service' %}<button type="button" class="btn btn-primary" data-open="customer-dialog">{% icon "plus" %} Tambah pelanggan</button>{% endif %}
-    {% if merchant_role == 'admin' or merchant_role == 'manager' %}<a class="btn" href="{% url 'merchant-broadcasts' %}?{{ segment_query }}">{% icon "megaphone" %} Kirim email ke segmen ({{ audience }})</a>{% endif %}
-    {% if merchant_role == 'admin' or merchant_role == 'manager' or merchant_role == 'customer_service' %}<form method="post" class="inline" data-confirm="Sinkronkan semua pesanan ke profil pelanggan?" data-confirm-tone="neutral">{% csrf_token %}<button type="submit" name="action" value="sync_customers" class="btn">{% icon "swap" %} Sinkron pesanan</button></form>
-    <a class="btn" href="{% url 'merchant-customer-duplicates' %}">{% icon "users" %} Pelanggan ganda</a>{% endif %}</div></div>
-<form id="cust-filter" method="get" class="panel segment-filters" data-no-loading style="display:grid;gap:14px"
+<form id="cust-filter" method="get" class="panel segment-filters" data-no-loading style="display:grid;gap:14px;padding:16px 18px"
   hx-get="{% url 'merchant-customers' %}" hx-target="#cust-list" hx-push-url="true" hx-swap="innerHTML" hx-sync="this:replace"
   hx-trigger="input changed delay:350ms from:#cust-q, input changed delay:350ms from:#cust-loc, change">
   <div class="flex flex-wrap items-center gap-2">
@@ -41,7 +41,7 @@
   <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
     <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Beli di channel">
       <span class="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500"><span class="[&>svg]:h-3.5 [&>svg]:w-3.5">{% icon "store" %}</span>Beli di</span>
-      {% for code, label in channel_choices %}<label class="cursor-pointer"><input type="checkbox" name="channel" value="{{ code }}" class="peer sr-only"{% if code in segment_channels %} checked{% endif %}><span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-white peer-checked:bg-blue-50 peer-checked:text-blue-700 peer-checked:ring-blue-300"><span class="h-2 w-2 rounded-full {% if code == 'shopee' %}bg-orange-500{% elif code == 'tokopedia' %}bg-emerald-500{% elif code == 'tiktok_shop' %}bg-slate-800{% elif code == 'lazada' %}bg-indigo-500{% elif code == 'web' %}bg-blue-500{% else %}bg-slate-400{% endif %}"></span>{{ label }}</span></label>{% endfor %}
+      {% for code, label in channel_choices %}<label><input type="checkbox" name="channel" value="{{ code }}" class="peer sr-only"{% if code in segment_channels %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
     </div>
     {% if provinces %}<div class="flex flex-wrap items-center gap-1.5">
       <span class="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500"><span class="[&>svg]:h-3.5 [&>svg]:w-3.5">{% icon "locate" %}</span>Provinsi</span>

@@ -7,13 +7,13 @@
   <label class="field"><span>Pusat biaya</span><select name="center" onchange="this.form.submit()"><option value="">Seluruh usaha</option>{% for c in centers %}<option value="{{ c.pk }}"{% if center and center.pk == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label></form>
 <form method="post" data-unsaved>{% csrf_token %}<input type="hidden" name="year" value="{{ year }}">{% if center %}<input type="hidden" name="center" value="{{ center.pk }}">{% endif %}
   <section class="panel"><header><div><h2>Biaya</h2><p>Batas pengeluaran.</p></div></header>
-    <div class="scroll-x"><table class="tbl" style="min-width:1250px"><thead><tr><th style="min-width:210px">Akun</th>{% for m in months %}<th class="num">{{ m }}</th>{% endfor %}<th></th></tr></thead><tbody>
+    <div class="scroll-x"><table class="keep-first tbl" style="min-width:1250px"><thead><tr><th style="min-width:210px">Akun</th>{% for m in months %}<th class="num">{{ m }}</th>{% endfor %}<th></th></tr></thead><tbody>
     {% for row in grid %}<tr data-row><td><b class="rowlink">{{ row.account.name }}</b><small>{{ row.account.code }}</small></td>
       {% for v in row.values %}<td class="num"><input name="b_{{ row.account.code }}_{{ forloop.counter }}" data-rupiah inputmode="decimal" value="{% if v %}{{ v|floatformat:0 }}{% endif %}" style="width:92px;text-align:right" aria-label="{{ row.account.name }} {{ forloop.counter }}"></td>{% endfor %}
       <td><button type="button" class="btn" data-fill title="Salin bulan pertama ke semua bulan">Isi semua bulan</button></td></tr>{% endfor %}
     </tbody></table></div></section>
   <section class="panel"><header><div><h2>Target penjualan</h2><p>Opsional.</p></div></header>
-    <div class="scroll-x"><table class="tbl" style="min-width:1250px"><thead><tr><th style="min-width:210px">Akun</th>{% for m in months %}<th class="num">{{ m }}</th>{% endfor %}<th></th></tr></thead><tbody>
+    <div class="scroll-x"><table class="keep-first tbl" style="min-width:1250px"><thead><tr><th style="min-width:210px">Akun</th>{% for m in months %}<th class="num">{{ m }}</th>{% endfor %}<th></th></tr></thead><tbody>
     {% for row in targets %}<tr data-row><td><b class="rowlink">{{ row.account.name }}</b><small>{{ row.account.code }}</small></td>
       {% for v in row.values %}<td class="num"><input name="b_{{ row.account.code }}_{{ forloop.counter }}" data-rupiah inputmode="decimal" value="{% if v %}{{ v|floatformat:0 }}{% endif %}" style="width:92px;text-align:right"></td>{% endfor %}
       <td><button type="button" class="btn" data-fill>Isi semua bulan</button></td></tr>{% endfor %}

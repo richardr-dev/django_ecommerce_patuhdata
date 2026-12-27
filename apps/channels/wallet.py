@@ -33,6 +33,7 @@ from apps.accounting import bank
 from apps.accounting.models import BankAccount, CashTransaction
 from apps.shops.currency import angka
 
+from . import later_settlements
 from .adapters import PLATFORMS
 from .models import ChannelOrder, ChannelOrderIncome
 from .reporting import ADS_ACCOUNTS as AD_ACCOUNTS
@@ -179,16 +180,21 @@ def classify(text, amount, order_id):
     return "other"
 
 
-def parse(rows):
-    """Rows of the file (lists of cells, ``parsers._sheet.rows_of``) → ``[WalletRow]`` of the completed
-    transactions, oldest first. Raises WalletError when the columns are not found."""
-    head_at = None
+def header_at(rows):
+    """The row holding a balance history's titles among the first ones (a date, and an amount or money in + out),
+    or None."""
     for position, row in enumerate(rows[:15]):
         headers = [_norm(cell) for cell in row]
         if _find(headers, DATE_WORDS) is not None and (_find(headers, AMOUNT_WORDS) is not None or (
                 _find(headers, IN_WORDS) is not None and _find(headers, OUT_WORDS) is not None)):
-            head_at = position
-            break
+            return position
+    return None
+
+
+def parse(rows):
+    """Rows of the file (lists of cells, ``parsers._sheet.rows_of``) → ``[WalletRow]`` of the completed
+    transactions, oldest first. Raises WalletError when the columns are not found."""
+    head_at = header_at(rows)
     if head_at is None:
         raise WalletError("Kolom Tanggal dan Jumlah tidak ditemukan. Unggah riwayat transaksi Saldo Penjual "
             "(Shopee) atau laporan saldo / penarikan TikTok Shop.")
@@ -325,13 +331,18 @@ def plan(channel, rows, *, choices=None):
     booked = Counter(CashTransaction.objects.filter(store=channel.store, voided=False,
         reference__in=[row.key for row in rows]).values_list("reference", flat=True))
     met = Counter()
-    ids = [row.order_id for row in rows if row.kind == "income" and row.order_id]
+    ids = [row.order_id for row in rows if row.order_id and row.kind != "withdrawal"]
     orders = {co.external_order_id: co for co in ChannelOrder.objects.filter(channel=channel,
         external_order_id__in=ids).select_related("order")}
     incomes = {i.channel_order.external_order_id: i for i in ChannelOrderIncome.objects.filter(
-        channel_order__channel=channel, channel_order__external_order_id__in=ids).select_related("channel_order")}
+        channel_order__channel=channel, channel_order__external_order_id__in=ids).select_related("channel_order")
+        .prefetch_related("settlements")}
     seen_orders = set()
     for row in rows:
+        if row.order_id in incomes and any(s.net_released == row.amount and s.released_on == row.on
+                for s in incomes[row.order_id].settlements.all()):       # a later settlement of the income report
+            row.account, row.status, row.note = "", "done", "Sudah tercatat dari laporan penghasilan."
+            continue
         if row.kind == "income" and row.order_id in seen_orders:
             # One release settles an order; a later one (an adjustment) is real money too: a person says what it is.
             row.kind = "other"
@@ -344,12 +355,13 @@ def plan(channel, rows, *, choices=None):
                 row.status, row.note = "wait", "Pesanan belum diimpor. Impor pesanannya dulu, lalu periksa lagi."
             elif row.order_id in incomes and incomes[row.order_id].payout_reference:
                 income = incomes[row.order_id]
-                if income.net_released == row.amount:
+                first = later_settlements.first_net(income)
+                if first == row.amount:
                     row.status, row.note = "done", "Sudah tercatat dari laporan penghasilan."
                 else:
-                    sign = "-" if income.net_released < 0 else ""
-                    row.status, row.note = "wait", (f"Pesanan ini tercatat cair {sign}{angka(abs(income.net_released))}. "
-                        "Bila baris ini penyelesaian tambahan, catat di Selisih & klaim; bila bukan, periksa laporannya.")
+                    sign = "-" if first < 0 else ""
+                    row.status, row.note = "wait", (f"Pesanan ini tercatat cair {sign}{angka(abs(first))}. Bila baris ini "
+                        "penyelesaian tambahan, unggah laporan penghasilan yang memuatnya: rinciannya ada di sana.")
             elif orders[row.order_id].order.status in {"cancelled", "returned", "refunded"}:
                 row.status, row.note = "wait", "Pesanan dibatalkan/diretur di buku. Periksa pesanannya."
             else:
@@ -423,9 +435,11 @@ def apply(channel, rows, *, bank_account, actor=None):
             done["withdrawals"] += 1
             continue
         kind = CashTransaction.RECEIVE if row.amount > 0 else CashTransaction.SPEND
+        # The order number stays readable, so the income report never books the same money again.
+        order = f" · {row.order_id}" if row.order_id and row.order_id not in row.text else ""
         bank.record_cash_transaction(channel.store, kind=kind, bank_account=wallet, date=row.on,
             lines=[(row.account, row.text[:200] or KINDS[row.kind], abs(row.amount))], contact=label,
-            reference=row.key, description=f"Saldo {label}: {row.text}"[:300], actor=actor)
+            reference=row.key, description=f"Saldo {label}{order}: {row.text}"[:300], actor=actor)
         done["other"] += 1
     if transfers:
         # A withdrawal whose bank line is already imported pairs up at once (one candidate each way only).

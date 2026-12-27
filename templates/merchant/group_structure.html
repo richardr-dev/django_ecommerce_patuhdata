@@ -1,0 +1,26 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Struktur grup{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Struktur grup</h1><p>Siapa memiliki siapa. Laporan konsolidasi memakainya untuk goodwill dan bagian pemilik lain (kepentingan nonpengendali). Tidak ada jurnal yang dibuat di sini.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-consolidation' %}">{% icon "bar-chart" %} Laporan konsolidasi</a></div></div>
+<section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Perusahaan</th><th>Dimiliki oleh</th><th class="num">Kepemilikan</th><th>Sejak</th><th class="num">Harga perolehan</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr><td><b>{{ r.store.name }}</b></td>
+  <td>{% if r.member.parent %}{{ r.member.parent.name }}{% else %}Pemilik grup langsung{% endif %}{% if not r.member %}<small>belum diisi, dianggap 100%</small>{% endif %}</td>
+  <td class="num">{% if r.member %}{{ r.member.percent|floatformat:"-2" }}%{% else %}100%{% endif %}</td><td>{% if r.member.since %}{{ r.member.since|date:"d M Y" }}{% else %}—{% endif %}</td>
+  <td class="num">{% if r.member.parent %}{{ r.member.cost|rp }}{% else %}—{% endif %}</td>
+  <td class="num" data-no-row>{% if can_edit and r.may %}<button type="button" class="btn" data-open="own-{{ r.store.pk }}">Ubah</button>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+<p class="dp-help">Pembelian sahamnya sendiri dicatat di buku induk: debit 1650 Investasi pada entitas anak, kredit bank. Setoran modal berikutnya lewat Transaksi antar perusahaan.</p>
+{% if can_edit %}{% for r in rows %}{% if r.may %}<dialog id="own-{{ r.store.pk }}" class="pd-dialog" aria-labelledby="own-h-{{ r.store.pk }}"{% if r.typed %} data-auto-open{% endif %}><form method="post">{% csrf_token %}<input type="hidden" name="company" value="{{ r.store.pk }}">
+  <header><h2 id="own-h-{{ r.store.pk }}">Kepemilikan {{ r.store.name }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <div class="field-row"><label class="field"><span>Dimiliki oleh</span><select name="parent"><option value="">Pemilik grup langsung</option>{% for s in stores %}{% if s.pk != r.store.pk %}<option value="{{ s.pk }}"{% if r.typed %}{% if r.typed.parent == s.pk|stringformat:"s" %} selected{% endif %}{% elif r.member.parent_id == s.pk %} selected{% endif %}>{{ s.name }}</option>{% endif %}{% endfor %}</select></label>
+    <label class="field"><span>Persen dimiliki</span><input name="percent" inputmode="decimal" value="{% if r.typed %}{{ r.typed.percent }}{% elif r.member %}{{ r.member.percent|floatformat:'-2' }}{% else %}100{% endif %}" required></label></div>
+  <div class="field-row"><label class="field"><span>Dimiliki sejak <em>(bila ada induk)</em></span><input type="date" name="since" value="{% if r.typed %}{{ r.typed.since }}{% else %}{{ r.member.since|date:'Y-m-d' }}{% endif %}"></label>
+    <label class="field"><span>Harga perolehan</span><input name="cost" inputmode="decimal" data-rupiah value="{% if r.typed %}{{ r.typed.cost }}{% elif r.member %}{{ r.member.cost|stringformat:'s' }}{% endif %}"></label></div>
+  <label class="field"><span>Kekayaan bersih saat dibeli <em>(kosong: dibaca dari pembukuannya)</em></span><input name="equity_at_since" inputmode="decimal" value="{% if r.typed %}{{ r.typed.equity_at_since }}{% elif r.member.equity_at_since is not None %}{{ r.member.equity_at_since|stringformat:'s' }}{% endif %}"></label>
+  <label class="field"><span>Selisih harga dengan kekayaan bersih</span><select name="difference">{% for key, label in differences %}<option value="{{ key }}"{% if r.typed %}{% if r.typed.difference == key %} selected{% endif %}{% elif r.member.difference == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <p class="dp-help">Pilih Ekuitas bila perusahaan ini sebelumnya sudah dimiliki orang yang sama. Tanyakan ke akuntan bila ragu.</p></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer></form></dialog>{% endif %}{% endfor %}{% endif %}
+{% include "merchant/_dialog_js.html" %}
+<script>(function(){var d=document.querySelector("dialog[data-auto-open]");if(d&&!d.open)d.showModal();})();</script>
+{% endblock %}

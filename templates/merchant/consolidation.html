@@ -1,0 +1,27 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Laporan konsolidasi{% endblock %}
+{% block content %}<div class="ipo">
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Laporan konsolidasi</h1><p>Semua perusahaan {{ company }} seperti satu perusahaan. Transaksi di antara mereka dihapus di laporan ini saja, tidak di pembukuan masing-masing.</p></div>
+  <div class="dp-actions">{% if r %}<button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button><a class="btn" href="?{{ qs }}&format=xlsx" data-no-soft>{% icon "download" %} Excel</a>{% endif %}<a class="btn" href="{% url 'merchant-group-structure' %}">Struktur grup</a></div></div>
+{% if closed %}<section class="panel"><div class="empty-box"><strong>Laporan ini butuh akses ke semua perusahaan dalam grup</strong>Anda belum bisa membaca pembukuan {% for s in closed %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}. Minta pemilik grup memberi akses di perusahaan itu.</div></section>
+{% elif error %}<section class="panel"><div class="empty-box"><strong>Belum bisa dikonsolidasikan</strong>{{ error }}</div></section>
+{% else %}
+<form class="toolbar" method="get"><input type="hidden" name="lihat" value="{{ tab }}">
+  <nav class="seg">{% for code, label in presets %}<a href="?period={{ code }}&lihat={{ tab }}" class="{% if preset == code %}on{% endif %}">{{ label }}</a>{% endfor %}</nav>
+  <input type="date" name="start" value="{{ start|date:'Y-m-d' }}" aria-label="Dari"><input type="date" name="end" value="{{ end|date:'Y-m-d' }}" aria-label="Sampai"><button class="btn">Terapkan</button></form>
+<div class="tabs" aria-label="Laporan">{% for key, label in tabs %}<a href="?{{ qs }}&lihat={{ key }}" class="{% if tab == key %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
+{% if not r.ok %}<div class="notice">{% icon "alert" %}<span>Neraca konsolidasi belum seimbang, selisih {{ r.position.difference|rp }}. Periksa Struktur grup dan Pemeriksaan pembukuan tiap perusahaan sebelum memakai laporan ini.</span></div>{% endif %}
+{% for w in r.warnings %}<div class="notice">{% icon "alert" %}<span>{{ w }}</span></div>{% endfor %}
+{% if rows %}{% include "merchant/_classic_report.html" with period=during ledger_qs="" col2="" %}
+{% elif tab == "eliminasi" %}
+{% for j in r.journals %}<section class="panel"><header><div><h2>{{ j.title }}</h2><p>{{ j.note }}</p></div></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th></tr></thead><tbody>
+  {% for l in j.lines %}<tr><td>{{ l.name }}</td><td class="num">{% if l.debit %}{{ l.debit|amt }}{% endif %}</td><td class="num">{% if l.credit %}{{ l.credit|amt }}{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+{% empty %}<section class="panel"><div class="empty-box"><strong>Tidak ada yang dieliminasi</strong>Belum ada transaksi antar perusahaan dalam periode ini.</div></section>{% endfor %}
+{% else %}
+{% for part in r.worksheet.parts %}<section class="panel"><header><div><h2>{{ part.title }}</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header><div class="scroll-x"><table class="tbl tight keep-first"><thead><tr><th>Akun</th>{% for s in r.worksheet.stores %}<th class="num">{{ s.name }}</th>{% endfor %}<th class="num">Eliminasi</th><th class="num">Konsolidasi</th></tr></thead><tbody>
+  {% for row in part.rows %}<tr{% if row.sum %} class="gr-sum"{% endif %}><td>{{ row.code }} {{ row.name }}</td>{% for c in row.cells %}<td class="num">{{ c|amt }}</td>{% endfor %}<td class="num">{{ row.elimination|amt }}</td><td class="num">{{ row.total|amt }}</td></tr>{% endfor %}</tbody></table></div></section>{% endfor %}
+{% endif %}
+<div class="no-print">{% if r.unset %}<p class="dp-help">Kepemilikan belum diisi dan dianggap 100% milik pemilik grup: {% for s in r.unset %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}. <a href="{% url 'merchant-group-structure' %}">Isi Struktur grup</a>.</p>{% endif %}
+<p class="dp-help">Tidak dihitung: nilai wajar aset saat pembelian, penurunan nilai goodwill, pajak tangguhan, dan pelepasan sebagian saham. Minta akuntan memeriksanya sebelum laporan dipakai di luar perusahaan.</p></div>
+{% endif %}
+</div>{% endblock %}

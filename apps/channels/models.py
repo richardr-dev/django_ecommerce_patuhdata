@@ -32,6 +32,7 @@ class SalesChannel(models.Model):
         blank=True, related_name="+")
     last_income_sync_at = models.DateTimeField(null=True, blank=True)
     last_return_sync_at = models.DateTimeField(null=True, blank=True)   # returns read from the API
+    tax_id = models.CharField(max_length=16, blank=True)     # NPWP/NIK of this shop; empty = the company's
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -49,6 +50,27 @@ class SalesChannel(models.Model):
     @credentials.setter
     def credentials(self, value):
         self.encrypted_credentials = encrypt(json.dumps(value)) if value else ""
+
+
+class ShopTerm(models.Model):
+    """A dated fact about one shop that decides its fees: the seller type from a day on, or a programme joined for a while
+    (``shop_profile``)."""
+    SELLER_TYPE, PROGRAM = "seller_type", "program"
+    KINDS = [(SELLER_TYPE, "Jenis toko"), (PROGRAM, "Program")]
+    channel = models.ForeignKey(SalesChannel, on_delete=models.CASCADE, related_name="terms")
+    kind = models.CharField(max_length=20, choices=KINDS)
+    name = models.CharField(max_length=80)
+    starts_on = models.DateField()
+    ends_on = models.DateField(null=True, blank=True)       # programmes only; empty = still joined
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-starts_on", "-id"]
+        constraints = [models.UniqueConstraint(fields=["channel", "starts_on"], condition=models.Q(kind="seller_type"),
+            name="one_seller_type_per_start")]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.name}"
 
 
 class ChannelListing(models.Model):
@@ -275,6 +297,77 @@ class ChannelOrderIncome(models.Model):
     @property
     def fees_without_ads(self):
         return self.total_fees - self.ads
+
+
+class LaterSettlement(models.Model):
+    """Money a marketplace moved for an order after (or instead of) its normal release: a refund taken back, a corrected
+    fee, shipping charged on a cancelled order (``later_settlements.py``). Its figures are also added into the order's
+    ``ChannelOrderIncome``, which is the order's total; this row says on which day, and by which payout."""
+    income = models.ForeignKey(ChannelOrderIncome, on_delete=models.CASCADE, related_name="settlements")
+    payout = models.ForeignKey("accounting.Payout", on_delete=models.PROTECT, related_name="later_settlements")
+    released_on = models.DateField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2)          # what it clears on 1300; negative = taken back
+    net_released = models.DecimalField(max_digits=14, decimal_places=2)
+    pph22 = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    fees = models.JSONField(default=dict)                                  # {fee field: "amount"}
+    lines = models.JSONField(default=list)                                 # as ``ChannelOrderIncome.lines``
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["released_on", "id"]
+        constraints = [models.UniqueConstraint(fields=["income", "released_on", "net_released"],
+            name="one_later_settlement_per_day_and_amount")]
+
+    def fee(self, name):
+        return Decimal(self.fees.get(name, "0"))
+
+    @property
+    def total_fees(self):
+        return sum((Decimal(value) for value in self.fees.values()), Decimal(0))
+
+    @property
+    def kept(self):
+        return self.amount - self.net_released
+
+
+class OrderCheck(models.Model):
+    """What a person did about one thing "perlu dicek" on one marketplace order (``order_checks.py``). Open findings have
+    no row; the first decision makes one and freezes the amount found then. Books nothing."""
+    OPEN, CLAIMED, RECOVERED, EXPLAINED, IGNORED = "open", "claimed", "recovered", "explained", "ignored"
+    STATUSES = [(OPEN, "Perlu dicek"), (CLAIMED, "Sudah diklaim"), (RECOVERED, "Uang kembali"),
+        (EXPLAINED, "Sudah jelas"), (IGNORED, "Diabaikan")]
+    channel_order = models.ForeignKey(ChannelOrder, on_delete=models.CASCADE, related_name="checks")
+    kind = models.CharField(max_length=10)                                  # order_checks.KINDS
+    status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
+    found = models.DecimalField(max_digits=14, decimal_places=2)
+    recovered = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    note = models.CharField(max_length=300, blank=True)
+    updated_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["channel_order", "kind"], name="one_check_per_order_and_kind")]
+
+
+class CheckLimits(models.Model):
+    """When a marketplace order or withdrawal counts as "perlu dicek" in one company (``recon.limits``). No row: the
+    defaults below. They only decide what is pointed out; nothing booked depends on them."""
+    LATE_DAYS, MIN_GAP, GAP_PCT, TRANSFER_DAYS = 14, 1000, 3, 5
+    store = models.OneToOneField(Store, on_delete=models.CASCADE, related_name="check_limits")
+    late_days = models.PositiveSmallIntegerField(default=LATE_DAYS)             # sold and nothing released
+    min_gap = models.DecimalField(max_digits=12, decimal_places=2, default=MIN_GAP)      # rupiah: rounding, a small voucher
+    gap_pct = models.DecimalField(max_digits=5, decimal_places=2, default=GAP_PCT)       # % of the goods value
+    transfer_days = models.PositiveSmallIntegerField(default=TRANSFER_DAYS)     # withdrawn, not on the bank statement
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def pct_text(self):
+        """3, 2,5 or 2,25: the percentage without trailing zeros."""
+        return f"{self.gap_pct:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+    def __str__(self):
+        return f"{self.late_days} hari, {self.pct_text}%"
 
 
 class ImportPreference(models.Model):

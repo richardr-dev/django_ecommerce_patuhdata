@@ -8,6 +8,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from django.http import HttpResponse
+from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -387,7 +388,7 @@ def audit_workbook(store, year, *, with_activity=True):
         log.header("Waktu", "Pengguna", "Tindakan", "Objek", "ID", "Rincian")
         for item in AuditLog.objects.filter(store=store, created_at__date__gte=start,
                 created_at__date__lte=end).select_related("actor").order_by("created_at")[:50000]:
-            log.add(item.created_at.replace(tzinfo=None), item.actor.username if item.actor else "sistem",
+            log.add(timezone.localtime(item.created_at).replace(tzinfo=None), item.actor.username if item.actor else "sistem",
                 item.action, item.object_type, item.object_id, str(item.details)[:200])
         log.finish("A5")
     return wb

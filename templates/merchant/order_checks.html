@@ -1,0 +1,81 @@
+{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Hasil pemeriksaan marketplace{% endblock %}{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi marketplace</a> › <span>Hasil pemeriksaan</span></nav>
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Hasil pemeriksaan</h1>
+  <p>Satu halaman per bulan: berapa yang terjual, dipotong dan cair, pesanan mana yang perlu dicek, dan apa tindak lanjutnya.</p></div>
+  <div class="dp-actions">{% if can_edit %}<button type="button" class="btn" data-open="oc-limits">Batas pemeriksaan</button>{% endif %}<a class="btn" data-no-soft href="?{{ base }}&format=xlsx">Unduh Excel</a><a class="btn-primary" data-no-soft href="?{{ base }}&format=pdf">Unduh PDF</a></div></div>
+
+<form class="bb-filter" method="get"><div class="bb-filter-top">
+  <label class="field" style="margin:0"><span>Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></label>
+  <label class="field" style="margin:0"><span>Toko</span><select name="toko" onchange="this.form.submit()"><option value="">Semua toko</option>{% for c in all_shops %}<option value="{{ c.pk }}"{% if chosen.pk == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+  <label class="field" style="margin:0"><span>Dasar periode</span><select name="dasar" onchange="this.form.submit()">{% for key, text in bases %}<option value="{{ key }}"{% if basis == key %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+</div></form>
+
+{% if not count.orders %}<section class="panel"><div class="empty"><p>Belum ada pesanan marketplace di periode ini. Impor file pesanan dan laporan penghasilannya dulu.</p><p>{% if latest %}<a class="btn-primary" href="?month={{ latest|date:"Y-m" }}&dasar={{ basis }}{% if chosen %}&toko={{ chosen.pk }}{% endif %}">Buka {{ latest|date:"F Y" }}</a> {% endif %}<a class="{% if latest %}btn{% else %}btn-primary{% endif %}" href="{% url 'merchant-marketplace-month' %}?month={{ month }}">Impor file</a></p></div></section>
+{% else %}
+<div class="tiles">
+  <div class="tile accent"><small>Dana cair bersih</small><strong>{{ money.net|rp }}</strong><span>{{ count.released }} dari {{ count.orders }} pesanan</span></div>
+  <div class="tile"><small>Total potongan</small><strong>{{ money.deducted|rp }}</strong><span>{% if deducted_pct is not None %}{{ deducted_pct|floatformat:1 }}% dari penjualan yang sudah cair{% else %}belum ada yang cair{% endif %}</span></div>
+  <div class="tile {% if difference %}warn{% endif %}"><small>Selisih potongan yang ditemukan</small><strong>{{ difference|rp }}</strong><span>{{ by_kind.kurang.count }} pesanan</span></div>
+  <div class="tile"><small>Uang yang sudah kembali</small><strong>{{ recovered|rp }}</strong><span>{{ by_status.claimed }} pesanan sedang diklaim</span></div>
+</div>
+
+<div class="oc-two">
+<section class="panel"><header><h2>Dari penjualan sampai dana cair</h2></header>
+  <table class="tbl"><tbody>{% for label, amount in money_rows %}<tr><td>{{ label }}</td><td class="num">{{ amount|signed_rp }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td><b>Dana cair bersih</b></td><td class="num"><b>{{ money.net|rp }}</b></td></tr></tfoot></table>
+  {% if money.on_cancelled %}<p class="dp-help oc-pad">Di luar hitungan ini: {{ money.on_cancelled|rp }} cair untuk pesanan yang batal atau diretur penuh.</p>{% endif %}
+</section>
+<section class="panel"><header><h2>Potongan menurut laporan</h2></header>
+  {% if deductions %}<table class="tbl"><tbody>{% for d in deductions %}<tr><td>{{ d.name }}{% if d.kind == 'unknown' %} <span class="pill pill-overdue">Belum dikenal</span>{% endif %}</td><td class="num">{{ d.total|rp }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td><b>Total potongan</b></td><td class="num"><b>{{ money.deducted|rp }}</b></td></tr></tfoot></table>{% else %}<p class="dp-help oc-pad">Belum ada potongan: belum ada pesanan yang cair.</p>{% endif %}
+</section></div>
+
+<section class="panel" id="daftar"><header><div><h2>Perlu dicek dan tindak lanjutnya</h2><p>Cek dulu di Seller Center sebelum mengajukan klaim. Mencatat tindak lanjut di sini tidak mengubah pembukuan.</p></div></header>
+  <div class="oc-chips"><a class="bb-chip-link{% if not status and not reason %} on{% endif %}" href="?{{ base }}#daftar">Semua</a>{% for key, text in statuses.items %}{% for k, n in by_status.items %}{% if k == key and n %}<a class="bb-chip-link{% if status == key %} on{% endif %}" href="?{{ base }}&status={{ key }}#daftar">{{ text }} ({{ n }})</a>{% endif %}{% endfor %}{% endfor %}</div>
+  <div class="oc-chips">{% for key, item in by_kind.items %}{% if item.count %}<a class="bb-chip-link{% if reason == key %} on{% endif %}" href="?{{ base }}&alasan={{ key }}#daftar">{{ item.label }} ({{ item.count }}) · {{ item.total|rp }}</a>{% endif %}{% endfor %}</div>
+  {% if page.object_list %}<div class="scroll-x"><table class="tbl keep-first"><thead><tr><th>No. pesanan</th><th>Alasan</th><th class="num">Seharusnya</th><th class="num">Kenyataan</th><th class="num">Selisih</th><th>Tindak lanjut</th>{% if can_edit %}<th><span class="sr-only">Aksi</span></th>{% endif %}</tr></thead><tbody>
+  {% for f in page %}<tr>
+    <td><a href="{% url 'merchant-order-detail' f.row.order.pk %}"><b>{{ f.row.number }}</b></a><small>{{ f.row.placed|date:"d M Y" }} · {{ f.channel.name }}</small></td>
+    <td>{{ f.label }}<small>{{ f.reason }}</small></td>
+    <td class="num">{% if f.expected is None %}-{% else %}{{ f.expected|rp }}{% endif %}</td>
+    <td class="num">{% if f.actual is None %}-{% else %}{{ f.actual|rp }}{% endif %}</td>
+    <td class="num"><b>{{ f.amount|rp }}</b></td>
+    <td><span class="pill {% if f.status == 'open' %}pill-overdue{% elif f.status == 'claimed' %}pill-open{% elif f.status == 'recovered' %}pill-paid{% else %}pill-info{% endif %}">{{ f.status_label }}</span>{% if f.recovered %}<small>kembali {{ f.recovered|rp }}</small>{% endif %}{% if f.note %}<small>{{ f.note }}</small>{% endif %}{% if f.saved %}<small>{{ f.saved.updated_at|date:"d M Y" }}{% if f.saved.updated_by %} · {{ f.saved.updated_by.get_full_name|default:f.saved.updated_by.username }}{% endif %}</small>{% endif %}</td>
+    {% if can_edit %}<td data-no-row><button type="button" class="btn" data-check data-action="{% url 'merchant-order-check-save' f.channel.pk %}" data-order="{{ f.row.channel_order.pk }}" data-number="{{ f.row.number }}" data-kind="{{ f.kind }}" data-label="{{ f.label }}" data-status="{% if f.status == 'open' %}claimed{% else %}{{ f.status }}{% endif %}" data-amount="{{ f.amount|stringformat:'.0f' }}" data-recovered="{% if f.recovered %}{{ f.recovered|stringformat:'.0f' }}{% endif %}" data-can-recover="{{ f.can_recover|yesno:'1,' }}" data-note="{{ f.note }}">Tindak lanjut</button></td>{% endif %}
+  </tr>{% endfor %}</tbody></table></div>
+  {% if page.paginator.num_pages > 1 %}<nav class="oc-pager" aria-label="Halaman">{% if page.has_previous %}<a class="btn" href="?{{ query }}&hal={{ page.previous_page_number }}#daftar">‹ Sebelumnya</a>{% endif %}<span>Halaman {{ page.number }} dari {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="btn" href="?{{ query }}&hal={{ page.next_page_number }}#daftar">Berikutnya ›</a>{% endif %}</nav>{% endif %}
+  {% else %}<div class="empty"><p>{% if findings %}Tidak ada pesanan dengan saringan ini.{% else %}Tidak ada yang perlu dicek dari pesanan yang bisa diperiksa.{% endif %}</p></div>{% endif %}
+</section>
+
+<div class="oc-two">
+<section class="panel"><header><h2>Yang tidak bisa dicek</h2></header><ul class="oc-list">{% for text in unchecked %}<li>{{ text }}</li>{% endfor %}</ul></section>
+<section class="panel"><header><h2>File yang dipakai</h2></header>{% if files %}<ul class="oc-list">{% for item in files %}<li>{% if item.kind in file_kinds %}<a href="{% url 'merchant-import-file' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}<br><small>{{ item.get_kind_display }} · {{ item.channel.name }} · {{ item.used_orders }} pesanan</small></li>{% endfor %}</ul>{% else %}<p class="dp-help oc-pad">Tidak ada file tersimpan untuk pesanan periode ini.</p>{% endif %}</section></div>
+{% endif %}
+{% if transfers.rows %}<section class="panel" id="penarikan"><header><div><h2>Penarikan ke bank</h2><p>Menurut tanggal penarikan di bulan ini. {{ transfers.matched|rp }} dari {{ transfers.total|rp }} sudah ada di mutasi bank.</p></div></header>
+  {% if transfers.late %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Toko</th><th>Ke rekening</th><th class="num">Jumlah</th></tr></thead><tbody>{% for w in transfers.late %}<tr><td><a href="{% url 'merchant-bank-account' w.to.pk %}">{{ w.date|date:"d M Y" }}</a></td><td>{{ w.channel.name }}</td><td>{{ w.to.name }}<small>belum ada di mutasi, lewat {{ limits.transfer_days }} hari</small></td><td class="num"><b>{{ w.amount|rp }}</b></td></tr>{% endfor %}</tbody><tfoot><tr><td colspan="3"><b>Perlu dicek</b></td><td class="num"><b>{{ transfers.late_total|rp }}</b></td></tr></tfoot></table></div><p class="dp-help oc-pad" style="padding-top:10px">Impor mutasi rekeningnya dulu. Bila uangnya memang belum masuk, tanyakan ke marketplace.</p>
+  {% else %}<p class="dp-help oc-pad">Tidak ada penarikan yang lewat waktu.</p>{% endif %}</section>{% endif %}
+
+{% if can_edit %}<dialog class="pd-dialog" id="oc-dialog" aria-labelledby="oc-title"><form method="post">{% csrf_token %}
+  <input type="hidden" name="order"><input type="hidden" name="kind"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <header><h2 id="oc-title">Tindak lanjut</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div class="dp-card-body" style="display:grid;gap:12px"><p class="dp-help" id="oc-what" style="margin:0"></p>
+    <label class="field"><span>Hasilnya</span><select name="status">{% for key, text in statuses.items %}<option value="{{ key }}">{{ text }}</option>{% endfor %}</select></label>
+    <label class="field" id="oc-money"><span>Uang yang sudah kembali</span><input name="recovered" data-rupiah inputmode="numeric" autocomplete="off"><small>Hanya catatan. Uangnya masuk pembukuan lewat laporan penghasilan atau riwayat saldo.</small></label>
+    <label class="field"><span id="oc-note-label">Catatan</span><input name="note" maxlength="300" placeholder="mis. nomor tiket klaim"></label></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer></form></dialog>
+<dialog class="pd-dialog" id="oc-limits" aria-labelledby="oc-limits-title"><form method="post" action="{% url 'merchant-check-limits' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <header><h2 id="oc-limits-title">Batas pemeriksaan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div class="dp-card-body" style="display:grid;gap:12px"><p class="dp-help" style="margin:0">Kapan sesuatu ditandai "perlu dicek". Berlaku untuk semua toko perusahaan ini dan tidak mengubah pembukuan.</p>
+    <label class="field"><span>Pesanan belum cair setelah (hari)</span><input name="late_days" type="number" min="1" max="90" required value="{{ limits.late_days }}"><small>Dihitung sejak tanggal pesanan.</small></label>
+    <label class="field"><span>Abaikan selisih di bawah</span><input name="min_gap" data-rupiah inputmode="numeric" autocomplete="off" required value="{{ limits.min_gap|stringformat:'.0f' }}"></label>
+    <label class="field"><span>Atau di bawah (% nilai barang)</span><input name="gap_pct" inputmode="decimal" autocomplete="off" required value="{{ limits.pct_text }}"><small>Yang dipakai adalah yang lebih besar dari keduanya.</small></label>
+    <label class="field"><span>Penarikan belum masuk bank setelah (hari)</span><input name="transfer_days" type="number" min="1" max="30" required value="{{ limits.transfer_days }}"></label></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer></form></dialog>
+{% include "merchant/_dialog_js.html" %}
+<script>(function(){var box=document.getElementById("oc-dialog"),form=box.querySelector("form"),e=form.elements,money=document.getElementById("oc-money"),amount="";
+function show(){var back=e.status.value==="recovered",why=e.status.value==="explained"||e.status.value==="ignored";money.hidden=!back;e.recovered.required=back;e.note.required=why;e.note.minLength=why?5:0;document.getElementById("oc-note-label").textContent=why?"Alasan":"Catatan (boleh kosong)";if(back&&!e.recovered.value){e.recovered.value=amount;e.recovered.dispatchEvent(new Event("input",{bubbles:true}))}}
+e.status.addEventListener("change",show);
+document.querySelectorAll("[data-check]").forEach(function(b){b.addEventListener("click",function(){var d=b.dataset;form.action=d.action;e.order.value=d.order;e.kind.value=d.kind;e.note.value=d.note;amount=d.amount;e.recovered.value=d.recovered;e.recovered.dispatchEvent(new Event("input",{bubbles:true}));
+Array.prototype.forEach.call(e.status.options,function(o){if(o.value==="recovered"){o.hidden=o.disabled=!d.canRecover}});e.status.value=d.kind==="batal"&&d.status==="claimed"?"explained":d.status;document.getElementById("oc-what").textContent="Pesanan "+d.number+" · "+d.label+" · "+pdMoney(d.amount);show();box.showModal()})})})();</script>{% endif %}
+<style>.oc-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}.oc-two>.panel{margin:0}.oc-two .tbl{min-width:0;width:100%}.oc-two .tbl td:first-child{white-space:normal}#daftar td:nth-child(2){min-width:190px}#daftar td small,#penarikan td small{display:block}.oc-pad{padding:0 20px 14px}.oc-list{margin:0;padding:12px 20px 16px 36px;display:grid;gap:8px;font-size:13px;overflow-wrap:anywhere}.oc-chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px 0}.oc-chips+.oc-chips{padding-bottom:12px}.bb-chip-link{border:1px solid var(--ds-line,#d6e6f0);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--ds-ink,#012441);text-decoration:none}.bb-chip-link.on{background:var(--ds-primary,#0b6fb8);border-color:var(--ds-primary,#0b6fb8);color:#fff}.oc-pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 20px 16px;font-size:13px}@media(max-width:800px){.oc-two{grid-template-columns:minmax(0,1fr)}}</style>
+{% endblock %}

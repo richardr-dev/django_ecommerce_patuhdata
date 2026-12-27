@@ -4,7 +4,7 @@
   <div class="dp-actions"><form method="get" class="mr-filter">
     <label class="field" style="margin:0"><span class="sr-only">Toko</span><select name="toko" onchange="this.form.submit()" aria-label="Toko"><option value="">Semua toko</option>{% for c in all_shops %}<option value="{{ c.pk }}"{% if chosen and chosen.pk == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
     <label class="field" style="margin:0"><span class="sr-only">Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Bulan"></label></form>
-    <a class="btn" href="{% url 'merchant-marketplace-month' %}?month={{ month }}">Bulan marketplace</a></div></div>
+    <a class="btn" href="{% url 'merchant-order-checks' %}?month={{ month }}{% if chosen %}&toko={{ chosen.pk }}{% endif %}">Hasil pemeriksaan</a><a class="btn" href="{% url 'merchant-marketplace-month' %}?month={{ month }}">Bulan marketplace</a></div></div>
 
 {% if guide %}<section class="panel mr-guide"><header><h2>Cara pakai</h2><p class="dp-help">Sekali saja per toko. Setelah itu cukup impor file tiap minggu atau bulan.</p></header>
   <ol>{% for g in guide %}<li class="{% if g.done %}done{% endif %}"><span class="mr-guide-n">{% if g.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><div><b>{{ g.title }}</b><span>{{ g.text }}</span>

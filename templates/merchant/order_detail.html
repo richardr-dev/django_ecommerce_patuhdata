@@ -29,7 +29,7 @@
 
 {# ── Status actions ────────────────────────────────────────────────────────── #}
 {% if order.available_statuses and merchant_role != 'viewer' %}
-<section class="panel"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+<section class="panel"><div class="dp-card-body" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
   <span class="muted" style="font-size:12px;font-weight:600">Ubah status</span>
   {% for status_key, status_label in order.available_statuses %}
   {% if status_key == 'shipped' %}
@@ -75,7 +75,7 @@
 
     {% if order.status_events.all %}
     <section class="dp-card"><header><h2>Riwayat status</h2></header>
-      <table class="tbl"><tbody>{% for event in order.status_events.all %}<tr><td style="white-space:nowrap">{{ event.created_at|date:"d M Y H:i" }}</td><td><span class="pill pill-{{ event.status }}">{{ event.status }}</span>{% if event.note %}<br><small class="muted">{{ event.note }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table>
+      <table class="tbl"><tbody>{% for event in order.status_events.all %}<tr><td style="white-space:nowrap">{{ event.created_at|date:"d M Y H:i" }}</td><td><span class="pill pill-{{ event.status }}">{{ event.get_status_display }}</span>{% if event.note %}<br><small class="muted">{{ event.note }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table>
     </section>
     {% endif %}
   </div>

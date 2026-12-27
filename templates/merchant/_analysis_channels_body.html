@@ -13,10 +13,10 @@
 {% else %}
 <section class="panel mt-5">
   <header><div><h2>Dari penjualan sampai laba</h2><p>Batang = penjualan bersih setelah retur; bagian gelap = yang tersisa setelah semua biaya dan iklan. Urut dari margin paling tipis. Klik channel untuk rinciannya.</p></div></header>
-  <div class="scroll-x"><table class="tbl sa-rank"><thead><tr><th>Channel</th><th class="sa-barcell">Tersisa</th><th class="num">Pesanan</th><th class="num">Penjualan</th><th class="num">HPP</th><th class="num">Potongan MP</th><th class="num">Ongkir dibayar</th><th class="num">Iklan</th><th class="num">Laba setelah iklan</th><th class="num">Margin</th><th class="num">ROAS</th><th class="num">vs sebelumnya</th></tr></thead><tbody>
+  <div class="scroll-x"><table class="tbl sa-rank tight"><thead><tr><th>Channel</th><th class="sa-barcell">Tersisa</th><th class="num">Pesanan</th><th class="num">Penjualan</th><th class="num">HPP</th><th class="num">Potongan MP</th><th class="num">Ongkir dibayar</th><th class="num">Iklan</th><th class="num">Laba setelah iklan</th><th class="num">Margin</th><th class="num">ROAS</th><th class="num">vs sebelumnya</th></tr></thead><tbody>
     {% for r in a.rows %}<tr class="{% if r.code == a.chosen %}is-picked{% endif %}" data-no-row>
       <td><a href="#" data-set="pilih" data-value="{{ r.code }}" class="sa-key">{{ r.label }}</a>{% if r.losing %}<small class="!text-rose-700">{{ r.losing }} pesanan rugi</small>{% endif %}</td>
-      <td class="sa-barcell"><span class="sa-bar an-stack" style="width:{{ r.bar|stringformat:'s' }}px;min-width:24px" data-tip="{{ r.label }} · tersisa {{ r.kept_bar|floatformat:'0' }}% dari penjualan"><i style="width:{{ r.kept_bar|stringformat:'s' }}%"></i></span></td>
+      <td class="sa-barcell"><span class="sa-bar an-stack" style="max-width:100%;width:{{ r.bar|stringformat:'s' }}px;min-width:24px" data-tip="{{ r.label }} · tersisa {{ r.kept_bar|floatformat:'0' }}% dari penjualan"><i style="width:{{ r.kept_bar|stringformat:'s' }}%"></i></span></td>
       <td class="num">{{ r.orders }}</td>
       <td class="num">{{ r.kept|rp }}</td>
       <td class="num">{{ r.cogs|rp }}</td>

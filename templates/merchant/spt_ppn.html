@@ -31,7 +31,7 @@
   </tbody></table></div>
   {% if can_settle %}<form method="post" action="?month={{ month }}" data-confirm="Batalkan catatan setor PPN masa ini? Jurnalnya dibalik." data-confirm-ok="Batalkan">{% csrf_token %}<input type="hidden" name="action" value="unsettle"><button class="btn">Batalkan catatan</button></form>{% endif %}
 {% elif not w.out and not w.in %}
-  <p class="muted">Tidak ada PPN pada masa ini.</p>
+  <p class="muted" style="padding:16px 18px;margin:0">Tidak ada PPN pada masa ini.</p>
 {% elif can_settle %}
   <form method="post" action="?month={{ month }}" class="toolbar">{% csrf_token %}<input type="hidden" name="action" value="settle">
     <label class="field"><span>Tanggal setor</span><input type="date" name="date" value="{{ settle_default|date:'Y-m-d' }}" required></label>

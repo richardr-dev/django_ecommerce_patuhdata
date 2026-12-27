@@ -1,0 +1,23 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Transaksi antar perusahaan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Transaksi antar perusahaan</h1>
+  <p>Pinjaman, biaya ditalangi, jasa, modal, dan dividen antar perusahaan Anda. Dicatat sekali, dibukukan di kedua perusahaan.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-intercompany' %}">{% icon "truck" %} Jual barang antar perusahaan</a>{% if can_create %}<a class="btn-primary" href="{% url 'merchant-ic-entry-new' %}">{% icon "plus" %} Transaksi baru</a>{% endif %}</div></div>
+
+<div class="tiles">
+  <div class="tile accent"><small>Mereka berutang ke kita</small><strong>{{ owed|rp }}</strong><span>termasuk barang yang dijual antar perusahaan</span></div>
+  <div class="tile"><small>Kita berutang ke mereka</small><strong>{{ owing|rp }}</strong><span>termasuk barang yang dibeli antar perusahaan</span></div>
+</div>
+
+<section class="panel"><header><div><h2>Saldo per perusahaan</h2><p>Dihitung dari dokumen antar perusahaan, dilihat dari {{ merchant_store.name }}.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Perusahaan</th><th>Posisi</th><th class="num">Saldo</th></tr></thead><tbody>
+  {% for p in pairs %}<tr><td><b>{{ p.store.name }}</b></td><td>{% if p.balance > 0 %}Berutang ke kita{% elif p.balance < 0 %}Kita berutang{% else %}<span class="pill pill-paid">Lunas</span>{% endif %}</td><td class="num"><b>{{ p.balance|abs|rp }}</b></td></tr>{% endfor %}
+  </tbody></table></div></section>
+
+<section class="panel"><header><div><h2>Riwayat</h2></div></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Jenis</th><th>Dari</th><th>Ke</th><th>Tanggal</th><th class="num">Jumlah</th></tr></thead><tbody>
+  {% for e in rows %}<tr><td><a class="rowlink" href="{% url 'merchant-ic-entry' e.pk %}"><b>{{ e.number }}</b></a><small>{{ e.description }}</small></td><td>{{ e.get_kind_display }}{% if e.voided_at %} <span class="pill pill-void">Dibatalkan</span>{% endif %}</td>
+    <td>{{ e.from_store.name }}</td><td>{{ e.to_store.name }}</td><td>{{ e.entry_date|date:"d M Y" }}</td><td class="num"><b>{{ e.amount|rp }}</b></td></tr>
+  {% empty %}<tr><td colspan="6"><div class="empty-box"><strong>Belum ada transaksi antar perusahaan</strong>Contoh: perusahaan ini meminjamkan uang ke perusahaan Anda yang lain, atau membayarkan sewanya.</div></td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

@@ -54,6 +54,9 @@ class Command(BaseCommand):
 
         from apps.channels import digest
         digests = digest.run_all(today, base_url=settings.PUBLIC_BASE_URL)
+        from apps.tax import compliance
+        duties = compliance.run_all(today, base_url=settings.PUBLIC_BASE_URL)
+        self.stdout.write(f"{duties} pengingat kewajiban dikirim.")
         self.stdout.write(f"{digests} ringkasan analisis mingguan dikirim.")
         self.stdout.write(f"{adjusted} jurnal penyesuaian (biaya dibayar di muka, akrual, berulang) dicatat.")
         self.stdout.write(f"{posted} jurnal diposting, {issued} invoice berulang diterbitkan, "

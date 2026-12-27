@@ -1,0 +1,1 @@
+{% if can_profile %}<form method="post" data-confirm="Hapus {{ term.name }}? Hanya untuk baris yang salah isi." data-confirm-ok="Hapus">{% csrf_token %}<input type="hidden" name="action" value="profile_remove"><input type="hidden" name="term" value="{{ term.pk }}"><button class="sp-del" aria-label="Hapus {{ term.name }}">Hapus</button></form>{% endif %}

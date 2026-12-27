@@ -53,6 +53,7 @@ def _platform_label(code):
 def build(store, today=None):
     from django.urls import reverse
 
+    from apps.channels.later_settlements import correction
     from apps.channels.models import SalesChannel
     from apps.pos.models import PosRegister
     from apps.tax import receivables
@@ -106,6 +107,10 @@ def build(store, today=None):
     if adjustments:
         held.rows.append(Row("Selisih & klaim terbuka", adjustments, "potongan atau klaim belum diselesaikan",
             reverse("merchant-marketplace-adjustments")))
+    returned = correction(store)
+    if returned:
+        held.rows.append(Row("Retur & pesanan batal", returned, "dipotong marketplace dari dana cair berikutnya",
+            reverse("merchant-marketplace-recon")))
     held.total = ledger.get(MARKETPLACE, ZERO) + ledger.get(GATEWAY, ZERO)
     listed = sum((r.amount for r in held.rows), ZERO)
     if abs(held.total - listed) >= Decimal(1):

@@ -13,8 +13,8 @@
 {% if start.duplicate and not scan.bill %}<div class="notice warn"><b>Mungkin sudah dicatat.</b> {{ start.duplicate.supplier.name }} sudah punya tagihan <a href="{% url 'merchant-bill-detail' start.duplicate.pk %}"><b>{{ start.duplicate.number }}</b></a> ({{ start.duplicate.bill_date|date:"d M Y" }}, {{ start.duplicate.total|rp }}). Periksa dulu sebelum membuat tagihan lagi.</div>{% endif %}
 {% if start and not scan.bill %}
 <form method="post" data-unsaved class="panel">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
-  <h2>Periksa lalu buat tagihan</h2>
-  <p class="dp-help">Isian di bawah dibaca dari dokumen. Ubah yang salah. Baris dengan SKU masuk persediaan; baris tanpa SKU dicatat sebagai biaya.</p>
+  <header><div><h2>Periksa lalu buat tagihan</h2><p>Isian di bawah dibaca dari dokumen. Ubah yang salah. Baris dengan SKU masuk persediaan; baris tanpa SKU dicatat sebagai biaya.</p></div></header>
+  <div class="dp-card-body">
   <div class="field-row">
     <label class="field"><span>Supplier</span><input name="supplier" value="{{ start.supplier_name }}" required maxlength="160">{% if start.supplier %}<small>Cocok dengan supplier yang ada.</small>{% else %}<small>Supplier baru: dibuat saat tagihan disimpan.</small>{% endif %}</label>
     <label class="field"><span>No. tagihan</span><input name="number" value="{{ start.number }}" maxlength="40"></label>
@@ -54,7 +54,7 @@
   </div>
   {% if can_bill %}<footer class="dp-actions"><button class="btn-primary">Buat tagihan supplier</button></footer>
   {% else %}<p class="dp-help">Membuat tagihan perlu hak pembukuan.</p>{% endif %}
-</form>
+</div></form>
 <script>
 (function () {
   var table = document.getElementById("ds-lines"), add = document.getElementById("ds-add");
@@ -71,7 +71,7 @@
 </script>
 {% endif %}
 {% if scan.result.fields %}
-<details class="panel"><summary>Semua yang terbaca dari dokumen ({{ scan.result.fields|length }})</summary>
+<details class="panel"><summary style="padding:14px 18px;cursor:pointer">Semua yang terbaca dari dokumen ({{ scan.result.fields|length }})</summary>
   <table class="tbl"><thead><tr><th>Label</th><th>Isi</th><th>Hal.</th></tr></thead><tbody>
   {% for f in scan.result.fields %}<tr><td>{{ f.label }}</td><td>{{ f.value }}</td><td>{{ f.page }}</td></tr>{% endfor %}
   </tbody></table></details>

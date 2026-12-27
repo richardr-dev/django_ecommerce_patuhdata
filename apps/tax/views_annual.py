@@ -10,9 +10,10 @@ from django.utils import timezone
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import permissions
 from apps.shops.audit import log as audit_log
+from apps.shops.dates import parse_date
 
-from . import fiscal, income_tax, tax_calendar
-from .models import FiscalAdjustment, TaxFiling
+from . import compliance, fiscal, income_tax, tax_calendar
+from .models import ComplianceDuty, FiscalAdjustment, TaxFiling
 
 LOGIN = "/login/"
 VIEW_ROLES, EDIT_ROLES = permissions.roles("tax.view"), permissions.roles("tax.edit")
@@ -87,9 +88,23 @@ def merchant_tax_calendar(request):
         year, month = today.year, today.month
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
-        code = request.POST.get("code", "")[:40]
+        code, action = request.POST.get("code", "")[:40], request.POST.get("action")
         try:
-            if request.POST.get("action") == "undo":
+            if action == "duty":
+                due_on = parse_date(request.POST.get("due_on") or "")
+                compliance.add_duty(store, title=request.POST.get("title"), category=request.POST.get("category"),
+                    due_on=due_on, repeat=request.POST.get("repeat"), notes=request.POST.get("notes"), actor=request.user)
+                year, month = due_on.year, due_on.month
+                messages.success(request, "Kewajiban ditambahkan ke kalender.")
+            elif action == "end_duty":
+                duty = get_object_or_404(ComplianceDuty, store=store, pk=code if code.isdigit() else 0)
+                compliance.end_duty(duty, today=today, actor=request.user)
+                messages.success(request, f"{duty.title} dihentikan. Yang sudah lewat tetap tercatat.")
+            elif action == "reminder":
+                compliance.save_settings(store, enabled=bool(request.POST.get("enabled")), actor=request.user,
+                    recipients=request.POST.get("recipients"), days_before=request.POST.get("days_before"))
+                messages.success(request, "Pengingat email disimpan.")
+            elif action == "undo":
                 TaxFiling.objects.filter(store=store, code=code).delete()
                 messages.success(request, "Tanda selesai dihapus.")
             else:
@@ -101,12 +116,14 @@ def merchant_tax_calendar(request):
         except ValueError as error:
             messages.error(request, f"Gagal: {error}")
         return redirect(f"{request.path}?month={year}-{month:02d}")
-    rows = tax_calendar.obligations(store, year, month, today)
+    rows = sorted(tax_calendar.obligations(store, year, month, today)
+        + compliance.month_rows(store, year, month, today), key=lambda r: r["due"])
     prev = (year - 1, 12) if month == 1 else (year, month - 1)
     nxt = (year + 1, 1) if month == 12 else (year, month + 1)
     from .services import tax_profile
     return render(request, "merchant/tax_calendar.html", _merchant_context(request, store, rows=rows, year=year, month=month,
-        profile=tax_profile(store),
+        profile=tax_profile(store), reminder=compliance.settings_for(store), categories=ComplianceDuty.CATEGORIES,
+        repeats=ComplianceDuty.REPEATS, duties=ComplianceDuty.objects.filter(store=store, ended_on__isnull=True),
         month_date=datetime.date(year, month, 1), prev=f"{prev[0]}-{prev[1]:02d}", next=f"{nxt[0]}-{nxt[1]:02d}",
         today=today.isoformat(), can_edit=permissions.can(request.user, store, "tax.edit"),
         counts={s: sum(1 for r in rows if r["status"] == s) for s in ("overdue", "soon", "upcoming", "done")}))

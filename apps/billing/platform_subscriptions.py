@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.shops import platform_log
+from apps.shops.dates import local_day
 
 from .models import Plan, Subscription
 
@@ -20,7 +21,7 @@ def snapshot(store):
         return {"plan": "(tanpa paket)", "berlaku_sampai": "", "perpanjang_otomatis": "", "periode_tagihan": "",
             "outlet_tambahan": ""}
     return {"plan": f"{sub.plan.name} ({sub.plan.code})",
-        "berlaku_sampai": sub.current_period_end.date().isoformat() if sub.current_period_end else "",
+        "berlaku_sampai": local_day(sub.current_period_end).isoformat() if sub.current_period_end else "",
         "perpanjang_otomatis": "ya" if sub.auto_renew else "tidak",
         "periode_tagihan": "12 bulan" if sub.renew_months == 12 else "1 bulan",
         "outlet_tambahan": sub.extra_outlets}

@@ -16,7 +16,7 @@ window.pdDocPricing = function (rows, cust) {
     return Math.floor((2 * base * (10000 - off) + 10000) / 20000);   // half up, in whole rupiah
   }
   function fill(tr) {
-    var sel = tr.querySelector("select[name='product[]']"), box = tr.querySelector("[data-price]");
+    var sel = tr.querySelector("select[name='product[]']"), box = tr.querySelector("input[data-price]");
     var opt = sel && sel.selectedOptions[0];
     if (!opt || !opt.value) return;
     if (!box.value || box.dataset.auto === "1") { box.value = String(priceOf(opt)); box.dataset.auto = "1"; }
@@ -24,7 +24,7 @@ window.pdDocPricing = function (rows, cust) {
   rows.addEventListener("input", function (e) { if (e.target.matches("[data-price]")) delete e.target.dataset.auto; });
   if (cust) cust.addEventListener("change", function () {
     rows.querySelectorAll("tr").forEach(function (tr) {
-      var box = tr.querySelector("[data-price]");
+      var box = tr.querySelector("input[data-price]");
       if (box && box.dataset.auto === "1") fill(tr);
     });
     rows.dispatchEvent(new Event("input", {bubbles: true}));   // totals

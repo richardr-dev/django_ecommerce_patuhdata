@@ -1,12 +1,15 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Pencairan {{ payout.reference }}{% endblock %}{% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-payouts' %}">Pencairan dana</a> / {{ payout.reference }}</div>
-<div class="pg-head"><div><span class="pg-kicker">{{ payout.label }}</span><h1 class="dp-title">{{ payout.reference }}</h1><p>Dicairkan {{ payout.paid_on|date:"d F Y" }} · {{ lines|length }} pesanan</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">{{ payout.label }}</span><h1 class="dp-title">{{ payout.reference }}</h1><p>Dicairkan {{ payout.paid_on|date:"d F Y" }} · {{ orders }} pesanan{% if later %} · penyelesaian setelah pencairan pertama{% endif %}</p></div></div>
 <div class="tiles">
   <div class="tile"><small>Bruto</small><strong>{{ payout.gross|rp }}</strong><span>total pembayaran pesanan</span></div>
   <div class="tile"><small>Fee</small><strong>{{ payout.fees|rp }}</strong><span>dicatat sebagai biaya</span></div>
   <div class="tile accent"><small>Masuk rekening</small><strong>{{ payout.net|rp }}</strong><span>harus sama dengan mutasi bank</span></div>
 </div>
-<section class="panel"><header><h2>Pesanan dalam pencairan ini</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Referensi</th><th>Pesanan</th><th>Pembeli</th><th class="num">Nominal</th><th class="num">Fee</th></tr></thead><tbody>
+{% if later %}<section class="panel"><header><div><h2>Penyelesaian lanjutan</h2><p>Dana yang diambil kembali atau ditambahkan marketplace setelah pesanannya cair, misalnya karena retur. Angka minus berarti dipotong dari saldo.</p></div></header><div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Pembeli</th><th class="num">Piutang marketplace</th><th class="num">Biaya & PPh 22</th><th class="num">Masuk / keluar saldo</th></tr></thead><tbody>
+  {% for s in later %}<tr><td><a href="{% url 'merchant-order-detail' s.income.channel_order.order_id %}">{{ s.income.channel_order.external_order_id }}</a></td><td>{{ s.income.channel_order.order.customer_name }}</td><td class="num">{{ s.amount|signed_rp }}</td><td class="num">{{ s.kept|signed_rp }}</td><td class="num"><b>{{ s.net_released|signed_rp }}</b></td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+{% if lines %}<section class="panel"><header><h2>Pesanan dalam pencairan ini</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Referensi</th><th>Pesanan</th><th>Pembeli</th><th class="num">Nominal</th><th class="num">Fee</th></tr></thead><tbody>
   {% for line in lines %}<tr><td>{{ line.payment.order.payment_reference|default:line.payment.external_id }}</td><td><a href="{% url 'merchant-order-detail' line.payment.order_id %}">#{{ line.payment.order_id|stringformat:"s"|slice:":8" }}</a></td><td>{{ line.payment.order.customer_name }}</td><td class="num">{{ line.amount|rp }}</td><td class="num">{{ line.fee|rp }}</td></tr>{% endfor %}
-</tbody></table></div></section>
+</tbody></table></div></section>{% endif %}
 {% endblock %}

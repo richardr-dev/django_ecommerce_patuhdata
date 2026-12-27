@@ -5,10 +5,10 @@ from django import forms
 
 # section: (kicker, what one record is called, one line on what the page is for)
 PAGES = {
-    "categories": ("Stok & Produk", "kategori", "Kelompokkan produk supaya mudah dicari dan laporan bisa dibaca per kategori."),
-    "warehouses": ("Stok & Produk", "gudang / outlet", "Setiap tempat barang disimpan atau dijual. Stok dihitung per lokasi."),
-    "inventory": ("Stok & Produk", "lokasi stok", "Jumlah setiap produk di setiap gudang. Yang bisa dijual = stok fisik − dipesan − stok pengaman."),
-    "images": ("Stok & Produk", "foto produk", "Semua foto produk. Foto juga bisa ditambah langsung di halaman produknya."),
+    "categories": ("Persediaan", "kategori", "Kelompokkan produk supaya mudah dicari dan laporan bisa dibaca per kategori."),
+    "warehouses": ("Persediaan", "gudang / outlet", "Setiap tempat barang disimpan atau dijual. Stok dihitung per lokasi."),
+    "inventory": ("Persediaan", "lokasi stok", "Jumlah setiap produk di setiap gudang. Yang bisa dijual = stok fisik − dipesan − stok pengaman."),
+    "images": ("Persediaan", "foto produk", "Semua foto produk. Foto juga bisa ditambah langsung di halaman produknya."),
     "shipping": ("Pengaturan", "cara pengiriman", "Pilihan pengiriman dan tarif tetap untuk pembeli."),
     "coupons": ("Promosi", "voucher", "Kode potongan harga untuk pembeli di toko online."),
     "campaigns": ("Promosi", "kampanye", "Flash sale dan popup di toko online, dengan waktu mulai dan berakhir."),

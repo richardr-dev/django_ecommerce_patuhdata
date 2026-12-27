@@ -3019,3 +3019,125 @@ tr.sr-sub td { background: #fbfdff; color: #5b7186; padding-top: 4px; }
 .mc-rows .is-todo .mc-text { color: #012441; }
 .mc-rows .btn { flex: none; }
 @media (max-width: 640px) { .mc-rows li { flex-wrap: wrap; } .mc-text { flex-basis: calc(100% - 40px); } .mc-rows .btn { margin-left: 34px; } }
+
+/* Page faults found by the 2026-12-25 sweep of every screen, fixed for all pages at once. */
+/* A tick box is a tick box, never a stretched text field. */
+.pd-main input[type=checkbox]:not(.sr-only), .pd-main input[type=radio]:not(.sr-only) { width: 18px; min-width: 18px; height: 18px; min-height: 0;
+  padding: 0; flex: none; box-shadow: none; accent-color: var(--ds-primary); }
+.field:has(> input[type=checkbox]) { justify-items: start; }
+/* Rows of fields keep their distance. */
+.field-row + .field-row, .field-row + .field, .field + .field-row, .dp-card-body > .field + .field, .dp-card-body > form > .field + :is(.field, button) { margin-top: 14px; }
+/* A filter card never touches what follows it. */
+.pd-main > .bb-filter, .pd-main > form > .bb-filter { margin-bottom: 18px; }
+/* An empty message inside a panel, and on its own. */
+.panel > .empty, .pd-main > .empty { padding: 32px 20px; text-align: center; color: var(--ds-muted); }
+/* A notice written as plain text reads as a sentence, not as columns. */
+.notice:not(:has(> :is(.ico, svg, span, div, form, button, .btn, ul))) { display: block; }
+/* The document column of the checks page may wrap its note. */
+.tbl td.num small { white-space: normal; }
+/* One long choice never widens a phone screen. */
+@media (max-width: 640px) { .pd-main select { max-width: 100%; } .pg-head > *, .dp-actions { min-width: 0; max-width: 100%; } }
+.field input[type=file] { height: auto; min-height: 42px; padding: 7px 10px; }
+.segment-grid label { display: grid; gap: 6px; align-content: start; }
+/* Many figures in one row: titles wrap and cells sit closer, so the table fits a laptop without scrolling. */
+.tbl.tight th { white-space: normal; vertical-align: bottom; }
+.tbl.tight th, .tbl.tight td { padding-left: 9px; padding-right: 9px; }
+.tbl.tight .sa-barcell { min-width: 90px; max-width: 110px; }
+/* A table that must scroll sideways (12 months, 13 weeks, every role) keeps its first column in view. */
+.tbl.keep-first th:first-child, .tbl.keep-first td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 var(--ds-line); }
+.tbl.keep-first thead th:first-child { background: var(--ds-head, #f4f8fb); }
+
+/* Grup perusahaan (ic_entry_new, group_accounts, group_tax, consolidation) */
+.gr-way { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; border: 0; }
+.gr-way legend { padding: 0; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; }
+.gr-way label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--ds-line, #d6e6f0); border-radius: 8px; cursor: pointer; }
+.gr-way label:has(input:checked) { border-color: var(--ds-primary, #0b6fb8); background: var(--ds-frost, #eaf7fe); }
+.gr-way input { width: auto; height: auto; min-height: 0; }
+.gr-same { display: flex; gap: 8px; align-items: center; }
+.gr-same select { min-height: 36px; padding: 4px 28px 4px 10px; border: 1px solid #9fbfd6; border-radius: 8px; max-width: 200px; }
+.gr-duty { display: block; color: inherit; text-decoration: none; }
+.gr-duty + .gr-duty { margin-top: 8px; }
+.gr-duty small { display: block; margin-top: 3px; }
+a.gr-duty:hover small { color: var(--ds-primary, #0b6fb8); text-decoration: underline; }
+.gr-board td { vertical-align: top; min-width: 110px; }
+.ipo .tbl tr.gr-sum td { font-weight: 700; border-top: 1px solid #111 !important; }
+
+/* A hidden radio or file input stays inside its label: in a sideways-scrolling row of tabs it made phone pages 880 px wide. */
+label:has(> input.sr-only) { position: relative; }
+/* Boxes side by side keep their own height, so a help text under one does not push the other down. */
+.field-row { align-items: start; }
+.pd-main .pg-head p { -webkit-line-clamp: 3; }
+@media (max-width: 640px) { .pd-main .pg-head p { -webkit-line-clamp: 6; } }
+
+/* Invoice penjualan on a phone: one card per invoice, with its amount and status in view (no sideways scrolling). */
+@media (max-width: 640px) {
+  .inv-list, .inv-list tbody { display: block; }
+  .inv-list thead { display: block; position: static; }
+  .inv-list thead tr { display: flex; }
+  .inv-list thead th { display: none; }
+  .inv-list thead th:first-child { display: flex; align-items: center; gap: 10px; width: auto; padding: 10px 14px; }
+  .inv-list thead th:first-child::after { content: "Pilih semua"; text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .inv-list tbody tr:has(.il-no) { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 3px 10px; padding: 13px 14px; align-items: start; }
+  .inv-list tbody tr:has(.il-no) td { padding: 0; }
+  .inv-list td.il-chk { grid-area: 1 / 1; padding-top: 2px !important; }
+  .inv-list td.il-no { grid-area: 1 / 2; }
+  .inv-list td.il-total { grid-area: 1 / 3; font-weight: 700; font-size: 15px; }
+  .inv-list td.il-who { grid-area: 2 / 2; }
+  .inv-list td.il-st { grid-area: 2 / 3; justify-self: end; }
+  .inv-list td.il-date { grid-area: 3 / 2; font-size: 12.5px; }
+  .inv-list td.il-left { grid-area: 3 / 3; font-size: 12.5px; }
+  .inv-list td.il-left::before { content: "sisa "; font-weight: 400; }
+  .inv-list td.il-due { grid-area: 4 / 2; font-size: 12.5px; }
+  .inv-list td.il-due::before { content: "Jatuh tempo "; color: var(--ds-muted, #5b7186); }
+  .inv-list td.il-act { grid-area: 4 / 3; justify-self: end; }
+  .inv-list tr:has(.il-left.il-none) td.il-act { grid-row: 3; }
+  .inv-list td.il-none, .inv-list .il-av { display: none; }
+  .inv-list tbody tr:not(:has(.il-no)), .inv-list tbody tr:not(:has(.il-no)) td { display: block; }
+}
+
+/* ===== One standard for every page (2026-12-27, user: "standardized all of these like the product, sales invoice and the other") =====
+   Boxes 40px (36px inside a table row), buttons 36px, corners 8px; cards 14px with one line; status tabs underlined; the primary
+   button last in the title row; table titles 12px, rows 13.5px. Change it here, never per page. Measured by the notes in ui.md. */
+.pd-main :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range], [type=color], [type=submit], .sr-only), select):not(.cell *) {
+  height: 40px !important; border-radius: 8px !important; border: 1px solid var(--ds-line-strong, #9fbfd6) !important; background-color: #fff !important; box-shadow: none !important; }
+.pd-main :is(td, .bb-range) :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=file], .sr-only), select):not(.cell *) { height: 36px !important; }
+.pd-main :is(input:not([type=checkbox], [type=radio], .sr-only), select, textarea):not(.cell *):focus {
+  border-color: var(--ds-primary, #0b6fb8) !important; box-shadow: 0 0 0 3px rgba(11,111,184,.18) !important; outline: none !important; }
+.pd-main :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea):not(.cell *):is(:disabled, [readonly]) { background-color: var(--ds-head, #f4f8fb) !important; }
+.pd-main textarea { border-radius: 8px !important; border: 1px solid var(--ds-line-strong, #9fbfd6) !important; background-color: #fff !important; }
+.pd-main :is(input, textarea)::placeholder { color: #8a9bb5; opacity: 1; }
+.pd-main :is(.pg-head, .bb-hero) :is(.dp-actions, .pg-actions) > .btn-primary { order: 9; }
+.pd-main > .toolbar:has(input:not([type=hidden]), select) { padding: 14px 16px; background: #fff; border: 1px solid var(--ds-line, #d6e6f0); border-radius: 14px; }
+.pd-main :is(.bb-filter, .panel, .if-rail, .rounded-3xl.bg-white, .rounded-2xl.bg-white) { border-radius: 14px; }
+.pd-main .bb-bubble.step { width: 32px; height: 32px; font-size: 13px; flex: none; }
+.pd-main .btn-block { justify-content: center; }
+.bb-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--ds-line, #d6e6f0); }
+.bb-tabs label { cursor: pointer; }
+.bb-tabs label > span { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ds-muted, #5b7186); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.bb-tabs label > span:hover, .bb-tabs input:checked + span { color: var(--ds-primary, #0b6fb8); }
+.bb-tabs input:checked + span { font-weight: 700; border-bottom-color: var(--ds-primary, #0b6fb8); }
+.bb-tabs input:focus-visible + span { outline: 2px solid var(--ds-primary, #0b6fb8); outline-offset: -3px; border-radius: 6px; }
+.bb-tabs svg { width: 16px; height: 16px; }
+button.tile { font: inherit; text-align: left; cursor: pointer; }
+.tile.bad strong { color: var(--ds-bad, #c92a2a); }
+.bb-ctl { height: 40px; }
+summary.btn { list-style: none; } summary.btn::-webkit-details-marker { display: none; }
+.pd-main #lines th { font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ds-muted, #5b7186); background: var(--ds-head, #f4f8fb); }
+.ord-table th { font-size: 12px; } .ord-table td { font-size: 13.5px; }
+.bb-tabs .count { padding: 1px 7px; border-radius: 99px; background: #eef2f8; color: var(--ds-muted, #5b7186); font-size: 11.5px; }
+.bb-tabs input:checked + span .count { background: var(--ds-nested, #eaf7fe); color: var(--ds-primary, #0b6fb8); }
+/* A hidden label (sr-only) inside a scrolled table must stay inside it, else it makes the whole page wider than the phone. */
+.pd-main :is(.scroll-x, .tbl) { position: relative; }
+.pd-main .bo-card, .pd-main .bb-card, .pd-main .kpi-grid article { border-radius: 14px; }
+.inv-list :is(th, td) { padding-left: 10px; padding-right: 10px; }
+@media (max-width: 640px) {
+  .sg-tile strong { font-size: 19px; }
+  .pd-main .editor td:first-child :is(select, input) { min-width: 180px; }
+  .pd-main .editor td.num input { min-width: 96px; }
+  .ord-filter .ord-select { flex: 1 1 45%; }
+  .pd-main .tbl.inv-list { min-width: 0; }
+  .pd-main .tbl.inv-list tbody tr:has(.il-no) { border-bottom: 1px solid var(--ds-line, #d6e6f0); }
+  .pd-main .tbl.inv-list tbody tr:has(.il-no) td { height: auto; min-height: 0; padding: 0; border: 0; }
+  .pd-main .tbl.inv-list thead tr { background: var(--ds-head, #f4f8fb); }
+  #lines .cell input { min-width: 0; text-overflow: ellipsis; }
+}

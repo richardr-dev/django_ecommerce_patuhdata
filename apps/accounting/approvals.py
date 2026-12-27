@@ -175,7 +175,12 @@ def _credit_limit(store, p, actor):
     apply_limit(store, p, actor)
 
 
-EXECUTORS = {"invoice_issue": _invoice_issue, "credit_limit": _credit_limit, "commission_pay": _commission_pay, "payroll": _payroll, "stock_adjustment": _stock_adjustment, "bill_payment": _bill_payment, "bill_void": _bill_void, "invoice_void": _invoice_void,
+def _intercompany(store, p, actor):
+    from .intercompany_entries import create_from_payload
+    create_from_payload(store, p, actor)
+
+
+EXECUTORS = {"intercompany": _intercompany, "invoice_issue": _invoice_issue, "credit_limit": _credit_limit, "commission_pay": _commission_pay, "payroll": _payroll, "stock_adjustment": _stock_adjustment, "bill_payment": _bill_payment, "bill_void": _bill_void, "invoice_void": _invoice_void,
     "invoice_writeoff": _invoice_writeoff,
     "journal": _journal, "expense": _expense, "pos_shift_variance": _pos_shift_variance}
 

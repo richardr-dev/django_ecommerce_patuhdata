@@ -417,8 +417,10 @@ class InvoiceViewTests(Base):
         invoice = self.invoice()
         credit_notes.create_credit_note(invoice, lines=self.lines(invoice), issued_on=self.today)
         page = self.client.get(reverse("merchant-sales-invoices"))
-        self.assertContains(page, "111.000")
-        self.assertNotContains(page, "222.000")
+        self.assertContains(page, "nota kredit Rp111.000")      # total 222.000, and why only 111.000 is left
+        row = page.content.decode().split('class="il-left')[1].split("</td>")[0]
+        self.assertIn("111.000", row)
+        self.assertNotIn("222.000", row)
 
     def test_manual_invoice_form_includes_ppn_and_company_is_not_repeated(self):
         page = self.client.get(reverse("merchant-invoice-new"))

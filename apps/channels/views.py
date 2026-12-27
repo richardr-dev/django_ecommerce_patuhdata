@@ -10,16 +10,18 @@ from django.db.models import Count, Sum
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.accounting.templatetags.books import rp
 from apps.billing.plans import channel_limit_error
 from apps.catalog.views import paginate
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import sites
+from apps.shops.dates import local_day
 from apps.shops.models import AuditLog
 from apps.shops.permissions import can, roles
 
-from . import shopee_api
+from . import shop_profile, shopee_api
 from .adapters import PLATFORMS
 from .connectors import for_channel
 from .forms import OrdersImportForm, SalesChannelForm
@@ -75,7 +77,9 @@ def merchant_channels(request):
                     details={"platform": channel.platform})
                 messages.success(request, f"{channel} terhubung. SKU katalog sudah dicocokkan.")
                 return redirect("merchant-channel-detail", channel_id=channel.id)
-    channels = store.sales_channels.all()
+    channels = list(store.sales_channels.prefetch_related("terms"))
+    for channel in channels:
+        channel.seller_type = shop_profile.seller_type_on(channel, timezone.localdate())
     return render(request, "merchant/channels.html", _merchant_context(request, store,
         channels=channels, form=form, platforms=PLATFORMS))
 
@@ -93,6 +97,12 @@ def merchant_channel_detail(request, channel_id):
             added = match_listings(channel)
             messages.success(request, f"{added} SKU baru dicocokkan.")
             return redirect("merchant-channel-detail", channel_id=channel.id)
+        if (action or "").startswith("profile_"):
+            try:
+                messages.success(request, shop_profile.act(channel, action.split("_", 1)[1], request.POST, actor=request.user))
+            except shop_profile.ProfileError as error:
+                messages.error(request, str(error))
+            return redirect(reverse("merchant-channel-detail", args=[channel.id]) + "#profil")
         connector = for_channel(channel)
         if connector and action.startswith(("shopee_", "api_")):
             return _api_action(request, store, channel, connector, action.split("_", 1)[1])
@@ -126,7 +136,8 @@ def merchant_channel_detail(request, channel_id):
     listings = channel.listings.select_related("product", "variant")[:500]
     imported = channel.orders.select_related("order").order_by("-imported_at")[:50]
     return render(request, "merchant/channel_detail.html", _merchant_context(request, store,
-        channel=channel, listings=listings, imported=imported,
+        channel=channel, listings=listings, imported=imported, can_profile=can(request.user, store, "channels.manage"),
+        profile=shop_profile.panel(channel, timezone.localdate()),
         csv_form=import_form,  # template still uses csv_form variable name
         import_form=import_form,
         summary=summary, platform=PLATFORMS[channel.platform],
@@ -1377,7 +1388,7 @@ def merchant_sales_report(request):
         })
 
     first_order = Order.objects.filter(store=store).order_by("created_at").first()
-    first_year = first_order.created_at.year if first_order else year
+    first_year = local_day(first_order.created_at).year if first_order else year
     available_years = list(range(first_year, year + 1))
 
     return render(request, "merchant/sales_report.html", _merchant_context(request, store,

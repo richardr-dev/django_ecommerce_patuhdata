@@ -2,7 +2,7 @@
 {% block title %}Nilai Persediaan{% endblock %}
 {% block content %}
 <div class="pg-head">
-  <div><span class="pg-kicker">Akuntansi</span><h1>Nilai persediaan</h1>
+  <div><span class="pg-kicker">Persediaan</span><h1>Nilai persediaan</h1>
     <p>Stok di gudang dan di mitra dinilai dengan harga pokok, dibandingkan dengan akun Persediaan di pembukuan. Setiap penjualan mengurangi stok dan mencatat HPP-nya sekaligus; selisih biasanya berasal dari stok awal yang belum dicatat.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">{% icon "box" %} Stok gudang</a><a class="btn" href="?format=csv">{% icon "download" %} CSV</a></div>
 </div>
@@ -15,9 +15,9 @@
 {% if data.missing_cost %}<div class="notice info">{% icon "alert" %}<span>{{ data.missing_cost }} barang belum punya harga pokok, jadi dinilai Rp0. Isi harga pokoknya di data produk agar nilai persediaan dan HPP akurat.</span></div>{% endif %}
 
 <div class="tiles">
-  <div class="tile accent"><small>Nilai stok di gudang</small><strong>{{ data.shelf_value|rp }}</strong><span>Dinilai dengan harga pokok</span></div>
+  <div class="tile accent"><small>Nilai stok di gudang</small><strong>{{ data.shelf_value|rp }}</strong><span>{% if data.deficit_value %}Belum dikurangi stok minus {{ data.deficit_value|rp }}{% else %}Dinilai dengan harga pokok{% endif %}</span></div>
   <div class="tile"><small>Persediaan di buku (1400)</small><strong>{{ data.book|rp }}</strong><span>{% if data.in_transit %}Termasuk {{ data.in_transit|rp }} barang belum diterima{% else %}Akun Persediaan barang{% endif %}</span></div>
-  <div class="tile {% if data.difference %}warn{% endif %}"><small>Selisih</small><strong>{{ data.difference|rp }}</strong><span>Buku dikurangi stok</span></div>
+  <div class="tile {% if data.difference %}warn{% endif %}"><small>Selisih</small><strong>{{ data.difference|rp }}</strong><span>{% if data.deficit_value %}Buku dikurangi stok, setelah stok minus{% else %}Buku dikurangi stok{% endif %}</span></div>
   <div class="tile"><small>Di mitra (konsinyasi)</small><strong>{{ data.mitra_value|rp }}</strong><span>Buku: {{ data.book_mitra|rp }}{% if data.difference_mitra %} · selisih {{ data.difference_mitra|rp }}{% endif %}</span></div>
 </div>
 

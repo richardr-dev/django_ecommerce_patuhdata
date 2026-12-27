@@ -1,0 +1,16 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Bagan akun grup{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Bagan akun grup</h1><p>Semua perusahaan memakai bagan akun standar yang sama. Di sini hanya akun yang ditambah sendiri atau yang belum sama.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-chart-of-accounts' %}">Bagan akun {{ merchant_store.name }}</a></div></div>
+{% if hidden %}<div class="notice">{% icon "alert" %}<span>Tidak ikut dibandingkan karena Anda tidak punya akses pembukuannya: {% for s in hidden %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
+<div class="tiles"><div class="tile {% if clashes %}warn{% endif %}"><small>Berbeda nama atau tipe</small><strong>{{ clashes }}</strong><span>samakan sebelum membaca laporan konsolidasi</span></div>
+  <div class="tile"><small>Belum ada di semua perusahaan</small><strong>{{ missing }}</strong><span>tidak salah, hanya belum dibuat</span></div></div>
+<section class="panel">{% if not rows %}<div class="empty-box"><strong>Semua akun sudah sama</strong>Akun yang Anda tambah di Bagan akun bisa langsung dibuat di semua perusahaan.</div>{% else %}<div class="scroll-x"><table class="tbl keep-first"><thead><tr><th>Kode</th>{% for s in stores %}<th>{{ s.name }}</th>{% endfor %}{% if can_edit %}<th>Samakan seperti</th>{% endif %}</tr></thead><tbody>
+{% for r in rows %}<tr><td><span class="code">{{ r.code }}</span>{% if r.name_differs or r.type_differs %} <span class="pill pill-pending">Berbeda</span>{% endif %}</td>
+  {% for s, a in r.cells %}<td>{% if a %}{{ a.name }}<small>{{ a.get_type_display }}</small>{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}
+  {% if can_edit %}<td data-no-row>{% if not r.same %}<form method="post" class="gr-same">{% csrf_token %}<input type="hidden" name="code" value="{{ r.code }}"><select name="source" aria-label="Contoh untuk akun {{ r.code }}">{% for s, a in r.cells %}{% if a %}<option value="{{ s.pk }}"{% if s.pk == merchant_store.pk %} selected{% endif %}>{{ s.name }}</option>{% endif %}{% endfor %}</select><button class="btn">Samakan</button></form>{% else %}<span class="pill pill-paid">Sama</span>{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+</tbody></table></div>{% endif %}</section>
+<p class="dp-help">Rekening kas dan bank (1100–1199) milik masing-masing perusahaan dan tidak dibandingkan. Akun yang sudah dipakai di jurnal tidak bisa berganti tipe.</p>
+{% endblock %}

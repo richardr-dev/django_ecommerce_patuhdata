@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Cek kemas pesanan{% endblock %}
 {% block content %}
-<div class="pg-head"><div><h1>Cek kemas pesanan</h1><p>Pindai nomor invoice, No. pesanan marketplace atau resi, lalu pindai setiap barang sebelum paket ditutup. Ukuran salah, barang kurang atau lebih langsung terlihat.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Cek kemas pesanan</h1><p>Pindai nomor invoice, No. pesanan marketplace atau resi, lalu pindai setiap barang sebelum paket ditutup. Ukuran salah, barang kurang atau lebih langsung terlihat.</p></div></div>
 <section class="panel"><form method="get" class="sc-scan" style="border-bottom:0">
   <label for="pk-find">{% icon "search" %} Cari pesanan</label>
   <input id="pk-find" name="q" value="{{ query }}" autocomplete="off" autofocus placeholder="Pindai atau ketik no. invoice / no. pesanan / resi, Enter">

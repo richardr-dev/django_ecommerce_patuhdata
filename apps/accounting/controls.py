@@ -421,12 +421,14 @@ def cash_accounts(store, today, ledger):
 
 
 def held_by_providers(store, today, ledger):
+    from apps.channels.later_settlements import correction
     from apps.tax.marketplace_costs import owed_on_invoices
 
     from .marketplace_adjustments import open_total
     from .payouts import outstanding_by_provider
     # Open selisih/klaim change what the marketplace owes until a payout or transfer settles them.
     waiting = (sum((row["total"] for row in outstanding_by_provider(store)), ZERO) + open_total(store)
+        + correction(store)          # returns and sales taken back, before or after the payout
         + owed_on_invoices(store))   # invoices paid through a marketplace outside an order file (sales sheet)
     book = ledger.get(GATEWAY, ZERO) + ledger.get(MARKETPLACE, ZERO)
     check = _tie("providers", "Dana di gateway dan marketplace sama dengan yang belum cair", book,
@@ -518,13 +520,14 @@ def marketplace_income(store, today, ledger):
 
 def marketplace_unreleased(store, today, ledger):
     """Marketplace sales whose money was never released, long after the order (``channels/recon.py``)."""
-    from apps.channels.recon import LATE_DAYS, late_releases
+    from apps.channels.recon import late_releases, limits
     count, total = late_releases(store, today)
+    late_days = limits(store).late_days
     if not count:
         return Check("mp_unreleased", "Dana marketplace cair tepat waktu", OK,
-            f"Tidak ada penjualan marketplace yang belum cair lebih dari {LATE_DAYS} hari.")
+            f"Tidak ada penjualan marketplace yang belum cair lebih dari {late_days} hari.")
     return Check("mp_unreleased", "Dana marketplace belum cair", WARN,
-        f"{count} pesanan marketplace terjual lebih dari {LATE_DAYS} hari lalu belum ada dana cairnya. Impor "
+        f"{count} pesanan marketplace terjual lebih dari {late_days} hari lalu belum ada dana cairnya. Impor "
         "laporan penghasilan atau riwayat saldo, atau ajukan klaim ke marketplace.", total, ZERO, "Seharusnya",
         reverse("merchant-marketplace-recon"), "Rekonsiliasi marketplace")
 

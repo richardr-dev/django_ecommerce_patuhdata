@@ -9,7 +9,7 @@
 <div class="notice">{% icon "check-circle" %}<span><b>Akses per lokasi:</b> peran menentukan <i>apa</i> yang boleh dilakukan, lokasi menentukan <i>di mana</i>. Staf yang dibatasi ke gudang, cabang, atau outlet tertentu hanya melihat dan mengubah invoice, kasir, stok, penerimaan, dan pesanan pembelian lokasinya, dan tidak membuka halaman yang menjumlahkan semua lokasi (buku besar, laporan, kas &amp; bank, pajak, pengaturan). Pemilik dan staf tanpa batas lokasi melihat semuanya. Atur lokasinya di <a href="{% url 'merchant-staff' %}">Staf &amp; akses</a>.</span></div>
 
 <section class="panel"><header><h2>Matriks peran</h2><p>Tanda centang berarti peran itu boleh melakukan tindakan tersebut.</p></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Tindakan</th>{% for code, label in role_order %}<th class="num" style="text-align:center">{{ label }}</th>{% endfor %}</tr></thead><tbody>
+  <div class="scroll-x"><table class="keep-first tbl"><thead><tr><th>Tindakan</th>{% for code, label in role_order %}<th class="num" style="text-align:center">{{ label }}</th>{% endfor %}</tr></thead><tbody>
   {% for group, items in matrix %}
     <tr><td colspan="{{ role_order|length|add:1 }}" style="background:var(--ds-nested);color:var(--ds-primary);font-weight:700">{{ group }}</td></tr>
     {% for permission, label, allowed in items %}<tr><td>{{ label }}<small>{{ permission }}</small></td>
@@ -17,9 +17,9 @@
   {% endfor %}
   </tbody></table></div></section>
 
-<div class="dp-grid"><section class="panel"><header><h2>Siapa memegang peran apa</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Peran</th></tr></thead><tbody>
+<div class="dp-grid"><section class="panel"><header><h2>Siapa memegang peran apa</h2></header><div class="scroll-x"><table class="keep-first tbl"><thead><tr><th>Nama</th><th>Peran</th></tr></thead><tbody>
   {% for p in people %}<tr><td><b>{{ p.name }}</b></td><td>{{ p.label }}</td></tr>{% endfor %}</tbody></table></div></section>
-  <section class="panel"><header><h2>Perubahan terakhir</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Oleh</th><th>Tindakan</th></tr></thead><tbody>
+  <section class="panel"><header><h2>Perubahan terakhir</h2></header><div class="scroll-x"><table class="keep-first tbl"><thead><tr><th>Waktu</th><th>Oleh</th><th>Tindakan</th></tr></thead><tbody>
   {% for c in changes %}<tr><td>{{ c.created_at|date:"d M Y H:i" }}</td><td>{{ c.actor.username|default:"sistem" }}</td><td>{{ c.action }}</td></tr>
   {% empty %}<tr><td colspan="3" class="!py-8 text-center text-slate-400">Belum ada perubahan peran.</td></tr>{% endfor %}</tbody></table></div></section></div>
 {% endblock %}

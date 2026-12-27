@@ -52,7 +52,7 @@ def merchant_marketplace_recon(request):
     if channel is not None:
         data["trend"] = recon.ads_trend(channel, end)
     return render(request, "merchant/marketplace_recon.html", _merchant_context(request, store,
-        month=f"{year}-{month:02d}", all_shops=recon.shops(store), chosen=channel, late_days=recon.LATE_DAYS,
+        month=f"{year}-{month:02d}", all_shops=recon.shops(store), chosen=channel, late_days=recon.limits(store).late_days,
         can_edit=can(request.user, store, "channels.income"), **data))
 
 
@@ -87,9 +87,9 @@ def merchant_order_recon(request, channel_id):
     problems = data["counts"]["batal"] + data["counts"]["kurang"] + data["counts"]["telat"]
     return render(request, "merchant/order_recon.html", _merchant_context(request, store, channel=channel,
         month=f"{year}-{month:02d}", status=status, q=q, shown=shown,
-        found=len(rows), page=page, pages=pages, problems=problems, statuses=order_recon.STATUSES,
-        bases=order_recon.BASES, tolerance_min=order_recon.TOLERANCE_MIN, tolerance_pct=order_recon.TOLERANCE_PCT,
-        late_days=recon.LATE_DAYS, all_shops=recon.shops(store), **data))
+        found=len(rows), page=page, pages=pages, problems=problems,
+        latest=None if data["rows"] else order_recon.latest_month([channel], start, data["basis"]), statuses=order_recon.STATUSES,
+        bases=order_recon.BASES, all_shops=recon.shops(store), **data))
 
 
 def _order_recon_csv(channel, data, rows):
@@ -101,7 +101,7 @@ def _order_recon_csv(channel, data, rows):
     w.writerow(["No. pesanan", "Tanggal pesanan", "Status", "Dibayar pembeli", "Ongkir pembeli", "Retur",
         "Perkiraan potongan", "Perkiraan PPh 22", "Seharusnya cair", "Dana cair (+ iklan)", "Selisih", "Biaya",
         "Iklan", "PPh 22", "Tanggal cair", "Ref. pencairan", "Hari", "Rincian potongan", "Belum dikenal",
-        "Tidak dirinci"])
+        "Tidak dirinci", "Penyelesaian lanjutan", "Belum dipotong / dilepas"])
 
     def n(value):
         return "" if value is None else f"{value:.0f}"
@@ -110,7 +110,8 @@ def _order_recon_csv(channel, data, rows):
             n(r.expected_cut if r.checkable else None), n(r.expected_pph if r.checkable else None), n(r.expected), n(r.released), n(r.gap), n(r.fees), n(r.ads),
             n(r.pph22), f"{r.released_on:%d/%m/%Y}" if r.released_on else "", r.reference, r.days,
             " | ".join(f"{line.name}: {n(line.amount)}" for line in r.lines),
-            n(sum((line.amount for line in r.lines if line.kind == UNKNOWN), Decimal(0))), n(r.remainder)])
+            n(sum((line.amount for line in r.lines if line.kind == UNKNOWN), Decimal(0))), n(r.remainder),
+            " | ".join(f"{s.released_on:%d/%m/%Y}: {n(s.net_released)}" for s in r.later), n(r.pending)])
     return response
 
 
@@ -198,12 +199,9 @@ def _choices(post):
     return {key[4:]: value for key, value in post.items() if key.startswith("acc_") and value}
 
 
-@login_required(login_url="/login/")
-def merchant_wallet_import(request, channel_id):
-    """Riwayat Saldo Penjual: read the wallet's history, show what each row becomes, book it."""
-    store = _staff_store(request)
-    _require_roles(request, store, EDIT_ROLES)
-    channel = _channel(store, channel_id)
+def wallet_context(store, channel):
+    """What the balance history page (and the one upload box) needs to show a plan: the shop's wallet, the banks a
+    withdrawal may go to, and the accounts to choose from."""
     account = wallet.wallet_of(channel)
     banks = [b for b in bank.bank_accounts(store) if b.kind != "ewallet"]
     # Many small sellers have only "Kas utama": then the page asks for their bank's name straight away.
@@ -213,11 +211,21 @@ def merchant_wallet_import(request, channel_id):
     def real_bank(b):
         return b.kind == "bank" and b.account.code != CASH
     banks.sort(key=lambda b: not real_bank(b))
-    context = {"channel": channel, "wallet": account, "banks": banks, "kinds": wallet.KINDS,
+    return {"channel": channel, "wallet": account, "banks": banks, "kinds": wallet.KINDS,
         "ask_new_bank": not any(real_bank(b) for b in banks), "api_ready": wallet.api_ready(channel),
         "api_label": wallet.api_label(channel),
         "api_from": timezone.localdate() - timedelta(days=30), "api_to": timezone.localdate(),
         "account_choices": _accounts(store)}
+
+
+@login_required(login_url="/login/")
+def merchant_wallet_import(request, channel_id):
+    """Riwayat Saldo Penjual: read the wallet's history, show what each row becomes, book it."""
+    store = _staff_store(request)
+    _require_roles(request, store, EDIT_ROLES)
+    channel = _channel(store, channel_id)
+    context = wallet_context(store, channel)
+    account, banks = context["wallet"], context["banks"]
     if request.method == "POST" and account is not None:
         upload = request.FILES.get("file")
         chosen_bank = next((b for b in banks if str(b.pk) == request.POST.get("bank")), None)

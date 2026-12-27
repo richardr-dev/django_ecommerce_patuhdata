@@ -184,6 +184,14 @@ NAV = [
             Link("SPT Tahunan badan", "merchant-spt-tahunan"),
             Link("PPh dipotong", "merchant-withholdings", match=("/books/tax/pph/",)),
         ]),
+        # Several companies of one owner. The tax board also serves a consultant whose clients share no group.
+        Group("Grup perusahaan", "building", [
+            Link("Laporan konsolidasi", "merchant-consolidation", when="group"),
+            Link("Transaksi antar perusahaan", "merchant-ic-entries", when="group"),
+            Link("Struktur grup", "merchant-group-structure", when="group"),
+            Link("Bagan akun grup", "merchant-group-accounts", when="group"),
+            Link("Papan pajak grup", "merchant-group-tax", when="many_companies"),
+        ]),
     ]),
     # Where the company sells. The online shop is one channel among these, not the product itself.
     ("Saluran penjualan", [
@@ -268,6 +276,7 @@ CORE = {
     "Tutup buku & kontrol": {"Tutup bulan"},
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
     "Pajak": {"PPN & PPh", "Pajak marketplace"},
+    "Grup perusahaan": {"Laporan konsolidasi", "Transaksi antar perusahaan", "Papan pajak grup"},
     "Marketplace": {"Bulan marketplace", "Toko marketplace", "Impor pesanan", "Penghasilan & biaya",
         "Rekonsiliasi marketplace", "Laba per pesanan", "Flash sale & kampanye"},
     "Mitra konsinyasi": {"Daftar mitra", "Settlement"},
@@ -365,8 +374,10 @@ def build_nav(context):
     role = context.get("merchant_role", "")
     store = context.get("merchant_store")
     from django.conf import settings
-    flags = {"storefront": settings.STOREFRONT_ENABLED,
-        "many_companies": len(context.get("merchant_stores") or ()) > 1, "uses_platform_gateway": bool(store and getattr(getattr(
+    mine = list(context.get("merchant_stores") or ())
+    organization = getattr(store, "organization_id", None)
+    flags = {"storefront": settings.STOREFRONT_ENABLED, "many_companies": len(mine) > 1,
+        "group": bool(organization) and sum(s.organization_id == organization for s in mine) > 1, "uses_platform_gateway": bool(store and getattr(getattr(
         store, "payment_settings", None), "use_platform_gateway", False))}
     from apps.orders.nav_access import REFUSED
     # A cashier never reaches a back-office page (their sign-in and every page they use live at

@@ -1151,3 +1151,55 @@ class InvoicePayLink(models.Model):
 
     def __str__(self):
         return self.reference
+
+
+class ComplianceDuty(models.Model):
+    """A duty a person adds to the company's calendar beside the tax ones (a licence to renew, RUPS, LKPM, BPJS, a
+    lease): ``tax/compliance.py``. Doing one is a ``TaxFiling`` with code ``duty:<id>:<due date>``. The dates are the
+    person's; the system knows no licence rules."""
+    CATEGORIES = [("license", "Perizinan"), ("report", "Laporan ke instansi"), ("corporate", "Perseroan (RUPS, akta)"),
+        ("employment", "Ketenagakerjaan & BPJS"), ("contract", "Kontrak & sewa"), ("tax", "Pajak lain"),
+        ("other", "Lainnya")]
+    REPEATS = [("once", "Sekali"), ("monthly", "Setiap bulan"), ("quarterly", "Setiap 3 bulan"),
+        ("halfyear", "Setiap 6 bulan"), ("yearly", "Setiap tahun")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="compliance_duties")
+    title = models.CharField(max_length=120)
+    category = models.CharField(max_length=12, choices=CATEGORIES, default="other")
+    due_on = models.DateField()
+    repeat = models.CharField(max_length=10, choices=REPEATS, default="yearly")
+    notes = models.CharField(max_length=300, blank=True)
+    ended_on = models.DateField(null=True, blank=True)       # stopped: later dates are not shown, history stays
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["due_on", "title"]
+
+    def __str__(self):
+        return self.title
+
+
+class ComplianceReminder(models.Model):
+    """Email reminders of the company's calendar (tax duties and its own): off until someone switches it on."""
+    store = models.OneToOneField(Store, on_delete=models.CASCADE, related_name="compliance_reminder")
+    enabled = models.BooleanField(default=False)
+    recipients = models.TextField(blank=True)
+    days_before = models.CharField(max_length=40, default="7,3,1")
+    last_error = models.CharField(max_length=300, blank=True)
+
+    def __str__(self):
+        return f"{self.store} {'on' if self.enabled else 'off'}"
+
+
+class ComplianceReminderLog(models.Model):
+    """One duty reminded at one step (``7``, ``1``, ``0`` = the day itself, ``-1`` = late): never sent twice."""
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="+")
+    code = models.CharField(max_length=60)
+    step = models.SmallIntegerField()
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["store", "code", "step"], name="unique_compliance_reminder")]
+
+    def __str__(self):
+        return f"{self.code} {self.step}"

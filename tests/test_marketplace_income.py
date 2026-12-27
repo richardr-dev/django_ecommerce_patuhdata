@@ -59,6 +59,17 @@ class ParserTests(TestCase):
 
         self.assertEqual((rows[0].net, rows[0].fees["commission"]), (Decimal(88000), Decimal(6000)))
 
+    def test_shipping_the_buyer_paid_is_not_a_cost_of_the_seller(self):
+        """Shopee's report has the courier's whole charge and the buyer's payment for it in two columns."""
+        header = ["No. Pesanan", "Total Penghasilan", "Harga Produk", "Ongkir Dibayar Pembeli",
+            "Ongkos Kirim yang Dibayarkan ke Jasa Kirim", "Gratis Ongkir dari Shopee", "Biaya Administrasi"]
+        same, short = parse_income(_xlsx([["S1", 91000, 100000, 20000, -20000, 0, -9000],
+            ["S2", 88000, 100000, 15000, -20000, 2000, -9000]], header=header))
+        self.assertEqual(same.fees, {"admin_fee": Decimal(9000)})
+        self.assertEqual(short.fees, {"shipping_fee": Decimal(3000), "admin_fee": Decimal(9000)})
+        for row in (same, short):      # what the report itemises is exactly what was kept
+            self.assertEqual(sum(line[2] for line in row.lines), Decimal(100000) - row.net)
+
     def test_a_file_without_the_needed_columns_is_refused(self):
         with self.assertRaises(ChannelImportError):
             parse_income(_xlsx([["a", "b"]], header=["Nama", "Alamat"]))
@@ -279,7 +290,7 @@ class WholeShopeeChainTests(TestCase):
             cost_price=Decimal(30000))
         InventoryLevel.objects.create(warehouse=gudang, product=kopi, on_hand=50)
         channel = SalesChannel.objects.create(store=store, platform="shopee", name="Toko Shopee")
-        main = bank.bank_accounts(store)[0]
+        bank.bank_accounts(store)[0]
         bca = bank.add_bank_account(store, name="BCA")
         from apps.accounting import inventory
         inventory.adjust_books(store, date=datetime.date(2026, 10, 1))   # opening stock, as a client does
@@ -363,14 +374,15 @@ class ShopeeIncomeFileTests(ImportTests):
 
     def test_reads_the_penghasilan_sheet_once_per_order_with_its_charges(self):
         rows = parse_income(_shopee([
-            {"id": "S1", "net": 82750, "price": 100000, "ship": 9000, "extra_ship": 2000, "free_ship": 500,
+            {"id": "S1", "net": 83750, "price": 100000, "ship": 9000, "extra_ship": 2000, "free_ship": 500,
              "return_ship": 0, "admin": 8000, "ads": 5000, "pph22": 500},
             {"id": "S2", "net": 90250, "price": 100000, "admin": 8500}]), "Income.sudah dilepas.xlsx")
         self.assertEqual([r.order_id for r in rows], ["S1", "S2"])            # Sku rows left out
         s1 = rows[0]
-        self.assertEqual(s1.net, Decimal(82750))
-        self.assertEqual(s1.fees, {"shipping_fee": Decimal(10500), "admin_fee": Decimal(9250), "ads": Decimal(5000),
-                                   "pph22": Decimal(500)})                    # 9.000 + 2.000 to the courier − 500 back
+        self.assertEqual(s1.net, Decimal(83750))
+        self.assertEqual(s1.fees, {"shipping_fee": Decimal(1500), "admin_fee": Decimal(9250), "ads": Decimal(5000),
+                                   "pph22": Decimal(500)})                    # 11.000 to the courier − 9.000 from the buyer − 500 back
+        self.assertEqual(sum(s1.fees.values()), Decimal(100000) - s1.net)    # the report explains all that was kept
         self.assertEqual(rows[1].fees, {"admin_fee": Decimal(9750)})
 
     def test_a_file_that_does_not_add_up_to_its_summary_is_refused(self):
@@ -410,3 +422,64 @@ class ShopeeIncomeFileTests(ImportTests):
         self.assertIn(reverse("merchant-return-start") + "?q=S1", page)
         self.assertNotIn("S1: Shopee mengembalikan", page)          # listed once, as a row, not as an error line
         self.assertFalse(ChannelOrderIncome.objects.exists())
+
+
+class IncomePageTests(ImportTests):
+    """The upload page says one thing once: which orders are missing, and in which shop they are."""
+
+    def upload(self, *ids, **data):
+        self.client.force_login(self.store.owner)
+        file = SimpleUploadedFile("Income.sudah dilepas.xlsx",
+            _shopee([{"id": i, "net": 90250, "price": 100000, "admin": 8500} for i in ids]).read())
+        return self.client.post(reverse("merchant-income-import"), {"channel": self.channel.pk, "file": file, **data})
+
+    def test_orders_never_imported_are_one_message_with_a_button(self):
+        response = self.upload("S1", *(f"X{n}" for n in range(40)))
+        missing = response.context["missing"]
+        self.assertEqual((missing["count"], len(missing["numbers"]), missing["more"], missing["elsewhere"]), (40, 30, 10, []))
+        self.assertEqual((response.context["summary"]["orders"], response.context["other_errors"]), (1, []))
+        page = response.content.decode()
+        self.assertEqual(page.count("belum diimpor"), 1)
+        self.assertIn(f"toko={self.channel.pk}", page)
+
+    def test_a_report_of_another_shop_names_that_shop(self):
+        other = SalesChannel.objects.create(store=self.store, platform="shopee", name="Toko Kedua")
+        response = self.upload("S1", "S2", channel=other.pk)
+        self.assertEqual(response.context["missing"]["elsewhere"], [{"name": "S", "n": 2}])
+        self.assertContains(response, "Periksa apakah toko yang dipilih sudah benar")
+        self.assertFalse(ChannelOrderIncome.objects.exists())
+
+    def test_the_only_shop_is_chosen_and_a_link_can_choose_one(self):
+        self.client.force_login(self.store.owner)
+        url = reverse("merchant-income-import")
+        self.assertContains(self.client.get(url), f'<option value="{self.channel.pk}" selected>')
+        other = SalesChannel.objects.create(store=self.store, platform="lazada", name="L")
+        self.assertNotContains(self.client.get(url), f'<option value="{self.channel.pk}" selected>')
+        self.assertContains(self.client.get(f"{url}?toko={other.pk}"), f'<option value="{other.pk}" selected>')
+
+    def test_an_empty_month_offers_the_last_month_with_orders(self):
+        from django.utils import timezone
+
+        from apps.orders.models import Order
+        from apps.tax.models import Invoice
+        from apps.tax.services import issue_pending_invoices
+        issue_pending_invoices()
+        Order.objects.filter(store=self.store).update(created_at=timezone.make_aware(timezone.datetime(2026, 10, 31, 23, 30)))
+        Invoice.objects.filter(store=self.store).update(issued_on=date(2026, 10, 31))
+        self.client.force_login(self.store.owner)
+        for url in (reverse("merchant-order-recon", args=[self.channel.pk]), reverse("merchant-order-checks"),
+                reverse("merchant-marketplace-month")):
+            with self.subTest(url):
+                empty = self.client.get(url, {"month": "2026-12"})
+                self.assertEqual(empty.context["latest"], date(2026, 10, 1))
+                self.assertContains(empty, "month=2026-10")
+                self.assertIsNone(self.client.get(url, {"month": "2026-10"}).context["latest"])
+
+    def test_the_shop_pages_ask_for_the_file_as_it_is(self):
+        self.client.force_login(self.store.owner)
+        self.assertContains(self.client.get(reverse("merchant-channels")), reverse("merchant-marketplace-month"))
+        for platform in ("tiktok_shop", "tokopedia", "lazada"):
+            shop = SalesChannel.objects.create(store=self.store, platform=platform, name="T")
+            page = self.client.get(reverse("merchant-channel-detail", args=[shop.pk])).content.decode()
+            self.assertIn("lalu unggah di sini tanpa diubah", page)
+            self.assertNotIn("salin ke", page)

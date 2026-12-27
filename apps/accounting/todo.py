@@ -54,6 +54,12 @@ def todo_items(store, today, user=None):
     late = [r for r in due if r["status"] == "overdue"]
     add(len(late), "kewajiban pajak lewat jatuh tempo", reverse("merchant-tax-calendar"), "Periksa →", "alert", "danger")
     add(len(due) - len(late), "kewajiban pajak jatuh tempo dalam 7 hari", reverse("merchant-tax-calendar"), "Lihat →", "clock", "warn")
+    from apps.tax import compliance
+    own = compliance.attention(store, today)       # the company's own calendar: licences, RUPS, leases
+    missed = sum(1 for r in own if r["status"] == "overdue")
+    add(missed, "kewajiban perusahaan lewat jatuh tempo", reverse("merchant-tax-calendar"), "Periksa →", "alert", "danger")
+    add(len(own) - missed, "kewajiban perusahaan jatuh tempo dalam 7 hari", reverse("merchant-tax-calendar"), "Lihat →",
+        "clock", "warn")
     from . import budgets
     from .approvals import pending_count
     add(pending_count(store, user) if user else 0, "permintaan menunggu persetujuan Anda",

@@ -62,7 +62,7 @@ def shop_month(store, channel, start, end, row, locked):
             (f" {row['awaiting_count']} invoice ({_rp(row['awaiting_value'])}) belum ada laporan penghasilannya: "
              "masih piutang marketplace." if row["awaiting_count"] else "")
             if row["invoices"] else "Setelah ada invoice, impor laporan penghasilan / settlement dari marketplace.",
-            reverse("merchant-income-import"), "Impor penghasilan"),
+            reverse("merchant-income-import") + f"?toko={channel.pk}", "Impor penghasilan"),
         _step("check", "Cek selisih",
             "todo" if not order_count else ("warn" if unmapped or flagged else "ok"),
             " ".join(part for part in (

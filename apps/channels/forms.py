@@ -8,12 +8,18 @@ class SalesChannelForm(forms.ModelForm):
         model = SalesChannel
         fields = ["platform", "name"]
         labels = {"platform": "Marketplace", "name": "Nama toko di marketplace"}
+        help_texts = {"name": "Seperti yang tampil di Seller Center."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        platform = self.fields["platform"]
+        platform.choices = [("", "Pilih marketplace"), *(choice for choice in platform.choices if choice[0])]
 
 
 class OrdersImportForm(forms.Form):
     file = forms.FileField(
         label="File pesanan",
-        help_text="XLSX dari Shopee Seller Center, atau CSV template Patuhdata. Maks 10 MB.",
+        help_text="File .xlsx atau .csv dari Seller Center, atau template CSV. Maks 10 MB.",
     )
 
     @staticmethod

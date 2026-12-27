@@ -132,7 +132,7 @@ class ExactPayoutTests(_Income):
     def test_uploading_a_settled_file_again_costs_no_query_per_order(self):
         rows = [row("S1", 90000), row("S2", 90000)]
         import_income(self.channel, rows)
-        with self.assertNumQueries(2):                 # the orders, and the company's tax regime
+        with self.assertNumQueries(3):                 # the orders, their later settlements, the company's tax regime
             import_income(self.channel, rows)
 
     def test_a_refused_file_names_the_missing_column(self):

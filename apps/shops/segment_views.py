@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from apps.shops.permissions import can, roles
 
 from . import import_templates
+from .dates import local_day
 from .models import AuditLog, Customer, EmailBroadcast
 from .segments import (
     add_tag,
@@ -399,7 +400,7 @@ def merchant_customers_export(request):
         w = where.get(c.pk, {"city": "", "province": "", "channels": []})
         rows.append([c.name, c.company_name, c.phone, c.email, c.address.replace("\n", " "), w["city"],
             w["province"], ", ".join(label for _, label in w["channels"]), c.order_count,
-            float(c.total_spent), c.last_order_at.date().isoformat() if c.last_order_at else "", c.tags,
+            float(c.total_spent), local_day(c.last_order_at).isoformat() if c.last_order_at else "", c.tags,
             "Ya" if c.accepts_marketing else "Tidak", c.get_status_display()])
     name = f"pelanggan-{store.slug}-{datetime.date.today():%Y%m%d}"
     if request.GET.get("format") == "csv":

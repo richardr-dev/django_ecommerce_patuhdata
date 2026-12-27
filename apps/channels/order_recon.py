@@ -9,7 +9,7 @@ back before comparing. Reads only; the estimate is a guide for a claim in Seller
 Statuses, worst first:
 - ``batal``: money released for an order cancelled or returned in full (or whose invoice was voided);
 - ``kurang``: released less than expected by more than the tolerance: the cut was higher than the table;
-- ``telat``: sold ``recon.LATE_DAYS`` or more days ago and nothing released yet;
+- ``telat``: sold ``late_days`` (``recon.limits``) or more days ago and nothing released yet;
 - ``tarif``: released, but the company has no fee table of its own and the partner set none, so the cut cannot be
   checked: never called right or wrong from the built-in guess;
 - ``belum``: not released yet, still within the usual wait;
@@ -21,17 +21,15 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils import timezone
 
-from . import settlement_lines
+from . import later_settlements, settlement_lines
 from .models import ChannelOrder, ChannelOrderIncome
-from .recon import LATE_DAYS, NOT_SALES
+from .recon import NOT_SALES, limits
 
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
-TOLERANCE_MIN = Decimal(1000)      # rupiah: rounding, a Rp500 voucher… never a claim
-TOLERANCE_PCT = Decimal(3)         # % of the goods value: the table is an average, single orders vary
 STATUSES = {"batal": "Cair untuk pesanan batal", "kurang": "Potongan lebih besar", "telat": "Belum cair, lewat",
     "tarif": "Belum bisa dicek", "belum": "Belum cair", "lebih": "Cair lebih besar", "cocok": "Cocok"}
 ORDER = list(STATUSES)
@@ -65,6 +63,8 @@ class Row:
     breakdown: dict = field(default_factory=dict)
     lines: list = field(default_factory=list)     # each deduction under the report's own name
     remainder: Decimal = ZERO     # kept, but not itemised in the report
+    later: list = field(default_factory=list)     # settlements after the normal release, inside ``released``
+    pending: Decimal = ZERO       # returns or a cancellation the marketplace has not taken back yet (negative)
 
     @property
     def order(self):
@@ -95,8 +95,9 @@ class Row:
         return STATUSES[self.status]
 
 
-def _tolerance(row):
-    return max(TOLERANCE_MIN, abs(row.goods) * TOLERANCE_PCT / HUNDRED)
+def _tolerance(row, limit):
+    """Below this a gap is no claim: the fee table is an average and single orders vary."""
+    return max(limit.min_gap, abs(row.goods) * limit.gap_pct / HUNDRED)
 
 
 def _returns(order_ids):
@@ -126,12 +127,14 @@ def build(channel, start, end, *, basis="jual", today=None):
     from .margin_guard import _store_categories, category_fees, rates_for
     today = today or timezone.localdate()
     basis = basis if basis in dict(BASES) else "jual"
-    found = ChannelOrder.objects.filter(channel=channel).select_related("order", "order__invoice", "income")
+    found = ChannelOrder.objects.filter(channel=channel).select_related("order", "order__invoice", "income").prefetch_related(
+        "income__settlements__payout")
     if basis == "cair":
-        found = found.filter(income__released_on__range=(start, end))
+        found = found.filter(Q(income__released_on__range=(start, end)) |
+            Q(income__settlements__released_on__range=(start, end))).distinct()
     else:
         found = found.filter(order__created_at__date__range=(start, end))
-    rates = rates_for(channel.store, channel.platform)
+    rates, limit = rates_for(channel.store, channel.platform), limits(channel.store)
     fees = category_fees(channel.store, channel.platform)
     categories = _store_categories(channel.store) if fees else {}
     if fees:
@@ -139,6 +142,7 @@ def build(channel, start, end, *, basis="jual", today=None):
     found = list(found.filter(Q(income__isnull=False) | Q(order__invoice__isnull=False)).exclude(
         Q(income__isnull=True) & (Q(order__status__in=NOT_SALES) | Q(order__invoice__status="void"))))
     returns = _returns([co.order_id for co in found])
+    pending = later_settlements.after_payout(channel.store, channel)
     rows = []
     for co in found:
         order = co.order
@@ -160,17 +164,18 @@ def build(channel, start, end, *, basis="jual", today=None):
             row.breakdown = {name: getattr(income, name) for name in ChannelOrderIncome.FEE_FIELDS
                 if getattr(income, name)}
             row.lines, row.remainder = settlement_lines.of(income)
+            row.later, row.pending = list(income.settlements.all()), pending.get(order.pk, ZERO)
             row.days = (row.released_on - row.placed).days if row.released_on else 0
         if row.released is None:
-            row.days = max((min(today, end) - row.placed).days, 0)
-            row.status = "telat" if row.days >= LATE_DAYS else "belum"
-        elif row.cancelled and row.released > TOLERANCE_MIN:
+            row.days = max((today - row.placed).days, 0)      # still waiting today, whatever month is shown
+            row.status = "telat" if row.days >= limit.late_days else "belum"
+        elif row.cancelled and row.released > limit.min_gap:
             row.status = "batal"
         elif not row.checkable and not row.cancelled:
             row.status = "tarif"
-        elif row.gap < -_tolerance(row):
+        elif row.gap < -_tolerance(row, limit):
             row.status = "kurang"
-        elif row.gap > _tolerance(row):
+        elif row.gap > _tolerance(row, limit):
             row.status = "lebih"
         rows.append(row)
     rows.sort(key=lambda r: (ORDER.index(r.status), r.placed, r.number))
@@ -183,8 +188,22 @@ def build(channel, start, end, *, basis="jual", today=None):
         "on_cancelled": sum((r.released for r in rows if r.status == "batal"), ZERO),
         "late": sum((r.paid - r.returns for r in rows if r.status == "telat"), ZERO),
     }
-    return {"rows": rows, "counts": counts, "totals": totals, "rates": rates, "basis": basis, "start": start,
+    return {"rows": rows, "counts": counts, "totals": totals, "rates": rates, "limits": limit, "basis": basis, "start": start,
         "end": end, "deductions": settlement_lines.summary([co.income for co in found if hasattr(co, "income")])}
+
+
+def latest_month(channels, start, basis="jual"):
+    """First day of the latest month before or after ``start``'s that has orders (sold or released), else None: an empty
+    month offers it instead of a page of zeros."""
+    orders = ChannelOrder.objects.filter(channel__in=channels)
+    if basis == "cair":
+        day = orders.aggregate(day=Max("income__released_on"))["day"]
+    else:
+        moment = orders.filter(Q(income__isnull=False) | Q(order__invoice__isnull=False)).aggregate(
+            day=Max("order__created_at"))["day"]
+        day = moment and timezone.localdate(moment)
+    first = day and day.replace(day=1)
+    return first if first and first != start else None
 
 
 def search(rows, q="", status=""):

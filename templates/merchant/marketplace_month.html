@@ -1,13 +1,34 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Bulan marketplace{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Bulan marketplace</h1><p>Ikuti lima langkah per toko sampai semua ✓: pesanan, invoice, penghasilan, cek selisih, tutup bulan. Angkanya sama dengan pembukuan dan Pajak marketplace.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Bulan marketplace</h1><p>Unggah file dari Seller Center, lalu lihat apa yang sudah beres dan apa yang belum untuk tiap toko.</p></div>
   <div class="dp-actions"><form method="get"><label class="field" style="margin:0"><span class="sr-only">Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Bulan"></label></form>
     <a class="btn" href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi</a>
     {% if everything %}<a class="btn" href="{% url 'merchant-marketplace-tax' %}?month={{ month }}">{% icon "percent" %} Pajak marketplace</a>{% endif %}</div></div>
 
+{% if can_upload %}
+<form method="post" enctype="multipart/form-data" class="panel" id="fd-form">{% csrf_token %}
+  <header><div><h2>Unggah file dari Seller Center</h2><p>Satu tempat untuk semua file. Sistem mengenali jenisnya dan menunjukkan hasilnya dulu; belum ada yang dicatat sebelum Anda menekan tombolnya.</p></div></header>
+  <div class="dp-card-body">
+    <label class="fd-box"><input type="file" name="file" accept=".xlsx,.csv" class="sr-only" hx-post="{% url 'merchant-file-drop' %}" hx-encoding="multipart/form-data" hx-target="#fd-plan" hx-swap="outerHTML" hx-params="file,csrfmiddlewaretoken" hx-trigger="change" hx-indicator="#fd-form">
+      {% icon "upload" %}<b data-fd-name>Pilih file atau tarik ke sini</b><small>.xlsx atau .csv, langsung dari Seller Center tanpa diubah</small></label>
+    <div id="fd-plan"></div>
+    <details class="fd-help"{% if not shops %} open{% endif %}><summary>File apa saja, dan di mana mengunduhnya?</summary>
+      <ol><li><b>Laporan pesanan</b> (seminggu sekali): apa yang terjual. Shopee: Pesanan Saya → Ekspor. TikTok Shop / Tokopedia: Pesanan → Kelola pesanan → Ekspor.</li>
+        <li><b>Laporan penghasilan</b> (seminggu atau sebulan sekali): uang yang cair dan potongannya. Shopee: Keuangan → Penghasilan Saya → Unduh. TikTok Shop / Tokopedia: Keuangan → Penghasilan / Settlement → Ekspor.</li>
+        <li><b>Riwayat saldo</b> (sebulan sekali): penarikan ke bank dan iklan. Shopee: Keuangan → Saldo Penjual → Unduh.</li></ol>
+      <p>Mulai dari laporan pesanan. File yang sama boleh diunggah lagi, tidak akan dobel.</p></details>
+  </div>
+</form>
+<script>(function(){var f=document.getElementById("fd-form"),box=f.querySelector(".fd-box"),input=box.querySelector("input"),name=f.querySelector("[data-fd-name]");
+input.addEventListener("change",function(){if(input.files[0])name.textContent=input.files[0].name});
+["dragover","dragleave","drop"].forEach(function(t){box.addEventListener(t,function(e){e.preventDefault();box.classList.toggle("over",t==="dragover");
+  if(t==="drop"&&e.dataTransfer.files.length){var d=new DataTransfer();d.items.add(e.dataTransfer.files[0]);input.files=d.files;input.dispatchEvent(new Event("change",{bubbles:true}))}})})})()</script>
+{% endif %}
+
+{% if latest %}<div class="notice"><span>Belum ada penjualan di {{ start|date:"F Y" }}. Pesanan terakhir ada di <a href="?month={{ latest|date:"Y-m" }}"><b>{{ latest|date:"F Y" }}</b></a>.</span></div>{% endif %}
 {% for shop in shops %}
 <section class="panel mm-shop">
   <header><div><h2>{{ shop.channel.name }} <span class="pill pill-info">{{ shop.channel.get_platform_display }}</span></h2>
-    <p>{{ start|date:"F Y" }} · {{ shop.done }} dari {{ shop.steps|length }} langkah selesai</p></div>
+    <p>{{ start|date:"F Y" }} · {{ shop.done }} dari {{ shop.steps|length }} langkah selesai{% if shop.seller_type %} · {{ shop.seller_type }}{% elif can_upload and merchant_role != "finance" %} · <a href="{% url 'merchant-channel-detail' shop.channel.pk %}#profil">isi jenis toko</a>{% endif %}</p></div>
     {% if shop.complete %}<span class="pill pill-ok">Bulan ini beres</span>{% endif %}</header>
   <ol class="mm-steps">
     {% for step in shop.steps %}
@@ -29,9 +50,18 @@
   {% endif %}
 </section>
 {% empty %}
-<div class="empty-box"><strong>Belum ada toko marketplace</strong>Tambahkan toko Shopee, TikTok Shop, Tokopedia, atau Lazada dulu, lalu impor pesanannya.<br><a class="btn-primary" href="{% url 'merchant-channels' %}" style="margin-top:12px">Tambah toko marketplace</a></div>
+<div class="empty-box"><strong>Belum ada toko marketplace</strong>{% if can_upload %}Unggah laporan pesanan di atas: tokonya dibuat otomatis. Atau <a href="{% url 'merchant-channels' %}">tambah toko sendiri</a>.{% else %}Toko muncul di sini setelah pesanannya diimpor.{% endif %}</div>
 {% endfor %}
 <style>
+.fd-box{display:grid;justify-items:center;gap:4px;padding:26px 16px;border:2px dashed #9fbfd6;border-radius:14px;background:#f7fbfe;color:var(--ds-ink,#012441);text-align:center;cursor:pointer}
+.fd-box:hover,.fd-box.over,.fd-box:focus-within{border-color:var(--ds-primary,#0b6fb8);background:#eaf7fe}
+.fd-box svg{width:26px;height:26px;color:var(--ds-primary,#0b6fb8)}.fd-box small{color:var(--ds-muted,#5b7186)}
+.fd-box b{overflow-wrap:anywhere}#fd-form.htmx-request .fd-box{opacity:.55}
+.fd-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}.fd-plan:empty{display:none}.fd-plan .tiles,.fd-plan .notice{margin:0}
+.fd-plan .dp-card-body{padding:0}.fd-what{margin:0;font-size:14px;line-height:1.5}.fd-what svg{display:inline-block;vertical-align:-4px;width:18px;height:18px;color:var(--ds-ok,#0d7a3e)}
+.fd-go{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:13px}
+.fd-help{margin-top:14px;font-size:13px;color:var(--ds-muted,#5b7186)}.fd-help summary{cursor:pointer;font-weight:600;color:var(--ds-primary,#0b6fb8)}
+.fd-help ol{margin:10px 0 8px;padding-left:18px;display:grid;gap:6px;list-style:decimal}.fd-help p{margin:0}
 .mm-steps{list-style:none;margin:0;padding:6px 20px 14px;display:grid;gap:2px}
 .mm-step{display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #e8f0f5}
 .mm-step:last-child{border-bottom:0}

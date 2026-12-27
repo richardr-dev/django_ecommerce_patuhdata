@@ -8,6 +8,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from apps.shops.models import Store
 
@@ -85,7 +86,7 @@ class PosShift(models.Model):
             name="one_open_shift_per_register")]
 
     def __str__(self):
-        return f"Shift {self.register.code} {self.opened_at:%d/%m/%Y %H:%M}"
+        return f"Shift {self.register.code} {timezone.localtime(self.opened_at):%d/%m/%Y %H:%M}"
 
     @property
     def is_open(self):

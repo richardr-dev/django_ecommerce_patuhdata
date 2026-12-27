@@ -25,6 +25,12 @@ def parse_date(value):
         return None
 
 
+def local_day(moment):
+    """The day a stored moment falls on in Jakarta. A datetime read from the database is UTC, so its own ``.date()``
+    is the day before for anything done between 00:00 and 07:00."""
+    return timezone.localtime(moment).date() if timezone.is_aware(moment) else moment.date()
+
+
 def tgl(value, *, time=False, year=True, long=False):
     """``06 Des 2026``; ``time=True`` adds the local hour (aware datetimes are turned to local time first)."""
     if value is None:

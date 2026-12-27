@@ -151,6 +151,30 @@ def merchant_ledger_lock(request):
     return redirect("merchant-accounting")
 
 
+def _managed_siblings(request, store):
+    """The other companies of this one's group the person is admin of."""
+    if not store.organization_id:
+        return []
+    return [s for s in store.organization.stores.exclude(pk=store.pk).order_by("name") if s.owner_id == request.user.id
+        or s.staff_members.filter(user=request.user, role="admin").exists()]
+
+
+def _add_to_group(request, store, code):
+    """The new account in the person's other companies of the group too, so the consolidated report can add it up."""
+    from apps.shops import rls
+    from apps.shops.audit import log
+
+    from . import group_accounts
+    others = _managed_siblings(request, store)
+    with rls.companies([store.pk, *[s.pk for s in others]]):
+        try:
+            for company in group_accounts.share(code, store, others):
+                log(company, request.user, "group.account_shared", company, label=code, source=store.name)
+        except group_accounts.SharedAccountError as error:
+            messages.warning(request, f"Di perusahaan lain dalam grup belum ditambahkan: {error}")
+
+
+
 @login_required(login_url="/login/")
 def merchant_chart_of_accounts(request):
     store = _staff_store(request)
@@ -175,6 +199,8 @@ def merchant_chart_of_accounts(request):
         if not errors:
             Account.objects.create(store=store, code=code, name=name, type=acct_type)
             messages.success(request, f"Akun {code} {name} berhasil ditambahkan.")
+            if request.POST.get("group"):
+                _add_to_group(request, store, code)
             return redirect("merchant-chart-of-accounts")
 
     all_accounts = Account.objects.filter(store=store).order_by("code")
@@ -186,7 +212,7 @@ def merchant_chart_of_accounts(request):
         }
 
     return render(request, "merchant/chart_of_accounts.html", _merchant_context(request, store,
-        grouped=grouped, account_types=ACCOUNT_TYPES, errors=errors,
+        grouped=grouped, account_types=ACCOUNT_TYPES, errors=errors, siblings=_managed_siblings(request, store),
         post_code=request.POST.get("code", ""),
         post_name=request.POST.get("name", ""),
         post_type=request.POST.get("type", "")))
@@ -255,8 +281,9 @@ def merchant_payout_detail(request, payout_id):
     payout = get_object_or_404(Payout, id=payout_id, store=store)
     payout.label = dict(payout_providers()).get(payout.provider, payout.provider)
     lines = payout.lines.select_related("payment__order").order_by("id")
+    later = payout.later_settlements.select_related("income__channel_order__order").order_by("id")
     return render(request, "merchant/payout_detail.html", _merchant_context(request, store,
-        payout=payout, lines=lines))
+        payout=payout, lines=lines, later=later, orders=len(lines) or len(later)))
 
 
 @login_required(login_url="/login/")

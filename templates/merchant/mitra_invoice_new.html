@@ -20,7 +20,7 @@
           <td><input name="sku[]" list="mitra-products" value="{{ line.sku }}" aria-label="Produk" required></td>
           <td><input name="qty[]" inputmode="numeric" class="num" value="{{ line.qty }}" aria-label="Jumlah" required></td>
           <td><input name="unit_price[]" data-rupiah class="num" value="{{ line.price }}" aria-label="Harga satuan" required></td>
-          <td class="num"><span data-line>Rp0</span></td><td><button type="button" class="btn" data-remove aria-label="Hapus baris">&times;</button></td></tr>{% endfor %}</tbody></table></div>
+          <td class="num"><span data-line>Rp0</span></td><td><button type="button" class="link-btn" style="font-size:18px;padding:4px 6px" data-remove aria-label="Hapus baris">&times;</button></td></tr>{% endfor %}</tbody></table></div>
       <datalist id="mitra-products">{% for p in products %}<option value="{{ p.sku }}" data-price="{{ p.mitra_price|floatformat:0 }}">{{ p.name }}</option>{% endfor %}</datalist>
     </section>
     <div class="field-row">
@@ -37,7 +37,7 @@
   <td><input name="sku[]" list="mitra-products" aria-label="Produk" required placeholder="SKU atau nama produk"></td>
   <td><input name="qty[]" inputmode="numeric" class="num" value="1" aria-label="Jumlah" required></td>
   <td><input name="unit_price[]" data-rupiah class="num" aria-label="Harga satuan" required></td>
-  <td class="num"><span data-line>Rp0</span></td><td><button type="button" class="btn" data-remove aria-label="Hapus baris">&times;</button></td></tr></template>
+  <td class="num"><span data-line>Rp0</span></td><td><button type="button" class="link-btn" style="font-size:18px;padding:4px 6px" data-remove aria-label="Hapus baris">&times;</button></td></tr></template>
 <script>
 (function () {
   var form = document.getElementById("mitra-form"), body = document.getElementById("line-body");

@@ -16,6 +16,7 @@ from django.urls import reverse
 from apps.tax.models import CreditNote, Invoice
 
 from .invoice_recap import FEE_LABELS, LIVE
+from .later_settlements import moved
 from .models import ChannelOrder, ChannelOrderIncome, SalesChannel, UnmappedSku
 
 ZERO = Decimal(0)
@@ -77,6 +78,15 @@ def build(store, start, end):
         row["pph22"] += income.pph22
         row["net"] += income.net_released
         row["gross_released"] += income.net_released + income.total_fees + income.pph22
+
+    for sign, later in moved(start, end, __store=store):       # a refund or correction counts on its own day
+        row = shop(later.income.channel_order.channel)
+        for name in FEE_NAMES:
+            row["fees"][name] += sign * later.fee(name)
+        row["fees_total"] += sign * later.total_fees
+        row["pph22"] += sign * later.pph22
+        row["net"] += sign * later.net_released
+        row["gross_released"] += sign * later.amount
 
     # Sold in the month and not yet released by its last day: still Piutang marketplace (1300).
     for invoice in invoices:

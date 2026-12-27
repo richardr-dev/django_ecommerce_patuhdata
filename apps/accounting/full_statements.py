@@ -16,6 +16,8 @@ from decimal import Decimal
 
 from django.db.models import Q, Sum
 
+from apps.shops.dates import local_day
+
 from . import assets as asset_service
 from . import reports
 from .adjustments import amortized
@@ -61,7 +63,7 @@ def _asset_caption(code):
         return "prepaid_tax"
     if code.startswith("155"):
         return "prepaid"
-    if code.startswith("16"):
+    if code.startswith("16") and code != "1650":      # 1650: an investment in a subsidiary, not a fixed asset
         return "fixed"
     return "other_current_assets" if code < "1600" else "other_noncurrent_assets"
 
@@ -534,9 +536,9 @@ def review(store, p):
     entries = JournalEntry.objects.filter(store=store, date__range=(start, end))
     manual = entries.filter(source_type="journal").prefetch_related("lines")
     biggest = sorted(({"date": e.date, "memo": e.memo, "amount": sum((line.debit for line in e.lines.all()), ZERO),
-        "created": e.created_at.date() if e.created_at else None} for e in manual), key=lambda r: -r["amount"])[:10]
+        "created": local_day(e.created_at) if e.created_at else None} for e in manual), key=lambda r: -r["amount"])[:10]
     backdated = sum(1 for e in entries.only("date", "created_at") if e.created_at
-        and (e.created_at.date() - e.date).days > 31)
+        and (local_day(e.created_at) - e.date).days > 31)
     from .closing import closed_years
     from .ledger import locked_through
     stats = {"entries": entries.count(), "manual": manual.count(), "reversals": entries.filter(

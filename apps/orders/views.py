@@ -65,7 +65,7 @@ from apps.integrations.reconciliation import confirm_payment
 from apps.integrations.shipping import BiteshipProvider, RajaOngkirProvider, shipping_origin
 from apps.shops import sites
 from apps.shops.availability import preview_url, store_state
-from apps.shops.dates import parse_date
+from apps.shops.dates import local_day, parse_date
 from apps.shops.models import (
     AuditLog,
     Customer,
@@ -3185,7 +3185,7 @@ def merchant_customer_detail(request, customer_id):
     # Days since last order
     last_order = paid_orders.order_by("-created_at").first()
     from django.utils import timezone as tz
-    days_since = (tz.localdate() - last_order.created_at.date()).days if last_order else None
+    days_since = (tz.localdate() - local_day(last_order.created_at)).days if last_order else None
 
     from apps.accounting.views import render_partial
     from apps.channels.invoice_filters import PRESETS, apply_filters, date_range, values

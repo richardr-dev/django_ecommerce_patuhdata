@@ -16,10 +16,12 @@ ZERO = Decimal(0)
 
 
 def companies(user):
+    from apps.shops import sites
     stores = (Store.objects.filter(owner=user) | Store.objects.filter(staff_members__user=user)).distinct()
     # The auditor (accountant) is read-only and reads every viewer page, so it counts as reading the books.
-    return [store for store in stores.order_by("name") if permissions.can(user, store, "books.view")
-        or permissions.role_of(user, store) == "accountant"]
+    # Someone limited to some locations of a company never sees its company-wide figures (``shops/sites.py``).
+    return [store for store in stores.order_by("name") if (permissions.can(user, store, "books.view")
+        or permissions.role_of(user, store) == "accountant") and not sites.limited(user, store)]
 
 
 @dataclass
@@ -33,6 +35,7 @@ class Row:
     unmatched: int = 0
     tax_late: int = 0
     tax_soon: int = 0
+    duty_late: int = 0
     next_tax: dict | None = None
     locked_through: datetime.date | None = None
     last_month_closed: bool = False
@@ -42,7 +45,7 @@ class Row:
     @property
     def score(self):
         """Higher first on the page: what is late weighs most."""
-        return (self.tax_late * 100 + self.late_invoices * 3 + self.bills_due * 3 + self.unmatched
+        return ((self.tax_late + self.duty_late) * 100 + self.late_invoices * 3 + self.bills_due * 3 + self.unmatched
             + (0 if self.last_month_closed else 5))
 
 
@@ -67,6 +70,8 @@ def row(store, today):
     duties = tax_calendar.attention(store, today)
     out.tax_late = sum(1 for d in duties if d["status"] == "overdue")
     out.tax_soon = sum(1 for d in duties if d["status"] == "soon")
+    from apps.tax import compliance
+    out.duty_late = sum(1 for d in compliance.attention(store, today) if d["status"] == "overdue")
     out.next_tax = min(duties, key=lambda d: d["due"]) if duties else None
     lock = LedgerLock.objects.filter(store=store).first()
     out.locked_through = lock.locked_through if lock else None
@@ -74,6 +79,8 @@ def row(store, today):
     out.last_month_closed = bool(lock and lock.locked_through >= last_month_end)
     if out.tax_late:
         out.attention.append(f"{out.tax_late} kewajiban pajak terlambat")
+    if out.duty_late:
+        out.attention.append(f"{out.duty_late} kewajiban perusahaan terlambat")
     if out.late_invoices:
         out.attention.append(f"{out.late_invoices} invoice lewat jatuh tempo")
     if out.bills_due:

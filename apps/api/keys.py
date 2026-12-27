@@ -11,6 +11,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from apps.shops import audit
+from apps.shops.dates import local_day
 
 from .models import ApiAccess, ApiKey
 
@@ -139,13 +140,13 @@ def update_key(key, actor=None, *, name, scopes, allowed_ips, days=None):
     if not name:
         raise ApiKeyError("Beri nama kunci.")
     before = {"nama": key.name, "data": key.scopes, "ip": key.ip_list,
-        "berlaku": key.expires_at.date().isoformat() if key.expires_at else ""}
+        "berlaku": local_day(key.expires_at).isoformat() if key.expires_at else ""}
     key.name, key.scopes, key.allowed_ips = name, clean_scopes(scopes), clean_ips(allowed_ips)
     if days is not None:
         key.expires_at = expiry_for(days)
     key.save(update_fields=["name", "scopes", "allowed_ips", "expires_at"])
     after = {"nama": key.name, "data": key.scopes, "ip": key.ip_list,
-        "berlaku": key.expires_at.date().isoformat() if key.expires_at else ""}
+        "berlaku": local_day(key.expires_at).isoformat() if key.expires_at else ""}
     audit.log(key.store, actor, "api_key.updated", key, prefix=key.prefix,
         changes={field: [before[field], after[field]] for field in after if before[field] != after[field]})
     return key

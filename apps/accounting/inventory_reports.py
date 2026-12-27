@@ -12,6 +12,7 @@ from django.db.models.functions import Coalesce
 from apps.catalog.models import InventoryLevel
 from apps.orders.models import InventoryMovement
 from apps.shops.currency import angka
+from apps.shops.dates import local_day
 
 ZERO = Decimal(0)
 OUT_KINDS = ("commit", "deficit", "purchase_return", "consign_out")
@@ -129,7 +130,7 @@ def stock_card(store, product, *, start=None, end=None, variant=None, warehouse=
     rows, running, value, opening, opening_value = [], 0, ZERO, 0, ZERO
     for move in moves:
         delta = move.ledger_delta
-        day = move.created_at.date()
+        day = local_day(move.created_at)
         cost = move.move_cost if move.move_cost is not None else ZERO
         amount = (cost * delta).quantize(CENT, ROUND_HALF_UP)
         revalue = getattr(move, "revalue", None)
@@ -346,10 +347,10 @@ def slow_moving(store, *, days=90, today):
     rows = []
     for product_id, (product, units) in held.items():
         when = last.get(product_id)
-        if when is None or when.date() <= cutoff:
+        if when is None or local_day(when) <= cutoff:
             cost = product.cost_price or ZERO
             rows.append({"product": product, "units": units, "cost": cost, "value": units * cost,
-                "last_out": when.date() if when else None, "idle_days": (today - when.date()).days if when else None,
+                "last_out": local_day(when) if when else None, "idle_days": (today - local_day(when)).days if when else None,
                 "no_cost": product.cost_price is None})
     rows.sort(key=lambda r: -r["value"])
     return {"rows": rows, "value": sum((r["value"] for r in rows), ZERO), "days": days}

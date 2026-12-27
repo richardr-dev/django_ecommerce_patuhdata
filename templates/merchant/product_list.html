@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons books merchant_nav %}{% block title %}{{ title }}{% endblock %}{% block content %}
-<div class="pg-head"><div><h1>Produk</h1><p>Semua barang yang dijual, dengan varian (warna &amp; ukuran) di bawah produknya.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Produk</h1><p>Semua barang yang dijual, dengan varian (warna &amp; ukuran) di bawah produknya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">Atur stok</a><a class="btn" href="{% url 'merchant-product-import' %}">Impor CSV</a>
     {% if merchant_role != 'viewer' %}<a class="btn-primary" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Tambah produk</a>{% endif %}</div></div>
 

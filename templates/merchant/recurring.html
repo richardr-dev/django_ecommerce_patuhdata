@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Invoice Berulang{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Invoice berulang</h1><p>Sewa, langganan, atau pasokan rutin: invoice diterbitkan otomatis pada tanggal jadwal oleh worker harian (<code>manage.py run_recurring</code>). Anda juga bisa menerbitkannya sekarang.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Invoice berulang</h1><p>Sewa, langganan, atau pasokan rutin: invoice diterbitkan otomatis pada tanggal jadwal setiap hari. Anda juga bisa menerbitkannya sekarang.</p></div>
   {% if can_edit %}<div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-recurring-new' %}">{% icon "plus" %} Jadwal baru</a></div>{% endif %}</div>
 <section class="panel">{% if rows %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Jadwal</th><th>Pelanggan</th><th>Interval</th><th>Berikutnya</th><th class="num">Per invoice</th><th class="num">Terbit</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr class="{% if not r.is_active %}void{% endif %}"><td><a class="rowlink" href="{% url 'merchant-recurring-edit' r.id %}">{{ r.name }}</a>{% if r.last_error %}<small style="color:#b42318">⚠ {{ r.last_error }}</small>{% endif %}</td><td>{{ r.buyer_name }}</td><td>{{ r.get_interval_display }}</td>

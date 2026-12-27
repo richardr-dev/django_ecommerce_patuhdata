@@ -29,6 +29,9 @@ LANDED = "1460"
 DELIVERED = "1410"  # Barang terkirim belum ditagih: cost of goods that left on a surat jalan, invoice still to come
 VAT, UNIDENTIFIED, PAYABLE = "2100", "2200", "2300"
 INTERCO_RECEIVABLE, INTERCO_PAYABLE, INTERCO_SALES = "1260", "2360", "4150"
+# What a parent paid for a subsidiary, and what companies of one group earn from each other besides goods
+# (intercompany_entries.py); the consolidated statements eliminate all three.
+INVESTMENT, INTERCO_DIVIDEND, INTERCO_SERVICE = "1650", "7150", "7160"
 GRNI = "2350"  # Barang diterima belum ditagih: goods on the shelf whose supplier bill has not arrived
 PURCHASE_VARIANCE = "5150"  # Selisih harga pembelian: bill price against the price the goods were received at
 CUSTOMER_CREDIT = "2400"
@@ -93,6 +96,7 @@ CHART = [
     ("1530", "PPh 25 dibayar di muka", "asset"),
     ("1540", "Klaim lebih bayar PPh badan", "asset"),
     (FIXED_ASSETS, "Aset tetap", "asset"),
+    (INVESTMENT, "Investasi pada entitas anak", "asset"),
     (ACCUMULATED_DEPRECIATION, "Akumulasi penyusutan", "asset"),
     (VAT, "Utang PPN keluaran", "liability"),
     (WITHHELD, "Utang PPh dipotong (21/23/4(2))", "liability"),
@@ -141,6 +145,8 @@ CHART = [
     (FX_LOSS, "Rugi selisih kurs", "expense"),
     ("9100", "Beban pajak penghasilan", "expense"),
     (OTHER_INCOME, "Pendapatan lain-lain (bunga, dll.)", "revenue"),
+    (INTERCO_DIVIDEND, "Pendapatan dividen antar perusahaan", "revenue"),
+    (INTERCO_SERVICE, "Pendapatan jasa & bunga antar perusahaan", "revenue"),
     (FX_GAIN, "Laba selisih kurs", "revenue"),
     (ASSET_GAIN, "Laba (rugi) pelepasan aset", "revenue"),
     (CASH_OVER, "Lebih kas kasir", "revenue"),

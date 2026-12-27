@@ -14,7 +14,7 @@
   #lines input, #lines select[data-lot] { border: 0; background: transparent; width: 100%; }
   #lines select[data-lot] { font-size: 13px; color: #334155; }
   #lines tbody tr { transition: background .12s; }
-  #lines .cell { border-radius: 12px; background: #f8fafc; box-shadow: inset 0 0 0 1px #e2e8f0; height: 40px; padding: 0 12px; }
+  #lines .cell { border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px var(--ds-line-strong, #9fbfd6); height: 40px; padding: 0 12px; }
   #lines .cell:focus-within { background: #fff; box-shadow: inset 0 0 0 2px #0b6fb8; }
   #lines input:focus { outline: none; box-shadow: none; }
   /* Lines fit their card (2026-12-10): a fixed table when the card is wide, two rows per line when it is not
@@ -39,18 +39,18 @@
     #lines tbody td[data-line]::before { text-align: right; }
     #lines tbody td[data-col="note"] { flex-basis: 100%; }
   }
-  .bubble-radio:checked + span { background: #0b6fb8; color: #fff; box-shadow: 0 6px 14px -6px rgba(11,111,184, .7); }
+  .bubble-radio:checked + span { background: #0b6fb8; color: #fff; }
 </style>
 
-<nav class="mb-2 flex items-center gap-1.5 text-xs text-slate-500" aria-label="Breadcrumb">
-  <a href="{% url 'merchant-sales-invoices' %}" class="font-medium text-blue-700 hover:underline">Invoice penjualan</a><span>›</span>
-  {% if source and mode == 'edit' %}<a href="{% url 'merchant-invoice-detail' source.id %}" class="font-medium text-blue-700 hover:underline">{{ source.number }}</a><span>›</span><span>Ubah</span>
+<nav class="dp-crumb" aria-label="Breadcrumb">
+  <a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › 
+  {% if source and mode == 'edit' %}<a href="{% url 'merchant-invoice-detail' source.id %}">{{ source.number }}</a> › <span>Ubah</span>
   {% elif source %}<span>Duplikat {{ source.number }}</span>{% elif draft %}<span>Draft</span>{% else %}<span>Invoice baru</span>{% endif %}
 </nav>
-<div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+<div class="pg-head">
   <div>
-  <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{% if mode == 'edit' %}Ubah invoice {{ source.number }}{% elif mode == 'duplicate' %}Duplikat invoice {{ source.number }}{% elif draft %}Lanjutkan draft invoice{% else %}Buat invoice{% endif %}</h1>
-  <p class="mt-1 max-w-2xl text-sm text-slate-500">{% if mode == 'edit' %}Perbaiki data pembeli, tanggal, dan isi invoice. Stok dan pembukuan menyesuaikan otomatis.{% elif mode == 'duplicate' %}Isinya disalin dari invoice lama; ganti pelanggan atau tanggal lalu simpan sebagai invoice baru.{% else %}Satu halaman untuk semua penjualan: pilih atau tambah pelanggan, isi barang atau jasa, lalu simpan. Stok, piutang, dan pajak mengikuti.{% endif %}</p>
+  <h1>{% if mode == 'edit' %}Ubah invoice {{ source.number }}{% elif mode == 'duplicate' %}Duplikat invoice {{ source.number }}{% elif draft %}Lanjutkan draft invoice{% else %}Buat invoice{% endif %}</h1>
+  <p>{% if mode == 'edit' %}Perbaiki data pembeli, tanggal, dan isi invoice. Stok dan pembukuan menyesuaikan otomatis.{% elif mode == 'duplicate' %}Isinya disalin dari invoice lama; ganti pelanggan atau tanggal lalu simpan sebagai invoice baru.{% else %}Satu halaman untuk semua penjualan: pilih atau tambah pelanggan, isi barang atau jasa, lalu simpan. Stok, piutang, dan pajak mengikuti.{% endif %}</p>
   </div>
   {% if mode != 'edit' and mode != 'duplicate' %}{% include "merchant/_invoice_modes.html" with current="one" %}{% endif %}
 </div>
@@ -72,9 +72,9 @@
   <input type="hidden" name="customer_id" id="customer-id" value="{{ initial.customer.id|default:'' }}" data-list="{% if initial.customer and initial.customer.price_list_id %}{{ initial.customer.price_list_id }}{% endif %}" data-terms="{% if initial.customer and initial.customer.payment_terms_days != None %}{{ initial.customer.payment_terms_days }}{% endif %}">
 
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-    <section class="rounded-3xl bg-white shadow-[0_10px_30px_-18px_rgba(11,111,184,.35)] ring-1 ring-slate-900/5">
+    <section class="if-rail">
       <header class="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-        <span class="grid h-8 w-8 place-items-center rounded-full bg-blue-600 text-sm font-bold text-white shadow-md shadow-blue-600/30">1</span>
+        <span class="bb-bubble step">1</span>
         <div><h2 class="font-bold text-slate-900">Pelanggan</h2><p class="text-xs text-slate-500">Pilih pelanggan atau tambah yang baru; otomatis tersimpan di daftar Pelanggan.</p></div>
       </header>
       <div class="space-y-3 px-5 pt-4"{% if final %} hidden{% endif %}>
@@ -84,7 +84,7 @@
               class="h-11 w-full rounded-full border-0 bg-slate-50 px-4 text-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-500">
             <div id="cust-results" class="pd-search-results" hidden style="top:48px"></div>
           </div>
-          <button type="button" data-open="customer-dialog" class="inline-flex h-11 items-center gap-2 rounded-full bg-blue-50 px-4 text-sm font-bold text-blue-700 ring-1 ring-blue-100 transition hover:bg-blue-100"><span class="[&>svg]:h-4 [&>svg]:w-4">{% icon "plus" %}</span>Pelanggan baru</button>
+          <button type="button" data-open="customer-dialog" class="btn if-new">{% icon "plus" %} Pelanggan baru</button>
         </div>
         <div id="cust-chip" class="items-center gap-3 rounded-2xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-100" style="display:{% if initial.customer %}flex{% else %}none{% endif %}">
           <span id="cust-chip-av" class="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-400 text-sm font-bold text-white">{{ initial.customer.name|slice:":1"|upper }}</span>
@@ -101,14 +101,14 @@
       </div>
     </section>
 
-    <section class="rounded-3xl bg-white shadow-[0_10px_30px_-18px_rgba(11,111,184,.35)] ring-1 ring-slate-900/5">
+    <section class="if-rail">
       <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div class="flex items-center gap-3">
-          <span class="grid h-8 w-8 place-items-center rounded-full bg-blue-600 text-sm font-bold text-white shadow-md shadow-blue-600/30">2</span>
+          <span class="bb-bubble step">2</span>
           <div><h2 class="font-bold text-slate-900">Barang & jasa</h2><p class="text-xs text-slate-500">Ketik nama atau SKU untuk produk (stok ikut berkurang); teks lain menjadi jasa atau biaya.</p></div>
         </div>
         <details class="relative">
-          <summary class="inline-flex cursor-pointer list-none items-center gap-2 rounded-full bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 hover:ring-blue-300">Kolom <span class="text-slate-400">▾</span></summary>
+          <summary class="btn">Kolom ▾</summary>
           <div class="absolute right-0 z-20 mt-2 w-64 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-900/5">
             <p class="mb-2 px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">Tampilkan kolom</p>
             <label class="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm hover:bg-blue-50"><input type="checkbox" data-colbox="foto" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"><span class="flex-1"><b class="font-semibold">Foto produk</b><small class="block text-xs text-slate-400">Gambar barang di setiap baris</small></span></label>
@@ -123,7 +123,7 @@
       </header>
       <div class="px-2 pb-2" id="lines-wrap">
         <table class="w-full text-sm" id="lines" data-cols="disc">
-          <thead><tr class="text-[11px] uppercase tracking-wider text-slate-400">
+          <thead><tr>
             <th data-col="foto" data-w="foto" class="py-3 pl-3 text-left font-semibold">Foto</th>
             <th class="px-3 py-3 text-left font-semibold">Barang / jasa</th>
             <th data-col="code" data-w="code" class="px-1 py-3 text-left font-semibold">Kode</th>
@@ -144,7 +144,7 @@
       <datalist id="units"><option value="pcs"><option value="dus"><option value="unit"><option value="box"><option value="pak"><option value="lusin"><option value="kg"><option value="gram"><option value="liter"><option value="meter"><option value="set"><option value="paket"><option value="jam"><option value="hari"><option value="bulan"></datalist>
       <div class="if-foot">
         <div class="if-foot-left">
-          {% if not locks %}<button type="button" id="add-line" class="inline-flex items-center gap-2 self-start rounded-full bg-blue-50 px-4 py-2 text-sm font-bold text-blue-700 ring-1 ring-blue-100 transition hover:bg-blue-100">+ Tambah baris</button>{% endif %}
+          {% if not locks %}<button type="button" id="add-line" class="btn" style="justify-self:start">{% icon "plus" %} Tambah baris</button>{% endif %}
           {% if vat_rate and not locks %}
           <label class="flex items-start gap-2.5 text-xs font-semibold text-slate-600"><input type="checkbox" name="prices_include_tax" value="1" id="f-incl" class="mt-0.5 h-4 w-4 rounded"{% if initial.prices_include_tax %} checked{% endif %}>
             <span>Harga sudah termasuk PPN <span class="block font-normal text-slate-400">Harga dan diskon yang diketik sudah memuat PPN {{ vat_rate|floatformat:"-2" }}%. Sistem memisahkan DPP dan PPN; selisih sen masuk pembulatan.</span></span></label>
@@ -170,10 +170,36 @@
 
     <section class="if-rail">
       <header class="if-sec-head">
-        <span class="grid h-8 w-8 place-items-center rounded-full bg-blue-600 text-sm font-bold text-white shadow-md shadow-blue-600/30">3</span>
+        <span class="bb-bubble step">3</span>
         <div><h2 class="font-bold text-slate-900">Pembayaran &amp; detail</h2><p class="text-xs text-slate-500">Lunas atau tempo, tanggal, channel, dan keterangan yang dicetak di invoice.</p></div>
       </header>
       <div class="if-fields">
+        {% if mode != 'edit' %}
+        <div>
+          <p class="mb-1.5 text-xs font-semibold text-slate-600">Pembayaran</p>
+          <div class="if-pay grid grid-cols-2 gap-1 bg-slate-100 p-1 text-center text-sm font-bold">
+            <label class="cursor-pointer"><input type="radio" name="payment_status" value="paid" class="bubble-radio sr-only" {% if not initial.on_credit %}checked{% endif %}><span class="block rounded-lg px-3 py-1.5 text-slate-600 transition">Lunas</span></label>
+            <label class="cursor-pointer"><input type="radio" name="payment_status" value="credit" class="bubble-radio sr-only" {% if initial.on_credit %}checked{% endif %}><span class="block rounded-lg px-3 py-1.5 text-slate-600 transition">Tempo</span></label>
+          </div>
+        </div>
+        {% endif %}
+        {% if money_accounts and mode != 'edit' or money_accounts and settled_payment %}
+        <label id="paid-wrap" class="grid gap-1.5 text-xs font-semibold text-slate-600"{% if mode != 'edit' and initial.on_credit %} hidden{% endif %}><span>Diterima di <span class="font-normal text-slate-400">(kas / rekening)</span></span>
+          <select name="paid_to" id="f-paid-to" data-chosen="{{ initial.paid_to }}" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for a in money_accounts %}<option value="{{ a.pk }}"{% if initial.paid_to == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.name }}{% if a.account_number %} · {{ a.account_number }}{% endif %}</option>{% endfor %}</select>
+          <span class="font-normal text-slate-400">Uangnya masuk ke sini, supaya saldo kas dan rekonsiliasi bank cocok.</span></label>
+        {% endif %}
+        <label id="due-wrap" class="grid gap-1.5 text-xs font-semibold text-slate-600" {% if mode != 'edit' and not initial.on_credit %}hidden{% endif %}{% if mode == 'edit' and not initial.on_credit and not initial.due_date %}hidden{% endif %}>Jatuh tempo
+          <span class="flex gap-2"><select id="f-terms" aria-label="Termin" style="width:92px;flex:none" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for days, label in terms %}<option value="{{ days }}">{{ label }}</option>{% endfor %}</select>
+          <input type="date" name="due_date" id="f-due" value="{{ initial.due_date|date:'Y-m-d' }}" class="h-11 min-w-0 flex-1 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"></span></label>
+        <p id="credit-note" class="text-xs text-slate-500" hidden></p>
+        {% if may_override_credit %}<label id="credit-override" class="flex items-center gap-2 text-xs font-semibold text-slate-600"{% if not request.POST.credit_override %} hidden{% endif %}><input type="checkbox" name="credit_override" value="1"{% if request.POST.credit_override %} checked{% endif %} style="width:16px;height:16px;accent-color:var(--ds-primary)"> Setujui penjualan kredit ini (melewati batas / kredit ditahan)</label>{% endif %}
+        {% if mode != 'edit' %}<div id="early-wrap" class="grid gap-1.5 text-xs font-semibold text-slate-600"{% if not initial.on_credit %} hidden{% endif %}><span>Diskon bayar cepat <span class="font-normal text-slate-400">(opsional)</span></span>
+          <span class="if-early"><input type="text" inputmode="decimal" name="early_pay_percent" id="f-early-percent" value="{{ initial.early_pay_percent }}" placeholder="0" aria-label="Diskon bayar cepat (%)" class="h-11 w-16 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"> % dalam <input type="text" inputmode="numeric" name="early_pay_days" id="f-early-days" value="{{ initial.early_pay_days }}" placeholder="0" aria-label="Lunas dalam (hari)" class="h-11 w-16 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"> hari</span>
+          <small class="font-normal text-slate-400">Kosong = mengikuti syarat pelanggan.</small></div>{% endif %}
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tanggal invoice<input type="date" name="issued_on" id="f-date"{% if final %} readonly{% endif %} value="{{ initial.issued_on|date:'Y-m-d' }}" required class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
+        {% if mode != 'edit' %}
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Channel penjualan<select name="channel" id="f-channel" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for code, label in channels %}<option value="{{ code }}" {% if initial.channel == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {% endif %}
         {% if partners %}
         <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Jual ke mitra <span class="font-normal text-slate-400">(opsional)</span></span>
           {% if mode == 'edit' %}<input type="hidden" name="partner_id" value="{{ initial.partner_id }}">
@@ -181,6 +207,13 @@
           {% else %}<select name="partner_id" id="f-partner" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">Bukan penjualan ke mitra</option>{% for p in partners %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-phone="{{ p.contact_phone }}" data-term="{{ p.payment_term_days }}"{% if initial.partner_id == p.id|stringformat:'s' or initial.partner_id == p.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
           <small class="font-normal text-slate-400">Harga khusus mitra terisi otomatis (atur di Produk &rsaquo; Harga mitra).</small>{% endif %}</label>
         {% endif %}
+        {% if salespeople %}<label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Penjual <span class="font-normal text-slate-400">(untuk komisi)</span></span><select name="salesperson" id="f-salesperson" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">{% if mode == 'edit' %}Tanpa penjual{% else %}Penjual pelanggan / tanpa penjual{% endif %}</option>{% for sp in salespeople %}<option value="{{ sp.pk }}"{% if initial.salesperson == sp.pk|stringformat:"s" %} selected{% endif %}>{{ sp.name }}{% if sp.code %} · {{ sp.code }}{% endif %}</option>{% endfor %}</select></label>{% endif %}
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>No. pesanan / referensi <span class="font-normal text-slate-400">(dicetak di invoice)</span></span><input name="reference" maxlength="100" value="{{ initial.reference }}" placeholder="mis. PO-2026-118" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
+        <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Catatan di invoice <span class="font-normal text-slate-400">(opsional)</span></span><input name="notes" maxlength="500" value="{{ initial.notes }}" placeholder="mis. Pembayaran ke BCA 123-456-7890" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
+      </div>
+      <details class="if-more"{% if initial.currency or initial.warehouse or initial.courier or initial.tracking_number or initial.is_export %} open{% endif %}>
+        <summary>Pilihan lain <span>{% if mode != 'edit' %}mata uang asing, {% if warehouses %}gudang, {% endif %}{% endif %}kurir dan no. resi</span></summary>
+        <div class="if-fields">
         {% if mode != 'edit' %}
         <div class="grid gap-1.5 text-xs font-semibold text-slate-600">
           <label class="grid gap-1.5"><span>Mata uang invoice</span>
@@ -201,39 +234,13 @@
         {% elif mode == 'edit' and source.warehouse %}
         <p class="text-xs text-slate-500">Dijual dari <b>{{ source.warehouse.name }}</b>: barang tambahan diambil dari gudang ini.</p>
         {% endif %}
-        {% if mode != 'edit' %}
-        <div>
-          <p class="mb-1.5 text-xs font-semibold text-slate-600">Pembayaran</p>
-          <div class="grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1 text-center text-sm font-bold">
-            <label class="cursor-pointer"><input type="radio" name="payment_status" value="paid" class="bubble-radio sr-only" {% if not initial.on_credit %}checked{% endif %}><span class="block rounded-full px-3 py-2 text-slate-600 transition">Lunas</span></label>
-            <label class="cursor-pointer"><input type="radio" name="payment_status" value="credit" class="bubble-radio sr-only" {% if initial.on_credit %}checked{% endif %}><span class="block rounded-full px-3 py-2 text-slate-600 transition">Tempo</span></label>
-          </div>
-        </div>
-        {% endif %}
-        {% if money_accounts and mode != 'edit' or money_accounts and settled_payment %}
-        <label id="paid-wrap" class="grid gap-1.5 text-xs font-semibold text-slate-600"{% if mode != 'edit' and initial.on_credit %} hidden{% endif %}><span>Diterima di <span class="font-normal text-slate-400">(kas / rekening)</span></span>
-          <select name="paid_to" id="f-paid-to" data-chosen="{{ initial.paid_to }}" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for a in money_accounts %}<option value="{{ a.pk }}"{% if initial.paid_to == a.pk|stringformat:"s" %} selected{% endif %}>{{ a.name }}{% if a.account_number %} · {{ a.account_number }}{% endif %}</option>{% endfor %}</select>
-          <span class="font-normal text-slate-400">Uangnya masuk ke sini, supaya saldo kas dan rekonsiliasi bank cocok.</span></label>
-        {% endif %}
-        <label id="due-wrap" class="grid gap-1.5 text-xs font-semibold text-slate-600" {% if mode != 'edit' and not initial.on_credit %}hidden{% endif %}{% if mode == 'edit' and not initial.on_credit and not initial.due_date %}hidden{% endif %}>Jatuh tempo
-          <span class="flex gap-2"><select id="f-terms" aria-label="Termin" class="h-11 w-32 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for days, label in terms %}<option value="{{ days }}">{{ label }}</option>{% endfor %}</select>
-          <input type="date" name="due_date" id="f-due" value="{{ initial.due_date|date:'Y-m-d' }}" class="h-11 min-w-0 flex-1 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"></span></label>
-        <p id="credit-note" class="text-xs text-slate-500" hidden></p>
-        {% if may_override_credit %}<label id="credit-override" class="flex items-center gap-2 text-xs font-semibold text-slate-600"{% if not request.POST.credit_override %} hidden{% endif %}><input type="checkbox" name="credit_override" value="1"{% if request.POST.credit_override %} checked{% endif %} style="width:16px;height:16px;accent-color:var(--ds-primary)"> Setujui penjualan kredit ini (melewati batas / kredit ditahan)</label>{% endif %}
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Tanggal invoice<input type="date" name="issued_on" id="f-date"{% if final %} readonly{% endif %} value="{{ initial.issued_on|date:'Y-m-d' }}" required class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
-        {% if mode != 'edit' %}
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600">Channel penjualan<select name="channel" id="f-channel" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500">{% for code, label in channels %}<option value="{{ code }}" {% if initial.channel == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        {% endif %}
-        {% if mode != 'edit' %}<div class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Diskon bayar cepat <span class="font-normal text-slate-400">(contoh 2% jika lunas dalam 10 hari; kosong = syarat pelanggan)</span></span><div style="display:flex;gap:8px;align-items:center"><input type="text" inputmode="decimal" name="early_pay_percent" id="f-early-percent" value="{{ initial.early_pay_percent }}" placeholder="0" aria-label="Diskon bayar cepat (%)" class="h-11 w-24 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><span class="font-normal">% jika lunas dalam</span><input type="text" inputmode="numeric" name="early_pay_days" id="f-early-days" value="{{ initial.early_pay_days }}" placeholder="0" aria-label="Lunas dalam (hari)" class="h-11 w-24 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><span class="font-normal">hari</span></div></div>{% endif %}
-        {% if salespeople %}<label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Penjual <span class="font-normal text-slate-400">(untuk komisi)</span></span><select name="salesperson" id="f-salesperson" class="h-11 rounded-xl border-0 bg-slate-50 px-3 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">{% if mode == 'edit' %}Tanpa penjual{% else %}Penjual pelanggan / tanpa penjual{% endif %}</option>{% for sp in salespeople %}<option value="{{ sp.pk }}"{% if initial.salesperson == sp.pk|stringformat:"s" %} selected{% endif %}>{{ sp.name }}{% if sp.code %} · {{ sp.code }}{% endif %}</option>{% endfor %}</select></label>{% endif %}
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>No. pesanan / referensi <span class="font-normal text-slate-400">(dicetak di invoice)</span></span><input name="reference" maxlength="100" value="{{ initial.reference }}" placeholder="mis. PO-2026-118" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
         <div class="grid grid-cols-2 gap-2">
           <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Kurir <span class="font-normal text-slate-400">(opsional)</span></span><input name="courier" list="courier-codes" maxlength="40" value="{{ initial.courier }}" placeholder="jne, jnt…" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
           <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>No. resi <span class="font-normal text-slate-400">(opsional)</span></span><input name="tracking_number" maxlength="100" value="{{ initial.tracking_number }}" placeholder="Nomor resi" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
         </div>
         <datalist id="courier-codes"><option value="jne"><option value="jnt"><option value="sicepat"><option value="anteraja"><option value="ninja"><option value="tiki"><option value="pos"><option value="wahana"><option value="lion"><option value="idexpress"><option value="sap"></datalist>
-        <label class="grid gap-1.5 text-xs font-semibold text-slate-600"><span>Catatan di invoice <span class="font-normal text-slate-400">(opsional)</span></span><input name="notes" maxlength="500" value="{{ initial.notes }}" placeholder="mis. Pembayaran ke BCA 123-456-7890" class="h-11 rounded-xl border-0 bg-slate-50 px-3.5 text-sm font-normal ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500"></label>
-      </div>
+        </div>
+      </details>
     </section>
   </div>
 
@@ -691,6 +698,7 @@
     r.addEventListener("change", function () {
       if (!r.checked) return;
       if (paidWrap) paidWrap.hidden = r.value === "credit";
+      var early = document.getElementById("early-wrap"); if (early) early.hidden = r.value !== "credit";
       wrap.hidden = r.value !== "credit";
       if (!wrap.hidden && !due.value) { terms.value = "30"; setDue(); }
     });
@@ -880,6 +888,10 @@
 .if-rail{background:#fff;border:1px solid var(--ds-line,#d6e6f0);border-radius:14px}
 .if-sec-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #f1f5f9}
 .if-fields{display:grid;gap:16px 20px;padding:18px 20px 20px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-items:start}
+.if-early{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:400}.if-early input{width:64px!important}
+.if-more{border-top:1px solid #f1f5f9}.if-more summary{padding:14px 20px;cursor:pointer;font-size:14px;font-weight:600;color:var(--ds-primary,#0b6fb8)}
+.if-more summary span{margin-left:6px;font-size:12px;font-weight:400;color:var(--ds-muted,#5b7186)}.if-more .if-fields{padding-top:4px}
+#lines .item{text-overflow:ellipsis}
 .if-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 28px;border-top:1px solid #f1f5f9;padding:14px 20px 18px}
 .if-foot-left{display:grid;gap:10px;align-content:start;flex:1 1 280px;max-width:560px}
 .if-total{flex:0 1 380px;margin-left:auto}
@@ -891,7 +903,7 @@
 .if-bar-total b{font-size:22px;font-weight:800;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums}
 .if-bar-total small{font-size:12px;color:#94a3b8}
 .if-bar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.if-bar .if-save{width:auto;height:42px!important;padding:0 18px}
+.if-bar .if-save{width:auto}.if-pay{border-radius:10px;height:40px;align-items:center}.if-new{height:40px}
 @media (max-width:640px){.if-bar{position:static;border-radius:14px}.if-bar-actions{width:100%}.if-bar .if-save{flex:1 1 100%}.if-bar .if-cancel{order:9;width:100%}}
 .if-total-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ds-muted,#5b7186);margin:0}
 .if-total-figure{margin:4px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums}

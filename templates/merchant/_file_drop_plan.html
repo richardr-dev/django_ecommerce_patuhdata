@@ -1,0 +1,46 @@
+{# What one uploaded Seller Center file is and what it will do. Its fields and buttons post the same form (and file) to the ordinary import page. #}
+{% load icons books %}<div id="fd-plan" class="fd-plan" aria-live="polite">
+{% if error %}<div class="notice warn" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>
+{% elif kind %}
+  {% if kind != "wallet" and plan.channel is None and not checked or kind == "wallet" and not channel %}
+    {# which shop? (or none yet) #}
+    {% if shops %}
+    <p class="fd-what">{% icon "file" %} <b>{% if kind == "orders" %}Laporan pesanan {{ platform_label }}{% elif kind == "income" %}Laporan penghasilan{% else %}Riwayat saldo{% endif %}</b></p>
+    <label class="field"><span>File ini milik toko mana?</span><select name="shop" hx-post="{% url 'merchant-file-drop' %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-target="#fd-plan" hx-swap="outerHTML"><option value="">Pilih toko…</option>{% for s in shops %}<option value="{{ s.pk }}">{{ s.name }} · {{ s.get_platform_display }}</option>{% endfor %}</select></label>
+    {% else %}<div class="notice">{% icon "alert" %}<span><b>Masukkan laporan pesanan dulu.</b> Toko dibuat otomatis dari file itu, lalu file ini bisa dicocokkan.</span></div>{% endif %}
+
+  {% elif kind == "orders" %}
+    <p class="fd-what">{% icon "check-circle" %} <b>Laporan pesanan {{ platform_label }}</b>{% if plan.first %} · {{ plan.first|date:"d M Y" }} – {{ plan.last|date:"d M Y" }}{% endif %} · {% if channel %}{{ channel.name }}{% else %}toko baru dibuat otomatis{% endif %}</p>
+    <input type="hidden" name="platform" value="{{ platform }}">{% if channel %}<input type="hidden" name="shop" value="{{ channel.pk }}">{% endif %}
+    {% for state in states %}<input type="hidden" name="states" value="{{ state }}">{% endfor %}
+    <input type="hidden" name="category" value="{{ pref.category }}"><input type="hidden" name="show_in_orders" value="{{ pref.show_in_orders|yesno:'1,0' }}">
+    {% if pref.soft %}<input type="hidden" name="soft" value="1">{% endif %}{% if sheet_sales %}<input type="hidden" name="replace_sheet" value="1">{% endif %}
+    {% include "merchant/_import_status_map.html" with rows=None %}
+    <div class="fd-go">{% if todo %}<button class="btn-primary" formaction="{% url 'merchant-import' %}">{% icon "check" %} Masukkan {{ todo }} pesanan</button>
+      {% else %}<p class="dp-help" style="margin:0">Tidak ada pesanan selesai yang baru di file ini. Unggah lagi setelah pesanannya selesai.</p>{% endif %}
+      <a href="{% url 'merchant-import' %}?platform={{ platform }}{% if channel %}&amp;toko={{ channel.pk }}{% endif %}">Atur pilihan sendiri</a></div>
+
+  {% elif kind == "income" %}
+    <p class="fd-what">{% icon "check-circle" %} <b>Laporan penghasilan</b>{% if plan.first %} · {{ plan.first|date:"d M Y" }} – {{ plan.last|date:"d M Y" }}{% endif %} · {{ plan.channel.name }}</p>
+    <input type="hidden" name="channel" value="{{ plan.channel.pk }}">
+    <div class="tiles"><div class="tile accent"><small>Uang cair di file</small><strong>{{ plan.net|rp }}</strong><span>{{ plan.total }} pesanan, setelah potongan</span></div>
+      <div class="tile"><small>Siap dicocokkan</small><strong>{{ plan.ready }}</strong><span>pesanan</span></div>
+      {% if plan.done %}<div class="tile"><small>Sudah tercatat</small><strong>{{ plan.done }}</strong><span>tidak dicatat dua kali</span></div>{% endif %}
+      {% if plan.missing %}<div class="tile"><small>Pesanannya belum ada</small><strong style="color:var(--ds-warn)">{{ plan.missing }}</strong><span>belum diimpor</span></div>{% endif %}</div>
+    {% if plan.missing %}<div class="notice">{% icon "alert" %}<span><b>{{ plan.missing }} pesanan di file ini belum ada di sistem.</b> Masukkan laporan pesanan untuk tanggal yang lebih lama dulu, lalu unggah file ini lagi. Yang sudah tercatat tidak akan dobel.</span></div>{% endif %}
+    {% if plan.needs_date %}<label class="field"><span>Tanggal uang cair (tidak ada di file)</span><input type="date" name="release_date" required></label>{% endif %}
+    {% if plan.ready %}<div class="fd-go"><button class="btn-primary" formaction="{% url 'merchant-income-import' %}">{% icon "check" %} Catat {{ plan.ready }} pesanan yang cair</button></div>{% endif %}
+
+  {% elif not wallet %}
+    <p class="fd-what">{% icon "check-circle" %} <b>Riwayat saldo</b> · {{ channel.name }}</p>
+    <p class="dp-help">Uang hasil penjualan masuk ke saldo penjual dulu, baru ditarik ke bank. Buat akun saldonya sekali saja.</p>
+    <input type="hidden" name="shop" value="{{ channel.pk }}">
+    <div class="fd-go"><button type="button" class="btn-primary" hx-post="{% url 'merchant-file-drop' %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"make_wallet": "1"}' hx-target="#fd-plan" hx-swap="outerHTML">{% icon "plus" %} Buat akun saldo {{ channel.name }}</button></div>
+  {% else %}
+    <p class="fd-what">{% icon "check-circle" %} <b>Riwayat saldo</b> · {{ channel.name }}</p>
+    <label class="field"><span>Uang yang ditarik masuk ke rekening</span><select name="bank" onchange="this.form.querySelector('[data-new-bank]').hidden = this.value !== 'new'">{% for b in banks %}<option value="{{ b.pk }}"{% if forloop.first and not ask_new_bank %} selected{% endif %}>{{ b.name }}</option>{% endfor %}<option value="new"{% if ask_new_bank %} selected{% endif %}>+ Rekening bank baru…</option></select></label>
+    <label class="field" data-new-bank{% if not ask_new_bank %} hidden{% endif %}><span>Nama rekening bank baru</span><input name="new_bank" placeholder="mis. BCA 1234" maxlength="120"></label>
+    <div id="wl-plan">{% include "merchant/_wallet_plan.html" %}</div>
+  {% endif %}
+{% endif %}
+</div>

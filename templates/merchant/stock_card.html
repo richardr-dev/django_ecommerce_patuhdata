@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Kartu stok{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Inventori</span><h1>Kartu stok</h1><p>Setiap pergerakan yang mengubah jumlah stok satu barang, dari yang tertua, dengan saldo berjalan (semua gudang, atau satu gudang bila dipilih). Ketik SKU varian untuk kartu satu ukuran. Reservasi tidak ditampilkan karena tidak mengubah stok fisik.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Kartu stok</h1><p>Setiap pergerakan yang mengubah jumlah stok satu barang, dari yang tertua, dengan saldo berjalan (semua gudang, atau satu gudang bila dipilih). Ketik SKU varian untuk kartu satu ukuran. Reservasi tidak ditampilkan karena tidak mengubah stok fisik.</p></div>
   <div class="dp-actions">{% if card %}<a class="btn" href="?sku={{ query|urlencode }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}{% if place %}&gudang={{ place.pk }}{% endif %}&format=xlsx" data-no-soft>{% icon "download" %} Excel</a>{% endif %}
     <a class="btn" href="{% url 'merchant-stock-log' %}{% if query %}?q={{ query|urlencode }}{% endif %}">Riwayat stok semua barang</a></div></div>
 <form method="get" class="toolbar"><label class="field"><span>SKU atau nama barang</span><input name="sku" value="{{ query }}" placeholder="mis. KBL" required></label>
@@ -24,7 +24,7 @@
   {% for r in card.rows %}<tr>
     <td class="sc-nowrap">{{ r.move.created_at|date:"d M Y" }}<small>{{ r.move.created_at|date:"H:i" }}</small></td>
     <td>{% if r.url %}<a href="{{ r.url }}">{{ r.document|default:r.move.get_kind_display }}</a>{% else %}{{ r.document|default:r.move.get_kind_display }}{% endif %}
-      <small>{{ r.move.get_kind_display }}{% if variant is None and r.sku %} · {{ r.sku }}{% endif %}{% if r.move.reason %} · {{ r.move.reason|truncatechars:60 }}{% endif %}</small></td>
+      <small>{{ r.move.get_kind_display }}{% if variant is None and r.sku %} · {{ r.sku }}{% endif %}{% if r.move.reason_shown %} · {{ r.move.reason_shown|truncatechars:60 }}{% endif %}</small></td>
     <td>{{ r.warehouse }}</td>
     {% if r.in %}<td class="num sc-in">{{ r.in }}</td><td class="num">{{ r.cost|rp }}{% if r.estimated %}*{% endif %}</td><td class="num">{{ r.value_in|rp }}</td>{% else %}<td></td><td></td><td></td>{% endif %}
     {% if r.out %}<td class="num sc-out">{{ r.out }}</td><td class="num">{{ r.cost|rp }}{% if r.estimated %}*{% endif %}</td><td class="num">{{ r.value_out|rp }}</td>{% else %}<td></td><td></td><td></td>{% endif %}
