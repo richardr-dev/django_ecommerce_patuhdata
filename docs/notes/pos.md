@@ -129,3 +129,6 @@ Detailed notes: outlets, registers, shifts, receipts, offline selling, cashier h
     (`sale_price_list`). Audit `pos.sale` names the customer and the list.
   - Not built (phases 3 to 4): prices per outlet, loyalty, printer agent, device pairing
     (today it is account login, not a paired tablet), kiosk mode (disabling the browser chrome itself).
+- **Harga grosir at the cashier** (2026-12-27; rule in `sales.md`): `catalog()` sends each item's product id (`pid`) and
+  `tiers`; `quantityPrices()` in `pos.js` shows "harga grosir" on the line and `_clean_cart` prices again on the
+  server. An exchange keeps the price on the original receipt.

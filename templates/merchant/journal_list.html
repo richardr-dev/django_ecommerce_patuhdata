@@ -9,13 +9,18 @@
     <a class="btn-primary" href="{% url 'merchant-journal-new' %}">{% icon "plus" %} Jurnal umum</a>
   </div>
 </div>
-<form class="toolbar" method="get">
-  <input type="search" name="q" value="{{ query }}" placeholder="Cari keterangan atau nomor dokumen…" aria-label="Cari">
-  <select name="type" aria-label="Sumber"><option value="">Semua sumber</option><option value="manual" {% if kind == 'manual' %}selected{% endif %}>Jurnal umum (manual)</option>{% for code, label in types %}{% if code != 'journal' %}<option value="{{ code }}" {% if kind == code %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select>
-  <input type="date" name="start" value="{{ start|date:'Y-m-d' }}" aria-label="Dari tanggal">
-  <input type="date" name="end" value="{{ end|date:'Y-m-d' }}" aria-label="Sampai tanggal">
-  <button class="btn">Terapkan</button>
-  {% if query or kind or start or end %}<a class="link-btn" href="{% url 'merchant-journal-list' %}">Reset</a>{% endif %}
+<form class="bb-filter fx" method="get" data-fold="jurnal">
+  <div class="fx-row">
+    <label class="fx-find"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ query }}" placeholder="Cari keterangan atau nomor dokumen"></label>
+    {% include "merchant/_fold_button.html" with label="Sumber & tanggal" %}
+    <button class="btn">Terapkan</button>
+    {% if query or kind or start or end %}<a class="link-btn" href="{% url 'merchant-journal-list' %}">Reset</a>{% endif %}
+  </div>
+  <div class="fx-panel" data-fold-panel hidden><div class="fx-fields">
+    <label>Sumber<select name="type"><option value="">Semua sumber</option><option value="manual" {% if kind == 'manual' %}selected{% endif %}>Jurnal umum (manual)</option>{% for code, label in types %}{% if code != 'journal' %}<option value="{{ code }}" {% if kind == code %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
+    <label>Dari tanggal<input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
+    <label>Sampai tanggal<input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
+  </div></div>
 </form>
 <section class="panel">
   {% if page.object_list %}

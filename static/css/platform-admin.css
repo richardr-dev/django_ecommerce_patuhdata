@@ -173,8 +173,6 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
 .pa-impacts .over { background: var(--pa-warn-bg); color: var(--pa-warn); }
 
 /* detail */
-.pa-dl { display: grid; grid-template-columns: 140px 1fr; gap: 8px 12px; margin: 0; font-size: 13px; }
-.pa-dl dt { color: var(--pa-muted); } .pa-dl dd { margin: 0; font-weight: 500; }
 .pa-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--pa-line); margin: 0 0 20px; overflow-x: auto; }
 .ln .pa-tabs a { padding: 10px 14px; color: var(--pa-muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; text-decoration: none; }
 .ln .pa-tabs a.on, .ln .pa-tabs a:hover { color: var(--pa-blue); border-bottom-color: var(--pa-blue); text-decoration: none; }
@@ -194,8 +192,7 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
 .pa .ln-btn:hover { transform: none; }
 .pa .ln-msg { border-radius: 8px; }
 .pa .ln-foot { text-align: left; }
-.pa .ln-wrap { max-width: none; }
-.pa .pn { display: none; }   /* the old pill menu: the sidebar replaces it */
+.pa .ln-wrap { max-width: none; }   /* the old pill menu: the sidebar replaces it */
 
 /* toasts */
 .pa-toasts { display: grid; gap: 8px; margin-bottom: 16px; }
@@ -222,7 +219,6 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
   .pa-top { padding: 0 14px; }
   .pa-top .pa-btn.primary { display: none; }
   .pa-content { padding: 18px 14px 48px; }
-  .pa-dl { grid-template-columns: 1fr; }
   .pa-danger-row { flex-direction: column; align-items: flex-start; }
 }
 

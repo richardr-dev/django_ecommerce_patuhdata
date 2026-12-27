@@ -1,0 +1,12 @@
+{% load books %}<!doctype html>
+<html lang="id"><head>{% include "tax/_order_link_head.html" %}</head>
+<body><div class="wrap">
+  {% if error %}<p class="state bad" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ request.path }}"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}"><input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="seen" value="{{ sum.total|stringformat:'s' }}">
+  <input type="hidden" name="notes" value="{{ notes }}"><input type="hidden" name="expected_on" value="{{ expected_on }}">
+  <section class="card"><div class="head"><h1>Periksa pesanan Anda</h1><p>{{ customer.name }} ke {{ store.name }}. Belum terkirim.</p></div>
+    {% for l in lines %}<div class="row sent" style="grid-template-columns:minmax(0,1fr) auto"><input type="hidden" name="q_{{ l.key }}" value="{{ l.qty|stringformat:'d' }}"><div><b>{{ l.name }}</b><small>{{ l.qty }} × {{ l.unit_price|rp }}</small>{% if not l.ready %}<span class="tag wait">Menunggu stok</span>{% endif %}</div><div class="price">{{ l.amount|rp }}</div></div>{% endfor %}
+    <div class="pad" style="border-top:1px solid var(--line)"><div class="sum"><span>Subtotal</span><span>{{ sum.subtotal|rp }}</span></div>{% if sum.tax %}<div class="sum"><span>PPN</span><span>{{ sum.tax|rp }}</span></div>{% endif %}<div class="sum grand"><span>Total</span><span>{{ sum.total|rp }}</span></div>
+      <p class="muted" style="margin:10px 0 0">Belum termasuk ongkos kirim. Bila stok kurang, barang yang ada dikirim dulu dan sisanya menyusul.</p>{% if notes %}<p style="margin:10px 0 0;white-space:pre-line"><b>Catatan:</b> {{ notes }}</p>{% endif %}</div></section>
+  <div class="bar"><div><button class="btn soft" name="step" value="back">Ubah</button><button class="btn" name="step" value="send">Kirim pesanan</button></div></div></form>
+</div></body></html>

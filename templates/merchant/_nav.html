@@ -1,13 +1,17 @@
 {% load icons %}
-{% if show_home %}<a href="{{ home_href }}" class="nav-home{% if home_active %} is-active{% endif %}">{% icon "home" %}<span>Beranda</span></a>{% endif %}
-{% for section in sections %}
-  {% if section.single %}{% elif section.title %}<p class="nav-section{% if not section.core and not section.active %} nav-extra{% endif %}">{{ section.title }}</p>{% else %}<div class="nav-divider"></div>{% endif %}
-  {% for group in section.groups %}{% if group.single %}{% with entry=group.links.0 %}
-  <a href="{{ entry.href }}" class="nav-home nav-link nav-single{% if entry.active %} is-active{% endif %}" data-group="{{ group.label }}"{% if entry.active %} aria-current="page"{% endif %}>{% icon group.icon %}<span>{{ group.label }}</span></a>
+<div class="nav-card">
+{% if show_home %}<a href="{{ home_href }}" class="nav-home{% if home_active %} is-active{% endif %}"><i class="nav-ico" data-tone="home">{% icon "home" %}</i><span>Beranda</span></a>{% endif %}
+{% for section in sections %}{% if section.single %}{% for group in section.groups %}{% with entry=group.links.0 %}
+  <a href="{{ entry.href }}" class="nav-home nav-link nav-single{% if entry.active %} is-active{% endif %}" data-group="{{ group.label }}"{% if entry.active %} aria-current="page"{% endif %}><i class="nav-ico" data-tone="{{ group.icon }}">{% icon group.icon %}</i><span>{{ group.label }}</span></a>
   {% for item in group.tabs|slice:"1:" %}<a href="{{ item.href }}" class="nav-find" data-group="{{ group.label }}" hidden>{{ item.label }}</a>{% endfor %}
-  {% endwith %}{% else %}
+{% endwith %}{% endfor %}{% endif %}{% endfor %}
+</div>
+{% for section in sections %}{% if not section.single %}
+{% if section.titled %}<p class="nav-section{% if not section.core and not section.active %} nav-extra{% endif %}">{{ section.title }}</p>{% endif %}
+<div class="nav-card{% if not section.core and not section.active %} nav-extra{% endif %}">
+  {% for group in section.groups %}
   <details class="nav-group{% if not group.core and not group.active %} nav-extra{% endif %}"{% if group.open %} open{% endif %}>
-    <summary>{% icon group.icon %}{{ group.label }}</summary>
+    <summary><i class="nav-ico" data-tone="{{ group.icon }}">{% icon group.icon %}</i><span>{{ group.label }}</span></summary>
     <div class="nav-links">
       {% for item in group.links %}
       <a href="{{ item.href }}" class="nav-link{% if item.active %} is-active{% endif %}{% if not item.core and not item.active %} nav-extra{% endif %}" data-group="{{ group.label }}"{% if item.active %} aria-current="page"{% endif %}>
@@ -15,9 +19,10 @@
       </a>
       {% endfor %}
     </div>
-  </details>{% endif %}
+  </details>
   {% endfor %}
-{% endfor %}
+</div>
+{% endif %}{% endfor %}
 <button type="button" class="nav-mode" id="pd-nav-mode"{% if picked_menu %} hidden{% endif %} data-default="{{ default_mode }}" aria-pressed="false" data-no-loading>
   <span class="nav-mode-simple">{% icon "layers" %}Tampilkan menu lengkap</span>
   <span class="nav-mode-full">{% icon "layers" %}Tampilkan menu ringkas</span>

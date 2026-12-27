@@ -10,12 +10,22 @@ every page"); never set them on a page. `tests/test_ui_standard.py` refuses a pa
 | Part | Use | Size |
 |---|---|---|
 | Title row | `pg-head` with `pg-kicker` (list) or `dp-crumb` (form), actions in `dp-actions`, the primary button last | h1 24px |
-| Figures | `tiles` / `tile` (`tile bad` for a problem) | 14px corners |
+| Figures | `tiles` / `tile` (`tile bad` for a problem); `tiles slim` above a table that matters more | 18px corners |
 | Status tabs | `tabs`, or `bb-tabs` when they are radio buttons of a filter form; count in `.count` | underlined |
 | Filter | `bb-filter`, or `toolbar` for one or two boxes | white card |
 | Table | `panel` > `scroll-x` > `table.tbl` | titles 12px, rows 13.5px |
-| Form | `panel` > `header` with `bb-bubble step`, `field` | boxes 40px (36px in a table row), 8px corners |
-| Buttons | `btn-primary` (one per page), `btn` | 36px, 8px corners |
+| Form | `panel` > `header` with `bb-bubble step`, `field` | boxes 40px (36px in a table row), 10px corners |
+| Buttons | `btn-primary` (one per page), `btn` | 36px, 10px corners |
+
+**Boxes and sidebar (2026-12-28, user: "apple grade", "each of the sidebar more visible and can be differentiated").** Every box is
+white with a hairline (`--ds-card-line`), 18px corners and one soft shadow (`--ds-shadow`). The sidebar is grey with one white
+`nav-card` per section; each group has a filled icon tile whose tone follows the icon (`.nav-ico[data-tone=…]`), so two groups
+never share an icon (`tests/test_nav_simple.py`). No green, amber or red there: those are statuses. The open page is a solid blue row.
+A section title shows only over two or more groups.
+
+**Invoice penjualan's filter is one slim row** (2026-12-28, user: "take too much space while the content is much more important"):
+status tabs, search, period, and "Toko, mitra & filter lain" with the number set inside; the panel (`#fx-panel`) opens on the
+button and stays so per device (`localStorage` `pd-invoice-filter-open`). Its fields always submit, open or closed.
 
 The section name above a title is the one of the sidebar; every stock page says "Persediaan". Channels are named, never coloured. On purpose different: the start page, the printed reports (`cr-table`, laporan keuangan
 lengkap, tampilan invoice), the cash register and the sign-in page.
@@ -115,6 +125,14 @@ lengkap, tampilan invoice), the cash register and the sign-in page.
   menus (`bb-filter-top`), then labelled rows (`bb-filter-rows` > `bb-filter-row` = `bb-filter-label` + `bb-chips`)
   whose chips are `input.peer.sr-only + span.bb-chip` (solid blue when chosen). A date range is `bb-range` with
   visible "Dari" / "Sampai" labels, never bare date boxes. No per-channel colour dots (identity by label).
+- **Document lists** (2026-12-27; `apps/shops/listing.py`, `merchant/_list_filter.html`, `_list_pager.html`; tests `tests/test_list_filters.py`):
+  tagihan, nota kredit, penawaran, penerimaan, pesanan penjualan, surat jalan, pesanan pembelian, penerimaan barang, nota debit,
+  penyesuaian stok, stok opname, biaya perolehan, uang muka, settlement and the bank's Semua mutasi share one filter (Cari, the page's
+  own selects, Periode, Dari, Sampai) and one pager. The view calls `listing.narrow(request, rows, day=, search=, keep=, picks=)` then
+  `listing.page`; figures and tabs that follow the filter sit in `<div id="lf-top">`, the table in `<div id="list">`. **Never cut a
+  list with `[:300]`**: older documents were unreachable without a word about it. "Tahun lalu" is a preset everywhere.
+- **Odd parameters** never give an error page: `OddParameterTests` opens every list with junk. `shops.dates.parse_date` reads a year
+  outside 1900-2100 as no date (Chrome sends 0002 while a year is typed); NUL bytes are dropped from the query in `StoreResolverMiddleware`.
 - Legacy pages (`.bo-card`, `.kpi-grid`, `.data-table`, entity forms) are restyled by the
   "Legacy bridge" block of `merchant-shell.css`. Rebuild them with the components above rather
   than adding to the bridge.
@@ -224,3 +242,36 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
   `bb-btn-soft`, `bb-pill`, `bb-summary`. Change the look there, never per page. The Tailwind
   CDN has no `@apply`, so write plain CSS. Page-level Tailwind is for layout (grid, gap,
   spacing) only; when a utility string for colour/shape repeats a third time, add a `bb-*` class.
+
+## Label & struk: print designs and printers (2026-12-27)
+
+- Page Pengaturan › **Label & struk** (`/books/cetak/`, `shops/print_layouts.py`, `print_views.py`, permission `print.layouts`,
+  tests `tests/test_print_layouts.py`). A `PrintLayout` is a design for `label`, `shipping` or `receipt`; one per kind is Utama.
+  `options` go through `clean()` only. Without a design the prints look as before (`default_options`).
+- **One page, three uses**: the page that prints is the preview and what a direct printer gets. `static/js/printer.js` draws
+  that same page to dots, so never make a second layout for direct printing. An element with `data-screen` is not drawn.
+- Product labels are free placement in mm (`print-editor.js`: drag, resize, arrows, undo, Rapikan otomatis); styles are built in
+  Python (`label_parts`), because a template prints a decimal comma. Text shrinks to 60% to fit (`print-label.js`). A barcode
+  narrower than two dots per bar at 203 dpi is named on the page (`barcode_too_dense`). A code of digits only uses Code 128 C.
+- **Printers belong to the device** (`localStorage` `pd-printer:label|receipt`, per address: the cashier host has its own), chosen in
+  the dialog any `[data-printer]` button opens: print window (always works), USB (WebUSB), serial / Bluetooth COM, Bluetooth LE.
+  Languages: ESC/POS (receipts, cut, drawer), TSPL (most label printers), ZPL (Zebra). Chrome and Edge only.
+- Position, darkness, 203/300 dpi, direction and the paper measuring command are per device too ("Hasil cetak belum pas?" in the
+  same dialog), with a 1 mm frame as test print. Label pages print through `pdPrinter.job`: after a printer that stopped, the button
+  goes on at the first label not sent. Product labels: `n_<key>=3` gives one SKU its own number, `mulai` starts a roll at a later
+  label or an A4 sheet at its first free sticker (`product_labels.share`).
+- Cashier: an outlet picks its receipt design in Pengaturan kasir (`PosOutletSettings.receipt_layout`); its own header and footer
+  text go before the design's. `auto_print` prints when the sale is done; the drawer opens for cash only and never on a reprint.
+  A printer that fails shows a message and never blocks the sale.
+- Tested with a simulated USB printer only. **No real printer has been tried yet.**
+- **Folded filters** (2026-12-28, user: "the theme for filter from the sales invoice, implement it on pesanan as well and others"):
+  a list's filter is `form.bb-filter.fx[data-fold="<key>"]`: `.fx-row` (search, period, `_fold_button.html` with a label that
+  names what is inside) and `.fx-panel[data-fold-panel]` for the rest. `merchant-ui.js` (`wireFolds`) opens it, remembers it per
+  list on the device and counts what is set inside; `data-fold-skip` leaves out choices that always have a value. A list of 2-3
+  fields stays one open row. `tests/test_folded_filters.py`.
+- **Beranda and Analisis** (2026-12-28): Beranda = how we are today and what to do (money, today, Perlu tindakan, then a glance
+  at sales); Analisis (title "Analisis penjualan", before: "Dasbor analisis") = why: product, size, region, profit. The switch
+  `_view_pair.html` says so on both pages. A new block goes to the page whose question it answers.
+- **iPhone corners** (2026-12-28): sizes are the `--r-*` values at the end of `merchant-shell.css`; an inner corner is the outer
+  one minus the gap. Browsers with `corner-shape` (Chrome, Edge) draw the continuous curve, Safari and Firefox a plain arc of a
+  matching size. Pills, avatars and switches stay fully round.

@@ -259,7 +259,6 @@ HOME_IS_LOGIN = os.getenv("HOME_IS_LOGIN", "1") == "1"
 PLATFORM_DOMAIN = os.getenv("PLATFORM_DOMAIN", "").strip().lower()
 # The store-address suffix shown to sellers; lets a local copy show "lakuin.store" while its
 # real links stay on PLATFORM_DOMAIN (localhost).
-PLATFORM_DISPLAY_DOMAIN = os.getenv("PLATFORM_DISPLAY_DOMAIN", "").strip().lower()
 # The outlets' cashier app at its own address (2026-12-18, user: "make the cashier separated to pos.patuhdata.id, the
 # back office host only manages the back office"; apps/pos/hosts.py). Empty = the cashier app stays at /kasir/ of the
 # back office. Set: that host serves only the cashier app, the back office sends its selling pages there, and each

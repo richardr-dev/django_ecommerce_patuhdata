@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import listing, permissions
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -33,8 +33,9 @@ def _number(raw):
 def merchant_debit_notes(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
-    rows = DebitNote.objects.filter(store=store).select_related("supplier", "bill")[:300]
-    return render(request, "merchant/debit_notes.html", _merchant_context(request, store, rows=rows))
+    rows, lf = listing.narrow(request, DebitNote.objects.filter(store=store).select_related("supplier", "bill"),
+        day="note_date", search=("number", "supplier__name", "bill__number", "reason"))
+    return render(request, "merchant/debit_notes.html", _merchant_context(request, store, page=listing.page(request, rows), lf=lf))
 
 
 @login_required(login_url=LOGIN)

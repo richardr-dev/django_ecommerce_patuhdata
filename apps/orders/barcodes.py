@@ -18,17 +18,53 @@ PATTERNS = [
     "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311",
     "113141", "114131", "311141", "411131", "211412", "211214", "211232", "2331112",
 ]
-START_B, STOP = 104, 106
+START_B, START_C, CODE_C, STOP = 104, 105, 99, 106
 QUIET_ZONE = 10  # modules of white on each side, so scanners find the edges
 
 
 def code128_values(text):
-    """Symbol values for `text` in code set B, with start, checksum and stop."""
+    """Symbol values for `text`, with start, checksum and stop: code set B, or set C for a code of digits only
+    (two digits per symbol), which makes an EAN barcode half as wide and so easier to scan on a small label."""
     if not text or any(not 32 <= ord(character) <= 126 for character in text):
         raise ValueError("Code 128 B encodes printable ASCII only.")
-    data = [ord(character) - 32 for character in text]
-    checksum = (START_B + sum(position * value for position, value in enumerate(data, 1))) % 103
-    return [START_B, *data, checksum, STOP]
+    start, data = START_B, [ord(character) - 32 for character in text]
+    if len(text) >= 4 and all(character in "0123456789" for character in text):
+        odd = len(text) % 2
+        pairs = [int(text[index:index + 2]) for index in range(odd, len(text), 2)]
+        start, data = (START_B, [ord(text[0]) - 32, CODE_C, *pairs]) if odd else (START_C, pairs)
+    checksum = (start + sum(position * value for position, value in enumerate(data, 1))) % 103
+    return [start, *data, checksum, STOP]
+
+
+def module_count(text):
+    """How many of the thinnest bars wide the printed symbol is, white edges included; 0 when it cannot be encoded."""
+    try:
+        values = code128_values(text)
+    except ValueError:
+        return 0
+    return 11 * (len(values) - 1) + 13 + 2 * QUIET_ZONE
+
+
+def qr_svg(text):
+    """A QR code as inline SVG that scales to its box; empty for an empty text."""
+    import segno
+    if not text:
+        return ""
+    rows = [bytes(row) for row in segno.make(str(text), error="m", micro=False).matrix]
+    edge, bars = 2, []
+    for y, row in enumerate(rows):
+        x = 0
+        while x < len(row):
+            run = 0
+            while x + run < len(row) and row[x + run]:
+                run += 1
+            if run:
+                bars.append(f'<rect x="{x + edge}" y="{y + edge}" width="{run}" height="1"/>')
+            x += run or 1
+    size = len(rows) + 2 * edge
+    return format_html('<svg class="qr" viewBox="0 0 {} {}" shape-rendering="crispEdges" role="img" aria-label="Kode QR" '
+        'xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">{}</g></svg>',
+        size, size, mark_safe("".join(bars)))
 
 
 def code128_svg(text, *, height=56):

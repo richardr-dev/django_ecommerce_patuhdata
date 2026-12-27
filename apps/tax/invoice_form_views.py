@@ -169,6 +169,8 @@ def _post_lines(post, store):
     """The submitted rows. A row with a product id is stock; one without is a service or fee. A goods row left without
     a price takes what the picker would have filled (mitra price, the customer's price list, else the catalog price);
     a service row needs one typed."""
+    from apps.catalog.units import factor as unit_factor
+    from apps.orders.wholesale import quantity_prices
     from apps.settlements.pricing import partner_price
 
     from .pricing import customer_price
@@ -206,7 +208,14 @@ def _post_lines(post, store):
         lines.append({"product": product, "variant": variant, "description": text.strip(),
             "qty": _number(qty, Decimal(1)), "unit_price": unit_price,
             "discount": _number(discount), "unit": unit, "note": note, "code": code,
-            "lot": _lot(store, product, lot_id)})
+            "lot": _lot(store, product, lot_id), "unit_factor": unit_factor(product, unit),
+            "_auto": bool(product) and not typed})
+    if partner is None:
+        quantity_prices(lines, lambda line: line["_auto"])
+    for line in lines:      # a price filled here is per pcs; the line may be sold per dus
+        if line.pop("_auto"):
+            line["unit_price"] *= line["unit_factor"]
+        del line["unit_factor"]
     return lines
 
 
@@ -301,7 +310,7 @@ def _catalog(store):
     entry with its own stock; the parent stays in the list (``pick: False``) only so older lines still read."""
     from apps.settlements.models import PartnerProductPrice
     products = annotate_stock_shown(Product.objects.filter(store=store, is_active=True)
-        ).prefetch_related("images").order_by("name")[:3000]
+        ).prefetch_related("images", "wholesale_prices").order_by("name")[:3000]
     units = {}   # larger units (dus = 12 pcs): the form prices a line by the unit chosen
     for product_id, name, factor in ProductUnit.objects.filter(product__store=store, is_active=True).values_list(
             "product_id", "name", "factor"):
@@ -318,6 +327,8 @@ def _catalog(store):
     for product_id, partner_id, price in PartnerProductPrice.objects.filter(
             partner__store=store).values_list("product_id", "partner_id", "price"):
         mitra.setdefault(product_id, {})[str(partner_id)] = f"{price:.0f}"
+    from apps.orders.wholesale import form_tiers
+
     from .pricing import price_map
     lists = price_map(store)
     lots = _open_lots(store)
@@ -330,6 +341,7 @@ def _catalog(store):
             "base": p.base_unit or "pcs", "units": units.get(p.pk, []),
             "ab_price": f"{p.ab_shop_price:.0f}" if p.ab_shop_price is not None else "",
             "mitra": mitra.get(p.pk, {}), "lists": lists.get(p.pk, {}), "pick": not sizes,
+            "pid": p.pk, "tiers": form_tiers(p),
             "stock": getattr(p, "stock_shown", None), "img": photo, "barcode": p.barcode or "",
             "lots": lots.get((p.pk, None), [])})
         for v in sizes:
@@ -339,6 +351,7 @@ def _catalog(store):
                 "price": f"{v.effective_price:.0f}", "ab_price": f"{v.effective_ab_shop_price:.0f}"
                 if v.ab_shop_price is not None or p.ab_shop_price is not None else "",
                 "mitra": mitra.get(p.pk, {}), "lists": {**lists.get(p.pk, {}), **variant_lists.get(v.pk, {})},
+                "pid": p.pk, "tiers": form_tiers(p, v),
                 "pick": True, "stock": v.available_shown, "barcode": v.barcode or "",
                 "lots": lots.get((p.pk, v.pk), []),
                 "img": (v.group.image.url if v.group_id and v.group.image else photo),
@@ -387,7 +400,8 @@ def _initial(store, source, mode, prefill):
             (order.customer.name if order.customer else buyer), "company_name": company or
             (order.customer.company_name if order.customer else ""), "npwp": source.buyer_npwp,
             "phone": order.phone if order.phone != "-" else "", "address": source.buyer_address
-            if source.buyer_address != "-" else "", "channel": order.channel,
+            if source.buyer_address != "-" else "",
+            "channel": (order.ab_shop_source or "manual") if order.channel == "abshop" else order.channel,
             "reference": order.external_order_id, "notes": source.notes,
             "courier": order.courier_code if mode == "edit" else "",
             "tracking_number": order.tracking_number if mode == "edit" else "",

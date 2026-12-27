@@ -31,14 +31,14 @@
     <tbody>
     {% for r in recap.channels %}
       <tr>
-        <td><a class="rowlink" href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}{% if jenis %}&jenis={{ jenis }}{% endif %}&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.label }}</a>{% if r.void_count %}<small>{{ r.void_count }} dibatalkan</small>{% endif %}</td>
+        <td><a class="rowlink" href="{% url 'merchant-sales-invoices' %}?asal={{ r.asal }}&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.label }}</a>{% if r.void_count %}<small>{{ r.void_count }} dibatalkan</small>{% endif %}</td>
         <td class="num">{{ r.count }}</td>
         <td class="num">{{ r.invoiced|amt }}</td>
         <td class="num">{% if r.tax %}{{ r.tax|amt }}{% else %}-{% endif %}</td>
         <td class="num">{% if r.credited %}({{ r.credited|amt }})<small>{{ r.credit_count }} nota</small>{% else %}-{% endif %}</td>
         <td class="num"><strong>{{ r.net|amt }}</strong></td>
         <td class="num">{{ r.share }}%</td>
-        <td class="num">{% if r.outstanding %}<a class="rowlink" href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}{% if jenis %}&jenis={{ jenis }}{% endif %}&inv=awaiting&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.outstanding|amt }}</a>{% else %}-{% endif %}</td>
+        <td class="num">{% if r.outstanding %}<a class="rowlink" href="{% url 'merchant-sales-invoices' %}?asal={{ r.asal }}&inv=awaiting&date_from={{ start|date:'Y-m-d' }}&date_to={{ end|date:'Y-m-d' }}">{{ r.outstanding|amt }}</a>{% else %}-{% endif %}</td>
         <td class="num {% if r.overdue %}neg{% endif %}">{% if r.overdue %}<strong>{{ r.overdue|amt }}</strong><small>{{ r.overdue_count }} invoice</small>{% else %}-{% endif %}</td>
         {% if recap.has_marketplace %}
         <td class="num">{% if r.fees %}{{ r.fees|amt }}{% else %}-{% endif %}</td>

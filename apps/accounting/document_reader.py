@@ -142,11 +142,6 @@ def split_pages(extension, data, pick=""):
     return [(buffer.getvalue(), "png")], info
 
 
-def pages_of(extension, data, pick=""):
-    """``[(bytes, kind)]``: the pages ``split_pages`` would send to the reader."""
-    return split_pages(extension, data, pick)[0]
-
-
 # ---------------------------------------------------------------- engine
 
 def _client():

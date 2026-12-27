@@ -61,7 +61,8 @@ class SalesOrderError(ValueError):
 @transaction.atomic
 def create_sales_order(store, *, lines, buyer_name, customer=None, issued_on=None, expected_on=None,
         company_name="", buyer_npwp="", phone="", address="", notes="", discount=0, shipping=0,
-        quote=None, actor=None):
+        quote=None, actor=None, via_link=False):
+    """``via_link``: the customer placed it on their order link; it waits (no stock held) for ``accept_order``."""
     try:
         lines = clean_lines(lines)
     except InvoiceError as error:
@@ -75,7 +76,8 @@ def create_sales_order(store, *, lines, buyer_name, customer=None, issued_on=Non
         issued_on=issued_on, expected_on=expected_on, buyer_name=(buyer_name or (customer.name if customer else "")
         or "Pelanggan")[:160], company_name=(company_name or "")[:160], buyer_npwp=(buyer_npwp or "")[:16],
         phone=(phone or "")[:30], address=address or "", notes=notes or "", discount=discount, shipping=shipping,
-        subtotal=subtotal, tax=tax, total=total, quote=quote, created_by=actor)
+        subtotal=subtotal, tax=tax, total=total, quote=quote, created_by=actor, via_link=via_link,
+        status=SalesOrder.STATUS_NEW if via_link else SalesOrder.STATUS_OPEN)
     for line in lines:
         product, variant = line["product"], line.get("variant")
         SalesOrderLine.objects.create(order=order, product=product, variant=variant, description=line["description"],
@@ -83,8 +85,20 @@ def create_sales_order(store, *, lines, buyer_name, customer=None, issued_on=Non
             discount=line["discount"], unit=line["unit"])
     if quote is not None and quote.status not in {Quote.STATUS_INVOICED}:
         Quote.objects.filter(pk=quote.pk).update(status=Quote.STATUS_ACCEPTED)
-    reserve(order, actor=actor)
+    reserve(order, actor=actor)      # nothing for an order that waits to be accepted
     return order
+
+
+@transaction.atomic
+def accept_order(order, *, actor=None):
+    """Take an order that came in through the customer's link: from here it is an ordinary open order. Returns the
+    units held for it; what the shelf cannot give stays a backorder."""
+    order = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if order.status != SalesOrder.STATUS_NEW:
+        raise SalesOrderError("Pesanan ini sudah diterima atau dibatalkan.")
+    order.status = SalesOrder.STATUS_OPEN
+    order.save(update_fields=["status"])
+    return reserve(order, actor=actor)
 
 
 # ── reservations ─────────────────────────────────────────────────────────────
@@ -196,7 +210,7 @@ def from_quote(quote, *, actor=None):
 
 def refresh_status(order):
     """Open, partly delivered, fully delivered: from the lines. Closed and cancelled stay."""
-    if order.status in {SalesOrder.STATUS_CLOSED, SalesOrder.STATUS_CANCELLED}:
+    if order.status in {SalesOrder.STATUS_CLOSED, SalesOrder.STATUS_CANCELLED, SalesOrder.STATUS_NEW}:
         return order.status
     lines = list(order.lines.all())
     delivered = sum(line.delivered_quantity for line in lines)
@@ -327,15 +341,6 @@ def cancel_delivery(delivery, *, actor=None):
 
 
 # ── the invoice from deliveries ──────────────────────────────────────────────
-
-def _share(amount, weights):
-    """Split ``amount`` over ``weights`` to the rupiah, the remainder on the largest."""
-    total = sum(weights, ZERO)
-    if not amount or not total:
-        return [ZERO] * len(weights)
-    parts = [(amount * w / total).quantize(Decimal(1), rounding=ROUND_HALF_UP) for w in weights]
-    parts[max(range(len(parts)), key=lambda i: weights[i])] += amount - sum(parts, ZERO)
-    return parts
 
 
 @transaction.atomic

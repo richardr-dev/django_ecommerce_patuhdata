@@ -19,7 +19,8 @@ DIMENSIONS = [("ukuran", "Ukuran"), ("warna", "Warna / varian"), ("produk", "Pro
 GRAINS = [("day", "Harian"), ("week", "Mingguan"), ("month", "Bulanan")]
 MEASURES = [("unit", "Unit terjual"), ("omzet", "Omzet")]
 PRESETS = [("7d", "7 hari"), ("30d", "30 hari"), ("90d", "90 hari"), ("month", "Bulan ini"),
-    ("lastmonth", "Bulan lalu"), ("12m", "12 bulan"), ("year", "Tahun ini")]
+    ("lastmonth", "Bulan lalu"), ("12m", "12 bulan"), ("year", "Tahun ini"),
+    ("lastyear", "Tahun lalu")]
 SORTS = [("laris", "Terlaris"), ("ukuran", "Urutan ukuran")]
 NO_SIZE, NO_COLOUR = "Tanpa ukuran", "Tanpa varian"
 MAX_DAYS = 92        # beyond this a daily trend becomes weekly (columns would be unreadable)

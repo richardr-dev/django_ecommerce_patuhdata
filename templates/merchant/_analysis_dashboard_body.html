@@ -1,12 +1,13 @@
 {% load icons books %}{% if request.headers.hx_request %}{% include "merchant/_dash_picks.html" with oob=1 %}{% include "merchant/_dash_state.html" with oob=1 %}{% endif %}{% with unit=a.measure %}
-{% if a.colour or a.size or a.product_name or a.province or a.attribute or a.variant_label %}<div class="dash-active">Disaring:
+{% if a.colour or a.size or a.product_name or a.province or a.city or a.attribute or a.variant_label %}<div class="dash-active">Disaring:
   {% if a.product_name %}<a href="#" class="dash-pill" data-set="produk" data-value="{{ a.product_id }}" title="Hapus saringan produk">Produk {{ a.product_name|truncatechars:40 }} ×</a>{% endif %}
   {% if a.colour %}<a href="#" class="dash-pill" data-set="warna" data-value="{{ a.colour }}" title="Hapus saringan warna">Warna {{ a.colour }} ×</a>{% endif %}
   {% if a.size %}<a href="#" class="dash-pill" data-set="ukuran" data-value="{{ a.size }}" title="Hapus saringan ukuran">Ukuran {{ a.size }} ×</a>{% endif %}
   {% if a.variant_label %}<a href="#" class="dash-pill" data-set="varian" data-value="{{ a.variant }}" title="Hapus saringan varian">Varian {{ a.variant_label }} ×</a>{% endif %}
   {% if a.attribute %}<a href="#" class="dash-pill" data-set="atribut" data-value="{{ a.attribute }}" title="Hapus saringan atribut">{{ a.attribute_label }} ×</a>{% endif %}
   {% if a.province %}<a href="#" class="dash-pill" data-set="provinsi" data-value="{{ a.province }}" title="Hapus saringan provinsi">Provinsi {{ a.province }} ×</a>{% endif %}
-  <a href="#" class="dash-clear" data-set="warna,ukuran,produk,provinsi,atribut,varian" data-value="{{ a.colour }}|{{ a.size }}|{{ a.product_id|default_if_none:'' }}|{{ a.province }}|{{ a.attribute }}|{{ a.variant|default_if_none:'' }}">Hapus semua</a>
+  {% if a.city %}<a href="#" class="dash-pill" data-set="kota" data-value="{{ a.city }}" title="Hapus saringan kota">Kota {{ a.city }} ×</a>{% endif %}
+  <a href="#" class="dash-clear" data-set="warna,ukuran,produk,provinsi,kota,atribut,varian" data-value="{{ a.colour }}|{{ a.size }}|{{ a.product_id|default_if_none:'' }}|{{ a.province }}|{{ a.city }}|{{ a.attribute }}|{{ a.variant|default_if_none:'' }}">Hapus semua</a>
 </div>{% endif %}
 
 {% if not a.first_sale %}<div class="tiles dash-tiles">
@@ -54,7 +55,7 @@
       <div class="sa-cols dash-cols" role="list" aria-label="Tren {{ a.grain_label|lower }}">
         {% for s in a.trend %}<div class="sa-col" tabindex="0" role="listitem" data-tip="{{ s.label }} · {{ s.units|floatformat:'0g' }} unit · {{ s.revenue|rp }} · laba {{ s.profit|rp }}" aria-label="{{ s.label }}: {{ s.units|floatformat:'0g' }} unit"><span style="height:{{ s.height|stringformat:'s' }}%"{% if not s.value %} class="is-zero"{% endif %}></span></div>{% endfor %}
       </div>
-      <div class="sa-ticks">{% for s in a.trend %}<span>{% if s.tick %}{{ s.label }}{% endif %}</span>{% endfor %}</div>
+      <div class="sa-ticks">{% for s in a.trend %}<span{% if s.alt %} class="is-alt"{% endif %}>{% if s.tick %}{{ s.label }}{% endif %}</span>{% endfor %}</div>
     </div>
   </section>
   {% include "merchant/_dash_bars.html" with dim="channel" title="Channel terlaris" b=a.breakdowns.channel set="channel" picked=channel %}
@@ -142,9 +143,10 @@
 </section>
 
 <section class="dash-sec" id="pelanggan"><div class="dash-section"><div><h2>Pelanggan</h2><p>Siapa yang paling banyak membeli, dari mana, dan siapa yang perlu disapa lagi.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-customers' %}">Segmen & retensi →</a></div></div>
-<div class="dash-tops dash-tops-3">
+<div class="dash-tops">
   {% include "merchant/_dash_bars.html" with dim="buyer" title="Pelanggan terbesar" b=a.breakdowns.buyer set="pelanggan" picked=pelanggan note="Siapa yang paling banyak membeli" %}
   {% include "merchant/_dash_bars.html" with dim="province" title="Provinsi pembeli" b=a.breakdowns.province set="provinsi" picked=a.province note="Dari alamat pesanan" %}
+  {% include "merchant/_dash_bars.html" with dim="city" title="Kota pembeli" b=a.breakdowns.city set="kota" picked=a.city note="Dari alamat pesanan" %}
   {% if x %}<section class="panel dash-top-card">
     <header><div><h2>Kelompok pelanggan</h2><p>{{ x.buyers.active }} aktif di periode ini, {{ x.buyers.new }} baru. Seluruh riwayat, bukan hanya periode ini.</p></div></header>
     {% if x.segments %}<ul class="dash-list dash-seg">{% for s in x.segments %}<li><a class="dash-row" href="{% url 'merchant-analysis-customers' %}?segmen={{ s.code }}" data-tip="{{ s.advice }}">

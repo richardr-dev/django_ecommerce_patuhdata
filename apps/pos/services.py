@@ -6,6 +6,7 @@ tender: cash into the register's own cash account, card and QRIS into Piutang ED
 transfer into the bank account named. What the drawer should hold is therefore simply the ledger
 balance of the register's cash account, and closing a shift compares that with the count."""
 import secrets
+from collections import defaultdict
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
@@ -25,6 +26,7 @@ from apps.accounting.ledger import (
 from apps.accounting.models import EXPENSE_CATEGORIES, CashTransaction, Expense
 from apps.catalog.models import PriceList
 from apps.orders.models import Order, OrderStatusEvent
+from apps.orders.wholesale import form_tiers, quantity_prices
 from apps.shops import customer_match, permissions
 from apps.shops.audit import log as audit_log
 from apps.shops.models import Customer
@@ -72,7 +74,7 @@ def settings_for(outlet):
 
 
 def update_settings(outlet, *, prices_include_tax, rounding_step, max_discount_pct, receipt_header="",
-        receipt_footer="", customer_prices=False, actor=None):
+        receipt_footer="", customer_prices=False, receipt_layout=None, actor=None):
     """How an outlet sells: PPN-inclusive shelf prices, cash rounding, the cashier's discount limit and
     the text on its receipts."""
     try:
@@ -87,6 +89,8 @@ def update_settings(outlet, *, prices_include_tax, rounding_step, max_discount_p
     config.prices_include_tax, config.rounding_step, config.max_discount_pct = bool(prices_include_tax), rounding_step, limit
     config.receipt_header, config.receipt_footer = (receipt_header or "").strip()[:200], (receipt_footer or "").strip()[:200]
     config.customer_prices = bool(customer_prices)
+    config.receipt_layout = outlet.store.print_layouts.filter(kind="receipt", pk=receipt_layout).first() \
+        if str(receipt_layout or "").isdigit() else None
     config.save()
     audit_log(outlet.store, actor, "pos.settings_changed", config, outlet=outlet.name, pembulatan=rounding_step,
         batas_diskon=limit, harga_termasuk_ppn=config.prices_include_tax,
@@ -458,7 +462,10 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
     outlet, today = register.outlet, timezone.localdate()
     paid = _shelf_paid(sale, item, quantity)
     price_list = sale_price_list(sale)
-    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}], price_list)
+    bought = defaultdict(int)          # a size swapped later keeps the harga grosir of the quantity on its receipt
+    for sold in invoice.items.all():
+        bought[sold.product_id] += int(sold.quantity)
+    cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity}], price_list, bought)
     original_price = _cart_price(sale, item)
     if product.pk == item.product_id and paid is not None and original_price == cart[0]["unit_price"]:
         # Another size of the same article at the same shelf price keeps the discount the buyer had on it: a size
@@ -466,7 +473,7 @@ def exchange_sale(sale, *, actor, item, quantity, replacement_code, condition="g
         carried = (cart[0]["qty"] * cart[0]["unit_price"] - paid).quantize(Decimal(1), ROUND_HALF_UP)
         if carried > 0:
             cart = _clean_cart(store, [{"product": product, "variant": variant, "qty": quantity,
-                "discount": carried}], price_list)
+                "discount": carried}], price_list, bought)
     figures = quote(store, outlet, cart)
     try:
         note = create_credit_note(invoice, lines=[{"item": item, "quantity": quantity,
@@ -559,19 +566,21 @@ def catalog(store, outlet):
         aliases.setdefault(("v", variant_id) if variant_id else ("p", product_id), []).append(alias)
     sized = ProductVariant.objects.filter(product=OuterRef("pk"), is_active=True)
     products = Product.objects.filter(store=store, is_active=True).annotate(sized=Exists(sized)).filter(
-        sized=False).select_related("category")
+        sized=False).select_related("category").prefetch_related("wholesale_prices")
     items = [{"id": product.id, "name": product.name, "variant": "", "sku": product.sku,
         "codes": [code for code in [product.barcode, *aliases.get(("p", product.id), [])] if code],
         "price": float(product.price), "category": product.category.name if product.category_id else "",
+        "pid": product.id, "tiers": form_tiers(product),
         "stock": here.get(product.id, 0) if product.id in tracked else None} for product in products]
     at_outlet = dict(VariantStock.objects.filter(warehouse=outlet).values_list("variant_id", "on_hand"))
     variants = ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True
-        ).select_related("product__category")
+        ).select_related("product__category").prefetch_related("product__wholesale_prices")
     for variant in variants:
         product = variant.product
         items.append({"id": f"v{variant.id}", "name": product.name, "variant": variant.name, "sku": variant.sku,
             "codes": [code for code in [variant.barcode, *aliases.get(("v", variant.id), [])] if code],
             "price": float(variant.effective_price), "category": product.category.name if product.category_id else "",
+            "pid": product.id, "tiers": form_tiers(product, variant),
             "stock": max(0, min(variant.available_stock, at_outlet.get(variant.id, 0)))})
     return sorted(items, key=lambda item: (item["name"].lower(), item["variant"].lower()))
 
@@ -616,10 +625,11 @@ def sale_price_list(sale):
     return PriceList.objects.filter(store=sale.store, pk=used).first() if used else None
 
 
-def _clean_cart(store, lines, price_list=None):
+def _clean_cart(store, lines, price_list=None, units=None):
     """Each line names a product without sizes, or one size (``variant``) of a product: a product that has
     sizes is never sold from itself, the register must name which size leaves the shelf. ``price_list`` replaces the
-    shelf price of the items it prices."""
+    shelf price of the items it prices; harga grosir lowers it by the quantity on the receipt (``units``: the quantity of
+    the receipt being exchanged)."""
     cart = []
     for line in lines:
         product, variant = line.get("product"), line.get("variant")
@@ -640,14 +650,17 @@ def _clean_cart(store, lines, price_list=None):
             raise PosError(f"Jumlah {name} harus bilangan bulat lebih dari nol.")
         own = list_price(price_list, product, variant)
         shelf = _money(own if own is not None else variant.effective_price if variant else product.price)
-        price = _money(line["unit_price"]) if line.get("unit_price") not in (None, "") else shelf
-        discount = _money(line.get("discount"))
-        if price < 0 or discount < 0 or discount > qty * price:
-            raise PosError(f"Harga atau diskon {name} tidak wajar.")
-        cart.append({"product": product, "variant": variant, "name": name, "shelf": shelf,
-            "sku": variant.sku if variant else product.sku, "qty": qty, "unit_price": price, "discount": discount})
+        cart.append({"product": product, "variant": variant, "name": name, "unit_price": shelf,
+            "sku": variant.sku if variant else product.sku, "qty": qty, "discount": _money(line.get("discount"))})
     if not cart:
         raise PosError("Keranjang masih kosong.")
+    quantity_prices(cart, lambda line: True, units)
+    for line, asked in zip(cart, lines, strict=True):
+        line["shelf"] = line["unit_price"]
+        if asked.get("unit_price") not in (None, ""):
+            line["unit_price"] = _money(asked["unit_price"])
+        if line["unit_price"] < 0 or line["discount"] < 0 or line["discount"] > line["qty"] * line["unit_price"]:
+            raise PosError(f"Harga atau diskon {line['name']} tidak wajar.")
     return cart
 
 

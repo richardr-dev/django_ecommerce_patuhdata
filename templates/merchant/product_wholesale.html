@@ -1,17 +1,10 @@
-{# Harga grosir: up to five quantity tiers, saved together with the product. #}
-<section class="variant-card wholesale-card" id="grosir">
-  <div class="card-heading">
-    <div>
-      <h2>Harga grosir</h2>
-      <p>Beri harga lebih murah untuk pembelian banyak, mis. beli 10 pcs atau lebih jadi Rp45.000 per pcs. Jumlah dihitung dari semua varian produk ini di satu pesanan. Varian dengan harga sendiri ikut turun dengan persentase yang sama. Tidak digabung dengan flash sale. Kosongkan bila tidak dipakai.</p>
+{# Harga grosir: up to five quantity prices, saved together with the product (orders/wholesale.py). #}{% load books %}
+<details class="panel pf-sec pf-fold pf-rail-fold" id="grosir"{% if form.wholesale_open %} open{% endif %}>
+  <summary><span><b>Harga grosir</b> <small>opsional</small></span><small>Lebih murah bila beli banyak: dipakai otomatis di invoice, penawaran, pesanan penjualan dan kasir.</small></summary>
+  <div class="pf-body pf-one">
+    <div class="pf-tiers">{% for quantity, price in form.wholesale_rows %}
+      <label><span>{{ quantity.label }}</span>{{ quantity }}</label><label><span>{{ price.label }}</span>{{ price }}</label>{% if quantity.errors or price.errors %}<p class="pf-err">{{ quantity.errors.0 }} {{ price.errors.0 }}</p>{% endif %}{% endfor %}
     </div>
+    <p class="pf-help">Contoh: mulai beli 12, harga 45.000. Semua ukuran produk ini dihitung bersama dalam satu invoice atau struk, dan ukuran yang harganya berbeda turun dengan persentase yang sama. Harga mitra tidak berubah.</p>
   </div>
-  <div class="wholesale-rows">
-    {% for quantity, price in form.wholesale_rows %}
-    <div class="wholesale-row">
-      <label>{{ quantity.label }}{{ quantity }}{{ quantity.errors }}</label>
-      <label>{{ price.label }} (Rp){{ price }}{{ price.errors }}</label>
-    </div>
-    {% endfor %}
-  </div>
-</section>
+</details>

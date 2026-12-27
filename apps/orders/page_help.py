@@ -8,7 +8,7 @@ from urllib.parse import quote
 PAGE_HELP = {
     "Beranda": ("Ringkasan hari ini: uang di kas & bank, piutang, utang, laba bulan ini, dan daftar Perlu tindakan.",
                 "Mulai dari Perlu tindakan: setiap baris membuka halaman yang menyelesaikannya."),
-    "Dasbor analisis": ("Penjualan semua channel dalam satu halaman: produk, varian, ukuran, pelanggan dan stok.",
+    "Analisis penjualan": ("Penjualan semua channel dalam satu halaman: produk, varian, ukuran, pelanggan dan stok.",
                         "Pilih periode dan saringan di atas; klik baris mana pun untuk melihat rinciannya."),
     "Ringkasan penjualan": ("Penjualan per channel dan per bulan, dengan uangnya sudah diterima atau belum.", ""),
     "Pesanan": ("Antrean pesanan yang dikemas dan dikirim sendiri (toko online, manual, kasir).",
@@ -74,6 +74,8 @@ PAGE_HELP = {
     "Staf & akses": ("Siapa saja yang bisa masuk dan apa perannya.",
                      "Undang staf, pilih peran, bila perlu batasi menu dan lokasinya."),
     "Tampilan invoice": ("Alamat, logo, warna dan catatan yang tercetak di invoice.", ""),
+    "Label & struk": ("Desain label barang, label pengiriman dan struk kasir, serta printer di perangkat ini.",
+                      "Buat desain, jadikan utama, sambungkan printer, lalu tes cetak."),
     "Paket langganan": ("Paket, masa aktif dan tagihan langganan Anda.", ""),
     "Ringkasan analisis": ("Satu kartu untuk setiap analisis, dengan prakiraan penjualan 4 minggu ke depan.",
         "Klik kartu untuk membuka rinciannya. Di sini juga ringkasan rutin lewat email diatur."),

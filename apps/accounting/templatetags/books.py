@@ -79,16 +79,6 @@ def split(value, sep=" "):
 
 
 @register.filter
-def acct(value):
-    """Accounting style for statements: a negative amount prints in parentheses, (Rp1.250.000)."""
-    number = _number(value)
-    if number is None:
-        return ""
-    shown = currency.current().format(abs(number))
-    return f"({shown})" if number < 0 else shown
-
-
-@register.filter
 def amt(value):
     """A statement figure the listed-company way: no currency symbol on the line (the heading says
     "Dinyatakan dalam Rupiah"), thousands separated, a negative in parentheses, zero as a dash."""

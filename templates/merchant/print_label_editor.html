@@ -1,0 +1,56 @@
+{% extends "merchant/base.html" %}{% load icons static %}
+{% block title %}Desain label produk{% endblock %}
+{% block content %}
+<div class="pg-head"><div><nav class="dp-crumb"><a href="{% url 'merchant-print-layouts' %}">Label &amp; struk</a> › Label produk</nav><h1>{% if layout.pk %}{{ layout.name }}{% else %}Desain label baru{% endif %}</h1>
+  <p>Geser bagian label ke tempatnya, tarik sudut kanan bawah untuk mengubah ukurannya. Contohnya memakai barang Anda sendiri.</p></div></div>
+<form method="post" id="le-form" data-unsaved>{% csrf_token %}<input type="hidden" name="options" id="le-options">
+<div class="pe-grid le">
+  <div>
+    <section class="panel"><header><div class="flex items-center gap-3"><span class="bb-bubble step">1</span><h2>Ukuran</h2></div></header><div class="dp-card-body">
+      <div class="field-row"><label class="field"><span>Nama desain</span><input name="name" maxlength="60" required value="{{ layout.name }}" placeholder="mis. Label rak 50 × 30"></label>
+      <label class="field"><span>Mulai dari ukuran siap pakai</span><select id="le-preset"><option value="">Pilih ukuran…</option>{% for key, row in presets.items %}<option value="{{ key }}">{{ row.0 }}</option>{% endfor %}</select></label></div>
+      <div class="le-size"><label class="field"><span>Lebar (mm)</span><input data-size="w" inputmode="decimal"></label><label class="field"><span>Tinggi (mm)</span><input data-size="h" inputmode="decimal"></label><label class="field"><span>Berjajar</span><input data-size="cols" inputmode="numeric"></label><label class="field"><span>Jarak (mm)</span><input data-size="gap" inputmode="decimal"></label>
+      <label class="field"><span>Kertas</span><select data-size="sheet"><option value="roll">Rol thermal</option><option value="a4">Lembar A4</option></select></label></div>
+    </div></section>
+    <section class="panel"><header><div class="flex items-center gap-3"><span class="bb-bubble step">2</span><div><h2>Susun label</h2><p id="le-hint">Klik satu bagian untuk mengaturnya.</p></div></div>
+      <div class="flex flex-wrap gap-2"><button type="button" class="btn btn-sm" id="le-undo" disabled>Urungkan</button><button type="button" class="btn btn-sm" id="le-tidy">Rapikan otomatis</button></div></header>
+      <div class="le-stage" id="le-stage"><div id="le-fit"><div class="lbl" id="le-label"></div></div></div>
+      <div class="le-tools"><label class="sr-only" for="le-sample">Contoh barang</label><select id="le-sample"></select>
+        <label class="sr-only" for="le-add">Tambah bagian</label><select id="le-add"><option value="">+ Tambah bagian…</option>{% for key, name in elements.items %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></div>
+      <div id="le-warn" class="notice" role="status" hidden></div>
+    </section>
+  </div>
+  <aside class="pe-side">
+    <section class="panel"><header><h2 id="le-title">Bagian label</h2></header>
+      <div id="le-list" class="le-list"></div>
+      <div id="le-props" class="dp-card-body" hidden>
+        <label class="field" id="le-text-wrap"><span>Teks</span><textarea id="le-text" rows="2" maxlength="120"></textarea></label>
+        <div id="le-font"><div class="field-row"><label class="field"><span>Ukuran huruf (pt)</span><input data-prop="size" type="number" min="4" max="60" step="0.5"></label>
+          <label class="field"><span>Rata</span><select data-prop="align"><option value="left">Kiri</option><option value="center">Tengah</option><option value="right">Kanan</option></select></label></div>
+          <label class="pe-default"><input type="checkbox" data-prop="bold"> Huruf tebal</label></div>
+        <div class="le-size four"><label class="field"><span>Kiri</span><input data-prop="x" type="number" step="0.5"></label><label class="field"><span>Atas</span><input data-prop="y" type="number" step="0.5"></label><label class="field"><span>Lebar</span><input data-prop="w" type="number" step="0.5" min="1"></label><label class="field"><span>Tinggi</span><input data-prop="h" type="number" step="0.5" min="1"></label></div>
+        <p class="dp-help">Dalam mm. Tombol panah menggeser 0,5 mm; Delete menghapus.</p>
+        <button type="button" class="btn btn-sm" id="le-remove">Hapus bagian ini</button>
+      </div>
+    </section>
+    <label class="pe-default"><input type="checkbox" name="is_default" value="1"{% if layout.is_default or is_first %} checked{% endif %}> Jadikan desain utama</label>
+    <div class="flex gap-2"><button class="btn-primary">{% icon "check" %} Simpan desain</button><a class="btn" href="{% url 'merchant-print-layouts' %}">Batal</a></div>
+  </aside>
+</div></form>
+{% include "merchant/_print_editor_css.html" %}
+<link rel="stylesheet" href="{% static 'css/print-label.css' %}">
+<style>
+.pe-grid.le{grid-template-columns:minmax(0,1fr) 340px}.le-size{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:12px}.le-size.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.le-stage{background:#f2f4f7;padding:22px;overflow:hidden;display:grid;place-items:center;min-height:260px;touch-action:none}
+#le-fit{position:relative}#le-label{transform-origin:0 0;box-shadow:0 0 0 .3px #9fbfd6,0 2px 8px rgba(1,36,65,.12);overflow:visible}
+#le-label .lbl-p{cursor:move;outline:.25mm dashed transparent;touch-action:none;user-select:none;-webkit-user-select:none}#le-label .lbl-p:hover{outline-color:#9fbfd6}#le-label .lbl-p.on{outline:.35mm solid #0b6fb8}
+#le-grip{position:absolute;width:2.4mm;height:2.4mm;margin:-1.2mm 0 0 -1.2mm;background:#0b6fb8;border:.3mm solid #fff;border-radius:50%;cursor:nwse-resize;touch-action:none;z-index:3}
+#le-grip::after{content:"";position:absolute;inset:-2mm}
+.le-tools{display:flex;flex-wrap:wrap;gap:10px;padding:12px 18px;border-top:1px solid #d6e6f0}.le-tools select{flex:1 1 180px;min-width:0}#le-warn{margin:0 18px 14px}
+.le-list{display:flex;flex-wrap:wrap;gap:6px;padding:14px 18px}.le-list button{border:1px solid #d6e6f0;border-radius:8px;background:#fff;padding:6px 10px;font-size:12.5px;font-weight:600;color:#012441}.le-list button.on{background:#0b6fb8;color:#fff;border-color:#0b6fb8}
+#le-props{display:grid;gap:12px;padding-top:0}#le-props[hidden]{display:none}
+@media (max-width:1100px){.pe-grid.le{grid-template-columns:minmax(0,1fr)}}@media (max-width:640px){.le-size{grid-template-columns:1fr 1fr}.le-stage{padding:14px}}
+</style>
+{{ setup|json_script:"le-setup" }}
+<script src="{% static 'js/print-label.js' %}"></script><script src="{% static 'js/print-editor.js' %}"></script>
+{% endblock %}

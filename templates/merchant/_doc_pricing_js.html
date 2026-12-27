@@ -1,12 +1,25 @@
 {{ price_lists|json_script:"doc-price-lists" }}
 <script>
 /* Quote, recurring invoice and sales order lines: a price the form fills follows the chosen customer's price list
-   (the list's own price, else retail less its discount, rounded half up: tax/pricing.py list_price); a price typed by
-   hand is kept. */
+   (the list's own price, else retail less its discount, rounded half up: tax/pricing.py list_price), or the product's
+   harga grosir for the quantity on this document when that is lower (orders/wholesale.py); a price typed by hand is kept. */
 window.pdDocPricing = function (rows, cust) {
   var lists = JSON.parse(document.getElementById("doc-price-lists").textContent || "{}");
   function listId() { var o = cust && cust.selectedOptions[0]; return o && o.value ? (o.dataset.list || "") : ""; }
+  function units(pid) {     // all sizes of one product count together
+    var n = 0;
+    rows.querySelectorAll("tr").forEach(function (tr) {
+      var opt = tr.querySelector("select[name='product[]']").selectedOptions[0];
+      if (opt && opt.value && opt.dataset.pid === pid) n += parseInt(tr.querySelector("[data-qty]").value || "1", 10) || 0;
+    });
+    return n;
+  }
   function priceOf(opt) {
+    var price = listPrice(opt), tiers = JSON.parse(opt.dataset.tiers || "[]"), n = tiers.length ? units(opt.dataset.pid) : 0;
+    tiers.forEach(function (t) { if (n >= t[0]) price = Math.min(price, t[1]); });
+    return price;
+  }
+  function listPrice(opt) {
     var base = parseInt(opt.dataset.price || "0", 10) || 0, id = listId();
     if (!id) return base;
     var own = JSON.parse(opt.dataset.lists || "{}");
@@ -15,13 +28,22 @@ window.pdDocPricing = function (rows, cust) {
     if (!off) return base;
     return Math.floor((2 * base * (10000 - off) + 10000) / 20000);   // half up, in whole rupiah
   }
-  function fill(tr) {
+  function show(value) { return window.pdMoney ? Math.round(value).toLocaleString("id-ID") : String(value); }
+  function fill(tr) { set(tr); reprice(); }
+  function reprice() { rows.querySelectorAll("tr").forEach(function (tr) { if (tr.querySelector("input[data-price]").dataset.auto === "1") set(tr); }); }
+  function set(tr) {
     var sel = tr.querySelector("select[name='product[]']"), box = tr.querySelector("input[data-price]");
     var opt = sel && sel.selectedOptions[0];
     if (!opt || !opt.value) return;
-    if (!box.value || box.dataset.auto === "1") { box.value = String(priceOf(opt)); box.dataset.auto = "1"; }
+    if (!box.value || box.dataset.auto === "1") { box.value = show(priceOf(opt)); box.dataset.auto = "1"; }
   }
-  rows.addEventListener("input", function (e) { if (e.target.matches("[data-price]")) delete e.target.dataset.auto; });
+  rows.addEventListener("input", function (e) {
+    if (e.target.matches("[data-price]")) delete e.target.dataset.auto;
+    if (e.target.matches("[data-qty]")) reprice();     // before the form's own listener adds up the totals
+  });
+  rows.addEventListener("click", function (e) {        // a row taken away counts no more
+    if (e.target.matches("[data-remove]")) setTimeout(function () { reprice(); rows.dispatchEvent(new Event("input", {bubbles: true})); }, 0);
+  });
   if (cust) cust.addEventListener("change", function () {
     rows.querySelectorAll("tr").forEach(function (tr) {
       var box = tr.querySelector("input[data-price]");

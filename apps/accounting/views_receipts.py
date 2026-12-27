@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import sites
+from apps.shops import listing, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.permissions import roles
@@ -39,9 +39,9 @@ def merchant_goods_receipts(request):
     rows = sites.scope(GoodsReceipt.objects.filter(store=store), request.user, store).select_related("supplier").prefetch_related("lines")
     if show == "waiting":
         rows = rows.filter(bill__isnull=True)
-    rows = list(rows[:300])
+    rows, lf = listing.narrow(request, rows, day="received_on", search=("number", "supplier__name", "notes"), keep=("show",))
     waiting = receipts.unbilled(store).prefetch_related("lines")
-    return render(request, "merchant/goods_receipts.html", _merchant_context(request, store, rows=rows, show=show,
+    return render(request, "merchant/goods_receipts.html", _merchant_context(request, store, page=listing.page(request, rows), lf=lf, show=show,
         waiting_count=len(waiting), waiting_value=sum((r.value for r in waiting), Decimal(0)),
         can_receive=True))
 

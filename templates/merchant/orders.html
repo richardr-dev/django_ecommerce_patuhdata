@@ -13,15 +13,14 @@
   <div class="tile {% if kpi.to_check %}warn{% endif %}"><span class="bb-bubble {% if kpi.to_check %}warn{% endif %}">{% icon "clock" %}</span><small>Perlu dicek pembayarannya</small><strong>{{ kpi.to_check }}</strong><span class="sub">menunggu pembayaran / transfer</span></div>
   <div class="tile"><span class="bb-bubble">{% icon "truck" %}</span><small>Perlu dikemas &amp; dikirim</small><strong>{{ kpi.to_ship }}</strong><span class="sub">sudah dibayar, belum sampai</span></div>
 </div>
-<form id="ord-filter" method="get" class="ord-filter bb-card"
+<form id="ord-filter" method="get" class="bb-filter fx" data-fold="pesanan"
   hx-get="{% url 'merchant-orders' %}" hx-target="#ord-list" hx-push-url="true" hx-swap="innerHTML" hx-sync="this:replace"
   hx-trigger="input changed delay:350ms from:#ord-q, change">
   <input type="hidden" name="tab" value="{{ tab }}">{% if show_archive %}<input type="hidden" name="arsip" value="1">{% endif %}
-  <div class="ord-row">
-    <label class="ord-search"><span class="ord-ico">{% icon "search" %}</span><input id="ord-q" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Cari nama, no. HP, resi, produk / SKU, atau #pesanan…" aria-label="Cari pesanan"></label>
-    {% if outlets %}<label class="ord-select"><span class="ord-ico">{% icon "store" %}</span><select name="outlet" aria-label="Outlet"><option value="">Semua outlet</option>{% for outlet in outlets %}<option value="{{ outlet.id }}"{% if request.GET.outlet == outlet.id|stringformat:'s' %} selected{% endif %}>{{ outlet.name }}</option>{% endfor %}</select></label>{% endif %}
-    <label class="ord-select"><span class="ord-ico">{% icon "box" %}</span><select name="order_type" aria-label="Tipe pesanan"><option value="">Semua tipe</option>{% for code, label in order_types %}<option value="{{ code }}"{% if order_type_filter == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    <label class="ord-select"><span class="ord-ico">{% icon "swap" %}</span><select name="sort" aria-label="Urutkan">{% for code, label in sorts %}<option value="{{ code }}"{% if sort == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <div class="fx-row">
+    <label class="fx-find"><span class="sr-only">Cari pesanan</span><input id="ord-q" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Nama, no. HP, resi, produk, SKU, atau #pesanan"></label>
+    <label class="fx-when"><span class="sr-only">Periode</span><select name="range"><option value="">Semua tanggal</option>{% for code, label in presets %}<option value="{{ code }}"{% if range_preset == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% include "merchant/_fold_button.html" with label="Channel & filter lain" %}
     <details class="ord-more-menu ord-cols" data-no-row><summary class="btn" data-no-loading>{% icon "sliders" %} Kolom</summary><div class="ord-menu-panel">
       <label><input type="checkbox" data-col-toggle="tanggal" checked> Tanggal</label>
       <label><input type="checkbox" data-col-toggle="channel" checked> Channel</label>
@@ -29,16 +28,16 @@
       <label><input type="checkbox" data-col-toggle="kirim" checked> Kurir / resi</label>
     </div></details>
   </div>
-  <div class="ord-row ord-chips">
-    <div class="ord-group" role="radiogroup" aria-label="Periode">
-      <span class="ord-label">{% icon "calendar" %}Periode</span>
-      <label class="chip"><input type="radio" name="range" value=""{% if not range_preset %} checked{% endif %}><span>Semua tanggal</span></label>
-      {% for code, label in presets %}<label class="chip"><input type="radio" name="range" value="{{ code }}"{% if range_preset == code %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
-      <span class="ord-dates">atau <input type="date" name="date_from" value="{{ date_from }}" aria-label="Dari tanggal">–<input type="date" name="date_to" value="{{ date_to }}" aria-label="Sampai tanggal"></span>
+  <div class="fx-panel" data-fold-panel hidden>
+    <div class="fx-picks" role="group" aria-label="Channel"><span class="fx-label">Channel</span>
+      <label class="chip"><input type="checkbox" data-channel-all data-fold-skip{% if not channel_selected %} checked{% endif %}><span>Semua</span></label>{% for code, label in channels %}<label class="chip"><input type="checkbox" name="channel" value="{{ code }}"{% if code in channel_selected %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
     </div>
-    <div class="ord-group" role="group" aria-label="Channel">
-      <span class="ord-label">{% icon "link" %}Channel</span>
-      <label class="chip"><input type="checkbox" data-channel-all{% if not channel_selected %} checked{% endif %}><span>Semua</span></label>{% for code, label in channels %}<label class="chip"><input type="checkbox" name="channel" value="{{ code }}"{% if code in channel_selected %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    <div class="fx-fields">
+      <label>Dari tanggal<input type="date" name="date_from" value="{{ date_from }}"></label>
+      <label>Sampai tanggal<input type="date" name="date_to" value="{{ date_to }}"></label>
+      {% if outlets %}<label>Outlet<select name="outlet"><option value="">Semua outlet</option>{% for outlet in outlets %}<option value="{{ outlet.id }}"{% if request.GET.outlet == outlet.id|stringformat:'s' %} selected{% endif %}>{{ outlet.name }}</option>{% endfor %}</select></label>{% endif %}
+      <label>Tipe pesanan<select name="order_type"><option value="">Semua tipe</option>{% for code, label in order_types %}<option value="{{ code }}"{% if order_type_filter == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Urutkan<select name="sort">{% for code, label in sorts %}<option value="{{ code }}"{% if sort == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     </div>
   </div>
 </form>

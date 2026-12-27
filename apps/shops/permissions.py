@@ -85,6 +85,7 @@ MATRIX = {
     "reports.view": ("Laporan", "Melihat laporan penjualan dan margin", {"admin", "manager", "finance", "ops", "viewer", "bookkeeper", "ar_staff", "ap_staff", "tax_staff"}),
     "analysis.digest": ("Laporan", "Mengatur ringkasan analisis mingguan lewat email", {"admin", "manager"}),
     "recap.view": ("Laporan", "Melihat rekap pengiriman", {"admin", "manager", "ops", "warehouse", "customer_service", "viewer"}),
+    "print.layouts": ("Pengaturan", "Mengatur desain label dan struk", {"admin", "manager", "ops"}),
     "settings.manage": ("Pengaturan", "Mengubah pengaturan toko dan pengiriman", {"admin", "manager"}),
     "billing.manage": ("Pengaturan", "Mengelola langganan dan tagihan platform", {"admin", "finance"}),
     "staff.manage": ("Pengaturan", "Mengundang staf dan mengubah peran", {"admin"}),

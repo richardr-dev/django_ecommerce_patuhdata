@@ -20,12 +20,12 @@ GROUPS = {"order": "Pesanan", "refund": "Refund", "payment": "Pembayaran", "prod
     "budget": "Keuangan", "approval": "Persetujuan", "journal": "Pembukuan", "year": "Pembukuan", "report": "Laporan",
     "export": "Laporan", "analysis": "Laporan", "data": "Laporan", "intercompany": "Pembukuan", "group": "Pembukuan",
     "compliance": "Pajak", "invoice": "Penjualan", "invoice_rules": "Penjualan",
-    "credit_note": "Penjualan", "quote": "Penjualan", "return": "Penjualan", "receipts": "Penjualan",
+    "credit_note": "Penjualan", "sales_order": "Penjualan", "quote": "Penjualan", "return": "Penjualan", "receipts": "Penjualan",
     "price_list": "Penjualan", "salesperson": "Penjualan", "credit_hold": "Penjualan", "customer": "Pelanggan",
     "customers": "Pelanggan", "bill": "Pembelian", "bills": "Pembelian", "suppliers": "Pembelian",
     "supplier_advance": "Pembelian", "debit_note": "Pembelian", "document": "Pembelian", "payroll": "Penggajian",
     "employee": "Penggajian", "pos": "Kasir", "settlement": "Mitra", "api_key": "API", "api_access": "API",
-    "integration": "Integrasi", "platform_payout": "Pencairan dana", "reseller": "Partner", "system": "Sistem"}
+    "integration": "Integrasi", "print_layout": "Label & struk", "platform_payout": "Pencairan dana", "reseller": "Partner", "system": "Sistem"}
 VERBS = {"created": "membuat", "updated": "mengubah", "invited": "mengundang", "removed": "menghapus",
     "deleted": "menghapus", "changed": "mengubah", "saved": "menyimpan", "voided": "membatalkan", "posted": "membukukan",
     "paid": "mencatat pembayaran", "sent": "mengirim", "settled": "menyelesaikan", "unsettled": "membatalkan penyelesaian",
@@ -44,6 +44,7 @@ VERBS = {"created": "membuat", "updated": "mengubah", "invited": "mengundang", "
     "template_applied": "menerapkan template", "tracking_updated_store": "mengubah pelacakan",
     "currency_changed": "mengubah mata uang", "installed": "memasang perusahaan", "demo_built": "membuat perusahaan demo",
     "practice_opened": "membuka perusahaan latihan", "selling_ways_set": "memilih cara berjualan",
+    "order_link_opened": "membuka tautan pesan", "order_link_closed": "menutup tautan pesan",
     "quick_defaults_created": "membuat pengaturan awal", "edited_by_partner": "diubah oleh partner",
     "access_opened": "membuka akses", "access_closed": "menutup akses", "reseller_set": "mengatur partner",
     "credits_added": "menambah kredit baca dokumen", "low_notice": "memberi tahu kredit hampir habis",

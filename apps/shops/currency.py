@@ -46,7 +46,6 @@ CURRENCIES = {
 DEFAULT = "IDR"
 # Currencies a company may choose today. USD and EUR follow once rates and foreign documents exist.
 ENABLED = frozenset({"IDR"})
-CHOICES = [(code, currency.label) for code, currency in CURRENCIES.items()]
 
 _active = ContextVar("book_currency", default=DEFAULT)
 

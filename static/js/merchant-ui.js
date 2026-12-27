@@ -413,6 +413,42 @@
     showTile(tile, "");
   });
 
-  function ready() { wireRupiah(document); wireToasts(); ensureDialog(); rememberVisit(); }
+  /* Folded filters: form[data-fold] with a [data-fold-toggle] button and a [data-fold-panel]. Open or closed is kept
+     per list on this device; the badge counts what is set inside, so a folded filter is never a hidden one. */
+  function foldCount(form) {
+    var badge = form.querySelector("[data-fold-count]"), n = 0, first = {};
+    if (!badge) return;
+    form.querySelectorAll("[data-fold-panel] :is(input, select)").forEach(function (el) {
+      var isFirst = !first[el.name]; first[el.name] = true;
+      if (el.type === "hidden" || el.closest("[data-fold-skip]") || el.closest("[hidden]:not([data-fold-panel])")) return;
+      if (el.tagName === "SELECT") n += el.selectedIndex > 0;
+      else if (el.type === "radio") n += el.checked && !isFirst;
+      else if (el.type === "checkbox") n += el.checked;
+      else n += !!el.value;
+    });
+    badge.textContent = n; badge.hidden = !n;
+  }
+  function wireFolds() {
+    document.querySelectorAll("form[data-fold]").forEach(function (form) {
+      var panel = form.querySelector("[data-fold-panel]"), button = form.querySelector("[data-fold-toggle]"), key = "pd-fold-" + form.dataset.fold;
+      if (!panel || !button) return;
+      foldCount(form);
+      if (form.dataset.folds) return;
+      form.dataset.folds = "1";
+      var open = false;
+      try { open = window.localStorage.getItem(key) === "1"; } catch (e) { /* private mode */ }
+      function show() { panel.hidden = !open; button.setAttribute("aria-expanded", String(open)); }
+      button.addEventListener("click", function () {
+        open = !open; show();
+        try { window.localStorage.setItem(key, open ? "1" : "0"); } catch (e) { /* private mode */ }
+      });
+      form.addEventListener("change", function () { setTimeout(function () { foldCount(form); }, 0); });
+      show();
+    });
+  }
+  document.addEventListener("pd:page", wireFolds);
+  document.addEventListener("htmx:afterSettle", wireFolds);
+
+  function ready() { wireFolds(); wireRupiah(document); wireToasts(); ensureDialog(); rememberVisit(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
 })();

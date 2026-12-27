@@ -7,17 +7,15 @@
 <div class="tiles">
   <div class="tile accent"><small>Sisa uang muka</small><strong>{{ open_total|rp }}</strong><span>{{ open_count }} uang muka · {{ open_suppliers }} supplier</span></div>
 </div>
-<section class="panel">
-  <form method="get" class="bb-filter"><div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
-    {% for code, label in filters %}<label><input class="peer sr-only" type="radio" name="status" value="{{ code }}"{% if status == code %} checked{% endif %} onchange="this.form.submit()"><span class="bb-chip">{{ label }}</span></label>{% endfor %}
-  </div></div></div>{% if supplier_id %}<input type="hidden" name="supplier" value="{{ supplier_id }}">{% endif %}</form>
+{% include "merchant/_list_filter.html" with find="Nomor, supplier, pesanan" %}
+<div id="list"><section class="panel">
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Supplier</th><th>Tanggal</th><th>Pesanan</th><th class="num">Dibayar</th><th class="num">Terpakai</th><th class="num">Dikembalikan</th><th class="num">Sisa</th></tr></thead><tbody>
-  {% for a in rows %}<tr><td><a class="rowlink" href="{% url 'merchant-supplier-advance' a.pk %}"><b>{{ a.number }}</b></a>{% if a.is_void %} <span class="pill pill-void">Dibatalkan</span>{% elif a.remaining <= 0 %} <span class="pill pill-paid">Habis</span>{% endif %}{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
+  {% for a in page %}<tr><td><a class="rowlink" href="{% url 'merchant-supplier-advance' a.pk %}"><b>{{ a.number }}</b></a>{% if a.is_void %} <span class="pill pill-void">Dibatalkan</span>{% elif a.remaining <= 0 %} <span class="pill pill-paid">Habis</span>{% endif %}{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
     <td>{{ a.supplier.name }}</td><td>{{ a.paid_on|date:"d M Y" }}</td><td>{% if a.purchase_order %}<a href="{% url 'merchant-purchase-order' a.purchase_order_id %}" data-no-row>{{ a.purchase_order.number }}</a>{% else %}-{% endif %}</td>
     <td class="num">{{ a.amount|rp }}</td><td class="num">{{ a.used|rp }}</td><td class="num">{{ a.refunded|rp }}</td><td class="num"><b>{{ a.remaining|rp }}</b></td></tr>
-  {% empty %}<tr><td colspan="8" class="!py-10 text-center text-slate-400">Belum ada uang muka pembelian.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="8" class="!py-10 text-center text-slate-400">{% if lf.active %}Tidak ada yang cocok dengan filter ini.{% else %}Belum ada uang muka pembelian.{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
-</section>
+  {% include "merchant/_list_pager.html" with what="uang muka" %}</section></div>
 {% if can_edit %}
 <dialog id="adv-dialog" class="pd-dialog" aria-labelledby="adv-title"><form method="post">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <header><h2 id="adv-title">Bayar uang muka ke supplier</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>

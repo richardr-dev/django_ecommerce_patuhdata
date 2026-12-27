@@ -1,0 +1,4 @@
+{% load books %}{# One clickable ranked list: rows=…, set="provinsi,kota", tail="|" (what a click clears), picked=… #}
+<ol class="ob-list">{% for r in rows|slice:":8" %}<li><button type="button" data-set="{{ set }}" data-value="{{ r.key }}{{ tail }}" aria-pressed="{% if picked|stringformat:'s' == r.key|stringformat:'s' %}true{% else %}false{% endif %}" data-tip="{{ r.label }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }}">
+  <span class="ob-name">{{ r.label }}</span><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% else %}{{ r.value|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small>
+  <i class="ob-track" aria-hidden="true"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></i></button></li>{% endfor %}</ol>

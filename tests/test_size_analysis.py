@@ -149,7 +149,7 @@ class VariantDashboardTests(SizeAnalysisTests):
         self.client.force_login(self.owner)
         url = reverse("merchant-analysis-dashboard")
         page = self.client.get(url + "?range=30d").content.decode()
-        for text in ("Dasbor analisis", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-detail="varian"'):
+        for text in ("Analisis penjualan", "Matriks warna", "Varian terlaris", "SPT-H-41", 'data-detail="varian"'):
             self.assertIn(text, page)
         partial = self.client.get(url + "?range=30d&ukuran=42", HTTP_HX_REQUEST="true").content.decode()
         self.assertNotIn("<html", partial)
@@ -237,7 +237,7 @@ class VariantDashboardTests(SizeAnalysisTests):
             self.assertIn(text, page)
         self.assertNotIn('class="sa-tabs"', page)                  # one page: no tab strip on the Dasbor
         detail = self.client.get(reverse("merchant-analysis-customers")).content.decode()
-        self.assertIn("Kembali ke Dasbor analisis", detail)
+        self.assertIn("Kembali ke Analisis penjualan", detail)
         long_name = "Sepatu Lari Ringan dengan Sol Empuk untuk Jalan Jauh Setiap Hari"
         self.sepatu.name = long_name
         self.sepatu.save(update_fields=["name"])

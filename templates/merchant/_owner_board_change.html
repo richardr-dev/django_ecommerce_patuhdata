@@ -1,0 +1,1 @@
+<span>{% if change is None %}Belum ada pembanding{% elif change >= 0 %}<b class="sa-up">▲ {{ change|floatformat:"0" }}%</b> dari sebelumnya{% else %}<b class="sa-down">▼ {{ change|floatformat:"0"|cut:"-" }}%</b> dari sebelumnya{% endif %}</span>

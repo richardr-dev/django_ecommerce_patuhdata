@@ -410,6 +410,13 @@ Detailed notes: invoices, returns, exchanges, credit limits, quotes, sales order
   tertagih 6970, and credits Piutang usaha. Above the store's threshold it is an approval of kind `invoice_writeoff`. PPN on
   the written-off sale is not recovered. Control `invoice_open_balance` names each invoice whose Piutang in the books differs
   from its open balance (the `receivable` control only compares totals).
+- **Harga grosir (quantity prices)** (`catalog.WholesalePrice`; `orders/wholesale.py`: `form_tiers`, `quantity_prices`;
+  2026-12-27): a goods line whose price was not typed pays the lower of its normal price (customer list or catalog)
+  and the tier its quantity reaches. All sizes of one product on the document are counted together, a dus counts its
+  pieces, and a size with its own price drops by the same percentage. A mitra price and a typed price never change,
+  but their units still count. Used by the invoice, quote, sales order and recurring forms, the invoice Excel (empty
+  price) and the cashier. The server prices again; the script on screen only shows it. Marketplace orders keep the
+  marketplace's price. Tests: `tests/test_quantity_prices.py`.
 - **Price lists and payment terms** (`catalog.PriceList`/`PriceListItem`, `Customer.price_list`,
   `Customer.payment_terms_days`; service `tax/pricing.py`; pages Penjualan › Daftar harga): a customer's list prices
   the invoice form's lines in the browser (`_catalog` sends `lists` per product, `price_lists` the discounts; the
@@ -431,6 +438,16 @@ Detailed notes: invoices, returns, exchanges, credit limits, quotes, sales order
 - **Proforma** (`merchant-quote-proforma`, `tax/proforma.html`): printed from a quote, numbered `PRO-<quote>`,
   says it is neither a faktur pajak nor a receipt, shows the bank accounts. Books nothing. Surat jalan prints from
   an invoice (`merchant-delivery-note`); a goods-issue document of its own is still missing (architecture item 2).
+- **Tautan pesan** (2026-12-27; `tax/order_link.py`, `order_link_views.py`, public `/p/<token>/`, `tax/order_link*.html`;
+  `Customer.order_token` `shops/0056`, `SalesOrder.via_link` and status `new` `tax/0041`; `tests/test_order_link.py`): a
+  wholesale customer (reseller, shop) orders on their own secret page. Card "Tautan pesan" on the customer's page makes,
+  replaces and closes the link (`sales.edit`, and the plan must include sales orders). Resellers **buy** the goods: prices
+  are the customer's price list or retail, and harga grosir; mitra prices and consignment are not used. The page says
+  Tersedia / Menunggu stok, never a count. Choose → check → send; all prices are worked out on the server and `seen` (the
+  total shown) must still be right. The order arrives as "Menunggu diterima": books nothing, holds no stock, cannot be
+  delivered. "Terima pesanan" (`accept_order`) makes it an ordinary open order and holds what the shelf has, the rest is
+  backorder; "Tolak" cancels it. More than the stock may be ordered. At most 5 waiting orders per customer. Beranda
+  lists waiting orders. No message is sent to the company or the customer yet.
 - **Sales order → surat jalan → invoice** (`tax/sales_orders.py`, `SalesOrder`/`Delivery`; pages Penjualan › Pesanan
   penjualan and Surat jalan): an order books nothing (goods only; services are invoiced directly) and **reserves** the
   free stock it promised (`reserve`, `SalesOrderReservation`, 2026-11-23, `tests/test_sales_order_reservation.py`): a

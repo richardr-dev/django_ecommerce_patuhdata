@@ -424,7 +424,14 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   per channel (`invoice_recap(jenis=)`, kept by `_period_bar.html keep_jenis` and the CSV), Laporan semua channel
   (`sales_report(jenis=)`) and Analitik penjualan (`apply_filters` + `_margin(jenis)`); shown once the company has a
   mitra sale (`report_views._has_mitra`).
-  **On Invoice penjualan the rows are always there** (2026-12-15, user: "the user wanted to see the channel, mitra with
+  **Invoice penjualan has one table of boxes instead** (2026-12-27, user: "mitra shopee, mitra tokped, own shopee, own tokped";
+  "semi-traditional, show all the data"): rows Toko sendiri / Mitra, a column per marketplace, param `asal` (`mitra:shopee`,
+  `sendiri`, several = or; `invoice_filters.origins`, `origin_table`), each number counted within every other filter. Old links with
+  `channel` / `jenis` tick the same boxes. A mitra's sale always has channel `abshop`; since that day `Order.ab_shop_source` keeps
+  the marketplace chosen on the form or named in the sheet ("Shopee ABShop"). Older mitra sales have none and count under
+  Langsung. `Order.sold_on` is the name to show. The list has a total line (`grand`) over all pages, without drafts and voids.
+  **Rekap per channel** splits the same way: `invoice_filters.place` gives `shopee` or `mitra:shopee`, a row each ("Mitra · Shopee").
+  Before that, the rows (2026-12-15, user: "the user wanted to see the channel, mitra with
   the channel"; `test_the_list_always_offers_channel_and_mitra_and_hides_the_rare_shortcuts`): Channel lists Shopee,
   TikTok Shop, Tokopedia, Manual and the company's channels even at 0; Penjualan and Mitra show once the company has
   any mitra, each mitra counted within the chosen channels. The shortcut row keeps Banyak invoice, Draft, Impor Excel,

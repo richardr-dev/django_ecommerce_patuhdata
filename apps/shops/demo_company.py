@@ -24,7 +24,6 @@ DAYS = 75                        # trading history
 SHOP_FEE = D("0.12")             # what the marketplace keeps of the goods
 MITRA = "Toko Sahabat Sport"
 B2B = "CV Berkah Olahraga"
-SUPPLIER_SHOES = "PT Sepatu Nusantara"
 SUPPLIER_TEES = "CV Konveksi Maju"
 
 PRODUCTS = [  # (parent sku, name, category, colours, sizes, price, cost, stock per size, mitra price)

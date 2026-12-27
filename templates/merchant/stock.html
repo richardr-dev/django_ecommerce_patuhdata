@@ -14,15 +14,15 @@
   <a class="sg-tile tone-minus{% if status == 'minus' %} on{% endif %}" href="?status=minus{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if place %}&amp;gudang={{ place.pk }}{% endif %}"><small>Minus</small><strong>{{ c.minus }}</strong><span>terjual sebelum barang masuk</span></a>
 </div>
 
-<form method="get" class="bb-filter">
-  <div class="bb-filter-top"><input type="search" name="q" value="{{ query }}" placeholder="Cari nama, SKU, ukuran, atau barcode…" aria-label="Cari stok" style="flex:1;min-width:220px"><button class="btn-primary">Cari</button></div>
-  <div class="bb-filter-rows">
+<form method="get" class="bb-filter fx" data-fold="stok">
+  <div class="bb-filter-top"><input type="search" name="q" value="{{ query }}" placeholder="Cari nama, SKU, ukuran, atau barcode…" aria-label="Cari stok" style="flex:1;min-width:220px">{% include "merchant/_fold_button.html" with label="Gudang & status" %}<button class="btn-primary">Cari</button></div>
+  <div class="fx-panel" data-fold-panel hidden><div class="bb-filter-rows">
     {% if warehouses %}<div class="bb-filter-row"><span class="bb-filter-label">Gudang</span><div class="bb-chips">
       <label><input class="peer sr-only" type="radio" name="gudang" value=""{% if not place %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua gudang</span></label>
       {% for w in warehouses %}<label><input class="peer sr-only" type="radio" name="gudang" value="{{ w.pk }}"{% if place and place.pk == w.pk %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ w.name }}</span></label>{% endfor %}</div></div>{% endif %}
     <div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
       {% for key, label, n in statuses %}<label><input class="peer sr-only" type="radio" name="status" value="{{ key }}"{% if key == status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ label }}{% if key %} · {{ n }}{% endif %}</span></label>{% endfor %}</div></div>
-  </div>
+  </div></div>
 </form>
 {% endwith %}
 

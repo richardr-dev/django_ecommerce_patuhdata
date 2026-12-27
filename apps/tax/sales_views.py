@@ -6,7 +6,6 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -18,6 +17,7 @@ from apps.accounting import idempotency
 from apps.accounting.ledger import LedgerError, entries_for
 from apps.catalog.models import Product
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import listing
 from apps.shops.audit import trail as audit_trail
 from apps.shops.dates import parse_date
 from apps.shops.models import AuditLog, Customer
@@ -97,6 +97,7 @@ def _goods_items(store):
     import json
 
     from apps.catalog.models import PriceListItem, Product, ProductVariant
+    from apps.orders.wholesale import form_tiers
 
     from .pricing import price_map
     found, sizes = [], {}
@@ -109,14 +110,15 @@ def _goods_items(store):
     for variant_id, list_id, price in PriceListItem.objects.filter(price_list__store=store,
             price_list__is_active=True, variant__isnull=False).values_list("variant_id", "price_list_id", "price"):
         own.setdefault(variant_id, {})[str(list_id)] = f"{price:.0f}"
-    for product in Product.objects.filter(store=store, is_active=True).order_by("name"):
+    for product in Product.objects.filter(store=store, is_active=True).prefetch_related("wholesale_prices").order_by("name"):
         if product.pk not in sizes:
             found.append({"id": str(product.pk), "sku": product.sku, "name": product.name, "price": product.price,
-                "lists": json.dumps(lists.get(product.pk, {}))})
+                "lists": json.dumps(lists.get(product.pk, {})), "pid": product.pk, "tiers": json.dumps(form_tiers(product))})
         for v in sizes.get(product.pk, []):
             v.product = product
             found.append({"id": f"v{v.pk}", "sku": v.sku, "name": f"{product.name} / {v.name}",
-                "price": v.effective_price, "lists": json.dumps({**lists.get(product.pk, {}), **own.get(v.pk, {})})})
+                "price": v.effective_price, "lists": json.dumps({**lists.get(product.pk, {}), **own.get(v.pk, {})}),
+                "pid": product.pk, "tiers": json.dumps(form_tiers(product, v))})
     return found
 
 
@@ -124,6 +126,8 @@ def _goods_lines(request, store, customer=None):
     """The submitted rows: ``product[]`` is a product id or ``v<id>`` for a variant. A row left without a price takes
     what the picker would have filled: the customer's price list, else the size's or product's catalog price (never
     Rp0 by accident; a typed 0 stays 0). Quotes and sales orders use it, the way the invoice form does."""
+    from apps.orders.wholesale import quantity_prices
+
     from .invoice_form_views import _item
     from .pricing import customer_price
     lines = []
@@ -135,13 +139,17 @@ def _goods_lines(request, store, customer=None):
         quantity = int(Decimal(qty or 0))
         if product is None or quantity <= 0:
             continue
-        if str(price or "").strip():
+        typed = bool(str(price or "").strip())
+        if typed:
             unit_price = _amount(price)
         else:
             listed = customer_price(customer, product, variant)
             unit_price = listed if listed is not None else (
                 variant.price if variant is not None and variant.price is not None else product.price) or Decimal(0)
-        lines.append({"product": product, "variant": variant, "qty": quantity, "unit_price": unit_price})
+        lines.append({"product": product, "variant": variant, "qty": quantity, "unit_price": unit_price, "_auto": not typed})
+    quantity_prices(lines, lambda line: line["_auto"])
+    for line in lines:
+        del line["_auto"]
     return lines
 
 
@@ -169,15 +177,12 @@ def _bank(store, value):
 def merchant_credit_notes(request):
     store = _store(request)
     notes = CreditNote.objects.filter(store=store).select_related("invoice")
-    query = request.GET.get("q", "").strip()
-    if query:
-        notes = notes.filter(Q(number__icontains=query) | Q(buyer_name__icontains=query)
-            | Q(invoice__number__icontains=query))
+    notes, lf = listing.narrow(request, notes, day="issued_on", search=("number", "buyer_name", "invoice__number"))
     live = notes.exclude(status=CreditNote.STATUS_VOID)
     totals = live.aggregate(total=Sum("total", default=0), tax=Sum("tax", default=0))
-    page = Paginator(notes, 50).get_page(request.GET.get("page"))
+    page = listing.page(request, notes)
     return render(request, "merchant/credit_notes.html", _merchant_context(request, store,
-        page=page, query=query, totals=totals, count=live.count(),
+        page=page, lf=lf, totals=totals, count=live.count(),
         can_edit=_can_edit(request, store)))
 
 
@@ -288,11 +293,26 @@ def _resolve_party(store, request):
     return customer, name
 
 
+def _registered_payer(store, request, buyer):
+    """The registered customer behind a typed name. Their invoices hang on the customer, not on the name: without this
+    the page showed none and the money became credit under a bare name while the invoice stayed open. A name that has
+    open invoices of its own (a buyer never registered) is left as it is."""
+    if receipts.open_invoices_for(store, None, buyer):
+        return None
+    found = list(Customer.objects.filter(store=store).filter(Q(name__iexact=buyer) | Q(company_name__iexact=buyer))[:2])
+    if len(found) > 1 and request.method == "GET":
+        messages.warning(request, f"Ada lebih dari satu pelanggan bernama {buyer}. Pilih dari daftar pelanggan.")
+    return found[0] if len(found) == 1 else None
+
+
 @login_required(login_url=LOGIN)
 def merchant_receive_payment(request):
     """One payment, several invoices."""
     store = _store(request, EDIT_ROLES)
     customer, buyer = _resolve_party(store, request)
+    if buyer and not customer:
+        customer = _registered_payer(store, request, buyer)
+        buyer = customer.name if customer else buyer
     invoices = receipts.open_invoices_for(store, customer, buyer) if (customer or buyer) else []
     if request.method == "POST" and (customer or buyer):
         with idempotency.once(store, "receipt", request.POST.get("idem")) as run:
@@ -336,10 +356,11 @@ def merchant_receive_payment(request):
 @login_required(login_url=LOGIN)
 def merchant_receipts(request):
     store = _store(request)
-    rows = CustomerReceipt.objects.filter(store=store).select_related("bank_account")
-    page = Paginator(rows, 50).get_page(request.GET.get("page"))
+    rows, lf = listing.narrow(request, CustomerReceipt.objects.filter(store=store).select_related("bank_account"),
+        day="date", search=("number", "buyer_name", "reference", "note"))
+    page = listing.page(request, rows)
     return render(request, "merchant/receipts.html", _merchant_context(request, store,
-        page=page, can_edit=_can_edit(request, store),
+        page=page, lf=lf, can_edit=_can_edit(request, store),
         total=rows.filter(voided=False).aggregate(t=Sum("amount", default=0))["t"]))
 
 
@@ -428,13 +449,14 @@ def merchant_quotes(request):
     rows = Quote.objects.filter(store=store)
     if status:
         rows = rows.filter(status=status)
-    page = Paginator(rows, 50).get_page(request.GET.get("page"))
+    rows, lf = listing.narrow(request, rows, day="issued_on", search=("number", "buyer_name", "company_name"), keep=("status",))
+    page = listing.page(request, rows)
     today = timezone.localdate()
     for quote in page:
         quote.expired = quotes.is_expired(quote, today)
     open_total = Quote.objects.filter(store=store, status__in=[Quote.STATUS_SENT,
         Quote.STATUS_ACCEPTED, Quote.STATUS_DRAFT]).aggregate(t=Sum("total", default=0))["t"]
-    return render(request, "merchant/quotes.html", _merchant_context(request, store, page=page,
+    return render(request, "merchant/quotes.html", _merchant_context(request, store, page=page, lf=lf,
         status=status, statuses=Quote.STATUS_CHOICES, open_total=open_total,
         can_edit=_can_edit(request, store)))
 

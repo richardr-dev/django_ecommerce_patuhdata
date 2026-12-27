@@ -3,45 +3,56 @@
 <title>Struk {{ sale.number }}</title><meta name="robots" content="noindex">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3fafe;font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;color:#012441}
-.r{width:302px;max-width:100%;margin:16px auto;background:#fff;padding:16px 14px;border-radius:16px;box-shadow:0 8px 24px -4px rgba(1,36,65,.08);font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums}
-.c{text-align:center}.r h1{font-size:15px;margin:4px 0 2px}.m{color:#5b7186}.logo{max-height:44px;max-width:150px}
+.r{width:{% if o.width == "58" %}58mm{% else %}80mm{% endif %};max-width:100%;margin:16px auto;background:#fff;padding:4mm {% if o.width == "58" %}5mm{% else %}4mm{% endif %};border-radius:14px;box-shadow:0 8px 24px -4px rgba(1,36,65,.08);font-size:{% if o.size == "kecil" %}11px{% elif o.size == "besar" %}14.5px{% else %}12.5px{% endif %};line-height:1.45;font-variant-numeric:tabular-nums}
+.c{text-align:center}.r h1{font-size:1.2em;margin:4px 0 2px}.m{color:#5b7186}.pre{white-space:pre-line}.qr{width:26mm;height:26mm;margin:6px auto 0;display:block}.r-in{display:block}.logo{max-height:44px;max-width:150px}
 hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
 .row{display:flex;justify-content:space-between;gap:10px}.row b:last-child,.row span:last-child{text-align:right;white-space:nowrap}
-.item{margin-bottom:5px}.total{font-size:15px;font-weight:800}
-.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px auto;width:302px;max-width:100%}
-.bar button,.bar a{border:0;border-radius:999px;padding:9px 18px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;background:#0b6fb8;color:#fff;text-decoration:none}
+.item{margin-bottom:5px}.total{font-size:1.2em;font-weight:800}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px auto;width:80mm;max-width:100%}
+.bar button,.bar a{border:0;border-radius:8px;padding:11px 16px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;background:#0b6fb8;color:#fff;text-decoration:none}
 .bar a{background:#eaf7fe;color:#0b6fb8}
-.note-bar{width:302px;max-width:100%;margin:16px auto 0}.note{border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;background:#eaf7fe;color:#095f9e;border:1px solid #bfe8fb}
+.note-bar{width:80mm;max-width:100%;margin:16px auto 0}.note{border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;background:#eaf7fe;color:#095f9e;border:1px solid #bfe8fb}
 .note-error{background:#ffebeb;color:#c92a2a;border-color:#f5c2c2}
-@media print{.note-bar{display:none}body{background:#fff}.r{box-shadow:none;border-radius:0;margin:0;width:100%;padding:0 2mm}.bar{display:none}@page{size:80mm auto;margin:3mm}}
-</style></head><body>
+@media print{.note-bar{display:none}body{background:#fff}.r{box-shadow:none;border-radius:0;margin:0;width:100%;padding:0 2mm}.bar{display:none}.r+.r{break-before:page}@page{size:{{ o.width }}mm auto;margin:3mm}}
+</style>{% if embed %}<style>.r{margin:0 auto}</style>{% endif %}</head><body>
 {% if not public and messages %}<div class="note-bar">{% for m in messages %}<div class="note note-{{ m.tags }}">{{ m }}</div>{% endfor %}</div>{% endif %}
-<div class="r">
-  <div class="c">{% if b.logo_url %}<img class="logo" src="{{ b.logo_url }}" alt="">{% endif %}<h1>{{ b.name }}</h1>
-    <div class="m">{{ register.outlet.name }}{% if register.outlet.address %}<br>{{ register.outlet.address }}{% endif %}{% if register.outlet.phone %}<br>{{ register.outlet.phone }}{% endif %}</div>
-    {% if invoice.seller_is_pkp and invoice.seller_npwp %}<div class="m">NPWP {{ invoice.seller_npwp }}</div>{% endif %}
-    {% if config.receipt_header %}<div>{{ config.receipt_header }}</div>{% endif %}</div>
+<div class="r" id="paper" data-dots="{% if o.width == '58' %}384{% else %}576{% endif %}" data-copies="{{ o.copies }}" data-cut="{{ o.cut|yesno:'1,' }}" data-drawer="{{ open_drawer|yesno:'1,' }}"><div class="r-in">
+  <div class="c">{% if b.logo_url and o.show.logo %}<img class="logo" src="{{ b.logo_url }}" alt="">{% endif %}<h1>{{ b.name }}</h1>
+    <div class="m">{{ register.outlet.name }}{% if register.outlet.address and o.show.address %}<br>{{ register.outlet.address }}{% endif %}{% if register.outlet.phone and o.show.phone %}<br>{{ register.outlet.phone }}{% endif %}</div>
+    {% if invoice.seller_is_pkp and invoice.seller_npwp and o.show.npwp %}<div class="m">NPWP {{ invoice.seller_npwp }}</div>{% endif %}
+    {% firstof config.receipt_header o.header as top %}{% if top %}<div class="pre">{{ top }}</div>{% endif %}</div>
   <hr>
-  <div class="row"><span>{{ sale.number }}</span><span>{{ sale.sold_at|date:"d/m/Y H.i" }}</span></div>
-  <div class="row m"><span>Kasir: {{ sale.cashier.get_full_name|default:sale.cashier.username }}</span><span>{{ register.code }}</span></div>
-  {% if sale.customer %}<div class="m">Pelanggan: {{ sale.customer.name }}</div>{% endif %}
+  <div class="row" style="flex-wrap:wrap;gap:0 10px"><span style="white-space:nowrap">{{ sale.number }}</span><span>{{ sale.sold_at|date:"d/m/Y H.i" }}</span></div>
+  <div class="row m"><span>{% if o.show.cashier %}Kasir: {{ sale.cashier.get_full_name|default:sale.cashier.username }}{% endif %}</span><span>{{ register.code }}</span></div>
+  {% if sale.customer and o.show.customer %}<div class="m">Pelanggan: {{ sale.customer.name }}</div>{% endif %}
   {% if sale.exchanged_from %}<div class="m">Tukar barang dari struk {{ sale.exchanged_from.number }}</div>{% endif %}
   {% if sale.status == 'void' %}<div class="c" style="color:#c92a2a;font-weight:800;margin-top:6px">DIBATALKAN</div>{% endif %}
   <hr>
-  {% for line in sale.cart %}<div class="item"><div>{{ line.name }}</div>
+  {% for line in sale.cart %}<div class="item"><div>{{ line.name }}</div>{% if o.show.sku and line.sku %}<div class="m">{{ line.sku }}</div>{% endif %}
     <div class="row m"><span>{{ line.qty }} × {{ line.price|rp }}{% if line.discount != "0.00" %} − {{ line.discount|rp }}{% endif %}</span><span>{{ line.total|rp }}</span></div></div>{% endfor %}
   <hr>
   {% if sale.discount %}<div class="row"><span>Diskon</span><span>− {{ sale.discount|rp }}</span></div>{% endif %}
   {% if invoice.rounding >= 1 or invoice.rounding <= -1 %}<div class="row"><span>Pembulatan</span><span>{{ invoice.rounding|signed_rp }}</span></div>{% endif %}
   <div class="row total"><span>TOTAL</span><span>{{ sale.total|rp }}</span></div>
-  {% if invoice.tax %}<div class="row m"><span>DPP</span><span>{{ invoice.tax_base|rp }}</span></div><div class="row m"><span>PPN {{ invoice.tax_rate|floatformat:"-2" }}%</span><span>{{ invoice.tax|rp }}</span></div>{% endif %}
+  {% if invoice.tax and o.show.tax %}<div class="row m"><span>DPP</span><span>{{ invoice.tax_base|rp }}</span></div><div class="row m"><span>PPN {{ invoice.tax_rate|floatformat:"-2" }}%</span><span>{{ invoice.tax|rp }}</span></div>{% endif %}
   <hr>
   {% for label, tender in tenders %}<div class="row"><span>{{ label }}{% if tender.reference %} <span class="m">{{ tender.reference }}</span>{% endif %}</span><span>{{ tender.tendered|rp }}</span></div>{% endfor %}
   {% if sale.change %}<div class="row"><b>Kembali</b><b>{{ sale.change|rp }}</b></div>{% endif %}
   <hr>
-  <div class="c m">{{ config.receipt_footer|default:"Terima kasih atas kunjungan Anda." }}<br>No. invoice {{ invoice.number }}</div>
-</div>
-{% if not public %}<div class="bar"><button type="button" onclick="window.print()">Cetak struk</button><a href="{% url 'pos-receipt-public' sale.token %}" target="_blank" rel="noopener">Link struk pembeli</a>{% if whatsapp and sale.status == 'paid' %}<a href="{{ whatsapp }}" target="_blank" rel="noopener">Kirim WhatsApp</a>{% endif %}
+  <div class="c m">{% firstof config.receipt_footer o.footer "Terima kasih atas kunjungan Anda." as bottom %}<div class="pre">{{ bottom }}</div>{% if o.show.invoice %}No. invoice {{ invoice.number }}{% endif %}</div>
+  {% if qr %}{{ qr }}<div class="c m">Pindai untuk struk online</div>{% endif %}
+</div></div>
+{% if not public and not embed %}<p class="note note-error" id="said" role="alert" style="max-width:80mm;margin:12px auto 0" hidden></p>
+<div class="bar"><button type="button" id="go">Cetak struk</button><a href="#" data-printer="receipt">Printer</a><a href="{% url 'pos-receipt-public' sale.token %}" target="_blank" rel="noopener">Link struk pembeli</a>{% if whatsapp and sale.status == 'paid' %}<a href="{{ whatsapp }}" target="_blank" rel="noopener">Kirim WhatsApp</a>{% endif %}
 {% if sale.status == 'paid' and can_refund %}<a href="{% url 'merchant-pos-exchange' sale.pk %}">Tukar</a><a href="{% url 'merchant-pos-refund' sale.pk %}">Retur/refund</a>{% endif %}</div>
-{% if auto_print %}<script>window.addEventListener("load",function(){window.print();});</script>{% endif %}{% endif %}
+<script src="{% static 'js/printer.js' %}"></script><script src="{% static 'js/print-receipt.js' %}"></script>
+<script>
+(function () {
+  var said = document.getElementById("said");
+  function go(drawer) { said.hidden = true; pdReceipt.print(document, drawer).catch(function (e) { said.textContent = e.message; said.hidden = false; }); }
+  pdPrinter.test_receipt = function () { return pdReceipt.direct(document, false); };
+  document.getElementById("go").addEventListener("click", function () { go(false); });
+  {% if auto_print %}window.addEventListener("load", function () { go(true); });{% endif %}
+})();
+</script>{% endif %}
 </body></html>

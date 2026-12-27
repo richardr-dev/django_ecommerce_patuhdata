@@ -61,6 +61,7 @@ TABLES = [
     ("mitra", "settlements.ConsignmentPartner"),
     ("harga_mitra", "settlements.PartnerProductPrice"),
     ("riwayat_aktivitas", "shops.AuditLog"),
+    ("desain_cetak", "shops.PrintLayout"),
 ]
 SECRET_WORDS = ("encrypted", "secret", "password", "token", "credential", "api_key", "key_hash")
 

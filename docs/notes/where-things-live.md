@@ -6,6 +6,7 @@ Service and view for each area.
 
 | Area | Service | Views |
 |---|---|---|
+| Print designs (label, shipping label, receipt), direct printing | `shops/print_layouts.py`, `static/js/printer.js` | `shops/print_views.py` |
 | Ledger, chart of accounts | `accounting/ledger.py` | `accounting/views.py` |
 | Kas & bank, reconciliation | `accounting/bank.py` | `accounting/views_books.py` |
 | Fixed assets | `accounting/assets.py` | `accounting/views_books.py` |

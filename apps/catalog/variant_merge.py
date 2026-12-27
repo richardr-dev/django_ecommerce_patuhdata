@@ -180,8 +180,8 @@ def _problems(product):
     if PurchaseOrderLine.objects.filter(product=product, po__status__in=(PurchaseOrder.OPEN, PurchaseOrder.PARTIAL),
             received_quantity__lt=F("quantity")).exists():
         found.append("ada di pesanan pembelian yang belum diterima semua")
-    if SalesOrderLine.objects.filter(product=product, order__status__in=(SalesOrder.STATUS_OPEN,
-            SalesOrder.STATUS_PARTIAL)).exists():
+    if SalesOrderLine.objects.filter(product=product, order__status__in=(SalesOrder.STATUS_NEW,
+            SalesOrder.STATUS_OPEN, SalesOrder.STATUS_PARTIAL)).exists():
         found.append("ada di pesanan penjualan yang masih terbuka")
     if DeliveryLine.objects.filter(product=product, delivery__status=Delivery.STATUS_SHIPPED,
             delivery__invoice__isnull=True).exists():

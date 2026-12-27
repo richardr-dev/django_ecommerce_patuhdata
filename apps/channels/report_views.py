@@ -423,9 +423,10 @@ DETAIL_LISTS = {   # "Lihat semua" on a Dasbor card: breakdown, the filter a row
     "product": ("produk", "Semua produk"), "size": ("ukuran", "Semua ukuran"), "colour": ("warna", "Semua warna"),
     "buyer": ("pelanggan", "Semua pelanggan"), "channel": ("channel", "Semua channel"),
     "category": ("kategori", "Semua kategori"), "province": ("provinsi", "Semua provinsi"),
+    "city": ("kota", "Semua kota"),
     "variant": ("", "Semua varian"),
 }
-DETAIL_FIELDS = {"produk", "warna", "ukuran", "pelanggan", "channel", "kategori", "provinsi", "atribut", "varian"}
+DETAIL_FIELDS = {"produk", "warna", "ukuran", "pelanggan", "channel", "kategori", "provinsi", "kota", "atribut", "varian"}
 
 
 def _dashboard_detail(request, store):
@@ -480,7 +481,7 @@ def _dashboard_detail(request, store):
             parts.append(v)
     kinds = {"atribut": values[fields.index("atribut")].partition("=")[0] if "atribut" in fields else "Atribut",
         "produk": "Produk", "warna": "Warna", "ukuran": "Ukuran", "pelanggan": "Pelanggan",
-        "channel": "Channel", "kategori": "Kategori", "provinsi": "Provinsi", "varian": "Varian"}
+        "channel": "Channel", "kategori": "Kategori", "provinsi": "Provinsi", "kota": "Kota", "varian": "Varian"}
     kind = "Varian" if set(fields) == {"warna", "ukuran"} else kinds[fields[0]]
     buyer = data["breakdowns"]["buyer"]["all"][0] if "pelanggan" in fields and data["breakdowns"]["buyer"]["all"] else None
     runs = None

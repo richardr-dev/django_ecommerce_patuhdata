@@ -1,0 +1,13 @@
+{% load icons %}{# Beranda: what sells, in which size and where. The figures are the Analisis page's own (channels/dashboard.py). #}
+<section class="ob" aria-labelledby="ob-title">
+  <form id="an-form" action="{% url 'merchant-dashboard' %}" class="ob-bar" hx-get="{% url 'merchant-dashboard' %}" hx-target="#an-body" hx-swap="innerHTML" hx-trigger="change" hx-sync="this:replace">
+    <input type="hidden" name="papan" value="1"><input type="hidden" name="ukuran"><input type="hidden" name="provinsi"><input type="hidden" name="kota"><input type="hidden" name="produk">
+    <div class="ob-title"><h2 id="ob-title">Sekilas penjualan</h2><p>Klik ukuran, wilayah, atau produk. Laba, pelanggan dan stok ada di Analisis.</p></div>
+    <div class="sa-seg" role="radiogroup" aria-label="Periode">{% for code, label in board_periods %}<label><input type="radio" name="range" value="{{ code }}" class="sr-only"{% if code == "30d" %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div>
+    <div class="sa-seg" role="radiogroup" aria-label="Hitung">{% for code, label in board_measures %}<label><input type="radio" name="ukur" value="{{ code }}" class="sr-only"{% if forloop.first %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}</div>
+    {% if board_channels|length > 1 %}<select name="channel" aria-label="Channel"><option value="">Semua channel</option>{% for code, label in board_channels %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select>{% endif %}
+    <a class="btn" href="{% url 'merchant-analysis-dashboard' %}" data-an-href="{% url 'merchant-analysis-dashboard' %}">Buka di Analisis →</a>
+  </form>
+  <div id="an-body" class="ob-body" aria-live="polite" hx-get="{% url 'merchant-dashboard' %}" hx-trigger="load" hx-include="#an-form" hx-swap="innerHTML"><p class="ob-wait">Memuat penjualan…</p></div>
+</section>
+{% include "merchant/_analysis_script.html" %}

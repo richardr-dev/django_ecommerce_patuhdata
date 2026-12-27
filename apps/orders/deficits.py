@@ -53,14 +53,6 @@ def summary(store):
         "value": sum((r.open * r.provisional_cost for r in rows), ZERO)}
 
 
-def minus_by_product(store):
-    """Open shortfall per product id, for showing "minus N" next to its stock."""
-    out = {}
-    for row in open_deficits(store):
-        out[row.product_id] = out.get(row.product_id, 0) + row.open
-    return out
-
-
 def sell_short(order_item, level, quantity, *, actor=None):
     """Record ``quantity`` units of ``order_item`` that the shelf could not give. ``level`` is the
     product's first (locked) warehouse level; it is not changed."""

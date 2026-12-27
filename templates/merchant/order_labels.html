@@ -1,22 +1,16 @@
-{% load icons books %}{% load labels %}<!doctype html>
+{% load icons books static %}{% load labels %}<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Label pengiriman · {{ store.name }}</title>{% include "platform/favicon.html" %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/print-pages.css' %}">
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #e5e7eb; color: #000; font: 11px/1.3 Arial, Helvetica, sans-serif; }
-  .toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: #111827; color: #fff; font-size: 13px; }
-  .toolbar button { padding: 9px 16px; border: 0; border-radius: 8px; background: #ee4d2d; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-  .toolbar a { padding: 6px 10px; border: 1px solid #4b5563; border-radius: 6px; color: #d1d5db; text-decoration: none; }
   .ico { width: 1.1em; height: 1.1em; vertical-align: -.18em; }
-  .official-labels { padding: 10px 16px; background: #fffbeb; color: #78350f; font-size: 13px; }
-  .official-labels a { margin-left: 6px; color: #92400e; font-weight: 700; }
-  @media print { .official-labels { display: none; } }
-  .toolbar a.on { border-color: #fff; background: #fff; color: #111827; font-weight: 700; }
-  .toolbar small { width: 100%; color: #9ca3af; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f2f4f7; color: #000; font: 11px/1.3 Arial, Helvetica, sans-serif; }
   .sheet { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 16px; }
 
   .label { display: flex; flex-direction: column; overflow: hidden; border: 1.5px solid #000; background: #fff; break-inside: avoid; page-break-inside: avoid; }
@@ -36,7 +30,8 @@
   .tag { padding: .6mm 2mm; border: 1.5px solid #000; font-weight: 800; font-size: 12px; } .tag.cod { background: #000; color: #fff; }
   .party small { display: block; font-size: 9px; font-weight: 700; letter-spacing: .06em; }
   .party strong { font-size: 13px; } .party p { margin: .6mm 0 0; }
-  .to strong { font-size: 15px; } .to p { font-size: 12px; }
+  .to strong { font-size: {% if o.to_size == "kecil" %}13px{% elif o.to_size == "besar" %}20px{% else %}15px{% endif %}; } .to p { font-size: {% if o.to_size == "kecil" %}10.5px{% elif o.to_size == "besar" %}15px{% else %}12px{% endif %}; }
+  .own { white-space: pre-line; text-align: center; font-weight: 700; }
   .items { flex: 1; overflow: hidden; } .items table { width: 100%; border-collapse: collapse; }
   .items th { font-size: 9px; text-align: left; border-bottom: 1px solid #000; } .items td { padding: .6mm 0; vertical-align: top; border-bottom: 1px dotted #999; }
   .items td.qty { width: 9mm; font-weight: 800; text-align: right; }
@@ -46,7 +41,7 @@
   .empty { padding: 40px; color: #6b7280; }
 
   @media print {
-    body { background: #fff; } .toolbar { display: none; } .sheet { padding: 0; gap: 0; }
+    body { background: #fff; } .sheet { padding: 0; gap: 0; }
     .label { border-width: 1px; }
     .paper-100x150 .label, .paper-100x100 .label, .paper-a6 .label { page-break-after: always; }
     .paper-a4 .sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; justify-items: center; }
@@ -55,18 +50,38 @@
 </style>
 </head>
 <body class="paper-{{ paper }}">
-<div class="toolbar"><button type="button" onclick="window.print()">{% icon "printer" %} Cetak {{ orders|length }} label</button>{% for key, name in formats.items %}<a class="{% if key == paper %}on{% endif %}" href="?{{ base_query }}{% if base_query %}&{% endif %}format={{ key }}">{{ name }}</a>{% endfor %}<small>Printer thermal: pilih ukuran kertas yang sama di jendela cetak, margin "Tidak ada", skala 100%.</small></div>{% if courier_labels %}<div class="official-labels"><b>Label resmi kurir tersedia</b> untuk pesanan yang kurirnya sudah dipesan. Tempel label resmi pada paket:{% if courier_labels|length > 1 %} <a href="{% url 'merchant-order-courier-labels' %}?{% for order in courier_labels %}id={{ order.id }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}" target="_blank" rel="noopener"><b>Cetak {{ courier_labels|length }} label resmi sekaligus (PDF)</b></a> ·{% endif %}{% for order in courier_labels %} <a href="{% url 'merchant-order-courier-label' order.id %}" target="_blank" rel="noopener">#{{ order.id|stringformat:"s"|slice:":8"|upper }} ({{ order.courier_code|upper }})</a>{% endfor %}</div>{% endif %}
+{% if not embed %}<div class="pp-bar">
+  <h1>Label pengiriman</h1>
+  <form method="get">{% for key, value in keep %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    {% if layouts %}<label style="display:inline-grid">Desain<select name="desain" onchange="this.form.submit()">{% if not layout.pk %}<option value="">Bawaan</option>{% endif %}{% for row in layouts %}<option value="{{ row.pk }}"{% if row.pk == layout.pk %} selected{% endif %}>{{ row.name }}{% if row.is_default %} (utama){% endif %}</option>{% endfor %}</select></label>{% endif %}
+    <label style="display:inline-grid">Kertas<select name="format" onchange="this.form.submit()">{% for key, name in formats.items %}<option value="{{ key }}"{% if key == paper %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label></form>
+  <span class="gap"></span>
+  {% if can_design %}<a class="pp-btn" href="{% if layout.pk %}{% url 'merchant-print-layout' layout.pk %}{% else %}{% url 'merchant-print-layout-new' 'shipping' %}{% endif %}">{% icon "sliders" %} Ubah desain</a>{% endif %}
+  {% if paper != "a4" %}<button type="button" class="pp-btn" data-printer="label">{% icon "printer" %} Printer</button>{% endif %}
+  <button type="button" class="pp-btn primary" id="go"{% if not orders %} disabled{% endif %}>Cetak {{ orders|length }} label</button>
+</div>
+<p class="pp-note">Printer thermal lewat jendela cetak: pilih ukuran kertas yang sama, margin "Tidak ada", skala 100%.</p><p class="pp-note" id="said" role="status" hidden></p>
+{% if courier_labels %}<div class="pp-note warn"><b>Label resmi kurir tersedia</b> untuk pesanan yang kurirnya sudah dipesan. Tempel label resmi pada paket:{% if courier_labels|length > 1 %} <a href="{% url 'merchant-order-courier-labels' %}?{% for order in courier_labels %}id={{ order.id }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}" target="_blank" rel="noopener"><b>Cetak {{ courier_labels|length }} label resmi sekaligus (PDF)</b></a> ·{% endif %}{% for order in courier_labels %} <a href="{% url 'merchant-order-courier-label' order.id %}" target="_blank" rel="noopener">#{{ order.id|stringformat:"s"|slice:":8"|upper }} ({{ order.courier_code|upper }})</a>{% endfor %}</div>{% endif %}{% endif %}
 <main class="sheet">
-{% for order in orders %}<section class="label">
-  <div class="row top"><span class="store">{% if store.logo %}<img src="{{ store.logo.url }}" alt="">{% endif %}{{ store.name }}</span><span class="courier"><b>{{ order.courier_code|default:"KURIR" }}</b><span>{{ order.courier_service_code|default:order.shipping_service|default:"" }}</span></span></div>
+{% for order in orders %}<section class="label" data-border>
+  <div class="row top"><span class="store">{% if store.logo and o.show.logo %}<img src="{{ store.logo.url }}" alt="">{% endif %}{{ store.name }}</span><span class="courier"><b>{{ order.courier_code|default:"KURIR" }}</b><span>{{ order.courier_service_code|default:order.shipping_service|default:"" }}</span></span></div>
   <div class="row resi">{% if order.tracking_number %}{{ order.tracking_number|code128 }}<strong>{{ order.tracking_number }}</strong>{% else %}<div class="no-resi">No. resi belum ada · tulis atau tempel resi kurir di sini</div>{% endif %}</div>
-  {% if order.pickup_outlet %}<div class="row schedule">AMBIL DI OUTLET: <b>{{ order.pickup_outlet.name }}</b></div>{% endif %}{% if order.delivery_date %}<div class="row schedule">KIRIM: <b>{{ order.delivery_date|date:"l, d M Y" }}</b>{% if order.delivery_slot_label %} · <b>{{ order.delivery_slot_label }}</b>{% endif %}</div>{% endif %}<div class="row flags">{% if order.is_cod %}<span class="tag cod">COD · {{ order.total|rp }}</span>{% else %}<span class="tag">NON-COD</span>{% endif %}<span>Berat: <b>{% if order.weight_grams %}{{ order.weight_kg|floatformat:"-2" }} kg{% else %}-{% endif %}</b></span><span>Ongkir: <b>{{ order.shipping_cost|rp }}</b></span><span>Total: <b>{{ order.total|rp }}</b></span></div>
-  <div class="row party to"><small>PENERIMA</small><strong>{{ order.customer_name }}</strong> · {{ order.phone }}<p>{{ order.full_address }}</p>{% if order.delivery_notes %}<p><i>Catatan: {{ order.delivery_notes }}</i></p>{% endif %}</div>
-  <div class="row party"><small>PENGIRIM</small><strong>{{ store.name }}</strong>{% if store_phone %} · {{ store_phone }}{% endif %}</div>
-  <div class="row items"><table><tr><th>Produk</th><th>SKU</th><th style="text-align:right">Qty</th></tr>{% for item in order.items.all %}<tr><td>{{ item.name }}{% if item.variant_name %} · {{ item.variant_name }}{% endif %}{% if item.note %}<br><b>Catatan: {{ item.note }}</b>{% endif %}</td><td>{{ item.sku }}</td><td class="qty">{{ item.quantity }}</td></tr>{% endfor %}</table></div>
-  <div class="row foot"><span>No. pesanan<br><b>#{{ order.id|stringformat:"s"|slice:":8"|upper }}</b><br>{{ order.created_at|date:"d/m/Y" }}</span>{{ order.id|stringformat:"s"|slice:":8"|upper|code128 }}</div>
+  {% if order.pickup_outlet %}<div class="row schedule">AMBIL DI OUTLET: <b>{{ order.pickup_outlet.name }}</b></div>{% endif %}{% if order.delivery_date %}<div class="row schedule">KIRIM: <b>{{ order.delivery_date|date:"l, d M Y" }}</b>{% if order.delivery_slot_label %} · <b>{{ order.delivery_slot_label }}</b>{% endif %}</div>{% endif %}<div class="row flags">{% if order.is_cod %}<span class="tag cod">COD · {{ order.total|rp }}</span>{% else %}<span class="tag">NON-COD</span>{% endif %}{% if o.show.weight %}<span>Berat: <b>{% if order.weight_grams %}{{ order.weight_kg|floatformat:"-2" }} kg{% else %}-{% endif %}</b></span>{% endif %}{% if o.show.shipping_cost %}<span>Ongkir: <b>{{ order.shipping_cost|rp }}</b></span>{% endif %}{% if o.show.total %}<span>Total: <b>{{ order.total|rp }}</b></span>{% endif %}</div>
+  <div class="row party to"><small>PENERIMA</small><strong>{{ order.customer_name }}</strong> · {% if o.mask_phone %}{{ order.phone|masked_phone }}{% else %}{{ order.phone }}{% endif %}<p>{{ order.full_address }}</p>{% if order.delivery_notes and o.show.notes %}<p><i>Catatan: {{ order.delivery_notes }}</i></p>{% endif %}</div>
+  {% if o.show.sender %}<div class="row party"><small>PENGIRIM</small><strong>{{ store.name }}</strong>{% if store_phone and o.show.sender_phone %} · {{ store_phone }}{% endif %}</div>{% endif %}
+  <div class="row items">{% if o.show.items %}<table><tr><th>Produk</th>{% if o.show.sku %}<th>SKU</th>{% endif %}<th style="text-align:right">Qty</th></tr>{% for item in order.items.all %}<tr><td>{{ item.name }}{% if item.variant_name %} · {{ item.variant_name }}{% endif %}{% if item.note %}<br><b>Catatan: {{ item.note }}</b>{% endif %}</td>{% if o.show.sku %}<td>{{ item.sku }}</td>{% endif %}<td class="qty">{{ item.quantity }}</td></tr>{% endfor %}</table>{% endif %}</div>
+  {% if o.footer %}<div class="row own">{{ o.footer }}</div>{% endif %}
+  <div class="row foot"><span>No. pesanan<br><b>#{{ order.id|stringformat:"s"|slice:":8"|upper }}</b><br>{{ order.created_at|date:"d/m/Y" }}</span>{% if o.show.order_code %}{{ order.id|stringformat:"s"|slice:":8"|upper|code128 }}{% endif %}</div>
 </section>{% empty %}<p class="empty">Tidak ada pesanan untuk dicetak.</p>{% endfor %}
 </main>
-{% if auto_print and orders %}<script>addEventListener('load', () => setTimeout(() => print(), 300));</script>{% endif %}
+{% if not embed %}<script src="{% static 'js/printer.js' %}"></script>
+<script>
+(function () {
+  var go = document.getElementById("go"), said = document.getElementById("said"), paper = {"100x150": {w: 100, h: 150}, "100x100": {w: 100, h: 100}, a6: {w: 105, h: 148}}["{{ paper }}"];
+  var pages = Array.prototype.slice.call(document.querySelectorAll(".label"));
+  var print = pdPrinter.job({pages: pages, paper: paper, button: go, note: said});
+  {% if auto_print and orders %}addEventListener("load", function () { setTimeout(print, 300); });{% endif %}
+})();
+</script>{% endif %}
 </body>
 </html>

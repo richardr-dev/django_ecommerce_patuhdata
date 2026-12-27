@@ -11,6 +11,8 @@ from django.db.models.functions import TruncMonth
 from apps.orders.models import Order
 from apps.tax.models import CreditNote, Invoice
 
+from .invoice_filters import SOLD_ON, place, place_box
+
 ZERO = Decimal(0)
 OPEN = [Invoice.STATUS_ISSUED, Invoice.STATUS_PARTIAL, Invoice.STATUS_OVERDUE]
 LIVE = [Invoice.STATUS_ISSUED, Invoice.STATUS_PARTIAL, Invoice.STATUS_OVERDUE, Invoice.STATUS_PAID]
@@ -43,8 +45,15 @@ def marketplace_summary(store, order):
     return summary
 
 
+def _label(code):
+    """``shopee`` is Shopee of the own shop, ``mitra:shopee`` what mitra sold there."""
+    if code.startswith("mitra:"):
+        return f"Mitra · {SOLD_ON.get(code[6:], code[6:])}"
+    return dict(Order.CHANNELS).get(code, code)
+
+
 def _blank(code):
-    return {"channel": code, "label": dict(Order.CHANNELS).get(code, code), "count": 0,
+    return {"channel": code, "label": _label(code), "asal": place_box(code), "count": 0,
         "invoiced": ZERO, "tax": ZERO, "credited": ZERO, "credit_count": 0, "net": ZERO,
         "paid": ZERO, "outstanding": ZERO, "overdue": ZERO, "overdue_count": 0, "void_count": 0,
         "fees": ZERO, "released": ZERO, "income_count": 0, "awaiting_count": 0,
@@ -53,11 +62,12 @@ def _blank(code):
 
 def invoice_recap(store, start, end, *, today, jenis=""):
     """``{"channels": [...], "totals": {...}, "months": [...], "month_matrix": {...}}``.
-    Invoices are grouped by the channel of their order and the month they were issued."""
+    Invoices are grouped by where their order was sold (``invoice_filters.place``: own shop and mitra apart, per
+    marketplace) and the month they were issued."""
     invoices = Invoice.objects.filter(store=store, issued_on__range=(start, end)).exclude(
-        order__order_type="opening")  # carried over from the old books: not a sale of this period
+        order__order_type="opening").annotate(place=place("order__"))  # opening: carried over from the old books
     if jenis in ("mitra", "non"):   # Ke mitra / Bukan mitra, like the invoice list's filter
-        invoices = invoices.filter(order__consignment_partner__isnull=(jenis == "non"))
+        invoices = getattr(invoices, "filter" if jenis == "mitra" else "exclude")(place__startswith="mitra:")
     rows = defaultdict(lambda: None)
 
     def row(code):
@@ -66,17 +76,18 @@ def invoice_recap(store, start, end, *, today, jenis=""):
         return rows[code]
 
     live = invoices.filter(status__in=LIVE)
-    for r in live.values("order__channel").annotate(n=Count("id"), total=Sum("total"),
+    for r in live.values("place").annotate(n=Count("id"), total=Sum("total"),
             tax=Sum("tax")):
-        item = row(r["order__channel"])
+        item = row(r["place"])
         item["count"], item["invoiced"], item["tax"] = r["n"], r["total"] or ZERO, r["tax"] or ZERO
-    for r in invoices.filter(status=Invoice.STATUS_VOID).values("order__channel").annotate(
+    for r in invoices.filter(status=Invoice.STATUS_VOID).values("place").annotate(
             n=Count("id")):
-        row(r["order__channel"])["void_count"] = r["n"]
+        row(r["place"])["void_count"] = r["n"]
     _marketplace_money(live, row)
-    notes = CreditNote.objects.filter(invoice__in=live).exclude(status=CreditNote.STATUS_VOID)
-    for r in notes.values("invoice__order__channel").annotate(n=Count("id"), total=Sum("total")):
-        item = row(r["invoice__order__channel"])
+    notes = CreditNote.objects.filter(invoice__in=live).exclude(status=CreditNote.STATUS_VOID).annotate(
+        place=place("invoice__order__"))
+    for r in notes.values("place").annotate(n=Count("id"), total=Sum("total")):
+        item = row(r["place"])
         item["credited"], item["credit_count"] = r["total"] or ZERO, r["n"]
     # What is still owed, and how much of it is late, is per invoice (payments and credit notes).
     for invoice in live.filter(status__in=OPEN).select_related("order").prefetch_related(
@@ -84,7 +95,7 @@ def invoice_recap(store, start, end, *, today, jenis=""):
         due = invoice.amount_due
         if due <= 0:
             continue
-        item = row(invoice.order.channel)
+        item = row(invoice.place)
         item["outstanding"] += due
         if invoice.due_date and invoice.due_date < today:
             item["overdue"] += due
@@ -114,36 +125,35 @@ def _marketplace_money(live, row):
 
     from .models import ChannelOrder, ChannelOrderIncome
     fees = sum((F(name) for name in ChannelOrderIncome.FEE_FIELDS[1:]), F("commission"))
-    for r in ChannelOrderIncome.objects.filter(channel_order__order__invoice__in=live).values(
-            "channel_order__order__channel").annotate(fees=Sum(fees), released=Sum("net_released"),
+    for r in ChannelOrderIncome.objects.filter(channel_order__order__invoice__in=live).annotate(
+            place=place("channel_order__order__")).values("place").annotate(fees=Sum(fees), released=Sum("net_released"),
             n=Count("id")):
-        item = row(r["channel_order__order__channel"])
+        item = row(r["place"])
         item["fees"], item["released"], item["income_count"] = (r["fees"] or ZERO,
             r["released"] or ZERO, r["n"])
-    for r in ChannelOrder.objects.filter(order__invoice__in=live, income__isnull=True).values(
-            "order__channel").annotate(n=Count("id"), total=Sum("order__total")):
-        item = row(r["order__channel"])
+    for r in ChannelOrder.objects.filter(order__invoice__in=live, income__isnull=True).annotate(
+            place=place("order__")).values("place").annotate(n=Count("id"), total=Sum("order__total")):
+        item = row(r["place"])
         item["awaiting_count"], item["awaiting_value"] = r["n"], r["total"] or ZERO
 
 
 def _monthly(store, live, notes):
     """Net invoiced per month and channel: a month's invoices less the credit notes on them."""
     matrix, months = defaultdict(lambda: defaultdict(lambda: ZERO)), set()
-    for r in live.annotate(m=TruncMonth("issued_on")).values("m", "order__channel").annotate(
+    for r in live.annotate(m=TruncMonth("issued_on")).values("m", "place").annotate(
             total=Sum("total")):
-        matrix[r["m"]][r["order__channel"]] += r["total"] or ZERO
+        matrix[r["m"]][r["place"]] += r["total"] or ZERO
         months.add(r["m"])
     for r in notes.annotate(m=TruncMonth("invoice__issued_on")).values(
-            "m", "invoice__order__channel").annotate(total=Sum("total")):
-        matrix[r["m"]][r["invoice__order__channel"]] -= r["total"] or ZERO
+            "m", "place").annotate(total=Sum("total")):
+        matrix[r["m"]][r["place"]] -= r["total"] or ZERO
         months.add(r["m"])
     ordered = sorted(months)
     codes = sorted({code for month in ordered for code in matrix[month]},
         key=lambda c: -sum(matrix[m][c] for m in ordered))
-    labels = dict(Order.CHANNELS)
     grid = [{"month": m, "cells": [matrix[m][c] for c in codes],
         "total": sum((matrix[m][c] for c in codes), ZERO)} for m in ordered]
-    return {"month_channels": [{"code": c, "label": labels.get(c, c)} for c in codes],
+    return {"month_channels": [{"code": c, "label": _label(c)} for c in codes],
         "month_rows": grid,
         "month_totals": [sum((matrix[m][c] for m in ordered), ZERO) for c in codes]}
 

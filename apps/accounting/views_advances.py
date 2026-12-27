@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import listing, permissions
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -61,12 +61,15 @@ def merchant_supplier_advances(request):
     if request.method == "POST":
         _require_roles(request, store, EDIT_ROLES)
         return _create(request, store)
-    rows = list(SupplierAdvance.objects.filter(store=store).select_related("supplier", "purchase_order",
-        "bank_account").prefetch_related("applications", "refunds")[:500])
     status = request.GET.get("status", "")
     supplier_id = request.GET.get("supplier", "")
-    if supplier_id:
-        rows = [r for r in rows if str(r.supplier_id) == supplier_id]
+    found = SupplierAdvance.objects.filter(store=store).select_related("supplier", "purchase_order",
+        "bank_account").prefetch_related("applications", "refunds")
+    if supplier_id.isdigit():
+        found = found.filter(supplier_id=supplier_id)
+    found, lf = listing.narrow(request, found, day="paid_on", keep=("supplier",), search=("number", "supplier__name",
+        "purchase_order__number", "reference", "note"), picks=[("status", "Status", [f for f in FILTERS if f[0]])])
+    rows = list(found)          # what is left of an advance is worked out per row
     if status == "terbuka":
         rows = [r for r in rows if r.remaining > 0]
     elif status == "habis":
@@ -77,8 +80,8 @@ def merchant_supplier_advances(request):
     suppliers = Supplier.objects.filter(store=store, is_active=True)
     orders = (PurchaseOrder.objects.filter(store=store, status__in=[PurchaseOrder.OPEN, PurchaseOrder.PARTIAL])
         .select_related("supplier").order_by("-order_date")[:200])
-    return render(request, "merchant/supplier_advances.html", _merchant_context(request, store, rows=rows,
-        filters=FILTERS, status=status, supplier_id=supplier_id, suppliers=suppliers, orders=orders,
+    return render(request, "merchant/supplier_advances.html", _merchant_context(request, store,
+        page=listing.page(request, rows), lf=lf, suppliers=suppliers, orders=orders,
         banks=bank_accounts(store), open_total=sum((a.remaining for a in open_rows), Decimal(0)),
         open_count=len(open_rows), open_suppliers=len({a.supplier_id for a in open_rows}),
         today=timezone.localdate().isoformat(), idem_key=idempotency.new_key(), can_edit=can_edit,

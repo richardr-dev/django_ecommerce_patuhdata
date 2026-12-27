@@ -27,7 +27,7 @@ def money_format():
     from apps.shops import currency
     places = currency.current().decimals
     return RP if not places else f"#,##0.{'0' * places};[Red]-#,##0.{'0' * places}"
-BLUE, SKY, ICE = "0066FF", "EBF3FF", "F4F8FF"
+BLUE, SKY = "0066FF", "EBF3FF"
 HEAD = Font(bold=True, color="FFFFFF")
 HEAD_FILL = PatternFill("solid", fgColor=BLUE)
 SECTION_FILL = PatternFill("solid", fgColor=SKY)

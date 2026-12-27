@@ -3,6 +3,7 @@ from django.urls import path
 from . import (
     ebupot_views,
     invoice_form_views,
+    order_link_views,
     price_list_views,
     public_views,
     receipt_import_views,
@@ -19,6 +20,8 @@ urlpatterns = [
     path("i/<str:token>/", public_views.public_invoice, name="invoice-public"),
     path("i/<str:token>/bayar/", public_views.public_invoice_pay, name="invoice-public-pay"),
     path("i/<str:token>/konfirmasi/", share_views.public_invoice_confirm, name="invoice-public-confirm"),
+    path("p/<str:token>/", order_link_views.public_order, name="order-link"),
+    path("books/customers/<uuid:customer_id>/tautan-pesan/", order_link_views.merchant_order_link, name="merchant-order-link"),
     path("q/<str:token>/", share_views.public_quote, name="quote-public"),
     path("q/<str:token>/respond/", share_views.public_quote_respond, name="quote-public-respond"),
     path("books/tax/", views.merchant_tax, name="merchant-tax"),

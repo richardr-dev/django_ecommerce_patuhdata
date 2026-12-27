@@ -54,7 +54,7 @@ class StaffMenuTests(Base):
         products = self.client.get("/books/setup/products/")
         self.assertEqual(products.status_code, 403)
         # a helper a form calls is not a menu
-        self.assertNotEqual(self.client.get(reverse("merchant-sku-check") + "?sku=X").status_code, 403)
+        self.assertNotEqual(self.client.get(reverse("merchant-search") + "?q=X").status_code, 403)
 
     def test_search_lists_only_what_opens(self):
         invoice = create_sales_invoice(self.store, buyer_name="Toko Cari", on_credit=True,

@@ -4,7 +4,7 @@ import re
 
 logger = logging.getLogger(__name__)
 
-UNSOLD = {"pending", "payment_failed", "cancelled"}
+
 MARKETPLACE_CHANNELS = {"shopee", "tokopedia", "tiktok_shop", "lazada"}
 
 _PHONE_RE = re.compile(r"^\+?[\d\s\-]{6,15}$")

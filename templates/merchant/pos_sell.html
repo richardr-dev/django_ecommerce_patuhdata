@@ -10,6 +10,7 @@
   <div class="pos-where"><b>{{ register.outlet.name }}</b><span>{{ register.name }} · {{ request.user.get_full_name|default:request.user.username }}</span></div>
   <label class="pos-search"><span class="sr">Cari produk</span><input id="q" type="search" autocomplete="off" placeholder="Cari nama atau scan SKU, lalu Enter…" autofocus></label>
   <div class="pos-shift"><span>Shift ini</span><b id="shift-total">{{ summary.total|rp }}</b><small id="shift-count">{{ summary.count }} struk</small></div>
+  <button type="button" class="pos-link" id="printer" data-printer="receipt">Printer</button>
   <a class="pos-link" id="close-shift" href="{% url 'merchant-pos-shift' shift.pk %}">Tutup shift</a>
 </header>
 <div id="offline-bar" class="pos-offline" role="status" hidden><span id="offline-text"></span><button type="button" id="queue-open">Lihat struk</button></div>
@@ -73,5 +74,6 @@
 <div id="toast" class="pos-toast" role="status" hidden></div>
 <form hidden>{% csrf_token %}</form>
 {{ setup|json_script:"pos-setup" }}
+<script src="{% static 'js/printer.js' %}"></script><script src="{% static 'js/print-receipt.js' %}"></script>
 <script src="{% static 'js/pos.js' %}"></script>
 </body></html>

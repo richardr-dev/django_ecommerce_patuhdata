@@ -13,7 +13,7 @@ from apps.catalog.models import (
     annotate_available_stock,
 )
 from apps.catalog.views import CATALOG_PAGE_SIZE
-from apps.orders.forms import VariantForm
+from apps.orders.forms import FlashSaleProductForm
 from apps.shops.models import Store
 
 
@@ -122,14 +122,11 @@ class CatalogScaleTests(TestCase):
         other_owner = User.objects.create_user("other-scale-owner")
         other = Store.objects.create(owner=other_owner, name="Other", slug="other-scale")
         Product.objects.create(store=other, name="Foreign", slug="foreign", sku="FOREIGN-1", price=1)
-        data = {"name": "Merah", "sku": "VAR-1", "barcode": "", "attributes": "{\"color\": \"merah\"}", "price": "",
-            "weight_grams": "", "stock": "1", "is_active": "on"}
-        form = VariantForm(data={**data, "product": product.sku}, store=self.store)
-        self.assertTrue(form.is_valid(), form.errors)
+        form = FlashSaleProductForm(data={"product": product.sku}, store=self.store)
+        self.assertNotIn("product", form.errors)
         self.assertEqual(form.cleaned_data["product"], product)
         self.assertNotIn("<option", str(form["product"]))
-        form = VariantForm(data={**data, "product": "FOREIGN-1"}, store=self.store)
-        self.assertFalse(form.is_valid())
+        form = FlashSaleProductForm(data={"product": "FOREIGN-1"}, store=self.store)
         self.assertIn("product", form.errors)
 
 

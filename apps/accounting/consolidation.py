@@ -51,7 +51,6 @@ from .models import GroupMember, IntercompanyEntry, IntercompanyTransfer
 
 ZERO, CENT, HUNDRED = Decimal(0), Decimal("0.01"), Decimal(100)
 DAY = timedelta(days=1)
-DEBIT_NORMAL = {"asset", "expense"}
 
 
 class ConsolidationError(ValueError):

@@ -130,8 +130,3 @@ def build(store, params, today=None):
         "shown": articles[:SHOWN], "broken": broken, "broken_shown": broken[:SHOWN],
         "count": len(articles), "units": units, "stock": on_hand,
         "sell_through": float(units / (units + on_hand) * 100) if units + on_hand else None}
-
-
-def for_product(data, product_id, colour=""):
-    """The artikel rows of one product (one colour when given), for its side panel."""
-    return [a for a in data["articles"] if a["product_id"] == product_id and (not colour or a["colour"] == colour)]

@@ -178,7 +178,7 @@ class LabelPrintingTests(OrderWorkflowTests.__bases__[0]):
         page = self.client.get("/books/orders/labels/", {"id": order.id, "format": "a4",
             "print": "1"})
         self.assertContains(page, 'class="paper-a4"')
-        self.assertContains(page, "print()")
+        self.assertContains(page, "setTimeout(print")
         order.refresh_from_db()
         self.assertIsNotNone(order.label_printed_at)
         self.assertContains(self.client.get("/books/orders/?tab=pack"), "Sudah dicetak")

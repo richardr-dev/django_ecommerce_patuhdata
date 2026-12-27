@@ -4,7 +4,6 @@ The new store gets one discounted month for its first paid plan (REFERRAL_DISCOU
 off), and the inviting store gets one once the new store pays. The inviter's discount grows
 with its tier, set by how many invited stores have paid (REFERRAL_TIERS). A monthly bill uses
 at most one reward, a yearly bill at most twelve."""
-import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -16,8 +15,7 @@ from apps.shops.models import AuditLog, Store
 
 from .models import Referral, ReferralReward
 
-SESSION_KEY = "referral_code"
-CODE = re.compile(r"^[a-z0-9-]{3,40}$")
+
 # A discount never takes more than this share of a bill, so a bill is never free.
 MAX_SHARE = Decimal("0.9")
 
@@ -48,23 +46,6 @@ def tier_for(qualified):
     later = [row for row in rows if row[0] > qualified]
     return ({"at": current[0], "name": current[1], "percent": current[2]},
         {"at": later[0][0], "name": later[0][1], "percent": later[0][2]} if later else None)
-
-
-def clean_code(value):
-    value = (value or "").strip().lower()
-    return value if CODE.fullmatch(value) else ""
-
-
-def referrer_for(code):
-    code = clean_code(code)
-    return Store.objects.filter(slug=code, is_active=True).first() if code else None
-
-
-def invite_url(store):
-    """The Ajak teman short link, lakuin.store/r/<slug>: it counts the click, then opens
-    the signup page with the invite."""
-    from apps.shops.tenancy import platform_url
-    return platform_url(f"/r/{store.slug}")
 
 
 def _open_renewal(store):
@@ -103,29 +84,6 @@ def _notify_inviter(referral, reward):
     except Exception:  # an unreachable mail server must not undo the payment
         import logging
         logging.getLogger(__name__).exception("referral email failed for store %s", store.pk)
-
-
-def record_signup(referrer, store, user):
-    """Link a new store to the store that invited it, with its welcome discount. A store
-    inviting itself (same owner or same WhatsApp number) is recorded but earns nothing."""
-    if referrer is None or referrer.id == store.id:
-        return None
-    from apps.shops.auth import login_phone
-
-    same_owner = referrer.owner_id == user.id
-    same_phone = bool(store.support_phone) and (
-        login_phone(referrer.support_phone) == login_phone(store.support_phone))
-    with transaction.atomic():
-        referral = Referral.objects.create(referrer=referrer, referred=store,
-            status="rejected" if same_owner or same_phone else "signed_up",
-            note="Pemilik atau nomor WhatsApp sama" if same_owner or same_phone else "")
-        if referral.status == "signed_up":
-            ReferralReward.objects.create(store=store, referral=referral, kind="welcome",
-                percent=discount_percent())
-        AuditLog.objects.create(store=store, actor=user, action="billing.referral_signup",
-            object_type="Referral", object_id=str(referral.id),
-            details={"referrer": referrer.slug, "status": referral.status})
-    return referral
 
 
 def _available(store):
@@ -190,30 +148,3 @@ def invoice_paid(invoice):
     if renewal is not None:
         apply_rewards(renewal)
     transaction.on_commit(lambda: _notify_inviter(referral, reward))
-
-
-def referral_summary(store):
-    referrals = store.referrals_made.all()
-    available = _available(store).count()
-    from .models import ReferralLink
-
-    link = ReferralLink.objects.filter(store=store).first()
-    qualified = referrals.filter(status="qualified").count()
-    tier, following = tier_for(qualified)
-    progress = None
-    if following:
-        span = following["at"] - (tier["at"] if qualified >= tier["at"] else 0)
-        done = qualified - (tier["at"] if qualified >= tier["at"] else 0)
-        progress = {"needed": following["at"] - qualified,
-            "percent": int(100 * done / span) if span else 0}
-    return {"invite_url": invite_url(store), "percent": discount_percent(),
-        "tier": tier if qualified else None, "next_tier": following, "progress": progress,
-        "reward_percent": tier["percent"], "tiers": tiers(),
-        "clicks": link.clicks if link else 0,
-        "invited": referrals.exclude(status="rejected").count(),
-        "qualified": qualified,
-        "available": available,
-        "held": store.referral_rewards.filter(used_at__isnull=True,
-            invoice__status="pending").count(),
-        "used": store.referral_rewards.filter(used_at__isnull=False).count(),
-        "recent": referrals.select_related("referred")[:10]}

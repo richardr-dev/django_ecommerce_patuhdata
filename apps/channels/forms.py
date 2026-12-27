@@ -38,7 +38,3 @@ class OrdersImportForm(forms.Form):
         if problem:
             raise forms.ValidationError(problem)
         return upload
-
-
-# Keep old name as alias so existing imports don't break.
-OrdersCsvForm = OrdersImportForm

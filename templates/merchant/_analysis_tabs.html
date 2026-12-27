@@ -1,5 +1,5 @@
 {% load analysis_tags %}{% analysis_tabs request as tabs %}
-<div class="sa-nav sa-detail-nav">{% with home=tabs.0 %}<a class="sa-back" href="{{ home.href }}">← Kembali ke Dasbor analisis</a>{% endwith %}
+<div class="sa-nav sa-detail-nav">{% with home=tabs.0 %}<a class="sa-back" href="{{ home.href }}">← Kembali ke Analisis penjualan</a>{% endwith %}
 <nav class="sa-subtabs" aria-label="Analisis rinci"><span class="sa-detail-label">Analisis rinci:</span>{% for t in tabs %}{% if not forloop.first %}{% for x in t.subs|default_if_none:"" %}<a href="{{ x.href }}" class="{% if x.active %}is-active{% endif %}"{% if x.active %} aria-current="page"{% endif %}>{{ x.label }}</a>{% empty %}<a href="{{ t.href }}" class="{% if t.active %}is-active{% endif %}"{% if t.active %} aria-current="page"{% endif %}>{{ t.sub_label|default:t.label }}</a>{% endfor %}{% endif %}{% endfor %}</nav></div>
 <script>
 (function () {   /* the filters change the address without reloading the links: carry the current period on click */

@@ -1,0 +1,5 @@
+/* One product label. Used by the page that prints and by the editor, so both show the same thing. */
+.lbl{position:relative;background:#fff;color:#000;overflow:hidden;font-family:'Plus Jakarta Sans','Inter',Arial,sans-serif;font-variant-numeric:tabular-nums;flex:none}
+.lbl-p{position:absolute;overflow:hidden;line-height:1.2;overflow-wrap:anywhere;white-space:pre-line}
+.lbl-p.one{white-space:nowrap}
+.lbl-p svg{display:block;width:100%;height:100%}

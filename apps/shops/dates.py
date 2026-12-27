@@ -20,9 +20,11 @@ def parse_date(value):
     if not isinstance(value, str):
         return value if hasattr(value, "isoformat") and not isinstance(value, datetime) else None
     try:
-        return _django_parse_date(value.strip())
+        day = _django_parse_date(value.strip())
     except ValueError:
         return None
+    # A date box sends 0002-01-01 while its year is being typed; counting back from it is an OverflowError.
+    return day if day and 1900 <= day.year <= 2100 else None
 
 
 def local_day(moment):

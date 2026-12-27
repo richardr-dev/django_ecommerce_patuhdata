@@ -29,12 +29,6 @@ class SettlementError(ValueError):
 
 # ── Partner ───────────────────────────────────────────────────────────────────
 
-def get_or_create_partner(store: Store, name: str, **kwargs) -> ConsignmentPartner:
-    partner, _ = ConsignmentPartner.objects.get_or_create(
-        store=store, name=name, defaults=kwargs
-    )
-    return partner
-
 
 # ── Settlement creation ───────────────────────────────────────────────────────
 

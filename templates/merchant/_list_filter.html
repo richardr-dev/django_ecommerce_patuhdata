@@ -1,0 +1,15 @@
+{% comment %}The filter of a document list (apps/shops/listing.py). Pass find="Cari …". Needs <div id="list"> round the table; <div id="lf-top"> round figures and tabs that follow the filter.{% endcomment %}
+<form class="bb-filter fx lf" data-fold="{{ request.resolver_match.url_name }}" method="get" action="{{ request.path }}" role="search" hx-get="{{ request.path }}" hx-target="#list" hx-select="#list" hx-select-oob="#lf-top" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace" hx-trigger="submit, change, input changed delay:300ms from:#lf-q">
+  {% for name, value in lf.keep %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <div class="fx-row">
+  <label class="fx-find"><span class="sr-only">Cari</span><input id="lf-q" type="search" name="q" value="{{ lf.q }}" autocomplete="off" placeholder="{{ find }}"></label>
+  <label class="fx-when"><span class="sr-only">Periode</span><select name="range" onchange="this.form.date_from.value = this.form.date_to.value = ''"><option value="">Semua tanggal</option>{% for code, text in lf.presets %}<option value="{{ code }}"{% if lf.range == code %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+  {% if lf.picks %}{% include "merchant/_fold_button.html" with label="Filter lain" %}{% else %}{% include "merchant/_fold_button.html" with label="Pilih tanggal" %}{% endif %}
+  <noscript><button class="btn">Terapkan</button></noscript>
+  </div>
+  <div class="fx-panel" data-fold-panel hidden><div class="fx-fields">
+  {% for pick in lf.picks %}<label><span>{{ pick.label }}</span><select name="{{ pick.name }}"><option value="">Semua</option>{% for code, text in pick.choices %}<option value="{{ code }}"{% if pick.value == code %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endfor %}
+  <label><span>Dari tanggal</span><input type="date" name="date_from" value="{{ lf.date_from }}" onchange="this.form.range.value = ''"></label>
+  <label><span>Sampai tanggal</span><input type="date" name="date_to" value="{{ lf.date_to }}" onchange="this.form.range.value = ''"></label>
+  </div></div>
+</form>

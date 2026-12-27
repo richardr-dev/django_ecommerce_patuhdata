@@ -10,6 +10,7 @@ from apps.accounting import idempotency
 from apps.catalog.views import paginate
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import listing
 from apps.shops.dates import parse_date
 from apps.shops.permissions import roles
 
@@ -101,8 +102,10 @@ def settlement_list(request):
     status_filter = request.GET.get("status", "")
     if status_filter:
         qs = qs.filter(status=status_filter)
-
-    page, page_range, page_query = paginate(request, qs, PAGE_SIZE)
+    partners = ConsignmentPartner.objects.filter(store=store)
+    qs, lf = listing.narrow(request, qs, day="period_end", search=("invoice_number", "partner__name"),
+        picks=[("partner", "Mitra", partners.values_list("pk", "name")), ("status", "Status", Settlement.STATUS_CHOICES)])
+    page = listing.page(request, qs, PAGE_SIZE)
 
     # Summary for open settlements
     open_qs = Settlement.objects.filter(
@@ -114,11 +117,7 @@ def settlement_list(request):
 
     return render(request, "merchant/settlements.html", _merchant_context(
         request, store,
-        settlements=page.object_list, page_obj=page, page_range=page_range,
-        page_query=page_query,
-        partners=ConsignmentPartner.objects.filter(store=store),
-        statuses=Settlement.STATUS_CHOICES,
-        partner_filter=partner_id, status_filter=status_filter,
+        page=page, lf=lf,
         open_receivable=open_total - open_paid,
         open_total=open_total,
     ))

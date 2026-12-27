@@ -19,6 +19,7 @@ PREVIEW_SESSION_KEY = "storefront_preview"
 ALWAYS_OPEN = ("/books/", "/login/", "/registration/", "/platform/", "/platform-admin/", "/integrations/", "/internal/", "/static/",
     "/media/", "/healthz/", "/orders/", "/account/", "/api/", "/robots.txt", "/favicon.ico",
     "/pages/", "/privacy/", "/terms/", "/newsletter/unsubscribe/", "/cart/recover/",
+    "/p/",  # a customer's own order page (tax/order_link.py); it says itself when the shop takes no orders
     "/i/", "/q/",  # a buyer paying an invoice or answering a quote must reach it whatever the shop's state
     "/struk/",  # the e-receipt of a register sale (apps/pos)
     "/kasir/")  # the outlet's own POS app: its own sign-in, reachable whatever the shop's state (apps/pos)

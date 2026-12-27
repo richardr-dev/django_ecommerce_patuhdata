@@ -123,7 +123,7 @@ class WholesaleFormTests(TestCase):
         return list(self.product.wholesale_prices.values_list("min_quantity", "price"))
 
     def test_seller_sets_edits_and_clears_tiers(self):
-        self.assertNotContains(self.seller.get(self.url), "Harga grosir")   # no longer on the product page
+        self.assertContains(self.seller.get(self.url), "Harga grosir")
         reply = self._save(wholesale_min_1="50", wholesale_price_1="40000",
             wholesale_min_2="10", wholesale_price_2="45000")
         self.assertEqual(reply.status_code, 302)
@@ -132,7 +132,7 @@ class WholesaleFormTests(TestCase):
         self.assertEqual(page.context["form"]["wholesale_min_1"].value(), 10)
         self._save(wholesale_min_1="10", wholesale_price_1="44000")
         self.assertEqual(self._tiers(), [(10, Decimal(44000))])
-        self._save()                                   # the page sends no tiers now: saved ones are kept
+        self._save()                                   # a post without the tier boxes keeps the saved ones
         self.assertEqual(self._tiers(), [(10, Decimal(44000))])
         self._save(wholesale_min_1="", wholesale_price_1="")   # a client that sends them empty clears them
         self.assertEqual(self._tiers(), [])

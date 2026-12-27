@@ -20,10 +20,6 @@ ALSO = re.compile(r"^/(struk/.+|books/pos/\d+/pelanggan/|books/pos/shift/\d+/.*|
     r"favicon\.ico|robots\.txt|healthz/|internal/tls-ask/|login/verifikasi/)$")
 
 
-def pos_host():
-    return settings.POS_HOST
-
-
 def is_pos_host(request):
     return bool(settings.POS_HOST) and request.get_host().split(":")[0].lower() == settings.POS_HOST
 

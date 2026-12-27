@@ -377,17 +377,16 @@ def merchant_supplier_detail(request, supplier_id):
 
 @login_required(login_url="/login/")
 def merchant_bills(request):
-    from django.db.models import Q
+    from apps.shops import listing
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
     status_filter = request.GET.get("status", "")
-    query = request.GET.get("q", "").strip()
-    qs = Bill.objects.filter(store=store).select_related("supplier")
+    qs = Bill.objects.filter(store=store).select_related("supplier").prefetch_related("payments")
     if status_filter:
         qs = qs.filter(status=status_filter)
-    if query:
-        qs = qs.filter(Q(supplier__name__icontains=query) | Q(number__icontains=query))
-    bills = list(qs.prefetch_related("payments")[:300])
+    qs, lf = listing.narrow(request, qs, day="bill_date", search=("supplier__name", "number", "notes"),
+        picks=[("status", "Status", Bill.STATUS_CHOICES)])
+    bills = listing.page(request, qs)
     today = timezone.localdate()
     for bill in bills:
         bill.late = bool(bill.due_date and bill.due_date < today and bill.amount_due > 0
@@ -399,8 +398,7 @@ def merchant_bills(request):
         "overdue": sum((b.amount_due for b in open_bills if b.due_date and b.due_date < today),
             Decimal(0))}
     totals["overdue_count"] = sum(1 for b in open_bills if b.due_date and b.due_date < today)
-    context = _merchant_context(request, store, bills=bills, status_filter=status_filter,
-        query=query, totals=totals, status_choices=Bill.STATUS_CHOICES)
+    context = _merchant_context(request, store, page=bills, lf=lf, totals=totals)
     return render_partial(request, "merchant/bills.html", "merchant/_bills_table.html", context)
 
 

@@ -34,7 +34,6 @@ WAYS = [
     ("mitra", "Lewat mitra / reseller", "dengan harga mitra khusus"),
     ("langsung", "Langsung", "WhatsApp, Instagram, telepon, website"),
 ]
-WAY_KEYS = {key for key, *_ in WAYS}
 
 
 def set_ways(store, actor, chosen):

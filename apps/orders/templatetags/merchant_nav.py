@@ -43,8 +43,8 @@ NAV = [
     # Right under Beranda: the questions an owner asks of the sales (which size, colour, product sells). One entry
     # (user decision 2026-12-11, "combine within one page"): every analysis is a tab of the Analisis page.
     ("Analisis", [
-        Group("Analisis", "bar-chart", single=True, links=[
-            Link("Dasbor analisis", "merchant-analysis-dashboard"),
+        Group("Analisis", "pie", single=True, links=[
+            Link("Analisis penjualan", "merchant-analysis-dashboard"),
             Link("Ringkasan analisis", "merchant-analysis-overview", match=("=/books/analisis/",)),
             Link("Ukuran & varian terlaris", "merchant-size-analysis"),
             Link("Produk: ABC & margin", "merchant-analysis-products"),
@@ -195,7 +195,7 @@ NAV = [
     ]),
     # Where the company sells. The online shop is one channel among these, not the product itself.
     ("Saluran penjualan", [
-        Group("Marketplace", "link", [
+        Group("Marketplace", "bag", [
             Link("Bulan marketplace", "merchant-marketplace-month"),
             Link("Toko marketplace", "merchant-channels"),
             Link("Impor pesanan", "merchant-import"),
@@ -248,6 +248,7 @@ NAV = [
             Link("Pembayaran", "merchant-payment-settings"),
             # The company's address, logo and footer on every buyer document: a setting, open to every package.
             Link("Tampilan invoice", "merchant-invoice-style", roles=permission_roles("invoice.style")),
+            Link("Label & struk", "merchant-print-layouts", roles=permission_roles("print.layouts"), match=("/books/cetak/",)),
             Link("Mata uang", "merchant-currency-settings", roles=ADMIN),
             # Shipping methods serve manual orders and courier booking too, not only the online shop.
             Link("Pengiriman", "merchant-entity-list", ("shipping",), match=("/books/shipping-areas/",)),
@@ -265,7 +266,7 @@ NAV = [
 # "Menu ringkas" (the default sidebar): the pages a small company uses every week. Everything else is one
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
-    "Analisis": {"Dasbor analisis", "Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
+    "Analisis": {"Analisis penjualan", "Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
     "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Rekonsiliasi penjualan",
         "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
@@ -433,6 +434,7 @@ def build_nav(context):
                     "core": any(item["core"] for item in links)})
         if built_groups:
             sections.append({"title": title, "groups": built_groups,
+                "titled": bool(title) and len(built_groups) > 1,   # one group names its card by itself
                 "core": any(group["core"] for group in built_groups),
                 "single": all(group.get("single") for group in built_groups)})
     if active:

@@ -373,6 +373,24 @@ class PageTests(Base):
         self.assertContains(page, "Nota kredit")
         self.assertContains(page, "CN/")
 
+    def test_a_typed_name_finds_the_registered_customer_and_their_open_invoice(self):
+        invoice = self.invoice()
+        url = reverse("merchant-receive-payment")
+        page = self.client.get(url, {"buyer": self.customer.name.upper()})
+        self.assertEqual(page.context["customer"], self.customer)
+        self.assertEqual(page.context["invoices"], [invoice])
+        # a buyer who was never registered keeps the invoices of the bare name
+        walk_in = self.invoice(crm=False)
+        page = self.client.get(url, {"buyer": walk_in.buyer_name})
+        self.assertIsNone(page.context["customer"])
+        self.assertEqual(page.context["invoices"], [walk_in])
+
+    def test_a_name_shared_by_two_customers_is_never_guessed(self):
+        Customer.objects.create(store=self.store, name=self.customer.name, phone="0899000111")
+        page = self.client.get(reverse("merchant-receive-payment"), {"buyer": self.customer.name})
+        self.assertIsNone(page.context["customer"])
+        self.assertContains(page, "Ada lebih dari satu pelanggan")
+
     def test_receipt_through_the_form(self):
         invoice = self.invoice()
         response = self.client.post(reverse("merchant-receive-payment"), {
@@ -538,7 +556,7 @@ class ChannelRecapTests(Base):
         page = self.client.get(reverse("merchant-channel-recap"))
         self.assertContains(page, "Shopee")
         self.assertContains(page, "Tokopedia")
-        self.assertContains(page, "channel=shopee")
+        self.assertContains(page, "asal=sendiri:shopee")
         csv_page = self.client.get(reverse("merchant-channel-recap") + "?format=csv")
         self.assertEqual(csv_page["Content-Type"], "text/csv; charset=utf-8")
         self.assertIn("Shopee", csv_page.content.decode())

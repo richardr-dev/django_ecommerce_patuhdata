@@ -76,6 +76,10 @@ def todo_items(store, today, user=None):
         status__in=[Invoice.STATUS_PAID, Invoice.STATUS_VOID]).count()
     add(claimed, "konfirmasi transfer dari pembeli menunggu dicek", reverse("merchant-sales-invoices") + "?crm=&tab=unpaid",
         "Cek mutasi →", "cash", "warn")
+    from apps.tax.models import SalesOrder
+    add(SalesOrder.objects.filter(store=store, status=SalesOrder.STATUS_NEW).count(),
+        "pesanan dari pelanggan menunggu diterima", reverse("merchant-sales-orders") + "?tab=new", "Periksa →",
+        "clipboard", "warn")
     from apps.orders import lots
     due = lots.expiring(store, today=today)
     add(len(due["expired"]), "lot barang sudah kedaluwarsa dan masih di stok", reverse("merchant-lots") + "?status=expired",

@@ -1,0 +1,50 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Desain {{ kind_label|lower }}{% endblock %}
+{% block content %}
+<div class="pg-head"><div><nav class="dp-crumb"><a href="{% url 'merchant-print-layouts' %}">Label &amp; struk</a> › {{ kind_label }}</nav><h1>{% if layout.pk %}{{ layout.name }}{% else %}Desain {{ kind_label|lower }} baru{% endif %}</h1>
+  <p>Pratinjau di kanan berubah langsung. Isinya data contoh, bukan data pelanggan.</p></div></div>
+<div class="pe-grid">
+<form method="post" id="pe-form" data-unsaved>{% csrf_token %}
+  <section class="panel"><header><div class="flex items-center gap-3"><span class="bb-bubble step">1</span><h2>Nama dan kertas</h2></div></header><div class="dp-card-body">
+    <div class="field-row"><label class="field"><span>Nama desain</span><input name="name" maxlength="60" required value="{{ layout.name }}" placeholder="mis. {% if kind == 'receipt' %}Struk 58 mm{% else %}Label paket 100 × 150{% endif %}"></label>
+    {% if kind == "receipt" %}<label class="field"><span>Lebar kertas</span><select name="width">{% for key, name in widths.items %}<option value="{{ key }}"{% if key == options.width %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% else %}<label class="field"><span>Kertas</span><select name="paper">{% for key, name in papers.items %}<option value="{{ key }}"{% if key == options.paper %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endif %}</div>
+    <div class="field-row"><label class="field"><span>{% if kind == "receipt" %}Ukuran huruf{% else %}Huruf nama dan alamat penerima{% endif %}</span><select name="{% if kind == 'receipt' %}size{% else %}to_size{% endif %}">{% for key, name in sizes.items %}<option value="{{ key }}"{% if key == options.size or key == options.to_size %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    {% if kind == "receipt" %}<label class="field"><span>Jumlah salinan</span><select name="copies">{% for n in "123" %}<option{% if n == options.copies|stringformat:"s" %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}</div>
+  </div></section>
+  <section class="panel"><header><div class="flex items-center gap-3"><span class="bb-bubble step">2</span><h2>Yang ditampilkan</h2></div></header><div class="dp-card-body pe-checks">
+    {% for key, label, on in shows %}<label><input type="checkbox" name="show" value="{{ key }}"{% if on %} checked{% endif %}> {{ label }}</label>{% endfor %}
+    {% if kind == "shipping" %}<label><input type="checkbox" name="mask_phone" value="1"{% if options.mask_phone %} checked{% endif %}> Samarkan no. HP penerima (0812****7890)</label>{% endif %}
+  </div></section>
+  <section class="panel"><header><div class="flex items-center gap-3"><span class="bb-bubble step">3</span><h2>Teks sendiri</h2></div></header><div class="dp-card-body">
+    {% if kind == "receipt" %}<label class="field"><span>Kepala struk</span><textarea name="header" rows="2" maxlength="300" placeholder="mis. Buka setiap hari 08.00–21.00">{{ options.header }}</textarea></label>{% endif %}
+    <label class="field"><span>{% if kind == "receipt" %}Kaki struk{% else %}Pesan di label{% endif %}</span><textarea name="footer" rows="3" maxlength="{% if kind == 'receipt' %}300{% else %}200{% endif %}" placeholder="{% if kind == 'receipt' %}mis. Barang bisa ditukar dalam 7 hari dengan struk ini.{% else %}mis. Rekam video saat membuka paket.{% endif %}">{{ options.footer }}</textarea></label>
+    {% if kind == "receipt" %}<p class="dp-help">Outlet yang punya kepala atau kaki struk sendiri (Pengaturan kasir) memakai teks outlet itu.</p>{% endif %}
+  </div></section>
+  {% if kind == "receipt" %}<section class="panel"><header><div class="flex items-center gap-3"><span class="bb-bubble step">4</span><h2>Saat transaksi selesai</h2></div></header><div class="dp-card-body pe-checks one">
+    <label><input type="checkbox" name="auto_print" value="1"{% if options.auto_print %} checked{% endif %}> Cetak struk otomatis</label>
+    <label><input type="checkbox" name="cut" value="1"{% if options.cut %} checked{% endif %}> Potong kertas (printer dengan pemotong)</label>
+    <label><input type="checkbox" name="drawer" value="1"{% if options.drawer %} checked{% endif %}> Buka laci kas untuk pembayaran tunai</label>
+    <p class="dp-help">Potong kertas dan laci kas hanya bekerja dengan printer yang tersambung langsung, bukan lewat jendela cetak.</p>
+  </div></section>{% endif %}
+  <label class="pe-default"><input type="checkbox" name="is_default" value="1"{% if layout.is_default or is_first %} checked{% endif %}> Jadikan desain utama</label>
+  <div class="flex gap-2"><button class="btn-primary">{% icon "check" %} Simpan desain</button><a class="btn" href="{% url 'merchant-print-layouts' %}">Batal</a></div>
+</form>
+<aside class="pe-side"><section class="panel"><header><h2>Pratinjau</h2></header><div class="pe-frame"><iframe id="pe-view" title="Pratinjau {{ kind_label|lower }}"></iframe></div><p class="dp-help px-4 pb-3" id="pe-said" role="status" hidden></p></section></aside>
+</div>
+{% include "merchant/_print_editor_css.html" %}
+<script>
+(function () {
+  var form = document.getElementById("pe-form"), view = document.getElementById("pe-view"), said = document.getElementById("pe-said"), timer, turn = 0;
+  function size() { var d = view.contentDocument; if (d && d.body) view.style.height = Math.min(900, d.documentElement.scrollHeight) + "px"; }
+  view.addEventListener("load", size);
+  function show() {
+    var mine = ++turn;
+    fetch("{% url 'merchant-print-preview' kind %}", {method: "POST", body: new FormData(form), credentials: "same-origin"}).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+      .then(function (html) { if (mine === turn) { view.srcdoc = html; said.hidden = true; } })
+      .catch(function () { if (mine === turn) { said.textContent = "Pratinjau belum bisa dimuat. Desain tetap bisa disimpan."; said.hidden = false; } });
+  }
+  form.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(show, 250); });
+  show();
+})();
+</script>
+{% endblock %}

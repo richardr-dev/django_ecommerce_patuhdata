@@ -6,11 +6,10 @@ from apps.accounting import views_inventory
 from apps.catalog import (
     marketplace_product_views,
     unit_views,
-    variant_group_views,
     variant_merge_views,
 )
 from apps.integrations import whatsapp_views
-from apps.shops import segment_views
+from apps.shops import print_views, segment_views
 from apps.shops.auth import CustomerLoginView, MerchantLoginView, customer_logout, merchant_logout
 from config.ratelimit import rate_limit
 
@@ -111,9 +110,6 @@ urlpatterns = [
     path("books/stock/posisi/", views_inventory.merchant_stock_position, name="merchant-stock-position"),
     path("books/stock/satuan/", unit_views.merchant_units, name="merchant-units"),
     path("books/stock/gabung-varian/", variant_merge_views.merchant_variant_merge, name="merchant-variant-merge"),
-    path("books/stock/produk/cek-sku/", variant_group_views.merchant_sku_check, name="merchant-sku-check"),
-    path("books/stock/produk/<int:product_id>/varian/", variant_group_views.merchant_variant_group,
-        name="merchant-variant-group"),
     path("books/stock/lot/", lot_views.merchant_lots, name="merchant-lots"),
     path("books/stock/lot/<int:lot_id>/", lot_views.merchant_lot, name="merchant-lot"),
     path("books/orders.csv", views.merchant_orders_csv, name="merchant-orders-csv"),
@@ -171,6 +167,11 @@ urlpatterns = [
     path("books/integrations/<int:event_id>/retry/", views.merchant_integration_retry, name="merchant-integration-retry"),
     path("books/shipping-areas/", rate_limit("merchant-areas", limit=60, window=600,
         methods=("GET",))(views.merchant_shipping_areas), name="merchant-shipping-areas"),
+    path("books/cetak/", print_views.merchant_print_layouts, name="merchant-print-layouts"),
+    path("books/cetak/<slug:kind>/baru/", print_views.merchant_print_layout_new, name="merchant-print-layout-new"),
+    path("books/cetak/<slug:kind>/pratinjau/", print_views.merchant_print_preview, name="merchant-print-preview"),
+    path("books/cetak/<int:layout_id>/", print_views.merchant_print_layout, name="merchant-print-layout"),
+    path("books/cetak/<int:layout_id>/aksi/", print_views.merchant_print_layout_action, name="merchant-print-layout-action"),
     path("books/setup/<slug:section>/", views.merchant_entity_list, name="merchant-entity-list"),
     path("books/setup/<slug:section>/new/", views.merchant_entity_edit, name="merchant-entity-new"),
     path("books/setup/<slug:section>/<int:object_id>/", views.merchant_entity_edit, name="merchant-entity-edit"),

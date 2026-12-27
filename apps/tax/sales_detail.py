@@ -12,7 +12,6 @@ Accurate's "Rincian penjualan per pelanggan / per barang / per penjual" and "Lab
 
 Lines sold without a cost price are counted (``missing_cost``) and the page warns, never showing a margin silently.
 """
-import datetime
 from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
@@ -227,8 +226,3 @@ def collected(store, start, end, *, salesperson=None):
         found[invoice.salesperson_id][0] += payment.amount
         found[invoice.salesperson_id][1] += payment.amount * base / invoice.total if invoice.total else ZERO
     return {key: (_money(a), _money(b)) for key, (a, b) in found.items()}
-
-
-def default_period(today=None):
-    today = today or datetime.date.today()
-    return today.replace(day=1), today

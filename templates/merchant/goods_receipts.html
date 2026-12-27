@@ -11,13 +11,15 @@
   <div class="tile accent"><small>Belum ditagih (GRNI)</small><strong>{{ waiting_value|rp }}</strong><span>{{ waiting_count }} penerimaan menunggu tagihan</span></div>
 </div>
 
-<div class="tabs"><a href="?show=waiting" class="{% if show == 'waiting' %}on{% endif %}">Belum ditagih</a><a href="?show=all" class="{% if show == 'all' %}on{% endif %}">Semua</a></div>
+<div id="lf-top"><div class="tabs"><a href="?show=waiting{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if show == 'waiting' %}on{% endif %}">Belum ditagih</a><a href="?show=all{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if show == 'all' %}on{% endif %}">Semua</a></div></div>
 
-<section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Penerimaan</th><th>Supplier</th><th>Tanggal</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
-  {% for r in rows %}<tr>
+{% include "merchant/_list_filter.html" with find="Nomor, supplier, catatan" %}
+<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Penerimaan</th><th>Supplier</th><th>Tanggal</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
+  {% for r in page %}<tr>
     <td><a class="rowlink" href="{% url 'merchant-goods-receipt' r.pk %}"><b>{{ r.number|default:"Tanpa nomor" }}</b></a><small>{{ r.lines.all|length }} barang</small></td>
     <td>{{ r.supplier.name }}</td><td>{{ r.received_on|date:"d M Y" }}</td><td class="num"><b>{{ r.value|rp }}</b></td>
     <td>{% if r.bill_id %}<span class="pill pill-paid">Sudah ditagih</span>{% else %}<span class="pill pill-pending">Belum ditagih</span>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">Belum ada penerimaan barang. Pilih "Terima barang" saat barang tiba sebelum faktur supplier.</td></tr>{% endfor %}
-</tbody></table></div></section>
+  {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">{% if lf.active %}Tidak ada yang cocok dengan filter ini.{% else %}Belum ada penerimaan barang. Pilih "Terima barang" saat barang tiba sebelum faktur supplier.{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+  {% include "merchant/_list_pager.html" with what="penerimaan" %}</section></div>
 {% endblock %}

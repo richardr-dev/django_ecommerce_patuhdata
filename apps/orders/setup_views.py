@@ -112,9 +112,6 @@ CHOICE_WORDS = {
         "mengandung baterai": "battery", "cairan": "liquid", "liquid": "liquid", "mudah terbakar": "flammable",
         "flammable": "flammable", "magnet": "magnet", "mengandung magnet": "magnet"},
 }
-MARKETPLACE_COLUMNS = ("condition", "model_number", "min_order", "max_order", "country_of_origin", "warranty_type",
-    "warranty_months", "shelf_life_days", "bpom_number", "halal_number", "sni_number", "dangerous_goods",
-    "insurance_required", "showcase", "video_url", "size_chart_url", "shopee_category", "tokopedia_category")
 YES = {"ya", "yes", "y", "1", "true", "wajib"}
 NO = {"tidak", "no", "n", "0", "false", "-"}
 KEYS = (("sku", "SKU"), ("name", "Nama produk"))
@@ -151,14 +148,6 @@ def _dimensions(text):
         return tuple(round(float(part.replace(",", "."))) for part in parts)
     except ValueError:
         return None
-
-
-def _number(text, kind):
-    text = (text or "").strip()
-    text = text.removesuffix(".0")          # spreadsheets write 99000.0
-    if not text:
-        return None
-    return int(text) if kind is int else Decimal(text)
 
 
 class ImportProblems(RowProblems):

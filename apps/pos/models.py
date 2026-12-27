@@ -27,6 +27,9 @@ class PosOutletSettings(models.Model):
     customer_prices = models.BooleanField(default=False, verbose_name="Pakai daftar harga pelanggan")
     receipt_header = models.CharField(max_length=200, blank=True, verbose_name="Kepala struk")
     receipt_footer = models.CharField(max_length=200, blank=True, verbose_name="Kaki struk")
+    # Empty: the company's default receipt design (Pengaturan › Label & struk).
+    receipt_layout = models.ForeignKey("shops.PrintLayout", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+", verbose_name="Desain struk")
 
     def __str__(self):
         return f"POS {self.outlet.name}"

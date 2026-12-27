@@ -7,7 +7,7 @@
   <div class="min-w-0">
     <span class="pg-kicker">Penjualan</span>
     <h1>Invoice penjualan</h1>
-    <p>Semua invoice dari Toko Online, Shopee, TikTok Shop, Lazada, Mitra, dan penjualan manual dalam satu tempat.</p>
+    <p>Penjualan toko sendiri dan mitra dari semua channel.</p>
   </div>
   <div class="dp-actions">
     <a href="{% url 'merchant-receive-payment' %}" class="btn">{% icon "cash" %} Terima pembayaran</a>
@@ -70,89 +70,39 @@
 {% endif %}{% endfor %}
 
 
-{# ── One filter: everything here updates the list below as you type or pick ── #}
-<form id="inv-filter" method="get" action="{% url 'merchant-sales-invoices' %}" class="bb-filter mt-6"
+{# ── One filter for the list below: one slim row, the rest opens with its button (_fold_button.html). ── #}
+<form id="inv-filter" method="get" action="{% url 'merchant-sales-invoices' %}" class="bb-filter fx mt-4" data-fold="invoice"
   hx-get="{% url 'merchant-sales-invoices' %}" hx-target="#inv-list" hx-push-url="true" hx-swap="innerHTML"
   hx-trigger="input changed delay:350ms from:#inv-q, change" hx-sync="this:replace">
   {% include "merchant/_sales_invoices_tabs.html" %}
-
-  <div class="bb-filter-top">
-    <div class="relative min-w-[240px] flex-1">
-      <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "search" %}</span>
-      <input type="search" id="inv-q" name="q" value="{{ query }}" autocomplete="off" placeholder="Cari no. invoice, nama, no. HP, atau produk / SKU…" aria-label="Cari invoice"
-        class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
-    </div>
-    <label class="relative inline-flex items-center">
-      <span class="pointer-events-none absolute left-3.5 text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "swap" %}</span>
-      <select name="sort" aria-label="Urutkan" class="rounded-full border-0 bg-white py-2.5 pl-10 pr-9 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:ring-blue-300 focus:ring-2 focus:ring-blue-500">{% for code, label in sorts %}<option value="{{ code }}"{% if sort == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-    </label>
-    <details class="relative">
-      <summary class="btn bb-ctl"><span class="text-slate-400 [&>svg]:h-4 [&>svg]:w-4">{% icon "sliders" %}</span>Lainnya <span class="text-xs text-slate-400">▾</span></summary>
-      <div class="absolute right-0 z-20 mt-2 grid w-72 gap-3 rounded-2xl bg-white p-4 shadow-xl ring-1 ring-slate-900/5">
-        <label class="grid gap-1 text-xs font-semibold text-slate-500">Status pesanan
-          <select name="status" class="rounded-xl border-0 text-sm font-normal text-slate-700 ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">Semua status</option>{% for code, label in status_choices %}<option value="{{ code }}"{% if status_filter == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        <label class="grid gap-1 text-xs font-semibold text-slate-500">Pelanggan
-          <select name="crm" class="rounded-xl border-0 text-sm font-normal text-slate-700 ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><option value="">Semua pelanggan</option><option value="yes"{% if crm == "yes" %} selected{% endif %}>Ada di Pelanggan</option><option value="no"{% if crm == "no" %} selected{% endif %}>Belum di Pelanggan</option></select></label>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="grid gap-1 text-xs font-semibold text-slate-500">Total min (Rp)<input name="min_total" inputmode="numeric" data-rupiah value="{{ min_total }}" placeholder="0" class="rounded-xl border-0 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"></label>
-          <label class="grid gap-1 text-xs font-semibold text-slate-500">Total maks (Rp)<input name="max_total" inputmode="numeric" data-rupiah value="{{ max_total }}" placeholder="∞" class="rounded-xl border-0 text-sm font-normal ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"></label>
-        </div>
-      </div>
-    </details>
+  <div class="fx-row">
+    <label class="fx-find"><span class="sr-only">Cari</span><input type="search" id="inv-q" name="q" value="{{ query }}" autocomplete="off" placeholder="No. invoice, nama, no. HP, produk, SKU"></label>
+    <label class="fx-when"><span class="sr-only">Periode</span><select name="range"><option value="">Semua tanggal</option>{% for code, label in presets %}<option value="{{ code }}"{% if range_preset == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% include "merchant/_fold_button.html" with label="Toko, mitra & filter lain" %}
     <details class="relative" id="inv-views">
-      <summary class="btn bb-ctl">{% icon "star" %}Tampilan <span class="text-xs text-slate-400">▾</span></summary>
+      <summary class="btn">{% icon "star" %}Simpan filter</summary>
       <div class="absolute right-0 z-20 mt-2 w-72 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-900/5">
-        <p class="px-1 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Tampilan tersimpan</p>
+        <p class="px-1 pb-2 text-xs font-bold text-slate-500">Filter tersimpan</p>
         <div id="inv-views-list" class="grid gap-0.5"></div>
-        <div class="mt-2 flex gap-2 border-t border-slate-100 pt-3"><input id="inv-view-name" maxlength="40" placeholder="Nama tampilan ini" class="min-w-0 flex-1 rounded-full border-0 px-3 py-1.5 text-sm ring-1 ring-slate-200 focus:ring-2 focus:ring-blue-500"><button type="button" id="inv-view-save" class="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700">Simpan</button></div>
-        <p class="mt-2 px-1 text-[11px] text-slate-400">Disimpan di perangkat ini.</p>
+        <div class="mt-2 flex gap-2 border-t border-slate-100 pt-3"><input id="inv-view-name" maxlength="40" placeholder="mis. Mitra Shopee bulan ini" aria-label="Nama filter" class="min-w-0 flex-1"><button type="button" id="inv-view-save" class="btn-primary">Simpan</button></div>
+        <p class="mt-2 px-1 text-xs text-slate-500">Disimpan di perangkat ini.</p>
       </div>
     </details>
   </div>
-
-  <div class="bb-filter-rows">
-    <div class="bb-filter-row" role="radiogroup" aria-label="Periode">
-      <span class="bb-filter-label">{% icon "calendar" %}Periode</span>
-      <div class="bb-chips">
-        <label><input type="radio" name="range" value="" class="peer sr-only"{% if not range_preset %} checked{% endif %}><span class="bb-chip">Semua tanggal</span></label>
-        {% for code, label in presets %}<label><input type="radio" name="range" value="{{ code }}" class="peer sr-only"{% if range_preset == code %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}
-        <span class="bb-range">
-          <label>Dari<input type="date" name="date_from" value="{{ date_from }}"></label>
-          <label>Sampai<input type="date" name="date_to" value="{{ date_to }}"></label>
-        </span>
-      </div>
-    </div>
-    {% if channel_chips %}
-    <div class="bb-filter-row" role="group" aria-label="Channel">
-      <span class="bb-filter-label">{% icon "store" %}Channel</span>
-      <div class="bb-chips">
-        {% for chip in channel_chips %}<label><input type="checkbox" name="channel" value="{{ chip.code }}" class="peer sr-only"{% if chip.active %} checked{% endif %}><span class="bb-chip">{{ chip.label }} <b>{{ chip.count }}</b></span></label>{% endfor %}
-        <span class="bb-hint">bisa pilih lebih dari satu</span>
-        <a href="{% url 'merchant-channel-recap' %}" class="ml-auto text-xs font-semibold text-blue-700 hover:underline">Rekap per channel →</a>
-      </div>
-    </div>
-    {% endif %}
-    {% if mitra_chips or kind_filter %}
-    <div class="bb-filter-row" role="group" aria-label="Penjualan ke mitra atau bukan">
-      <span class="bb-filter-label">{% icon "users" %}Penjualan</span>
-      <div class="bb-chips">
-        <label><input type="radio" name="jenis" value="" class="peer sr-only"{% if not kind_filter %} checked{% endif %}><span class="bb-chip">Semua</span></label>
-        {% for chip in kind_chips %}<label><input type="radio" name="jenis" value="{{ chip.code }}" class="peer sr-only"{% if chip.active %} checked{% endif %}><span class="bb-chip">{{ chip.label }} <b>{{ chip.count }}</b></span></label>{% endfor %}
-        <span class="bb-hint">gabungkan dengan channel, mis. Shopee + Ke mitra</span>
-      </div>
-    </div>
-    {% endif %}
-    {% if mitra_chips %}
-    <div class="bb-filter-row" role="group" aria-label="Mitra">
-      <span class="bb-filter-label">{% icon "store" %}Mitra</span>
-      <div class="bb-chips">
-        {% for chip in mitra_chips %}<label><input type="checkbox" name="mitra" value="{{ chip.id }}" class="peer sr-only"{% if chip.active %} checked{% endif %}><span class="bb-chip">{{ chip.label }} <b>{{ chip.count }}</b></span></label>{% endfor %}
-      </div>
-    </div>
-    {% endif %}
+  <div class="fx-panel" data-fold-panel hidden>
+  {% include "merchant/_sales_invoices_origin.html" %}
+  <div class="fx-fields">
+    <label>Dari tanggal<input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label>Sampai tanggal<input type="date" name="date_to" value="{{ date_to }}"></label>
+    {% if mitra_chips %}<label>Nama mitra<select name="mitra"><option value="">Semua mitra</option>{% if "," in mitra_value %}<option value="{{ mitra_value }}" selected>Beberapa mitra</option>{% endif %}{% for chip in mitra_chips %}<option value="{{ chip.id|stringformat:"s" }}"{% if chip.active and "," not in mitra_value %} selected{% endif %}>{{ chip.label }} ({{ chip.count }})</option>{% endfor %}</select></label>{% endif %}
+    <label>Status pesanan<select name="status"><option value="">Semua status</option>{% for code, label in status_choices %}<option value="{{ code }}"{% if status_filter == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Data pelanggan<select name="crm"><option value="">Semua pembeli</option><option value="yes"{% if crm == "yes" %} selected{% endif %}>Ada di Pelanggan</option><option value="no"{% if crm == "no" %} selected{% endif %}>Belum di Pelanggan</option></select></label>
+    <label>Total paling kecil<input name="min_total" inputmode="numeric" data-rupiah value="{{ min_total }}" placeholder="0"></label>
+    <label>Total paling besar<input name="max_total" inputmode="numeric" data-rupiah value="{{ max_total }}" placeholder="Tanpa batas"></label>
+    <label>Urutkan<select name="sort">{% for code, label in sorts %}<option value="{{ code }}"{% if sort == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
   </div>
 </form>
-
 <div id="inv-list" class="mt-4" aria-live="polite">{% include "merchant/_sales_invoices_list.html" %}</div>
 
 {# ── Recent import batches ──────────────────────────────────────────────── #}
@@ -196,7 +146,7 @@
   function fire() { form.dispatchEvent(new Event("change", {bubbles: true})); }
   function clearField(name) {
     form.querySelectorAll('[name="' + name + '"]').forEach(function (el) {
-      if (el.type === "radio") el.checked = el.value === ""; else el.value = "";
+      if (el.type === "radio") el.checked = el.value === ""; else if (el.type === "checkbox") el.checked = false; else el.value = "";
     });
   }
   /* filter chips and KPI tiles drive the same form */
@@ -212,6 +162,10 @@
   form.addEventListener("change", function (event) {
     var el = event.target;
     if (el.name === "range" && el.value) { clearField("date_from"); clearField("date_to"); }
+    if (el.name === "asal" && el.checked) {      // "Semua" of a row and its single boxes exclude each other
+      var row = el.closest("tr"), all = el.value.indexOf(":") < 0;
+      row.querySelectorAll('[name="asal"]').forEach(function (box) { if (box !== el && (all || box.value.indexOf(":") < 0)) box.checked = false; });
+    }
     if ((el.name === "date_from" || el.name === "date_to") && el.value) clearField("range");
   }, true);
 

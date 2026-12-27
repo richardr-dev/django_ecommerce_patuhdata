@@ -60,7 +60,7 @@ class DashboardSetupTests(TestCase):
 
     def test_sidebar_groups_open_on_the_current_section(self):
         page = self.client.get("/books/finance/").content.decode()
-        finance = page.split("Keuangan</summary>")[0].rsplit("<details", 1)[1]
+        finance = page.split("Keuangan</span></summary>")[0].rsplit("<details", 1)[1]
         self.assertIn("open", finance)
-        products = page.split("Produk</summary>")[0].rsplit("<details", 1)[1]
+        products = page.split("Produk</span></summary>")[0].rsplit("<details", 1)[1]
         self.assertNotIn("open", products)

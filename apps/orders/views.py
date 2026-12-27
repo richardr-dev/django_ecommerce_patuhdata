@@ -15,7 +15,6 @@ from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.validators import validate_email
 from django.db import models, transaction
 from django.db.models import Count, F, Max, Min, Sum
-from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -1118,20 +1117,17 @@ def merchant_dashboard(request):
     store = _staff_store(request)
     if store.owner_id != request.user.id and store.staff_members.filter(user=request.user, role="cashier").exists():
         return redirect("pos-app")  # a cashier's home is the kiosk, not the back office
+    board = _owner_board(request, store)
+    if request.GET.get("papan"):
+        if not board:
+            raise Http404
+        return render(request, "merchant/_owner_board_body.html", board["read"]())
     revenue_statuses = {"paid", "confirmed", "allocated", "picking", "packed", "shipped",
         "delivered", "completed", "refund_requested", "partially_refunded", "refunded"}
     realized = Order.objects.filter(store=store, status__in=revenue_statuses)
     totals = realized.aggregate(revenue=Sum("total"), orders=Count("id"))
     order_count = totals["orders"] or 0
     revenue = totals["revenue"] or Decimal(0)
-    daily = list(realized.filter(created_at__gte=timezone.now() - timedelta(days=30)).annotate(
-        day=TruncDate("created_at")).values("day").annotate(
-        revenue=Sum("total"), orders=Count("id")).order_by("day"))
-    peak = max((row["revenue"] for row in daily), default=Decimal(0))
-    for row in daily:
-        row["percent"] = round((row["revenue"] / peak * 100), 1) if peak else 0
-    top_products = (OrderItem.objects.filter(order__in=realized).values("name").annotate(
-        units=Sum("quantity"), revenue=Sum("line_total")).order_by("-revenue")[:5])
     low_stock_products = annotate_available_stock(Product.objects.filter(store=store, is_active=True)
         ).filter(stock_available__lte=5)
     low_stock_count = low_stock_products.count()
@@ -1168,16 +1164,16 @@ def merchant_dashboard(request):
     shipping_problems = store.orders.filter(status="packed", tracking_number="",
         created_at__lt=now - timedelta(hours=24)).count()
     operational_health = [
-        {"name": "Application", "state": "healthy", "label": "Healthy"},
-        {"name": "Database", "state": "healthy", "label": "Healthy"},
-        {"name": "Payment", "state": "issue" if payment_errors or reconciliation_mismatches else "healthy",
-            "label": "Issue" if payment_errors or reconciliation_mismatches else "Healthy"},
-        {"name": "Shipping", "state": "issue" if shipping_problems else "healthy",
-            "label": "Issue" if shipping_problems else "Healthy"},
+        {"name": "Aplikasi", "state": "healthy", "label": "Normal"},
+        {"name": "Database", "state": "healthy", "label": "Normal"},
+        {"name": "Pembayaran", "state": "issue" if payment_errors or reconciliation_mismatches else "healthy",
+            "label": "Ada kendala" if payment_errors or reconciliation_mismatches else "Normal"},
+        {"name": "Pengiriman", "state": "issue" if shipping_problems else "healthy",
+            "label": "Ada kendala" if shipping_problems else "Normal"},
         {"name": "Email", "state": "issue" if notification_failures else "healthy",
-            "label": "Issue" if notification_failures else "Healthy"},
-        {"name": "Queue", "state": "issue" if queue_backlogged else "healthy",
-            "label": "Backlogged" if queue_backlogged else "Healthy"},
+            "label": "Ada kendala" if notification_failures else "Normal"},
+        {"name": "Antrean", "state": "issue" if queue_backlogged else "healthy",
+            "label": "Menumpuk" if queue_backlogged else "Normal"},
     ]
     engagement = engagement_summary(store)
     setup = setup_steps(store)
@@ -1199,7 +1195,7 @@ def merchant_dashboard(request):
             marketplace_todo(store, today, full_books=everything)
             if permissions.can(request.user, store, "channels.income") else []), live_state=live_state, revenue=revenue, order_count=order_count, average_order=(revenue / order_count if order_count else 0),
         customer_count=store.customers.count(), pending_count=queue.filter(status="pending").count(),
-        daily_sales=daily, top_products=top_products, low_stock=low_stock,
+        low_stock=low_stock, **(board["controls"] if board else {}),
         low_stock_count=low_stock_count, recent_orders=recent,
         fulfillment=fulfillment, failed_integrations=failed_integrations,
         reconciliation_mismatches=reconciliation_mismatches, today_gross=today_gross,
@@ -1215,7 +1211,33 @@ def merchant_dashboard(request):
             + failed_integrations + shipping_problems,
         transfers_to_confirm=queue.filter(status="pending",
             payment_provider="bank_transfer").count(),
-        month_revenue=sum((row["revenue"] for row in daily), Decimal(0))))
+        month_revenue=realized.filter(created_at__gte=now - timedelta(days=30)).aggregate(t=Sum("total"))["t"]
+            or Decimal(0)))
+
+
+def _owner_board(request, store):
+    """Beranda's sales board (sizes, regions, products that filter each other): the Dasbor analisis's figures, for
+    whoever may open that page. ``None`` hides it; ``read`` does the reading only when the board asks for it."""
+    from apps.channels import insights
+    from apps.shops import permissions, sites, staff_menus
+    menu = staff_menus.allowed(request.user, store)
+    if (not permissions.can(request.user, store, "reports.view") or sites.limited(request.user, store)
+            or (menu is not None and not staff_menus.page_open(menu, reverse("merchant-analysis-dashboard"),
+                "merchant-analysis-dashboard"))):
+        return None
+    sold_in = set(store.orders.order_by().values_list("channel", flat=True).distinct())
+    keys = ("range", "ukur", "channel", "ukuran", "provinsi", "kota", "produk")
+
+    def read():
+        params = {k: request.GET[k] for k in keys if request.GET.get(k)}
+        region = "kota" if params.get("provinsi") else "provinsi"
+        return {"a": insights.variant_dashboard(store, {"range": "30d", "ukur": "omzet", **params, "baris": region,
+            "kolom": "ukuran"})}
+    return {"read": read, "controls": {
+        "board_periods": [("7d", "7 hari"), ("30d", "30 hari"), ("90d", "90 hari"), ("12m", "12 bulan")],
+        "board_measures": [("omzet", "Omzet"), ("unit", "Unit")],
+        "board_channels": [(code, label) for code, label in Order.CHANNELS if code in sold_in]}}
+
 
 def _books_summary(request, store, today):
     """Beranda's first row: where the company's money stands, read from the ledger. Only for people
@@ -1995,8 +2017,7 @@ def merchant_order_ship(request, order_id):
 
 LABEL_LIMIT = 100
 # Paper sizes for the label page; thermal 100 x 150 mm is the marketplace standard.
-LABEL_FORMATS = {"100x150": "Thermal 100×150 mm", "100x100": "Thermal 100×100 mm",
-    "a6": "A6", "a4": "A4 (4 label per halaman)"}
+from apps.shops.print_layouts import PAPERS as LABEL_FORMATS
 
 
 @login_required(login_url="/login/")
@@ -2083,13 +2104,16 @@ def merchant_order_labels(request):
         order.is_cod = order.payment_method == "cod"
     Order.objects.filter(id__in=[order.id for order in orders],
         label_printed_at__isnull=True).update(label_printed_at=timezone.now())
-    paper = request.GET.get("format") if request.GET.get("format") in LABEL_FORMATS else "100x150"
-    query = request.GET.copy()
-    query.pop("format", None)
-    query.pop("print", None)
+    from apps.shops import permissions, print_layouts
+    layout = print_layouts.for_print(store, "shipping", request.GET.get("desain"))
+    # The paper picked on this page goes before the design's own; another design brings its own paper.
+    paper = request.GET.get("format") if request.GET.get("format") in LABEL_FORMATS else layout.options["paper"]
+    keep = [(key, value) for key, values in request.GET.lists() for value in values
+        if key not in ("format", "print", "desain")]
     return render(request, "merchant/order_labels.html", {"store": store, "orders": orders,
         "store_phone": store.support_phone, "paper": paper, "formats": LABEL_FORMATS,
-        "base_query": query.urlencode(), "auto_print": request.GET.get("print") == "1",
+        "keep": keep, "o": layout.options, "layout": layout, "layouts": store.print_layouts.filter(kind="shipping"),
+        "can_design": permissions.can(request.user, store, "print.layouts"), "auto_print": request.GET.get("print") == "1",
         "courier_labels": [order for order in orders if order.courier_label]})
 
 
@@ -2585,26 +2609,54 @@ def merchant_product_delete(request, product_id):
 
 @login_required(login_url="/login/")
 def merchant_product_labels(request):
-    """Label barcode for the ticked products (``catalog/product_labels.py``), a print page of its own."""
+    """Label barcode for the ticked products (``catalog/product_labels.py``), a print page of its own, in one of the
+    company's designs (``shops/print_layouts.py``) or a ready-made size."""
     from apps.catalog import product_labels
+    from apps.shops import permissions, print_layouts
     store = _staff_store(request)
-    size = request.GET.get("ukuran") if request.GET.get("ukuran") in product_labels.SIZES else "50x30"
+    asked = request.GET.get("desain") or request.GET.get("ukuran") or ""
+    if asked in print_layouts.PRESETS:
+        layout, options = None, print_layouts.preset(asked)
+    else:
+        layout = print_layouts.for_print(store, "label", asked)
+        options = layout.options
+    size = "" if layout and layout.pk else asked if asked in print_layouts.PRESETS else "50x30"
     count = request.GET.get("jumlah", "1")
     count = count if count in product_labels.COUNTS or (count.isdigit() and 0 < int(count)) else "1"
     receipt = None
     if request.GET.get("penerimaan"):
-        receipt, labels, cut = product_labels.from_receipt(store, request.GET["penerimaan"])
+        receipt, items = product_labels.from_receipt(store, request.GET["penerimaan"])
         if receipt is None:
             raise Http404
-        skipped, count = 0, product_labels.RECEIPT_COUNT
+        count = product_labels.RECEIPT_COUNT
     else:
-        labels, skipped, cut = product_labels.build(store, request.GET.getlist("ids"), count=count)
-    copies = [label for label in labels for _ in range(label.copies)]
-    return render(request, "merchant/product_labels.html", {"store": store, "labels": labels, "copies": copies,
-        "receipt": receipt,
-        "skipped": skipped, "cut": cut, "size": size, "count": count, "show_price": request.GET.get("harga") != "0",
-        "ids": [pk for pk in request.GET.getlist("ids") if pk.isdigit()], "sizes": product_labels.SIZES,
-        "counts": product_labels.COUNTS, "max_labels": product_labels.MAX_LABELS})
+        items = product_labels.items_of(store, request.GET.getlist("ids"))
+    # n_v12=3: this one SKU gets three labels, whatever the count for the others.
+    each = {key[2:]: int(value) for key, value in request.GET.items()
+        if key.startswith("n_") and value.isdecimal() and len(value) < 6}
+    labels, skipped, cut = product_labels.share(items, count, each)
+    show_price = request.GET.get("harga") != "0"
+    copies = [parts for label in labels
+        for parts in [print_layouts.label_parts(options, label, store.name, show_price=show_price)] * label.copies]
+    cols, (page_w, page_h, per_page) = options["cols"], print_layouts.sheet_size(options)
+    a4, total = options["sheet"] == "a4", len(copies)
+    # A used A4 sheet starts at its first free sticker; a roll starts at a later label (after a paper jam).
+    start = request.GET.get("mulai", "")
+    start = int(start) if start.isdecimal() and len(start) < 6 else 1
+    start = min(max(start, 1), cols * per_page if a4 else max(total, 1))
+    copies = [None] * (start - 1) + copies if a4 and total else copies[start - 1:]
+    row_w = cols * options["w"] + (cols - 1) * options["gap"]
+    sizes = {"page_w": row_w, "page_h": page_h, "label_w": options["w"], "label_h": options["h"], "gap_mm": options["gap"],
+        "row_gap": round((page_w - row_w) / 2, 2)}
+    return render(request, "merchant/product_labels.html", {"store": store, "labels": labels, "total": total if a4 else len(copies),
+        "items": items, "start": start, "positions": cols * per_page, "every": total, "cols": cols, "rows": [copies[at:at + cols] for at in range(0, len(copies), cols)], "per_page": per_page,
+        "a4": a4, "receipt": receipt, "layout": layout, "size": size,
+        "layouts": store.print_layouts.filter(kind="label"), "presets": print_layouts.PRESETS,
+        "dense": print_layouts.dense_barcodes(options, labels), "skipped": skipped, "cut": cut, "count": count,
+        "show_price": show_price, "can_design": permissions.can(request.user, store, "print.layouts"),
+        "ids": [pk for pk in request.GET.getlist("ids") if pk.isdigit()], "counts": product_labels.COUNTS,
+        "max_labels": product_labels.MAX_LABELS, "max_each": product_labels.MAX_PER_SKU,
+        "each": [item for item in items if item.wanted != item.usual]} | {key: f"{value:g}" for key, value in sizes.items()})
 
 
 def _product_list(request, store, section, title):
@@ -2743,46 +2795,6 @@ def _list_cell(value, column):
         from apps.shops.dates import tgl
         return tgl(value, time=hasattr(value, "hour"))
     return value
-
-
-def _typed_varian_keys(post):
-    """The attribute columns added on a new product's varian rows (``vg_attr_keys``, a JSON list)."""
-    import json
-    try:
-        keys = json.loads(post.get("vg_attr_keys") or "[]")
-    except ValueError:
-        return []
-    return [str(k).strip()[:40] for k in keys if str(k).strip()][:12] if isinstance(keys, list) else []
-
-
-def _typed_varian_rows(post):
-    """The varian rows typed on a new product's page (``vg_name_<i>``, ``vg_sizes_<i>``, ``vg_size_sku_<i>``, and
-    ``vg_attr_<i>_<column>`` per attribute column)."""
-    keys, rows = _typed_varian_keys(post), []
-    for key in sorted((k for k in post if k.startswith("vg_name_") and k[8:].isdigit()), key=lambda k: int(k[8:])):
-        index = key[8:]
-        values = [post.get(f"vg_attr_{index}_{k}", "").strip()[:80] for k in range(len(keys))]
-        row = {"index": index, "name": post.get(key, "").strip(),
-            "sizes": post.get(f"vg_sizes_{index}", "").strip(), "values": values,
-            "size_skus": list(zip(post.getlist(f"vg_size_{index}"), post.getlist(f"vg_size_sku_{index}"), strict=False)),
-            "fields": {k: v for k, v in zip(keys, values, strict=True) if v}}
-        if row["name"] or row["sizes"]:
-            rows.append(row)
-    return rows
-
-
-def _create_typed_varian(request, product):
-    """Make the varian typed together with a new product, inside its save: a wrong row stops the whole save."""
-    from apps.catalog import variant_groups
-    for row in _typed_varian_rows(request.POST):
-        try:
-            from apps.catalog.variant_group_views import typed_sizes
-            sizes, skus = typed_sizes(request.POST, f"vg_size_{row['index']}", f"vg_size_sku_{row['index']}",
-                f"vg_sizes_{row['index']}")
-            variant_groups.create_group(product, name=row["name"], fields=row["fields"],
-                sizes=sizes, size_skus=skus, photo=request.FILES.get(f"vg_photo_{row['index']}"))
-        except variant_groups.VariantGroupError as error:
-            raise ValidationError(f"Varian {row['name'] or '(tanpa nama)'}: {error}") from error
 
 
 def _parent_code(store, name, skus, product_id=None):
@@ -2933,10 +2945,7 @@ def merchant_entity_edit(request, section, object_id=None):
         from apps.shops import permissions as shop_permissions
         extra["can_delete_products"] = shop_permissions.can(request.user, store, "catalog.edit")
     if section == "products" and instance is None:
-        import json
         extra["copy_of"] = copy_of
-        extra["new_varian_rows"] = _typed_varian_rows(request.POST) if request.method == "POST" else []
-        extra["new_varian_keys_json"] = json.dumps(_typed_varian_keys(request.POST) if request.method == "POST" else [])
     if section == "products":
         # Channel platform list for the sidebar marketplace connections widget.
         from apps.channels.models import SalesChannel
@@ -3056,8 +3065,6 @@ def _save_entity(request, store, section, entity, form, instance, variants):
     if hasattr(form, "save_wholesale"):
         form.save_wholesale(saved)
     kept = variants.save_all(saved, request.user) if variants is not None and variants.is_bound else 0
-    if entity is Product and not instance:
-        _create_typed_varian(request, saved)
     has_variants = entity is Product and saved.variants.filter(is_active=True).exists()
     if hasattr(form, "save_stock") and not has_variants:
         form.save_stock(saved, request.user)
@@ -3137,6 +3144,21 @@ def merchant_apply_template(request):
     return redirect("merchant-settings")
 
 
+def _order_link(request, store, customer):
+    """The "Tautan pesan" card: None when the plan or the person may not use it."""
+    from apps.shops.permissions import can
+    from apps.tax import order_link
+    from apps.tax.sharing import whatsapp_link
+    if not (can(request.user, store, "sales.edit") and order_link.offered(store)):
+        return None
+    if not customer.order_token:
+        return {"url": ""}
+    url = request.build_absolute_uri(reverse("order-link", args=[customer.order_token]))
+    return {"url": url, "whatsapp": whatsapp_link(customer.phone,
+        f"Halo {customer.name}, silakan pesan barang dari {store.name} lewat halaman ini: {url} . "
+        "Tautan ini khusus untuk Anda, mohon tidak dibagikan.")}
+
+
 @login_required(login_url="/login/")
 def merchant_customer_detail(request, customer_id):
     store = _staff_store(request)
@@ -3211,6 +3233,7 @@ def merchant_customer_detail(request, customer_id):
             credit_hold=__import__("apps.tax.credit_limit", fromlist=["overdue_hold"]).overdue_hold(customer),
             may_set_credit=__import__("apps.shops.permissions", fromlist=["can"]).can(request.user, store, "sales.credit"),
             salespeople=list(__import__("apps.tax.salespeople", fromlist=["active"]).active(store)),
+            order_link=_order_link(request, store, customer),
         history=history, history_count=history.count(), history_spend=spend,
         history_units=sum(row["units"] or 0 for row in rows), purchased=rows,
         active_filters=active_filters, presets=PRESETS, range_preset=request.GET.get("range", ""),

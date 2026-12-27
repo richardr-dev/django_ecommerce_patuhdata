@@ -206,7 +206,7 @@ class ProductListTests(TestCase):
         by_stock = self.client.get(f"/books/products/label/?ids={self.runner.pk}&ids={self.kaos.pk}"
             f"&ids={self.topi.pk}&jumlah=stok&harga=0&ukuran=a4")
         self.assertEqual([(lb.sku, lb.copies) for lb in by_stock.context["labels"]], [("RUN-41", 5), ("TOPI", 12)])
-        self.assertEqual((len(by_stock.context["copies"]), by_stock.context["skipped"]), (17, 2))
+        self.assertEqual((by_stock.context["total"], by_stock.context["skipped"]), (17, 2))
         self.assertNotContains(by_stock, "Rp300.000")
         theirs = Product.objects.create(store=Store.objects.create(owner=User.objects.create_user("x-pl"), name="X",
             slug="x-pl-lbl"), name="Lain", slug="lain", sku="LAIN", price=D(1))

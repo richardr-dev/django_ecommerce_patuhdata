@@ -202,13 +202,14 @@
 </section>
 
 {% elif tab == 'all' %}
-<section class="panel">
-  {% if lines %}
+{% include "merchant/_list_filter.html" with find="Keterangan, referensi" %}
+<div id="list"><section class="panel">
+  {% if page.object_list %}
   <div class="scroll-x">
   <table class="tbl">
     <thead><tr><th>Tanggal</th><th>Keterangan</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo</th><th>Status</th><th></th></tr></thead>
     <tbody>
-    {% for line in lines %}
+    {% for line in page %}
       <tr>
         <td>{{ line.date|date:"d M Y" }}</td>
         <td>{{ line.description|truncatechars:70 }}{% if line.matched_line %}<small>↳ <a href="{% url 'merchant-journal-detail' line.matched_line.entry_id %}">JU-{{ line.matched_line.entry_id }}</a> · {{ line.matched_line.entry.memo|truncatechars:50 }}</small>{% endif %}</td>
@@ -222,10 +223,11 @@
     </tbody>
   </table>
   </div>
+  {% include "merchant/_list_pager.html" with what="mutasi" %}
   {% else %}
-  <div class="empty-box"><strong>Belum ada mutasi bank</strong>Impor file CSV mutasi rekening untuk memulai rekonsiliasi.</div>
+  <div class="empty-box"><strong>{% if lf.active %}Tidak ada mutasi yang cocok{% else %}Belum ada mutasi bank{% endif %}</strong>{% if lf.active %}Ubah kata kunci atau periode.{% else %}Impor file CSV mutasi rekening untuk memulai rekonsiliasi.{% endif %}</div>
   {% endif %}
-</section>
+</section></div>
 
 {% else %}
 <section class="panel">

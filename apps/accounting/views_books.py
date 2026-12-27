@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import listing
 from apps.shops.audit import trail as audit_trail
 from apps.shops.currency import angka
 from apps.shops.models import AuditLog
@@ -158,11 +159,13 @@ def merchant_bank_account(request, account_id):
             line.suggestions = bank_service.suggestions(line)
         recon_engine.annotate(shown, bank)
     else:
-        shown = list(lines.order_by("-date", "-id")[:300])
+        shown = []
+    rows, lf = listing.narrow(request, lines.order_by("-date", "-id"), day="date", keep=("tab",),
+        search=("description", "reference")) if tab == "all" else ([], {})
     open_lines = list(bank_service.open_ledger_lines(bank)[:300])
     summary = bank_service.reconciliation_summary(bank)
     return render(request, "merchant/bank_account.html", _merchant_context(request, store,
-        bank=bank, tab=tab, lines=shown, open_lines=open_lines, summary=summary,
+        bank=bank, tab=tab, lines=shown, page=listing.page(request, rows), lf=lf, open_lines=open_lines, summary=summary,
         rules=recon_engine.rules_for(bank) if tab == "rules" else [], directions=BankRule.DIRECTIONS,
         breaks=recon_center.running_breaks(bank)[:5],
         accounts=_grouped(_posting_accounts(store)), can_edit=_can_edit(request, store),

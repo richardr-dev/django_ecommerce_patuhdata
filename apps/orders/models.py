@@ -125,6 +125,8 @@ class Order(models.Model):
         # ── Reseller / partner channel ────────────────────────────────────────
         ("abshop", "Mitra / Reseller"),
     ]
+    # The same places in the words of Invoice penjualan (its filter boxes and the "Dijual di" column).
+    SOLD_ON = {**dict(CHANNELS), "tokopedia": "Tokopedia", "manual": "Langsung", "pos": "Kasir"}
     ORDER_TYPES = [
         ("direct", "Penjualan Langsung"),      # B2C: store → customer
         ("reseller_sell_in", "Jual ke Reseller"),  # B2B: store → the mitra (creates invoice & stock handover)
@@ -142,6 +144,8 @@ class Order(models.Model):
     AB_SHOP_SOURCES = [
         ("shopee", "Shopee mitra"),
         ("tokopedia", "Tokopedia mitra"),
+        ("tiktok_shop", "TikTok Shop mitra"),
+        ("lazada", "Lazada mitra"),
         ("tv", "TV Shopping"),
     ]
     # Sequential, gap-free invoice number per store, e.g. INV-2025-00042
@@ -199,10 +203,6 @@ class Order(models.Model):
             self.invoice_number = f"INV-{year}-{seq:05d}"
         super().save(*args, **kwargs)
 
-    def get_channel_badge(self):
-        """Return a short label suitable for a coloured badge."""
-        return dict(self.CHANNELS).get(self.channel, self.channel)
-
     @property
     def order_number_shown(self):
         """The marketplace or reference number as the buyer knows it. Old clean-ups tagged superseded copies
@@ -210,9 +210,14 @@ class Order(models.Model):
         return (self.external_order_id or "").split("~")[0].strip()
 
     @property
-    def is_abshop(self):
-        """True when this order is a B2B sell-in to the mitra reseller."""
-        return self.channel == "abshop"
+    def through_mitra(self):
+        return self.consignment_partner_id is not None or self.channel == "abshop"
+
+    @property
+    def sold_on(self):
+        """Where the buyer bought: Shopee, Tokopedia... also for a mitra's sale, whose channel is always "abshop"."""
+        code = (self.ab_shop_source or "manual") if self.channel == "abshop" else self.channel
+        return self.SOLD_ON.get(code, code)
 
     @property
     def is_marketplace(self):
@@ -224,11 +229,6 @@ class Order(models.Model):
     def can_print_label(self):
         """A shipping label is for a parcel still to be packed or sent by the store itself."""
         return not self.is_marketplace and self.status in {"paid", "confirmed", "allocated", "picking", "packed"}
-
-    @property
-    def is_sell_through(self):
-        """True for informational downstream the mitra sales (no store revenue)."""
-        return self.order_type == "reseller_sell_through"
 
     @property
     def full_address(self):
@@ -393,10 +393,6 @@ class OrderItem(models.Model):
             if self.product and self.product.ab_shop_price is not None:
                 return self.product.ab_shop_price
         return price if price is not None else self.unit_price
-
-    @property
-    def ab_shop_line_total(self):
-        return self.effective_ab_shop_price * self.quantity
 
     class Meta:
         constraints = [

@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions
+from apps.shops import listing, permissions
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -51,8 +51,10 @@ def merchant_landed_costs(request):
         audit_log(store, request.user, "landed_cost.allocated", cost, bill=bill.number, amount=cost.amount)
         messages.success(request, f"{cost.number}: {cost.amount:,.0f} masuk ke harga pokok barang.".replace(",", "."))
         return redirect("merchant-landed-cost", cost_id=cost.pk)
+    rows, lf = listing.narrow(request, LandedCost.objects.filter(store=store).select_related("bill__supplier"), day="date",
+        search=("number", "bill__supplier__name", "bill__number"))
     return render(request, "merchant/landed_costs.html", _merchant_context(request, store,
-        rows=LandedCost.objects.filter(store=store).select_related("bill__supplier")[:300],
+        page=listing.page(request, rows), lf=lf,
         bills=[(bill, landed_costs.unallocated(bill)) for bill in landed_costs.open_bills(store)],
         receipts=GoodsReceipt.objects.filter(store=store).select_related("supplier").order_by("-received_on")[:200],
         waiting=landed_costs.waiting(store), today=timezone.localdate().isoformat(), idem_key=idempotency.new_key(),

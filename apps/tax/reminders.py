@@ -14,8 +14,6 @@ from apps.shops.tenancy import platform_url
 from . import sharing
 from .models import Invoice, ReminderLog, ReminderPolicy
 
-DEFAULT_AFTER = "1,7,14"
-
 
 def policy_for(store):
     """The store's policy, or the default (off) when none was saved yet."""

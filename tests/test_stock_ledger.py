@@ -20,9 +20,9 @@ from apps.catalog.models import InventoryLevel, Product, ProductVariant, Warehou
 from apps.orders.models import InventoryMovement, Order, OrderItem
 from apps.orders.stock import (
     StockError,
-    count_stock,
     record_opening_balances,
     stock_audit,
+    stock_out,
     transfer_stock,
 )
 from apps.settlements.consignment import (
@@ -113,14 +113,6 @@ class GoodsReceiptTests(Base):
 
 
 class CountAndAuditTests(Base):
-    def test_opname_records_the_difference(self):
-        count_stock(store=self.store, product=self.kopi, counted=7, reason="Hilang di gudang")
-
-        self.assertEqual(self.on_hand(), 7)
-        movement = InventoryMovement.objects.get(kind="opname")
-        self.assertEqual((movement.previous_on_hand, movement.new_on_hand), (10, 7))
-        with self.assertRaises(StockError):
-            count_stock(store=self.store, product=self.kopi, counted=-1)
 
     def test_transfer_between_warehouses(self):
         toko = Warehouse.objects.create(store=self.store, name="Outlet", code="O1")
@@ -140,7 +132,7 @@ class CountAndAuditTests(Base):
         record_opening_balances(self.store)
 
         self.assertEqual(stock_audit(self.store), [])
-        count_stock(store=self.store, product=self.kopi, counted=3)
+        stock_out(store=self.store, product=self.kopi, quantity=7, kind="adjustment", reason="Hilang di gudang")
         self.assertEqual(stock_audit(self.store), [])
 
 

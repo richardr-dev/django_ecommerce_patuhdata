@@ -10,14 +10,15 @@
   <a class="tile{% if counts.tanpa_hpp %} warn{% endif %}" href="?status=aktif&amp;data=tanpa_hpp"><small>Belum ada harga pokok</small><strong>{{ counts.tanpa_hpp }}</strong><span>laba &amp; HPP belum bisa dihitung</span></a>
 </div>
 
-<form class="bb-filter pl-filter" method="get" id="pl-filter">
+<form class="bb-filter fx pl-filter" data-fold="produk" method="get" id="pl-filter">
   <div class="bb-filter-top">
     <label class="field pl-search"><span class="sr-only">Cari</span><input type="search" name="q" value="{{ query }}" placeholder="Cari nama, merek, SKU, SKU varian, barcode, atau SKU alias…"></label>
     <label class="field pl-select"><span class="sr-only">Kategori</span><select name="kategori" aria-label="Kategori" onchange="this.form.requestSubmit()"><option value="">Semua kategori</option><option value="-"{% if chosen.kategori == '-' %} selected{% endif %}>Tanpa kategori</option>{% for c in categories %}<option value="{{ c.pk }}"{% if chosen.kategori == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.path }}</option>{% endfor %}</select></label>
     <label class="field pl-select"><span class="sr-only">Urutkan</span><select name="urut" aria-label="Urutkan" onchange="this.form.requestSubmit()">{% for key, text in sorts.items %}<option value="{{ key }}"{% if chosen.urut == key %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+    {% include "merchant/_fold_button.html" with label="Status, stok & data" %}
     <button class="btn-primary">Cari</button>
   </div>
-  <div class="bb-filter-rows">
+  <div class="fx-panel" data-fold-panel hidden><div class="bb-filter-rows">
     <div class="bb-filter-row"><span class="bb-filter-label">Status</span><div class="bb-chips">
       <label><input class="peer sr-only" type="radio" name="status" value=""{% if not status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
       <label><input class="peer sr-only" type="radio" name="status" value="aktif"{% if status == 'aktif' %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Aktif</span></label>
@@ -31,7 +32,7 @@
       <label><input class="peer sr-only" type="radio" name="data" value=""{% if not chosen.data %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
       {% for key, text in data_filters.items %}<label><input class="peer sr-only" type="radio" name="data" value="{{ key }}"{% if chosen.data == key %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ text }}</span></label>{% endfor %}
     </div></div>
-  </div>
+  </div></div>
 </form>
 
 <section class="panel pl-panel">

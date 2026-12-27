@@ -1,0 +1,5 @@
+{% load icons %}{# Beranda answers "how are we now, what must I do"; Analisis answers "why, which size, where". Said on both pages, in the same place. #}
+<nav class="vp" aria-label="Beranda atau Analisis">
+  <a href="{% url 'merchant-dashboard' %}"{% if here == "beranda" %} aria-current="page"{% endif %}>{% icon "home" %}<span><b>Beranda</b><small>Keadaan hari ini dan yang perlu dikerjakan</small></span></a>
+  <a href="{% url 'merchant-analysis-dashboard' %}"{% if here == "analisis" %} aria-current="page"{% endif %}>{% icon "pie" %}<span><b>Analisis</b><small>Mencari sebabnya: produk, ukuran, wilayah, laba</small></span></a>
+</nav>

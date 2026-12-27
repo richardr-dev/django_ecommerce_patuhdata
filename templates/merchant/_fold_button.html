@@ -1,0 +1,2 @@
+{% load icons %}{# Opens the rest of a list's filter ([data-fold-panel] in the same form[data-fold]); merchant-ui.js counts what is set and remembers open or closed on this device. #}
+<button type="button" class="btn fx-toggle" data-fold-toggle aria-expanded="false">{% icon "sliders" %}{{ label|default:"Filter lain" }}<b class="count" data-fold-count hidden></b><span class="fx-arrow" aria-hidden="true"></span></button>

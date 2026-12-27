@@ -16,11 +16,7 @@
   <div class="tile {% if totals.overdue %}warn{% endif %}"><small>Lewat jatuh tempo</small><strong>{{ totals.overdue|rp }}</strong><span>{{ totals.overdue_count }} tagihan</span></div>
 </div>
 
-<form class="toolbar" method="get" hx-get="{% url 'merchant-bills' %}" hx-target="#bills-list" hx-trigger="input changed delay:250ms from:#q, change from:#status" hx-push-url="true" hx-indicator="#bills-list">
-  <input id="q" type="search" name="q" value="{{ query }}" placeholder="Cari supplier atau no. faktur…" aria-label="Cari">
-  <select id="status" name="status" aria-label="Status"><option value="">Semua status</option>{% for key, label in status_choices %}<option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-  <noscript><button class="btn">Terapkan</button></noscript>
-</form>
+{% include "merchant/_list_filter.html" with find="Supplier, no. faktur, catatan" %}
 
-<div id="bills-list">{% include "merchant/_bills_table.html" %}</div>
+{% include "merchant/_bills_table.html" %}
 {% endblock %}

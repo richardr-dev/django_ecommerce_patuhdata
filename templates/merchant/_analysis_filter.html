@@ -1,5 +1,5 @@
 {% load icons %}
-<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
+<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter fx mt-4" data-fold="analisis-rinci"
   hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
   hx-trigger="input changed delay:400ms from:#an-q, change" hx-sync="this:replace">
   {% if hidden_name %}<input type="hidden" name="{{ hidden_name }}" value="{{ hidden_value }}">{% endif %}
@@ -9,9 +9,10 @@
       <input type="search" id="an-q" name="q" value="{{ q }}" autocomplete="off" placeholder="{{ search_placeholder }}" aria-label="{{ search_placeholder }}"
         class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
     </div>{% else %}<div class="flex-1"></div>{% endif %}
+    {% if channel_choices|length > 1 and not hide_channel or has_mitra and kinds or measure_choices %}{% include "merchant/_fold_button.html" with label="Channel & filter lain" %}{% endif %}
     {% include "merchant/_analysis_views.html" %}
   </div>
-  <div class="bb-filter-rows">
+  <div class="fx-when-row">
     <div class="bb-filter-row" role="radiogroup" aria-label="Periode">
       <span class="bb-filter-label">{% icon "calendar" %}{% if period_label %}{{ period_label }}{% else %}Periode{% endif %}</span>
       <div class="bb-chips">
@@ -22,6 +23,8 @@
         </span>
       </div>
     </div>
+  </div>
+  {% if channel_choices|length > 1 and not hide_channel or has_mitra and kinds or measure_choices %}<div class="fx-panel" data-fold-panel hidden><div class="bb-filter-rows">
     {% if channel_choices|length > 1 and not hide_channel %}
     <div class="bb-filter-row" role="radiogroup" aria-label="Channel">
       <span class="bb-filter-label">{% icon "store" %}Channel</span>
@@ -43,5 +46,5 @@
       <div class="bb-chips">{% for code, label in measure_choices %}<label><input type="radio" name="ukur" value="{{ code }}" class="peer sr-only"{% if ukur == code or not ukur and forloop.first %} checked{% endif %}><span class="bb-chip">{{ label }}</span></label>{% endfor %}</div>
     </div>
     {% endif %}
-  </div>
+  </div></div>{% endif %}
 </form>

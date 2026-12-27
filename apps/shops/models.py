@@ -300,6 +300,8 @@ class Customer(models.Model):
         related_name="customers", help_text="Daftar harga yang dipakai untuk pelanggan ini.")
     credit_limit = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True,
         help_text="Batas piutang untuk invoice kredit. Kosong: tanpa batas; 0: hanya tunai.")
+    # The key of this customer's own order page (``/p/<token>/``, tax/order_link.py); empty: no page.
+    order_token = models.CharField(max_length=40, blank=True, default="", db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -330,9 +332,6 @@ class Customer(models.Model):
 
     @property
     def tag_list(self): return [tag.strip() for tag in self.tags.split(",") if tag.strip()]
-
-    @property
-    def is_pending(self): return self.status == self.STATUS_PENDING
 
     def __str__(self): return self.name
 
@@ -688,3 +687,26 @@ class ResellerPayout(models.Model):
     class Meta:
         ordering = ["-month"]
         constraints = [models.UniqueConstraint(fields=["partner", "month"], name="one_payout_per_partner_month")]
+
+
+class PrintLayout(models.Model):
+    """How one kind of print looks: a product label, a shipping label or the cashier's receipt. ``options`` is
+    checked and completed by ``shops/print_layouts.py``, the only place that reads or writes it."""
+    KINDS = [("label", "Label produk"), ("shipping", "Label pengiriman"), ("receipt", "Struk kasir")]
+    store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="print_layouts")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    name = models.CharField(max_length=60)
+    options = models.JSONField(default=dict)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["kind", "-is_default", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["store", "kind", "name"], name="unique_print_layout_name"),
+            models.UniqueConstraint(fields=["store", "kind"], condition=models.Q(is_default=True),
+                name="one_default_print_layout_per_kind")]
+
+    def __str__(self):
+        return self.name

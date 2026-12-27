@@ -42,6 +42,7 @@ from apps.tax.pricing import list_prices
 from apps.tax.services import tax_profile
 
 from . import services as pos
+from .hosts import pos_url
 from .models import PosRegister, PosSale, PosShift, PosTender
 
 LOGIN = "/login/"
@@ -84,6 +85,7 @@ def merchant_pos(request):
         "register__outlet", "closed_by")[:30]
     return render(request, "merchant/pos.html", _merchant_context(request, store, rows=rows, shifts=shifts,
         outlets=sites.warehouses(request.user, store).filter(is_active=True, is_outlet=True),
+        receipt_layouts=store.print_layouts.filter(kind="receipt"), can_design=permissions.can(request.user, store, "print.layouts"),
         outlet_settings=[pos.settings_for(outlet) for outlet in {row["register"].outlet for row in rows}],
         rounding_choices=pos.PosOutletSettings.ROUNDING,
         accounts=[a for a in bank.bank_accounts(store) if a.id not in drawers],
@@ -94,7 +96,7 @@ def merchant_pos(request):
 
 
 REPORT_PRESETS = [("today", "Hari ini"), ("this_month", "Bulan ini"), ("last_month", "Bulan lalu"),
-    ("this_quarter", "Kuartal ini"), ("this_year", "Tahun ini")]
+    ("this_quarter", "Kuartal ini"), ("this_year", "Tahun ini"), ("last_year", "Tahun lalu")]
 
 
 @login_required(login_url=LOGIN)
@@ -205,7 +207,8 @@ def merchant_pos_settings(request, outlet_id):
         pos.update_settings(outlet, prices_include_tax=request.POST.get("prices_include_tax") == "1",
             rounding_step=request.POST.get("rounding_step"), max_discount_pct=request.POST.get("max_discount_pct"),
             receipt_header=request.POST.get("receipt_header", ""), receipt_footer=request.POST.get("receipt_footer", ""),
-            customer_prices=request.POST.get("customer_prices") == "1", actor=request.user)
+            customer_prices=request.POST.get("customer_prices") == "1",
+            receipt_layout=request.POST.get("receipt_layout"), actor=request.user)
     except pos.PosError as error:
         messages.error(request, str(error))
     else:
@@ -248,11 +251,18 @@ def merchant_pos_sell(request, register_id):
         "canDrop": permissions.can(request.user, store, "pos.refund"),
         "products": pos.catalog(store, register.outlet), "rounding": config.rounding_step,
         "inclusive": bool(config.prices_include_tax), "taxRate": float(store.tax_rate if profile.is_pkp else 0),
-        "maxDiscount": float(config.max_discount_pct),
+        "maxDiscount": float(config.max_discount_pct), "print": _print_setup(store, config),
         "override": permissions.can(request.user, store, "pos.discount_override"),
         "accounts": [{"id": a.id, "name": a.name} for a in bank.bank_accounts(store) if a.id not in drawers]}
     return render(request, "merchant/pos_sell.html", {"merchant_store": store, "register": register, "shift": shift,
         "setup": setup, "summary": summary})
+
+
+def _print_setup(store, config):
+    """What the selling screen needs to print by itself, with or without a connection."""
+    from apps.shops import print_layouts
+    options = print_layouts.for_print(store, "receipt", config.receipt_layout_id).options
+    return {key: options[key] for key in ("width", "copies", "cut", "drawer")} | {"auto": options["auto_print"]}
 
 
 def _cart_lines(store, posted):
@@ -439,10 +449,17 @@ def merchant_pos_paid_in(request, shift_id):
 
 
 def _receipt_context(store, sale):
-    profile = tax_profile(store)
-    return {"merchant_store": store, "sale": sale, "invoice": sale.invoice, "register": sale.register,
-        "config": pos.settings_for(sale.register.outlet), "profile": profile,
-        "tenders": [(dict(PosTender.METHODS)[t.method], t) for t in sale.tenders.all()]}
+    from apps.orders.barcodes import qr_svg
+    from apps.shops import print_layouts
+    config = pos.settings_for(sale.register.outlet)
+    options = print_layouts.for_print(store, "receipt", config.receipt_layout_id).options
+    tenders = list(sale.tenders.all())
+    return {"merchant_store": store, "o": options,
+        "qr": qr_svg(pos_url(reverse("pos-receipt-public", args=[sale.token]))) if options["show"]["qr"] and sale.token else "",
+        # The drawer opens for cash only: a card or QRIS sale leaves it shut.
+        "open_drawer": options["drawer"] and sale.status == PosSale.PAID and any(t.method == PosTender.CASH for t in tenders), "sale": sale, "invoice": sale.invoice, "register": sale.register,
+        "config": config, "profile": tax_profile(store),
+        "tenders": [(dict(PosTender.METHODS)[t.method], t) for t in tenders]}
 
 
 @login_required(login_url=LOGIN)

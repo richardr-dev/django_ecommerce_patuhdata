@@ -92,7 +92,7 @@ Detailed notes: dashboard, sizes, restock, segments, margin source. The short ru
   `margin`; "Laba kotor" is a third measure (`dashboard.MEASURES`, `WEIGHTS`) that ranks by profit; "Untung atau rugi
   per varian" lists variants sold below cost; units sold without a cost price are counted (`no_cost`) and warned.
   Before the marketplace cut, courier and ads (those are on Laba per channel). Provinsi pembeli = the order's
-  province, else the marketplace buyer's (`_province`: one spelling, "DKI Jakarta"; empty = "Tanpa provinsi"),
+  province, else the marketplace buyer's (`shops/places.py`: one spelling, "DKI Jakarta"; empty = "Tanpa provinsi"),
   filtered in Python like warna / ukuran, with its own bars. **The Produk dropdown lists only products sold under
   the other filters** (`_product_choices`), never the whole catalogue (a client with thousands of SKUs got a huge
   page); Produk, Warna, Ukuran and Provinsi are all in `_dash_picks.html`. The table shows the SKU under the product
@@ -175,3 +175,12 @@ Detailed notes: dashboard, sizes, restock, segments, margin source. The short ru
   are per order, so the category margin is **before fees** and says so; products sold without a cost price are counted
   per category (`missing_cost`) and warned about. Exports (`merchant-customers-export`, `merchant-sales-analytics-xlsx`)
   take the same query string as the screen they come from; their buttons read the live form.
+- **Penjualan Anda on Beranda** (2026-12-28, user: "make it interactive… with the detail for the sizes and the region the
+  owner wanted to see"; `orders/views._owner_board`, `_owner_board*.html`, tests `tests/test_owner_board.py`): sizes, regions
+  (province → its cities), products and the size × region table are buttons that filter each other. The figures are
+  `insights.variant_dashboard`, never a second query, so the board and the Dasbor cannot differ. Loaded after the page
+  (`?papan=1`), only for people with `reports.view` who are not site-limited. `a["picks"]` holds the lists to choose from:
+  each ignores its own filter, so picking one size does not hide the others.
+- **Where a buyer lives** (`shops/places.py`, pure): the order's or marketplace buyer's province and city; else the invoice's
+  address text ("Bandung, Jawa Barat"), only when a province's name is written in it. A city alone is never guessed into a
+  province. Nothing is stored. The Dasbor has the `kota` filter and the card "Kota pembeli" too.

@@ -22,7 +22,7 @@ from apps.accounting.ledger import LedgerError
 from apps.catalog.models import ProductVariant
 
 from .credit_notes import CreditNoteError, create_credit_note, credited_quantity
-from .models import CreditNote, CustomerCredit, Invoice, InvoiceExchange, InvoiceItem
+from .models import CustomerCredit, Invoice, InvoiceExchange, InvoiceItem
 from .receipts import ReceiptError, apply_credit
 from .sales import create_sales_invoice
 from .services import InvoiceError
@@ -143,11 +143,6 @@ def exchange_state(invoice):
     goods = [item for item in invoice.items.all() if item.product_id]
     whole = goods and all(swapped.get(item.pk, ZERO) >= item.quantity for item in goods)
     return "Ditukar" if whole else "Sebagian ditukar"
-
-
-def credit_notes_without_exchange(invoice):
-    return [note for note in invoice.credit_notes.all() if note.status != CreditNote.STATUS_VOID
-        and not hasattr(note, "exchange")]
 
 
 def _same_product_choices(item):

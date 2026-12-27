@@ -57,3 +57,17 @@ class SimpleMenuTests(TestCase):
         StoreStaff.objects.create(store=self.store, user=person, role="accountant")
         self.client.force_login(person)
         self.assertIn('data-default="full"', nav_html(self.client.get(reverse("merchant-dashboard"))))
+
+
+class NavLookTests(TestCase):
+    def test_every_group_has_its_own_icon_and_a_tone_for_it(self):
+        from pathlib import Path
+
+        from apps.orders.templatetags.icons import ICONS
+        from apps.orders.templatetags.merchant_nav import NAV
+        icons = [group.icon for _, groups in NAV for group in groups if group.label != "Toko online"]
+        self.assertEqual(len(icons), len(set(icons)))
+        css = Path("static/css/merchant-shell.css").read_text()
+        for name in icons:
+            self.assertIn(name, ICONS)
+            self.assertIn(f".nav-ico[data-tone={name}]", css)

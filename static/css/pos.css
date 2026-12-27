@@ -17,7 +17,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-search input{width:100%;height:44px;border-radius:999px;border:var(--line);background:var(--sub);padding:0 18px;outline:none}
 .pos-search input:focus,.pos-tenders input:focus,.pos-tenders select:focus,.pos-disc input:focus,.pos-line input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(11,111,184,.16)}
 .pos-shift{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.pos-shift span,.pos-shift small{color:var(--muted);font-size:11.5px}.pos-shift b{font-size:15px}
-.pos-link{color:var(--primary);font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px;background:var(--nested);white-space:nowrap}
+.pos-link{border:0;font-size:inherit;font-family:inherit;cursor:pointer;color:var(--primary);font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px;background:var(--nested);white-space:nowrap}
 
 .pos-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px;min-height:0}
 .pos-catalog{display:flex;flex-direction:column;min-height:0;gap:12px}

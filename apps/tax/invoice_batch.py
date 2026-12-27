@@ -181,6 +181,7 @@ def _looks_like_sku(text):
         and any(ch.isdigit() or ch in "-_./" for ch in text))
 
 
+RETAIL, CUSTOMER_LIST = "Harga jual", "Daftar harga pelanggan"
 MITRA_AT_RETAIL = "Harga jual · harga mitra belum diisi"
 
 
@@ -205,9 +206,9 @@ def _line(text, qty, price, discount, *, products, customer, partner=None):
         from apps.settlements.pricing import partner_price
         listed, basis = partner_price(partner, product, variant), f"Harga mitra {getattr(partner, 'name', '')}"
         if listed is None:
-            listed, basis = customer_price(customer, product, variant), "Daftar harga pelanggan"
+            listed, basis = customer_price(customer, product, variant), CUSTOMER_LIST
         if listed is None:   # the lists say nothing: sell at retail
-            listed, basis = (variant.effective_price if variant else product.price), "Harga jual"
+            listed, basis = (variant.effective_price if variant else product.price), RETAIL
             if partner is not None:   # a mitra sale at retail is almost always a harga mitra not filled in yet
                 basis = MITRA_AT_RETAIL
         unit_price = Decimal(listed)
@@ -230,6 +231,11 @@ def _line(text, qty, price, discount, *, products, customer, partner=None):
 
 def _price(store, planned, *, inclusive):
     """Check the lines and work out the totals the invoice will have."""
+    from apps.orders.wholesale import quantity_prices
+    place = {id(line): index for index, line in enumerate(planned.lines)}
+    if not planned.returned:
+        for line in quantity_prices(planned.lines, lambda line: planned.price_basis.get(place[id(line)]) in (RETAIL, CUSTOMER_LIST)):
+            planned.price_basis[place[id(line)]] = "Harga grosir"
     try:
         lines = clean_lines(planned.lines)
     except InvoiceError as error:
@@ -367,7 +373,9 @@ def for_customers(store, customers, *, items, issued_on, due_date=None, referenc
             if error:
                 planned.errors.append(error)
             else:
-                line.pop("_basis", None)
+                basis = line.pop("_basis", "")
+                if not (price or "").strip():
+                    planned.price_basis[len(planned.lines)] = basis
                 planned.lines.append(line)
         found.append(planned)
     _finish(store, found, inclusive=inclusive)

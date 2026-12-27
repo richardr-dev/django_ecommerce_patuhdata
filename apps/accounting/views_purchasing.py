@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions, sites
+from apps.shops import listing, permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -34,8 +34,8 @@ def merchant_purchase_orders(request):
     rows = sites.scope(PurchaseOrder.objects.filter(store=store), request.user, store).select_related("supplier").prefetch_related("lines")
     if show == "open":
         rows = rows.filter(status__in=[PurchaseOrder.OPEN, PurchaseOrder.PARTIAL])
-    rows = list(rows[:300])
-    return render(request, "merchant/purchase_orders.html", _merchant_context(request, store, rows=rows, show=show,
+    rows, lf = listing.narrow(request, rows, day="order_date", search=("number", "supplier__name", "notes"), keep=("show",))
+    return render(request, "merchant/purchase_orders.html", _merchant_context(request, store, page=listing.page(request, rows), lf=lf, show=show,
         waiting=purchasing.waiting_value(store), late=purchasing.overdue(store).count(),
         today=timezone.localdate(), can_order=permissions.can(request.user, store, "purchase.order")))
 

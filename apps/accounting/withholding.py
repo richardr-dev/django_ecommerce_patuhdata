@@ -37,10 +37,6 @@ def non_employee(gross):
     return (amount * 100 / gross).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), amount
 
 
-def default_rate(kind):
-    return KINDS[kind]["rate"]
-
-
 def compute(kind, base, rate=None):
     """``(rate, amount)`` for a base amount. Raises WithholdingError for an unknown kind or rate."""
     if kind not in KINDS:

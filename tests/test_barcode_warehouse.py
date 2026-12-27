@@ -37,7 +37,7 @@ class BarcodeWarehouseTests(Base):
         labels = self.client.get(reverse("merchant-product-labels"), {"penerimaan": receipt.pk})
         self.assertEqual({label.sku: label.copies for label in labels.context["labels"]},
             {"ZNK-41-Black": 4, "ZNK-42-Black": 2})            # the same size on two lines is one SKU, 3 + 1
-        self.assertEqual(len(labels.context["copies"]), 6)
+        self.assertEqual(labels.context["total"], 6)
         self.assertContains(labels, "1 label per unit diterima")
         self.assertContains(labels, "2000000000411")              # the barcode, else the SKU
         other = self.client.get(reverse("merchant-product-labels"), {"penerimaan": "not-a-uuid"})

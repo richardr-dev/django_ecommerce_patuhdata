@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions, sites
+from apps.shops import listing, permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 
@@ -40,8 +40,10 @@ def merchant_stock_counts(request):
             audit_log(store, request.user, "stock_count.opened", count, warehouse=warehouse.name)
             return redirect("merchant-stock-count", count_id=count.pk)
         return redirect("merchant-stock-counts")
+    rows, lf = listing.narrow(request, sites.scope(StockCount.objects.filter(store=store), request.user, store)
+        .select_related("warehouse", "created_by"), day="count_date", search=("number", "warehouse__name", "notes"))
     return render(request, "merchant/stock_counts.html", _merchant_context(request, store,
-        rows=sites.scope(StockCount.objects.filter(store=store), request.user, store).select_related("warehouse", "created_by")[:200],
+        page=listing.page(request, rows), lf=lf,
         warehouses=sites.warehouses(request.user, store).filter(is_active=True), today=timezone.localdate().isoformat(),
         can_count=permissions.can(request.user, store, "stock.count")))
 

@@ -4,7 +4,7 @@
 <div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Prakiraan &amp; restock</h1><p>Seberapa cepat tiap barang terjual, kapan stoknya habis, dan berapa yang perlu dipesan sekarang supaya tidak kehabisan.</p></div>
   <div class="dp-actions">{% if full_books %}<a class="btn" href="{% url 'merchant-reorder' %}">Usulan pembelian</a>{% endif %}<a class="btn" id="an-export" href="?format=csv" data-no-soft>{% icon "download" %} CSV</a></div></div>
 {% include "merchant/_analysis_tabs.html" %}
-<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter mt-4"
+<form id="an-form" method="get" action="{{ analysis_url }}" class="bb-filter fx mt-4" data-fold="restock"
   hx-get="{{ analysis_url }}" hx-target="#an-body" hx-push-url="true" hx-swap="innerHTML"
   hx-trigger="input changed delay:400ms from:#an-q, change" hx-sync="this:replace">
   <input type="hidden" name="status" value="{{ a.chosen }}">
@@ -14,22 +14,23 @@
       <input type="search" id="an-q" name="q" value="{{ q }}" autocomplete="off" placeholder="Saring barang: nama atau SKU…" aria-label="Saring barang"
         class="w-full rounded-full border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500">
     </div>
+    {% include "merchant/_fold_button.html" with label="Dasar hitungan & channel" %}
     {% include "merchant/_analysis_views.html" %}
   </div>
-  <div class="bb-filter-rows">
-    <div class="bb-filter-row" role="radiogroup" aria-label="Dasar perhitungan">
+  <div class="fx-panel" data-fold-panel hidden>  <div class="bb-filter-rows">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Dasar perhitungan" data-fold-skip>
       <span class="bb-filter-label">{% icon "calendar" %}Dasar</span>
       <div class="bb-chips">{% for days, label in bases %}<label><input type="radio" name="dasar" value="{{ days }}" class="peer sr-only"{% if a.base == days %} checked{% endif %}><span class="bb-chip">Penjualan {{ label }} terakhir</span></label>{% endfor %}</div>
     </div>
-    <div class="bb-filter-row" role="radiogroup" aria-label="Lama pengiriman supplier">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Lama pengiriman supplier" data-fold-skip>
       <span class="bb-filter-label">{% icon "truck" %}Barang datang</span>
       <div class="bb-chips">{% for d in leads %}<label><input type="radio" name="lead" value="{{ d }}" class="peer sr-only"{% if a.lead == d %} checked{% endif %}><span class="bb-chip">{{ d }} hari</span></label>{% endfor %}<span class="bb-hint">setelah dipesan</span></div>
     </div>
-    <div class="bb-filter-row" role="radiogroup" aria-label="Stok untuk berapa hari">
+    <div class="bb-filter-row" role="radiogroup" aria-label="Stok untuk berapa hari" data-fold-skip>
       <span class="bb-filter-label">{% icon "box" %}Cukup untuk</span>
       <div class="bb-chips">{% for d in covers %}<label><input type="radio" name="cover" value="{{ d }}" class="peer sr-only"{% if a.cover == d %} checked{% endif %}><span class="bb-chip">{{ d }} hari</span></label>{% endfor %}<span class="bb-hint">setelah barang datang</span></div>
     </div>
-    {% if a.season_possible %}<div class="bb-filter-row" role="radiogroup" aria-label="Pola musiman">
+    {% if a.season_possible %}<div class="bb-filter-row" role="radiogroup" aria-label="Pola musiman" data-fold-skip>
       <span class="bb-filter-label">{% icon "calendar" %}Musim</span>
       <div class="bb-chips"><label><input type="radio" name="musim" value="1" class="peer sr-only"{% if a.use_season %} checked{% endif %}><span class="bb-chip">Ikuti pola tahun lalu</span></label><label><input type="radio" name="musim" value="0" class="peer sr-only"{% if not a.use_season %} checked{% endif %}><span class="bb-chip">Rata-rata saja</span></label><span class="bb-hint">untuk Harbolnas, Lebaran, akhir tahun</span></div>
     </div>{% endif %}
@@ -42,7 +43,7 @@
       </div>
     </div>
     {% endif %}
-  </div>
+  </div></div>
 </form>
 <div id="an-body" class="sa-body" aria-live="polite">{% include "merchant/_analysis_restock_body.html" %}</div>
 {% include "merchant/_analysis_script.html" %}

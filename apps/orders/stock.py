@@ -241,39 +241,6 @@ def transfer_stock(*, store, product, quantity, source, target, reason="Transfer
         warehouse=target, source=("transfer", source.pk), actor=actor)
 
 
-@transaction.atomic
-def count_stock(*, store, product, variant=None, warehouse=None, counted, reason="Stok opname",
-        actor=None):
-    """Stok opname: set the real counted quantity. The difference is recorded as a movement
-    with the reason, never silently overwritten."""
-    if counted < 0:
-        raise StockError("Hasil hitung tidak boleh negatif.")
-    if variant:
-        variant = ProductVariant.objects.select_for_update().get(pk=variant.pk)
-        current, reserved, target = variant.stock, variant.reserved, variant
-    else:
-        warehouse = warehouse or default_warehouse(store)
-        target, _ = InventoryLevel.objects.select_for_update().get_or_create(
-            warehouse=warehouse, product=product)
-        current, reserved = target.on_hand, target.reserved
-    if counted < reserved:
-        raise StockError(f"Hasil hitung {counted} lebih kecil dari stok yang sudah dipesan "
-            f"({reserved}).")
-    if counted == current:
-        return None
-    if variant:
-        variant.stock = counted
-        variant.save(update_fields=["stock"])
-    else:
-        target.on_hand = counted
-        target.save(update_fields=["on_hand", "updated_at"])
-    return record_movement(store=store, kind="opname", quantity=abs(counted - current),
-        reason=reason, variant=variant, inventory_level=None if variant else target,
-        previous_on_hand=current, new_on_hand=counted, previous_reserved=reserved,
-        new_reserved=reserved, actor=actor, source_type="opname",
-        unit_cost=_cost_of(variant or target))
-
-
 def _cost_of(item):
     """The unit cost known now for a level or a size (the size's own, else the product's); None when there is none.
     A movement written without a document of its own carries it so the stock card does not have to guess later."""

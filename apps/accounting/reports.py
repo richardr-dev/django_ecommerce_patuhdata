@@ -49,7 +49,7 @@ def _month_label(day):
 def period(preset, today, start=None, end=None):
     """(start, end, label) for a preset, or the custom ``start``/``end``."""
     first = today.replace(day=1)
-    if start and end and start <= end:
+    if start and end and start <= end and start.year >= 1900 and end.year <= 2100:     # 0002: a year half typed
         return start, end, f"{start:%d/%m/%Y} – {end:%d/%m/%Y}"
     if preset == "last_month":
         start = _shift_months(first, -1)

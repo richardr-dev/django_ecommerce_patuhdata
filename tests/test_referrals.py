@@ -2,15 +2,11 @@
 month, and the inviting store gets one once the new store pays its plan."""
 
 from django.contrib.auth.models import User
-from django.test import Client, TestCase, override_settings
+from django.test import TestCase, override_settings
 
 from apps.billing.models import Plan, Referral, ReferralReward
 from apps.billing.services import mark_invoice_paid, start_checkout
 from apps.shops.models import Store
-
-SIGNUP = {"store_name": "Toko Baru", "slug": "toko-baru", "phone": "081299990000",
-    "full_name": "Sri", "password1": "Sambal-Matah-77", "password2": "Sambal-Matah-77",
-    "accept_terms": "on"}
 
 
 @override_settings(PAYMENT_PROVIDER="demo", ALLOW_DEMO_PAYMENTS=True, PLATFORM_DOMAIN="",
@@ -25,13 +21,6 @@ class ReferralTests(TestCase):
         self.inviter_owner = User.objects.create_user("inviter", password="Sambal-Matah-77")
         self.inviter = Store.objects.create(owner=self.inviter_owner, name="Toko Lama",
             slug="toko-lama", support_phone="081211110000")
-
-    def _signup(self, ref="toko-lama", **extra):
-        client = Client()
-        client.get(f"/?ref={ref}")  # lands on the platform first, signs up later
-        reply = client.post("/start/", {**SIGNUP, **extra})
-        self.assertEqual(reply.status_code, 302)
-        return Store.objects.get(slug=extra.get("slug", SIGNUP["slug"])), client
 
     def _pay(self, invoice):
         self.assertEqual(mark_invoice_paid(invoice.id, amount=invoice.amount), "")
@@ -67,9 +56,8 @@ class ReferralTests(TestCase):
 
 
     def test_a_store_without_paid_invites_has_no_tier_yet(self):
-        from apps.billing.referrals import referral_summary, tier_for
+        from apps.billing.referrals import tier_for
 
-        self.assertIsNone(referral_summary(self.inviter)["tier"])
-        self.assertEqual(referral_summary(self.inviter)["next_tier"]["name"], "Teman")
+        self.assertEqual(tier_for(0)[1]["name"], "Teman")
         self.assertEqual(tier_for(10)[0]["name"], "Duta Patuhdata")
         self.assertIsNone(tier_for(25)[1])

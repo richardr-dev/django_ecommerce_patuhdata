@@ -1,0 +1,49 @@
+{% load books %}{% if a.first_sale %}<div class="panel"><div class="empty">Belum ada penjualan. <a href="{% url 'merchant-invoice-new' %}">Buat invoice</a> atau <a href="{% url 'merchant-import' %}">impor pesanan marketplace</a>, lalu ukuran dan wilayah terlaris muncul di sini.</div></div>
+{% else %}
+{% if a.size or a.province or a.city or a.product_name %}<div class="dash-active">Disaring:
+  {% if a.size %}<button type="button" class="dash-pill" data-set="ukuran" data-value="{{ a.size }}">Ukuran {{ a.size }} ×</button>{% endif %}
+  {% if a.province %}<button type="button" class="dash-pill" data-set="provinsi,kota" data-value="{{ a.province }}|{{ a.city }}">{{ a.province }} ×</button>{% endif %}
+  {% if a.city %}<button type="button" class="dash-pill" data-set="kota" data-value="{{ a.city }}">{{ a.city }} ×</button>{% endif %}
+  {% if a.product_name %}<button type="button" class="dash-pill" data-set="produk" data-value="{{ a.product_id }}">{{ a.product_name|truncatechars:40 }} ×</button>{% endif %}
+</div>{% endif %}
+<div class="tiles slim">
+  <div class="tile"><small>Omzet</small><strong>{{ a.revenue|rp }}</strong>{% include "merchant/_owner_board_change.html" with change=a.changes.revenue %}</div>
+  <div class="tile"><small>Unit terjual</small><strong>{{ a.units|floatformat:"0g" }}</strong>{% include "merchant/_owner_board_change.html" with change=a.changes.units %}</div>
+  <div class="tile"><small>Transaksi</small><strong>{{ a.invoices|floatformat:"0g" }}</strong>{% include "merchant/_owner_board_change.html" with change=a.changes.invoices %}</div>
+  <div class="tile"><small>Pembeli</small><strong>{{ a.buyers|floatformat:"0g" }}</strong><span>{{ a.repeat }} beli lagi</span></div>
+</div>
+{% if not a.variants and not a.picks.size.count and not a.picks.province.count %}<div class="panel"><div class="empty">Tidak ada penjualan di pilihan ini. Ganti periode atau hapus saringan.</div></div>{% else %}
+<div class="ob-grid">
+  <section class="panel ob-2">
+    <header><div><h2>Penjualan per {% if a.grain == "day" %}hari{% elif a.grain == "week" %}minggu{% else %}bulan{% endif %}</h2><p>{{ a.label }}{% if a.best_bucket %} · tertinggi {{ a.best_bucket.label }}{% endif %}</p></div></header>
+    <div class="sa-chart"><div class="sa-axis"><span>{% if a.measure == "unit" %}{{ a.trend_peak|floatformat:"0g" }}{% else %}{{ a.trend_peak|rp }}{% endif %}</span><span>0</span></div>
+      <div class="sa-cols" role="list" aria-label="Penjualan dari waktu ke waktu">{% for s in a.trend %}<div class="sa-col" tabindex="0" role="listitem" data-tip="{{ s.label }} · {{ s.units|floatformat:'0g' }} unit · {{ s.revenue|rp }}" aria-label="{{ s.label }}: {{ s.units|floatformat:'0g' }} unit, {{ s.revenue|rp }}"><span style="height:{{ s.height|stringformat:'s' }}%"{% if not s.value %} class="is-zero"{% endif %}></span></div>{% endfor %}</div>
+      <div class="sa-ticks">{% for s in a.trend %}<span{% if s.alt %} class="is-alt"{% endif %}>{% if s.tick %}{{ s.label }}{% endif %}</span>{% endfor %}</div></div>
+  </section>
+  <section class="panel">
+    <header><div><h2>Produk terlaris</h2><p>{% if a.size %}Ukuran {{ a.size }}{% if a.province %}, {% endif %}{% endif %}{% if a.province %}{{ a.city|default:a.province }}{% endif %}{% if not a.size and not a.province %}Semua ukuran dan wilayah{% endif %}</p></div></header>
+    {% include "merchant/_owner_board_list.html" with rows=a.breakdowns.product.all set="produk" tail="" picked=a.product_id %}
+  </section>
+
+  <section class="panel ob-2">
+    <header><div><h2>Ukuran</h2><p>{% with top=a.picks.size.rows.0 %}{% if top %}Paling laku: <b>{{ top.label }}</b> ({{ top.share|floatformat:"0" }}%){% if a.province %} di {{ a.city|default:a.province }}{% endif %}{% endif %}{% endwith %}{% if a.picks.size.missing %} · {{ a.picks.size.missing|floatformat:"0g" }} unit tanpa ukuran tidak dihitung{% endif %}</p></div></header>
+    {% if a.picks.size.count %}<div class="ob-sizes">{% for r in a.picks.size.all %}<button type="button" data-set="ukuran" data-value="{{ r.key }}" aria-pressed="{% if a.size == r.key %}true{% else %}false{% endif %}" data-tip="Ukuran {{ r.label }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }}" aria-label="Ukuran {{ r.label }}: {{ r.units|floatformat:'0g' }} unit">
+      <small>{{ r.share|floatformat:"0" }}%</small><i><i style="height:{{ r.bar|stringformat:'s' }}%"></i></i><b>{{ r.label }}</b></button>{% endfor %}</div>
+    {% else %}<div class="empty">Produk yang terjual belum punya ukuran. Isi kolom Ukuran di halaman produk.</div>{% endif %}
+  </section>
+  <section class="panel">
+    <header><div><h2>Wilayah</h2><p>{% if a.province %}Kota di {{ a.province }}{% else %}Provinsi pembeli. Klik untuk melihat kotanya.{% endif %}</p></div>{% if a.province %}<button type="button" class="btn" data-set="provinsi,kota" data-value="{{ a.province }}|{{ a.city }}">← Semua provinsi</button>{% endif %}</header>
+    {% if a.province and a.picks.city.count %}{% include "merchant/_owner_board_list.html" with rows=a.picks.city.all set="kota" tail="" picked=a.city %}
+    {% elif a.picks.province.count %}{% include "merchant/_owner_board_list.html" with rows=a.picks.province.all set="provinsi,kota" tail="|" picked=a.province %}
+    {% else %}<div class="empty">Alamat pembeli belum ada di penjualan ini.</div>{% endif %}
+    {% if a.picks.province.missing and not a.province %}<p class="ob-note">{{ a.picks.province.missing|floatformat:"0g" }} unit tanpa alamat pembeli tidak dihitung.</p>{% endif %}
+  </section>
+
+  {% if a.rows_axis and a.cols_axis == "ukuran" and a.grid %}<section class="panel ob-3">
+    <header><div><h2>Ukuran per wilayah</h2><p>Ukuran mana yang laku di mana, untuk membagi stok. Klik satu kotak untuk melihat rinciannya.</p></div>
+      <div class="sa-legend"><span>sedikit</span><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i><span>banyak</span></div></header>
+    <div class="scroll-x"><table class="sa-heat"><thead><tr><th>{{ a.rows_label }}</th>{% for s in a.sizes %}<th>{{ s }}</th>{% endfor %}<th>Jumlah</th></tr></thead><tbody>
+      {% for c in a.grid %}<tr><th scope="row">{{ c.colour }}</th>{% for cell in c.cells %}<td class="l{{ cell.level }}">{% if cell.value %}<button type="button" data-set="{{ a.rows_axis }},ukuran" data-value="{{ c.colour }}|{{ cell.size }}" data-tip="{{ c.colour }} · ukuran {{ cell.size }} · {{ cell.units|floatformat:'0g' }} unit · {{ cell.revenue|rp }}" aria-label="{{ c.colour }}, ukuran {{ cell.size }}: {{ cell.units|floatformat:'0g' }} unit">{{ cell.short }}</button>{% endif %}</td>{% endfor %}<td class="num"><b>{% if a.measure == "unit" %}{{ c.total|floatformat:"0g" }}{% else %}{{ c.total|rp }}{% endif %}</b></td></tr>{% endfor %}
+    </tbody></table></div>{% if a.grid_more %}<p class="ob-note">{{ a.grid_more }} wilayah lain ada di Analisis.</p>{% endif %}
+  </section>{% endif %}
+</div>{% endif %}{% endif %}

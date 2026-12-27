@@ -301,9 +301,9 @@ def _fill_gaps(title, kept, fixes):
                     fixes["dates"].append(where)
                 except ValueError:
                     pass
-            if day.year > today.year and day.month in months:      # the fill handle counted the year up
-                day = day.replace(year=(_date(above["date"]).year if above and _date(above.get("date", ""))
-                                        else today.year))
+            before = _date(above.get("date", "")) if above else None
+            if day.month in months and (day.year > today.year or day > today and before and day.year > before.year):
+                day = day.replace(year=before.year if before else today.year)      # the fill handle counted the year up
                 fixes["years"].append(where)
             if day.month not in months:                            # still outside the sheet: the order number says
                 found = ORDER_DATE.match((row.get(ORDER_KEY) or "").upper())

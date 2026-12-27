@@ -281,13 +281,14 @@ class ProductForm(StyledModelForm):
         saved = list(self.instance.wholesale_prices.all()) if self.instance.pk else []
         for index in range(1, MAX_TIERS + 1):
             tier = saved[index - 1] if index <= len(saved) else None
-            quantity = forms.IntegerField(min_value=2, required=False, label="Minimal beli",
+            quantity = forms.IntegerField(min_value=2, required=False, label="Mulai beli",
                 initial=tier.min_quantity if tier else None)
             price = forms.DecimalField(min_value=Decimal(1), max_digits=14, decimal_places=2,
-                required=False, label="Harga per pcs", initial=tier.price if tier else None)
+                required=False, label="Harga per unit", initial=f"{tier.price:.0f}" if tier else None,
+                widget=forms.TextInput(attrs={"data-rupiah": "", "inputmode": "numeric"}))
             quantity.wholesale = price.wholesale = True
             quantity.widget.attrs.update({"class": "control", "placeholder": "mis. 10"})
-            price.widget.attrs.update({"class": "control", "placeholder": "mis. 45000"})
+            price.widget.attrs.update({"class": "control", "placeholder": "mis. 45.000"})
             self.fields[f"wholesale_min_{index}"] = quantity
             self.fields[f"wholesale_price_{index}"] = price
 
@@ -295,6 +296,11 @@ class ProductForm(StyledModelForm):
     def wholesale_rows(self):
         return [(self[f"wholesale_min_{index}"], self[f"wholesale_price_{index}"])
             for index in range(1, MAX_TIERS + 1)]
+
+    @property
+    def wholesale_open(self):
+        """The card is folded until it holds something (or an error)."""
+        return any(box.value() or box.errors for row in self.wholesale_rows for box in row)
 
     def _clean_wholesale(self, cleaned):
         if self.is_bound and not any(str(key).startswith("wholesale_min_") for key in self.data):
@@ -949,12 +955,6 @@ class BaseProductVariantFormSet(forms.BaseInlineFormSet):
 
 ProductVariantFormSet = forms.inlineformset_factory(Product, ProductVariant,
     form=ProductVariantRowForm, formset=BaseProductVariantFormSet, extra=0, can_delete=True)
-
-
-class VariantForm(ProductSkuFormMixin, StyledModelForm):
-    product = ProductSkuField()
-
-    class Meta: model = ProductVariant; fields = ("product", "name", "sku", "barcode", "attributes", "price", "cost_price", "weight_grams", "stock", "is_active")
 
 
 class MarketingCampaignForm(StyledModelForm):

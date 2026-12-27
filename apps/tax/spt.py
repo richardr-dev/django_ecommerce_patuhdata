@@ -42,10 +42,6 @@ def month_bounds(year, month):
     return first, (first.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
 
 
-def _previous(year, month):
-    return (year - 1, 12) if month == 1 else (year, month - 1)
-
-
 def _ledger(store, code, first, last):
     row = JournalLine.objects.filter(entry__store=store, account__code=code, entry__date__gte=first,
         entry__date__lte=last).exclude(Q(entry__source_type=SETTLEMENT)

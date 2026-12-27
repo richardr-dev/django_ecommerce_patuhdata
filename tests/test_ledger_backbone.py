@@ -307,11 +307,11 @@ class ManualInvoiceVatTests(Base):
         self.assertEqual(_balance(self.store, CASH), Decimal(111000))
 
     def test_an_invoice_on_credit_stays_owed_until_paid(self):
-        self._post_invoice(payment_status="credit", due_date="2026-12-31")
+        due = max(date(2026, 12, 31), date.today() + timedelta(days=30))     # not past due whenever this runs
+        self._post_invoice(payment_status="credit", due_date=due.isoformat())
 
         invoice = Invoice.objects.get()
-        self.assertEqual((invoice.status, invoice.due_date), (Invoice.STATUS_ISSUED,
-            date(2026, 12, 31)))
+        self.assertEqual((invoice.status, invoice.due_date), (Invoice.STATUS_ISSUED, due))
         self.assertEqual(invoice.order.status, "pending")
         self.assertEqual(_balance(self.store, RECEIVABLE), Decimal(100000))
 

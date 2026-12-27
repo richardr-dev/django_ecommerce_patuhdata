@@ -418,7 +418,9 @@
       mitraText = own === null ? " · harga mitra belum diisi (harga jual " + money(p.price) + ")"
         : " · harga jual " + money(p.price) + " · harga mitra " + money(own);
     }
-    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes + mitraText + lastText :
+    var tierText = p && !mitraId && p.tiers && p.tiers.length ? " · grosir " + p.tiers.map(function (t) {
+      return t[0] + "+ " + money(t[1]); }).join(", ") : "";
+    h.textContent = p ? what + (p.stock === null ? " · stok tidak dilacak" : " · stok " + p.stock + " " + (p.base || "pcs")) + sizes + tierText + mitraText + lastText :
       (tr.querySelector(".item").value.trim() ? "Jasa / biaya lain (tanpa stok)" : "");
   }
   function unitFactor(p, tr) {   // base units in the unit typed on the row (a dus of 12: 12); catalog/units.py
@@ -432,7 +434,23 @@
   var priceLists = JSON.parse(document.getElementById("price-lists").textContent || "{}");
   var customerEl = document.getElementById("customer-id");
   var activeList = customerEl.dataset.list || "";     // the customer's price list (tax/pricing.py)
-  function priceFor(p) {     // mitra price list, else the customer's price list, else retail
+  function units(pid) {      // units of one product on this invoice, all its sizes together
+    var n = 0;
+    rows.querySelectorAll("tr").forEach(function (tr) {
+      var p = byId[tr.querySelector("[name='product[]']").value];
+      if (p && p.pid === pid) n += num(tr.querySelector("[data-qty]").value) * unitFactor(p, tr);
+    });
+    return n;
+  }
+  function priceFor(p) {     // harga grosir when it is the lower one (orders/wholesale.py); a mitra price never changes
+    var price = listPrice(p);
+    if (!activePartner() && p.tiers && p.tiers.length) {
+      var n = units(p.pid);
+      p.tiers.forEach(function (t) { if (n >= t[0]) price = Math.min(price, t[1]); });
+    }
+    return price;
+  }
+  function listPrice(p) {    // mitra price list, else the customer's price list, else retail
     var id = activePartner();
     if (id) {
       if (p.mitra && p.mitra[id] !== undefined) return parseFloat(p.mitra[id]);
@@ -475,6 +493,10 @@
   }
   function calc() {
     if (locked) return;
+    rows.querySelectorAll("tr").forEach(function (tr) {     // the quantity decides the harga grosir of a price we filled
+      var price = tr.querySelector("[data-price]"), p = byId[tr.querySelector("[name='product[]']").value];
+      if (p && p.tiers && p.tiers.length && price.dataset.auto === "1") setAuto(price, p);
+    });
     var sub = 0, short = [], gross = 0, lineDisc = 0;
     rows.querySelectorAll("tr").forEach(function (tr) {
       var q = num(tr.querySelector("[data-qty]").value), p = num(tr.querySelector("[data-price]").value),

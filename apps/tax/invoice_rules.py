@@ -219,7 +219,6 @@ def describe_changes(before, after):
 
 # ── Back-dated invoices ───────────────────────────────────────────────────────────────────────────────────────────
 BACKDATE_PERMISSION = "sales.backdate"
-DEFAULT_BACKDATE_DAYS = 7
 
 
 def check_backdate(store, actor, issued_on):

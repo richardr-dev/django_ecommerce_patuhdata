@@ -10,15 +10,16 @@
   </div>
 </div>
 
-<form class="bb-filter no-print" method="get">
+<form class="bb-filter fx no-print" data-fold="laba-pesanan" method="get">
   <div class="bb-filter-top">
     <nav class="seg">{% for code, text in presets %}<a href="?period={{ code }}&channel={{ channel }}" class="{% if preset == code %}on{% endif %}">{{ text }}</a>{% endfor %}</nav>
     <label class="bb-range"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>
     <label class="bb-range"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label>
     <label class="bb-range"><span>Cari</span><input type="search" name="q" value="{{ q }}" placeholder="Invoice, no. pesanan, pembeli"></label>
+    {% include "merchant/_fold_button.html" with label="Saluran & hasil" %}
     <button class="btn">Terapkan</button>
   </div>
-  <div class="bb-filter-rows">
+  <div class="fx-panel" data-fold-panel hidden><div class="bb-filter-rows">
     <div class="bb-filter-row"><span class="bb-filter-label">Saluran</span><div class="bb-chips">
       <label><input class="peer sr-only" type="radio" name="channel" value=""{% if not channel %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
       {% for code, text in sold %}<label><input class="peer sr-only" type="radio" name="channel" value="{{ code }}"{% if channel == code %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ text }}</span></label>{% endfor %}
@@ -27,7 +28,7 @@
       <label><input class="peer sr-only" type="radio" name="status" value=""{% if not status %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
       {% for code, text in statuses.items %}<label><input class="peer sr-only" type="radio" name="status" value="{{ code }}"{% if status == code %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">{{ text }}{% for k, n in counts.items %}{% if k == code %} ({{ n }}){% endif %}{% endfor %}</span></label>{% endfor %}
     </div></div>
-  </div>
+  </div></div>
 </form>
 
 {% with t=summary.total %}

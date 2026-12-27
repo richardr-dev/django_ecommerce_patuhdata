@@ -434,10 +434,5 @@ def annotate(lines, bank_account):
     return lines
 
 
-def unmatched_lines_total(store):
-    """For Beranda / Pusat rekonsiliasi: unmatched statement lines of every account."""
-    return BankStatementLine.objects.filter(store=store, status=BankStatementLine.UNMATCHED).count()
-
-
 __all__ = ["annotate", "auto_reconcile", "bill_candidates", "invoice_candidates", "is_matched", "ledger_groups",
     "pay", "receive", "save_rule"]

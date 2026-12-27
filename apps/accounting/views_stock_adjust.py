@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.catalog.models import Product, ProductVariant
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
-from apps.shops import permissions, sites
+from apps.shops import listing, permissions, sites
 from apps.shops.audit import trail as audit_trail
 
 from . import idempotency, stock_adjustments
@@ -83,10 +83,12 @@ def merchant_stock_adjustments(request):
     reason = request.GET.get("alasan", "")
     if reason in stock_adjustments.REASONS:
         rows = rows.filter(reason=reason)
+    rows, lf = listing.narrow(request, rows, day="adjusted_on", search=("number", "notes", "warehouse__name"),
+        picks=[("alasan", "Alasan", [(key, rule.label) for key, rule in stock_adjustments.REASONS.items()])])
     today = timezone.localdate()
     by_reason, total = stock_adjustments.summary(store, today.replace(day=1), today)
     return render(request, "merchant/stock_adjustments.html", _merchant_context(request, store,
-        rows=rows[:300], reasons=stock_adjustments.REASONS, reason=reason, by_reason=by_reason, month_total=total,
+        page=listing.page(request, rows), lf=lf, by_reason=by_reason, month_total=total,
         books_started=stock_adjustments.books_started(store),
         can_make=permissions.can(request.user, store, "stock.adjust")))
 

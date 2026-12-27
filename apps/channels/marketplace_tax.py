@@ -17,7 +17,7 @@ from apps.tax.models import CreditNote, Invoice
 
 from .invoice_recap import FEE_LABELS, LIVE
 from .later_settlements import moved
-from .models import ChannelOrder, ChannelOrderIncome, SalesChannel, UnmappedSku
+from .models import ChannelOrder, ChannelOrderIncome, UnmappedSku
 
 ZERO = Decimal(0)
 MARKETPLACES = ("shopee", "tokopedia", "tiktok_shop", "lazada")
@@ -154,7 +154,3 @@ def checks(store, start, end, invoices):
         found.append(("info", ("Bulan ini belum ditutup. Setelah dicek, tutup buku agar angkanya tidak berubah "
             "lagi."), reverse("merchant-year-close")))
     return found
-
-
-def has_marketplace(store):
-    return SalesChannel.objects.filter(store=store).exists()

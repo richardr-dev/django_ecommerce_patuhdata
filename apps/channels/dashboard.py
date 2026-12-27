@@ -14,6 +14,7 @@ import math
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
+from apps.shops import places
 from apps.tax.models import CreditNote, CreditNoteItem
 
 from .size_analysis import (
@@ -42,15 +43,18 @@ FIELDS = ("invoice__issued_on", "invoice_id", "quantity", "unit_factor", "line_t
     "product__name", "product__sku", "variant__sku", "variant__attributes", "variant__name", "variant__group__name",
     "product__size", "product__color", "invoice__order__channel", "invoice__order_id",
     "invoice__order__province", "invoice__order__channel_order__buyer__province", "invoice__buyer_name",
-    "invoice__order__customer_id", "invoice__order__customer__name", "product__category_id", "product__category__name")
+    "invoice__order__customer_id", "invoice__order__customer__name", "product__category_id", "product__category__name",
+    "invoice__order__city", "invoice__order__channel_order__buyer__city", "invoice__buyer_address")
 MEASURES = [("unit", "Unit terjual"), ("omzet", "Omzet"), ("laba", "Laba kotor")]
 WEIGHTS = {"unit": "units", "omzet": "revenue", "laba": "profit"}
 WORDS = {"unit": "unit", "omzet": "omzet", "laba": "laba kotor"}
 NO_PROVINCE = "Tanpa provinsi"
+NO_CITY = "Tanpa kota"
 NO_CATEGORY = "Tanpa kategori"
 CORE_ATTRIBUTES = {"Varian", "Warna", "Ukuran"}      # the product page's own Warna / Ukuran columns
 EXTRA_CARDS = 3                                      # cards for a company's own columns (Bahan, Rasa, Berat…)
 AXES = [("warna", "Warna"), ("ukuran", "Ukuran")]
+PLACE_AXES = [("provinsi", "Provinsi"), ("kota", "Kota")]
 NO_BUYER = "Tanpa nama pembeli"
 TOP_LIST = 6
 SUMS = ("units", "revenue", "cost", "profit")
@@ -74,6 +78,7 @@ def _filters(store, params):
         "product": _int(params.get("produk")), "buyer": (params.get("pelanggan") or "").strip(),
         "warehouse": _int(params.get("gudang")), "kind": _choice(params.get("jenis"), KINDS, ""),
         "stock": _choice(params.get("stok"), STOCK_STATES, ""), "province": (params.get("provinsi") or "").strip(),
+        "city": (params.get("kota") or "").strip(),
         "variant": _int(params.get("varian"))}
 
 
@@ -101,13 +106,14 @@ def _stock_state(row):
 def _read(row):
     (day, invoice_id, qty, factor, total, product_id, variant_id, p_name, p_sku, v_sku, attrs, v_name, group,
         p_size, p_colour, channel, order_id, province, buyer_province, buyer_name, customer_id, customer_name,
-        category_id, category_name) = row
+        category_id, category_name, city, buyer_city, address) = row
+    province, city = _where(province or buyer_province, city or buyer_city, address)
     buyer = (customer_name or buyer_name or "").strip()
     return {"day": day, "invoice": invoice_id, "units": (qty or 0) * (factor or 1), "revenue": total or ZERO,
         "product_id": product_id, "variant_id": variant_id, "product": p_name, "sku": v_sku or p_sku or "",
         "size": size_of(attrs, v_name, p_size), "colour": colour_of(attrs, group, v_name, p_colour),
         "channel": channel or "", "order": order_id,
-        "province": _province(province or buyer_province),
+        "province": province, "city": city,
         "buyer": f"c{customer_id}" if customer_id else (buyer.lower() or "-"), "buyer_name": buyer or NO_BUYER,
         "category": category_id or 0, "category_name": category_name or NO_CATEGORY,
         "extra": _extras(attrs)}
@@ -145,12 +151,16 @@ def _axis_value(line, axis):
         return line["colour"] if line["colour"] != NO_COLOUR else ""
     if axis == "ukuran":
         return line["size"] if line["size"] != NO_SIZE else ""
+    if axis == "provinsi":
+        return line["province"] if line["province"] != NO_PROVINCE else ""
+    if axis == "kota":
+        return line["city"] if line["city"] != NO_CITY else ""
     return line["extra"].get(axis[2:], "")
 
 
 def _axis_detail(axis, value):
     """The side panel's field and value for one side of the grid (warna Hitam, ukuran 41, atribut Bahan=Katun)."""
-    if axis in ("warna", "ukuran"):
+    if axis in ("warna", "ukuran", "provinsi", "kota"):
         return axis, value
     return "atribut", f"{axis[2:]}={value}"
 
@@ -162,13 +172,12 @@ def _ever_sold(store):
         invoice__status__in=[Invoice.STATUS_VOID, Invoice.STATUS_DRAFT]).exists()
 
 
-def _province(text):
-    """One spelling per province whatever case the order or marketplace wrote ("DKI JAKARTA", "dki jakarta")."""
-    name = " ".join((text or "").split()).title()
-    for short in ("Dki", "Di"):
-        if name.startswith(short + " "):
-            name = short.upper() + name[len(short):]
-    return name or NO_PROVINCE
+def _where(province, city, address):
+    """Where a buyer lives: the order's or the marketplace buyer's province and city, else what the address says."""
+    if not province:
+        found, town = places.from_address(address)
+        province, city = found, city or town
+    return places.province(province) or NO_PROVINCE, places.city(city) or NO_CITY
 
 
 def _with_cost(lines):
@@ -205,9 +214,26 @@ def _variant_key(line):
     return ("v", line["variant_id"]) if line["variant_id"] else ("p", line["product_id"])
 
 
-def _keep(line, colour, size, province=""):
+def _keep(line, colour, size, province="", city=""):
     return ((not colour or line["colour"] == colour) and (not size or line["size"] == size)
-        and (not province or line.get("province") == province))
+        and (not province or line.get("province") == province) and (not city or line.get("city") == city))
+
+
+def _choices(lines, weight, colour, size, province, city):
+    """Sizes, provinces and cities to click on (Beranda's board): each list keeps every other filter but not its own,
+    so the one picked stands beside the rest and another is one click away."""
+    out = {}
+    for dim, kept in (("size", (colour, "", province, city)), ("province", (colour, size)),
+            ("city", (colour, size, province))):
+        table = defaultdict(_sums)
+        for x in lines:
+            if _keep(x, *kept):
+                _add(table[x[dim]], x)
+        blank = {"size": NO_SIZE, "province": NO_PROVINCE, "city": NO_CITY}[dim]
+        missing = table.pop(blank, None)
+        out[dim] = {**_breakdown(table, weight, lambda k: k), "missing": missing["units"] if missing else ZERO}
+    out["size"]["all"].sort(key=lambda r: size_order(r["key"]))
+    return out
 
 
 def _product_choices(store, start, end, filters):
@@ -232,35 +258,37 @@ def build(store, params, today=None):
     colour, size = (params.get("warna") or "").strip(), (params.get("ukuran") or "").strip()
     names = dict(Order.CHANNELS)
     weight = WEIGHTS[measure]
-    province = filters["province"]
+    province, city = filters["province"], filters["city"]
 
     attribute = _attribute(params)
     every = [_read(r) for r in _narrow(_lines(store, start, end, filters), filters, "invoice__").values_list(*FIELDS)]
     if filters["variant"]:
         every = [x for x in every if x["variant_id"] == filters["variant"]]
-    colour_choices = sorted({x["colour"] for x in every if _keep(x, "", "", province) and _attr_ok(x, attribute)
+    colour_choices = sorted({x["colour"] for x in every if _keep(x, "", "", province, city) and _attr_ok(x, attribute)
         and x["colour"] != NO_COLOUR}, key=str.lower)
-    size_choices = sorted({x["size"] for x in every if _keep(x, "", "", province) and _attr_ok(x, attribute)
+    size_choices = sorted({x["size"] for x in every if _keep(x, "", "", province, city) and _attr_ok(x, attribute)
         and x["size"] != NO_SIZE}, key=size_order)
     province_choices = sorted({x["province"] for x in every if _keep(x, colour, size) and _attr_ok(x, attribute)},
         key=lambda p: (p == NO_PROVINCE, p.lower()))
-    attribute_choices = sorted({(k, v) for x in every if _keep(x, colour, size, province) for k, v in x["extra"].items()},
+    attribute_choices = sorted({(k, v) for x in every if _keep(x, colour, size, province, city) for k, v in x["extra"].items()},
         key=lambda kv: (kv[0].lower(), size_order(kv[1])))
-    lines = _with_cost([x for x in every if _keep(x, colour, size, province) and _attr_ok(x, attribute)])
+    every = _with_cost([x for x in every if _attr_ok(x, attribute)])
+    lines = [x for x in every if _keep(x, colour, size, province, city)]
     before = [_read(r) for r in _narrow(_lines(store, start - datetime.timedelta(days=span),
         start - datetime.timedelta(days=1), filters), filters, "invoice__").values_list(*FIELDS)]
-    before = _with_cost([x for x in before if _keep(x, colour, size, province) and _attr_ok(x, attribute)
+    before = _with_cost([x for x in before if _keep(x, colour, size, province, city) and _attr_ok(x, attribute)
         and (not filters["variant"] or x["variant_id"] == filters["variant"])])
 
     variants = defaultdict(lambda: {**_sums(), "invoices": set(), "previous": ZERO, "returned": ZERO,
         "no_cost": ZERO})
     info = {}
-    cut = {dim: defaultdict(_sums) for dim in ("size", "colour", "product", "channel", "province", "category",
+    cut = {dim: defaultdict(_sums) for dim in ("size", "colour", "product", "channel", "province", "city", "category",
         "buyer")}
     buyer_invoices = defaultdict(set)
     buyer_names, category_names, buyer_last = {}, {}, {}
     extra_cut = defaultdict(lambda: defaultdict(_sums))
     axes = AXES + [(f"a:{k}", k) for k in sorted({k for x in lines for k in x["extra"]}, key=str.lower)]
+    axes += PLACE_AXES                                                                    # last: never the first choice
     axes = [(code, name) for code, name in axes if any(_axis_value(x, code) for x in lines)]   # only what was used
     axis_names = dict(axes)
     codes = [code for code, _name in axes]
@@ -286,7 +314,7 @@ def build(store, params, today=None):
         info.setdefault(key, x)
         invoices.add(x["invoice"])
         for dim, value in (("size", x["size"]), ("colour", x["colour"]), ("product", x["product_id"]),
-                ("channel", x["channel"]), ("province", x["province"]), ("category", x["category"]),
+                ("channel", x["channel"]), ("province", x["province"]), ("city", x["city"]), ("category", x["category"]),
                 ("buyer", x["buyer"])):
             _add(cut[dim][value], x)
         buyer_invoices[x["buyer"]].add(x["invoice"])
@@ -323,12 +351,15 @@ def build(store, params, today=None):
         returns = returns.filter(Q(product__name__icontains=filters["q"]) | Q(product__sku__icontains=filters["q"])
             | Q(variant__sku__icontains=filters["q"]))
     returns = _narrow(returns, filters, "note__invoice__")
-    for qty, factor, product_id, variant_id, attrs, v_name, group, p_size, p_colour, o_province, b_province in \
+    for qty, factor, product_id, variant_id, attrs, v_name, group, p_size, p_colour, o_province, b_province, o_city, b_city, address in \
             returns.values_list("quantity", "unit_factor", "product_id", "variant_id", "variant__attributes",
             "variant__name", "variant__group__name", "product__size", "product__color",
-            "note__invoice__order__province", "note__invoice__order__channel_order__buyer__province"):
+            "note__invoice__order__province", "note__invoice__order__channel_order__buyer__province",
+            "note__invoice__order__city", "note__invoice__order__channel_order__buyer__city", "note__invoice__buyer_address"):
+        lives = _where(o_province or b_province, o_city or b_city, address)
         if not _keep({"colour": colour_of(attrs, group, v_name, p_colour), "size": size_of(attrs, v_name, p_size),
-                "province": _province(o_province or b_province)}, colour, size, province) or not _attr_ok(
+                "province": lives[0], "city": lives[1]},
+                colour, size, province, city) or not _attr_ok(
                 {"extra": _extras(attrs)}, attribute):
             continue
         units = (qty or 0) * (factor or 1)
@@ -376,6 +407,7 @@ def build(store, params, today=None):
         "product": _breakdown(cut["product"], weight, lambda k: product_names.get(k, "-")),
         "channel": _breakdown(cut["channel"], weight, lambda k: names.get(k, k or "Lainnya")),
         "province": _breakdown(cut["province"], weight, lambda k: k),
+        "city": _breakdown(cut["city"], weight, lambda k: k),
         "category": _breakdown(cut["category"], weight, lambda k: category_names.get(k, NO_CATEGORY)),
         "buyer": _breakdown(cut["buyer"], weight, lambda k: buyer_names.get(k, NO_BUYER)),
     }
@@ -412,7 +444,7 @@ def build(store, params, today=None):
     columns = buckets(start, end, grain)
     series_peak = max((series[b][weight] for b in columns), default=0) or 1
     step = max(1, math.ceil(len(columns) / 12))
-    trend = [{"tick": n % step == 0, "label": bucket_label(b, grain), "value": series[b][weight],
+    trend = [{"tick": n % step == 0, "alt": n % (2 * step) == step, "label": bucket_label(b, grain), "value": series[b][weight],
         "units": series[b]["units"], "revenue": series[b]["revenue"], "profit": series[b]["profit"],
         "height": _bar(series[b][weight], series_peak)} for n, b in enumerate(columns)]
     best_bucket = max(trend, key=lambda r: r["value"], default=None)
@@ -439,7 +471,8 @@ def build(store, params, today=None):
         "change": _delta(total[weight], previous_total[weight]), "previous": previous_total[weight],
         "top": rows[0] if rows else None, "top80": top80, "rows": shown, "more": max(0, len(listed) - len(shown)),
         "all_rows": listed, "listed": len(listed), "stock_state": filters["stock"],
-        "colour_choices": colour_choices, "size_choices": size_choices, "province": province,
+        "colour_choices": colour_choices, "size_choices": size_choices, "province": province, "city": city,
+        "picks": _choices(every, weight, colour, size, province, city),
         "province_choices": province_choices, "product_choices": _product_choices(store, start, end, filters),
         "active": _active(params, filters, colour, size), "breakdowns": breakdowns, "sizes": sizes, "grid": grid,
         "grid_more": max(0, len(matrix) - len(colours)),
@@ -519,7 +552,7 @@ def _findings(rows, breakdowns, total, previous, measure, label, buyers, repeat,
 def _active(params, f, colour, size):
     """How many filters narrow the dashboard beyond period, measure and grain (the filter card's "n saringan")."""
     return sum(bool(v) for v in (f["channel"], f["q"], params.get("kategori"), f["product"], f["buyer"],
-        f["warehouse"], f["kind"], f["stock"], f["province"], f["variant"], colour, size, _attribute(params)))
+        f["warehouse"], f["kind"], f["stock"], f["province"], f["city"], f["variant"], colour, size, _attribute(params)))
 
 
 def _short(value, measure):

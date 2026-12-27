@@ -3,11 +3,14 @@
 <div class="dp-head"><div><h1 class="dp-title">{{ order.number }} <span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span></h1>
   <p class="dp-sub">Untuk <b>{{ order.buyer_name }}</b>{% if order.company_name %} · {{ order.company_name }}{% endif %} · {{ order.issued_on|date:"d M Y" }}{% if order.expected_on %} · rencana kirim {{ order.expected_on|date:"d M Y" }}{% endif %} · <b>{{ order.total|rp }}</b>{% if order.quote %} · dari penawaran <a href="{% url 'merchant-quote-detail' order.quote.pk %}">{{ order.quote.number }}</a>{% endif %}</p></div>
   <div class="dp-actions">
+    {% if can_edit and order.status == 'new' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="accept"><button class="btn-primary">{% icon "check" %} Terima pesanan</button></form>
+    <form method="post" data-confirm="Tolak pesanan {{ order.number }}? Pelanggan melihat statusnya dibatalkan." data-confirm-ok="Tolak pesanan">{% csrf_token %}<input type="hidden" name="action" value="reject"><button class="btn">Tolak</button></form>{% endif %}
     {% if can_deliver and open_for_delivery %}<button type="button" class="btn-primary" data-open="deliver-dialog">{% icon "truck" %} Buat surat jalan</button>{% endif %}
     {% if can_edit and uninvoiced %}<button type="button" class="btn" data-open="invoice-dialog">{% icon "file" %} Buat invoice ({{ uninvoiced|length }} surat jalan)</button>{% endif %}
     {% if can_deliver and open_for_delivery %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reserve"><button class="btn" title="Cadangkan stok bebas yang baru masuk untuk sisa pesanan ini">{% icon "lock" %} Cadangkan stok</button></form>{% endif %}
     {% if can_edit and open_for_delivery %}<form method="post" data-confirm="Tutup pesanan {{ order.number }}? Sisa yang belum dikirim (backorder) dihapus; yang sudah dikirim tetap." data-confirm-ok="Tutup pesanan">{% csrf_token %}<input type="hidden" name="action" value="close"><button class="btn">Tutup pesanan</button></form>{% endif %}
   </div></div>
+{% if order.status == 'new' %}<div class="notice" style="margin-bottom:16px"><span><b>Dipesan pelanggan lewat tautan.</b> Belum ada stok yang dicadangkan. Terima pesanan untuk mencadangkan stok yang ada; kekurangannya menunggu stok.</span></div>{% endif %}
 <div class="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
 <div class="grid gap-5 content-start">
 <section class="panel !mb-0"><header><div><h2>Barang dipesan</h2><p>Dipesan, terkirim (surat jalan), ditagih (invoice), sisa yang masih ditunggu, dan stok yang sudah dicadangkan untuk sisa itu (tidak bisa dijual ke orang lain).</p></div></header>

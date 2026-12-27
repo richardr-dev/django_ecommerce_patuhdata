@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from apps.accounting.ledger import LedgerError, entries_for
 from apps.orders.stock import on_shelf
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
+from apps.shops import listing
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.dates import parse_date
@@ -26,7 +27,8 @@ VIEW_ROLES = roles("sales.view") | {"viewer"}
 EDIT_ROLES = roles("sales.edit")
 DELIVER_ROLES = roles("stock.fulfil") | roles("sales.edit")
 
-TABS = [("open", "Terbuka", [SalesOrder.STATUS_OPEN, SalesOrder.STATUS_PARTIAL]),
+TABS = [("new", "Menunggu diterima", [SalesOrder.STATUS_NEW]),
+    ("open", "Terbuka", [SalesOrder.STATUS_OPEN, SalesOrder.STATUS_PARTIAL]),
     ("fulfilled", "Terkirim", [SalesOrder.STATUS_FULFILLED]),
     ("done", "Selesai / batal", [SalesOrder.STATUS_CLOSED, SalesOrder.STATUS_CANCELLED])]
 
@@ -64,17 +66,15 @@ def merchant_sales_orders(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
     tab = request.GET.get("tab") or "open"
-    statuses = {key: status for key, _label, status in TABS}.get(tab, TABS[0][2])
-    orders = SalesOrder.objects.filter(store=store, status__in=statuses).select_related("customer").prefetch_related("lines")
-    query = request.GET.get("q", "").strip()
-    if query:
-        from django.db.models import Q
-        orders = orders.filter(Q(number__icontains=query) | Q(buyer_name__icontains=query) | Q(company_name__icontains=query))
-    counts = {key: SalesOrder.objects.filter(store=store, status__in=status).count() for key, _l, status in TABS}
+    statuses = {key: status for key, _label, status in TABS}.get(tab, TABS[1][2])
+    found, lf = listing.narrow(request, SalesOrder.objects.filter(store=store), day="issued_on",
+        search=("number", "buyer_name", "company_name"), keep=("tab",))
+    counts = {key: found.filter(status__in=status).count() for key, _l, status in TABS}   # the tabs count what the list shows
+    orders = found.filter(status__in=statuses).select_related("customer").prefetch_related("lines")
     backorder = sales_orders.backorder(store)
     return render(request, "merchant/sales_orders.html", _merchant_context(request, store,
-        orders=orders.order_by("-issued_on", "-number")[:300], tabs=[(k, l, counts[k]) for k, l, _s in TABS], tab=tab,
-        query=query, backorder_units=sum(line.remaining for line in backorder), backorder_lines=backorder.count(),
+        page=listing.page(request, orders.order_by("-issued_on", "-number")), lf=lf, tabs=[(k, l, counts[k]) for k, l, _s in TABS], tab=tab,
+        backorder_units=sum(line.remaining for line in backorder), backorder_lines=backorder.count(),
         can_edit=_can(request, store, EDIT_ROLES)))
 
 
@@ -162,6 +162,22 @@ def merchant_sales_order_detail(request, order_id):
                 else:
                     messages.info(request, "Belum ada stok bebas tambahan untuk dicadangkan.")
                 return redirect("merchant-sales-order-detail", order.pk)
+            if action == "accept":
+                _require_roles(request, store, EDIT_ROLES)
+                held = sales_orders.accept_order(order, actor=request.user)
+                audit_log(store, request.user, "sales_order.accepted", order, number=order.number, units=held)
+                short = order.ordered_units - held
+                messages.success(request, f"Pesanan {order.number} diterima; {held} unit dicadangkan."
+                    + (f" {short} unit menunggu stok." if short > 0 else ""))
+                return redirect("merchant-sales-order-detail", order.pk)
+            if action == "reject":
+                _require_roles(request, store, EDIT_ROLES)
+                if order.status != SalesOrder.STATUS_NEW:
+                    raise sales_orders.SalesOrderError("Pesanan ini sudah diterima atau dibatalkan.")
+                sales_orders.close_order(order, actor=request.user)
+                audit_log(store, request.user, "sales_order.rejected", order, number=order.number)
+                messages.success(request, f"Pesanan {order.number} ditolak.")
+                return redirect("merchant-sales-order-detail", order.pk)
             if action == "close":
                 _require_roles(request, store, EDIT_ROLES)
                 sales_orders.close_order(order, actor=request.user)
@@ -191,8 +207,16 @@ def merchant_sales_order_detail(request, order_id):
 def merchant_deliveries(request):
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES | roles("stock.fulfil"))
-    deliveries = Delivery.objects.filter(store=store).select_related("sales_order", "invoice").order_by("-delivered_on", "-number")[:300]
-    return render(request, "merchant/deliveries.html", _merchant_context(request, store, deliveries=deliveries,
+    status = request.GET.get("status", "")
+    rows = Delivery.objects.filter(store=store).select_related("sales_order", "invoice").order_by("-delivered_on", "-number")
+    if status == "waiting":
+        rows = rows.filter(status=Delivery.STATUS_SHIPPED, invoice__isnull=True)
+    elif status:
+        rows = rows.filter(status=status)
+    rows, lf = listing.narrow(request, rows, day="delivered_on", search=("number", "sales_order__number",
+        "sales_order__buyer_name", "tracking_number", "invoice__number"),
+        picks=[("status", "Status", [("waiting", "Belum ditagih"), *Delivery.STATUS_CHOICES])])
+    return render(request, "merchant/deliveries.html", _merchant_context(request, store, page=listing.page(request, rows), lf=lf,
         waiting=sales_orders.delivered_not_invoiced(store)))
 
 

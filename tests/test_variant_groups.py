@@ -27,8 +27,8 @@ class VariantGroupTests(Base):
             price=500_000, cost_price=300_000)
 
     def hitam(self):
-        return vg.create_group(self.shoe, name="Hitam", sizes=vg.parse_sizes("39, 40,41 ,42"), photo=photo(),
-            fields=vg.parse_fields("Bahan: Mesh"))
+        return vg.create_group(self.shoe, name="Hitam", sizes=["39", "40", "41", "42"], photo=photo(),
+            fields={"Bahan": "Mesh"})
 
     def test_a_varian_makes_one_sku_per_size_at_stock_zero(self):
         group = self.hitam()
@@ -47,10 +47,6 @@ class VariantGroupTests(Base):
         with self.assertRaises(vg.VariantGroupError):
             vg.create_group(self.shoe, name="hitam", sizes=["43"])            # same name
         with self.assertRaises(vg.VariantGroupError):
-            vg.parse_fields("tanpa titik dua")
-        with self.assertRaises(vg.VariantGroupError):
-            vg.parse_fields("Ukuran: 40")                                   # filled automatically
-        with self.assertRaises(vg.VariantGroupError):
             vg.create_group(self.shoe, name="Merah", sizes=[], photo=None)
         bad = SimpleUploadedFile("x.png", b"not an image", content_type="image/png")
         with self.assertRaises(vg.VariantGroupError):
@@ -61,57 +57,6 @@ class VariantGroupTests(Base):
         InventoryLevel.objects.filter(product=self.kabel).update(on_hand=5)
         with self.assertRaises(vg.VariantGroupError):
             vg.create_group(self.kabel, name="Hitam", sizes=["1m"])
-
-    def test_rename_add_sizes_and_photo(self):
-        group = self.hitam()
-        vg.update_group(group, name="Hitam Pekat", fields={"Bahan": "Kanvas"}, add_sizes=["43"], remove_photo=True)
-        group.refresh_from_db()
-        names = sorted(group.sizes.values_list("name", flat=True))
-        self.assertIn("Hitam Pekat / 43", names)
-        self.assertIn("Hitam Pekat / 39", names)
-        self.assertEqual(group.sizes.get(name="Hitam Pekat / 39").attributes["Bahan"], "Kanvas")
-        self.assertEqual(group.sizes.get(name="Hitam Pekat / 39").sku, "SPT-HITAM-39")   # SKUs never change
-        self.assertFalse(group.image)
-
-    def test_delete_refused_while_stock_then_removed(self):
-        group = self.hitam()
-        ProductVariant.objects.filter(sku="SPT-HITAM-40").update(stock=2)
-        with self.assertRaises(vg.VariantGroupError):
-            vg.delete_group(group)
-        ProductVariant.objects.filter(sku="SPT-HITAM-40").update(stock=0)
-        self.assertEqual(vg.delete_group(group), 0)
-        self.assertFalse(VariantGroup.objects.filter(pk=group.pk).exists())
-        self.assertEqual(self.shoe.variants.count(), 0)
-
-    def test_the_product_page_adds_and_shows_a_varian(self):
-        self.client.force_login(self.owner)
-        url = reverse("merchant-variant-group", args=[self.shoe.pk])
-        reply = self.client.post(url, {"action": "add", "name": "Navy", "sku": "SPT-NAVY", "sizes": "S, M, L",
-            "new_size": ["S", "M", "L"], "new_size_sku": ["NV-S", "NV-M", "NV-L"], "fields": "Warna: Biru dongker", "price": "550.000", "photo": photo()})
-        self.assertRedirects(reply, reverse("merchant-entity-edit", args=["products", self.shoe.pk]) + "#variants",
-            fetch_redirect_response=False)
-        group = VariantGroup.objects.get(product=self.shoe, name="Navy")
-        self.assertEqual(sorted(v.price for v in group.sizes.all()), [550_000] * 3)
-        page = self.client.get(reverse("merchant-entity-edit", args=["products", self.shoe.pk]))
-        for text in ("Navy", "NV-S", "NV-M", "NV-L", "Tambah varian"):   # the table lists each size as a row
-            self.assertContains(page, text)
-        self.client.post(url, {"action": "edit", "group": group.pk, "name": "Navy", "sku": "SPT-NAVY", "sizes": "XL",
-            "new_size": ["XL"], "new_size_sku": ["NV-XL"], "fields": "Warna: Biru dongker"})
-        self.assertEqual(sorted(group.sizes.values_list("sku", flat=True)), ["NV-L", "NV-M", "NV-S", "NV-XL"])
-        self.assertEqual(group.sizes.count(), 4)
-        self.client.post(url, {"action": "delete", "group": group.pk})
-        self.assertFalse(VariantGroup.objects.filter(pk=group.pk).exists())
-
-    def test_another_companys_product_is_not_reachable(self):
-        from django.contrib.auth.models import User
-
-        from apps.shops.models import Store
-        other = Store.objects.create(owner=User.objects.create_user("vg-other"), name="Lain", slug="lain-vg")
-        theirs = Product.objects.create(store=other, sku="X", name="X", slug="x", price=1)
-        self.client.force_login(self.owner)
-        reply = self.client.post(reverse("merchant-variant-group", args=[theirs.pk]),
-            {"action": "add", "name": "A", "sizes": "1"})
-        self.assertEqual(reply.status_code, 404)
 
 
 class AssignFromTheTableTests(Base):
@@ -153,29 +98,12 @@ class ZenkoTests(Base):
         made = vg.create_group(self.zenko, name="Merah", sizes=["40"], size_skus={"40": "m3601-mrh-40"})
         self.assertEqual(made.sizes.get().sku, "M3601-MRH-40")
 
-    def test_edit_changes_a_size_sku_and_new_sizes_take_the_typed_sku(self):
-        black = vg.create_group(self.zenko, name="Black", sizes=["41"])
-        size = black.sizes.get()
-        vg.update_group(black, notes="Baru", size_skus={size.pk: "m3601-bk-41"}, add_sizes=["43"],
-            new_size_skus={"43": "M3601-BK-43"})
-        size.refresh_from_db()
-        self.assertEqual(size.sku, "M3601-BK-41")
-        self.assertTrue(black.sizes.filter(sku="M3601-BK-43").exists())
-        ProductVariant.objects.create(product=self.kabel, name="x", sku="TAKEN")
-        with self.assertRaises(vg.VariantGroupError):
-            vg.update_group(black, size_skus={size.pk: "TAKEN"})
-
-    def test_the_page_edits_size_skus_and_a_new_product_opens_the_varian_dialog(self):
+    def test_the_page_shows_size_skus_and_a_new_product_makes_its_varian(self):
         self.client.force_login(self.owner)
         black = vg.create_group(self.zenko, name="Black", sizes=["41"])
         size = black.sizes.get()
-        url = reverse("merchant-variant-group", args=[self.zenko.pk])
-        self.client.post(url, {"action": "edit", "group": black.pk, "name": "Black", "sku": "M3601-BLACK",
-            f"size_sku_{size.pk}": "M3601-BLACK-41A", "notes": "Catatan", "fields": "Warna: Hitam"})
-        size.refresh_from_db()
-        self.assertEqual(size.sku, "M3601-BLACK-41A")
         page = self.client.get(reverse("merchant-entity-edit", args=["products", self.zenko.pk]))
-        self.assertContains(page, "M3601-BLACK-41A")
+        self.assertContains(page, size.sku)
         self.assertNotContains(page, "SKU varian</span>")             # no SKU box for the colour
         from test_product_variants import PRODUCT, variant_rows
         rows = [{"variant_name": colour, "size": str(n), "sku": f"{colour[0]}{n}", "price": "650000", "stock": 0,
@@ -281,23 +209,6 @@ class AttributeColumnTests(Base):
         super().setUp()
         self.client.force_login(self.owner)
 
-    def test_new_product_rows_with_attribute_columns_and_photo(self):
-        reply = self.client.post("/books/setup/products/new/", {"name": "Zenko X", "slug": "zenko-x2", "sku": "M3601",
-            "price": "650000", "preorder_days": 1, "vg_attr_keys": '["Bahan", "Motif"]',
-            "vg_name_0": "Black", "vg_sku_0": "M3601-BLACK", "vg_sizes_0": "39-41", "vg_attr_0_0": "Mesh", "vg_attr_0_1": "",
-            "vg_photo_0": photo(), "vg_size_0": ["39", "40", "41"],
-            "vg_size_sku_0": ["M3601-BLACK-39", "M3601-BLACK-40", "M3601-BLACK-41"],
-            "vg_name_3": "White", "vg_sku_3": "M3601-WHITE", "vg_sizes_3": "40", "vg_attr_3_0": "Kanvas",
-            "vg_size_3": ["40"], "vg_size_sku_3": ["M3601-WHITE-40"],
-            "vg_attr_3_1": "Polos"})
-        self.assertEqual(reply.status_code, 302)
-        zenko = Product.objects.get(sku="M3601")
-        black, white = zenko.variant_groups.get(name="Black"), zenko.variant_groups.get(name="White")
-        self.assertEqual((black.attributes, white.attributes), ({"Bahan": "Mesh"}, {"Bahan": "Kanvas", "Motif": "Polos"}))
-        self.assertTrue(black.image)
-        self.assertEqual(black.sizes.get(sku="M3601-BLACK-39").attributes,
-            {"Varian": "Black", "Bahan": "Mesh", "Ukuran": "39"})
-
     def test_a_failed_save_keeps_the_columns_and_values(self):
         from test_product_variants import PRODUCT, variant_rows
         reply = self.client.post("/books/setup/products/new/", {**PRODUCT, "name": "Zenko X", "slug": "zenko-x3",
@@ -307,19 +218,6 @@ class AttributeColumnTests(Base):
         self.assertContains(reply, "Bahan")
         self.assertContains(reply, "Mesh")
 
-    def test_dialog_attribute_rows_and_removing_the_photo(self):
-        shoe = Product.objects.create(store=self.store, sku="SPT", name="Sepatu", slug="sepatu-a", price=1)
-        group = vg.create_group(shoe, name="Black", sizes=["41"], photo=photo(), fields={"Bahan": "Mesh"})
-        url = reverse("merchant-variant-group", args=[shoe.pk])
-        self.client.post(url, {"action": "edit", "group": group.pk, "name": "Black", "sku": group.sku,
-            "attr_key": ["Bahan", "Sol", ""], "attr_val": ["Kanvas", "Karet", "x"], "remove_photo": "1"})
-        group.refresh_from_db()
-        self.assertEqual(group.attributes, {"Bahan": "Kanvas", "Sol": "Karet"})
-        self.assertFalse(group.image)
-        reply = self.client.post(url, {"action": "edit", "group": group.pk, "name": "Black", "sku": group.sku,
-            "attr_key": ["Ukuran"], "attr_val": ["40"]}, follow=True)
-        self.assertContains(reply, "sudah diisi otomatis")
-
 
 class TypedSkuAndStockTests(Base):
     def setUp(self):
@@ -327,23 +225,6 @@ class TypedSkuAndStockTests(Base):
         self.client.force_login(self.owner)
         self.zenko = Product.objects.create(store=self.store, sku="M3601", name="Zenko X", slug="zenko-t",
             price=650_000, cost_price=400_000)
-
-    def test_each_size_sku_must_be_typed_and_free_the_varian_needs_none(self):
-        url = reverse("merchant-variant-group", args=[self.zenko.pk])
-        reply = self.client.post(url, {"action": "add", "name": "Black", "new_size": "41", "new_size_sku": ""},
-            follow=True)
-        self.assertContains(reply, "Isi SKU untuk ukuran 41")
-        reply = self.client.post(url, {"action": "add", "name": "Black", "new_size": "41", "new_size_sku": "KBL"},
-            follow=True)
-        self.assertContains(reply, "sudah dipakai produk Kabel")                   # KBL is the Kabel product
-        self.assertFalse(self.zenko.variant_groups.exists())
-        reply = self.client.post(url, {"action": "add", "name": "Black", "new_size": "41",
-            "new_size_sku": "M3601-BLK-41"}, follow=True)
-        self.assertEqual(self.zenko.variants.get().sku, "M3601-BLK-41")
-        reply = self.client.post("/books/setup/products/new/", {"name": "Zenko Q", "slug": "zenko-q", "sku": "M3700",
-            "price": "1", "preorder_days": 1, "vg_name_0": "Black", "vg_sizes_0": "41", "vg_size_0": "41",
-            "vg_size_sku_0": ""})
-        self.assertContains(reply, "Isi SKU untuk ukuran 41")
 
     def test_stock_per_varian_saves_each_changed_size(self):
         from apps.orders.variant_stock import at

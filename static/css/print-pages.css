@@ -1,0 +1,17 @@
+/* The bar above a page that is printed: product labels, shipping labels, receipts. Not printed. */
+.pp-bar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #d6e6f0;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;color:#012441;font:13px/1.4 'Plus Jakarta Sans','Inter',-apple-system,sans-serif}
+.pp-bar *{box-sizing:border-box}.pp-bar h1{font-size:17px;margin:0 10px 0 0;align-self:center}
+.pp-bar label{display:grid;gap:3px;font-size:12px;color:#5b7186}
+.pp-bar select,.pp-bar input{height:40px;border:1px solid #9fbfd6;border-radius:8px;padding:0 10px;font:inherit;font-size:13px;color:#012441;background:#fff;max-width:260px}
+.pp-bar .check{display:flex;align-items:center;gap:6px;height:40px;color:#012441;font-size:13px}.pp-bar .check input{height:auto}
+.pp-bar .gap{flex:1}
+.pp-btn{height:40px;border-radius:8px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;padding:0 14px;font:600 13px/1 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px}
+.pp-btn:hover{background:#eaf7fe}.pp-btn.primary{background:#0b6fb8;color:#fff}.pp-btn.primary:hover{background:#095f9e}.pp-btn:disabled{opacity:.5;cursor:not-allowed}
+.pp-btn svg{width:16px;height:16px}.pp-btn:focus-visible{outline:3px solid #bfe8fb;outline-offset:2px}
+.pp-note{margin:12px 20px 0;color:#5b7186;font:13px/1.5 'Plus Jakarta Sans','Inter',-apple-system,sans-serif}.pp-note b{color:#012441}.pp-note a{color:#0b6fb8;font-weight:600}
+.pp-note.warn{color:#9a4b00;background:#fff4e5;border-radius:10px;padding:10px 14px}.pp-note.bad{color:#c92a2a;background:#ffebeb;border-radius:10px;padding:10px 14px}
+.pp-each{margin:12px 20px 0;background:#fff;border:1px solid #d6e6f0;border-radius:10px;padding:10px 14px;color:#012441;font:13px/1.4 'Plus Jakarta Sans','Inter',-apple-system,sans-serif}.pp-each summary{cursor:pointer;font-weight:600;color:#0b6fb8}
+.pp-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 24px;margin:8px 0 12px;max-height:320px;overflow:auto}.pp-rows label{display:flex;align-items:center;gap:12px;padding:7px 2px;border-bottom:1px solid #eaf1f6}.pp-rows span{flex:1;min-width:0;overflow-wrap:anywhere}.pp-rows small{display:block;color:#5b7186}
+.pp-rows input{width:76px;height:40px;border:1px solid #9fbfd6;border-radius:8px;padding:0 10px;font:inherit;text-align:right;box-sizing:border-box}
+@media print{.pp-bar,.pp-each,.pp-note,.pdp{display:none!important}}
+@media (max-width:640px){.pp-bar{padding:10px 12px;position:static}.pp-bar label{flex:1 1 45%}.pp-bar select{max-width:none;width:100%}.pp-bar .gap{display:none}.pp-btn{flex:1 1 auto;justify-content:center}}

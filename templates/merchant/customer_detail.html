@@ -79,6 +79,20 @@
   </section>
 </div>
 
+{% if order_link %}
+<section class="panel" id="tautan-pesan"><header><div><h2>Tautan pesan</h2><p>Halaman khusus pelanggan ini untuk memesan sendiri dengan harganya. Pesanan masuk ke Pesanan penjualan dan menunggu Anda terima; stok baru dicadangkan setelah diterima.</p></div></header>
+  <div class="dp-card-body" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
+  {% if order_link.url %}
+    <label class="field" style="flex:1 1 300px"><span>Tautan (khusus {{ customer.name }})</span><input id="order-link-url" readonly value="{{ order_link.url }}"></label>
+    <button type="button" class="btn" id="order-link-copy">Salin</button>
+    <a class="btn" href="{{ order_link.whatsapp }}" target="_blank" rel="noopener">Kirim lewat WhatsApp</a>
+    <form method="post" action="{% url 'merchant-order-link' customer.id %}" data-confirm="Ganti tautan pesan {{ customer.name }}? Tautan lama tidak bisa dibuka lagi." data-confirm-ok="Ganti tautan">{% csrf_token %}<button class="btn" name="action" value="open">Ganti tautan</button></form>
+    <form method="post" action="{% url 'merchant-order-link' customer.id %}" data-confirm="Tutup tautan pesan {{ customer.name }}? Pelanggan tidak bisa memesan lewat tautan lagi." data-confirm-ok="Tutup tautan">{% csrf_token %}<input type="hidden" name="action" value="close"><button class="btn">Tutup tautan</button></form>
+    <script>(function(){var b=document.getElementById("order-link-copy"),i=document.getElementById("order-link-url");b.addEventListener("click",function(){i.select();if(navigator.clipboard)navigator.clipboard.writeText(i.value).then(function(){if(window.pdToast)window.pdToast("Tautan pesan disalin.","success");});});})();</script>
+  {% else %}
+    <form method="post" action="{% url 'merchant-order-link' customer.id %}">{% csrf_token %}<button class="btn" name="action" value="open">Buat tautan pesan</button></form>
+    <p class="dp-help" style="margin:0;flex:1 1 260px">Harga mengikuti daftar harga pelanggan ini{% if not customer.price_list %} (belum dipilih: memakai harga jual){% endif %} dan harga grosir.</p>
+  {% endif %}</div></section>{% endif %}
 {# Order history #}
 <form id="hist-filter" method="get" class="panel" style="display:grid;gap:12px;padding:16px 18px"
   hx-get="{% url 'merchant-customer-detail' customer.id %}" hx-target="#cust-history" hx-push-url="true" hx-swap="innerHTML" hx-sync="this:replace"

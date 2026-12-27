@@ -7,7 +7,6 @@ from decimal import Decimal
 
 from django.db.models import Sum
 
-SIZES = {"50x30": "Thermal 50 × 30 mm", "40x30": "Thermal 40 × 30 mm", "a4": "Kertas A4, 3 × 8 label"}
 COUNTS = {"1": "1 label per SKU", "stok": "Sebanyak stok"}
 RECEIPT_COUNT = "diterima"           # the count a goods receipt's labels print at: one per unit received
 MAX_LABELS = 1000
@@ -23,19 +22,41 @@ class Label:
     price: Decimal
     stock: int
     copies: int = 1
+    key: str = ""                 # v12 / p7: which SKU a number typed on the label page belongs to
+    usual: int = 1                # copies the chosen count gives, before a number typed for this SKU
+    wanted: int = 1               # the number asked for; copies is less when the page is full
 
 
 def copies_for(count, stock):
-    if count == "stok":
+    if count in ("stok", RECEIPT_COUNT):
         return max(int(stock), 0)
     if str(count).isdigit():
         return min(int(count), MAX_PER_SKU)
     return 1
 
 
+def share(items, count, each=None):
+    """``(labels, skipped, cut)``: gives every item its copies. ``each`` = ``{key: copies}`` typed for single SKUs, which
+    win over ``count``. ``skipped`` = SKUs with no copies; ``cut`` = True when the total was capped at ``MAX_LABELS``."""
+    labels, skipped, total, cut = [], 0, 0, False
+    for item in items:
+        item.usual = copies_for(count, item.stock)
+        item.wanted = wanted = min(each[item.key], MAX_PER_SKU) if each and item.key in each else item.usual
+        item.copies = min(wanted, MAX_LABELS - total)
+        cut = cut or item.copies < wanted
+        skipped += not wanted
+        total += item.copies
+        if item.copies:
+            labels.append(item)
+    return labels, skipped, cut
+
+
 def build(store, ids, *, count="1"):
-    """``(labels, skipped, cut)``: one entry per SKU with its copies; ``skipped`` = SKUs with no copies (no stock
-    when printing by stock); ``cut`` = True when the total was capped at ``MAX_LABELS``."""
+    return share(items_of(store, ids), count)
+
+
+def items_of(store, ids):
+    """One entry per SKU of the ticked products, copies not decided yet."""
     from apps.catalog.models import InventoryLevel, Product
     ids = [int(pk) for pk in ids if str(pk).isdigit()]
     products = list(Product.objects.filter(store=store, pk__in=ids).prefetch_related("variants").order_by("name"))
@@ -46,40 +67,26 @@ def build(store, ids, *, count="1"):
         sizes = sorted((v for v in product.variants.all() if v.is_active), key=lambda v: (v.group_id or 0, v.id))
         if sizes:
             items += [Label(product.name, variant.name, variant.sku, variant.barcode or variant.sku,
-                variant.effective_price or Decimal(0), variant.stock - variant.reserved) for variant in sizes]
+                variant.effective_price or Decimal(0), variant.stock - variant.reserved, key=f"v{variant.pk}") for variant in sizes]
         else:
             items.append(Label(product.name, "", product.sku, product.barcode or product.sku,
-                product.price or Decimal(0), levels.get(product.pk) or 0))
-    labels, skipped, total, cut = [], 0, 0, False
-    for item in items:
-        item.copies = copies_for(count, item.stock)
-        if not item.copies:
-            skipped += 1
-            continue
-        if total + item.copies > MAX_LABELS:
-            item.copies = MAX_LABELS - total
-            cut = True
-        if item.copies:
-            labels.append(item)
-            total += item.copies
-        if cut:
-            break
-    return labels, skipped, cut
+                product.price or Decimal(0), levels.get(product.pk) or 0, key=f"p{product.pk}"))
+    return items
 
 
 def from_receipt(store, receipt_id):
-    """``(receipt, labels, cut)`` for a goods receipt (Penerimaan barang): one label per unit received of each SKU,
+    """``(receipt, items)`` for a goods receipt (Penerimaan barang): one label per unit received of each SKU,
     so every piece that arrived can be tagged before it goes on the shelf (2026-12-17, the warehouse kit: scanner +
-    label printer). None when the receipt is not this company's."""
+    label printer): ``stock`` holds the units received. None when the receipt is not this company's."""
     import uuid
 
     from apps.accounting.models import GoodsReceipt
     try:
         receipt = GoodsReceipt.objects.filter(store=store, pk=uuid.UUID(str(receipt_id))).first()
     except ValueError:
-        return None, [], False
+        return None, []
     if receipt is None:
-        return None, [], False
+        return None, []
     merged = {}
     for line in receipt.lines.select_related("product", "variant").order_by("pk"):
         item = line.variant or line.product
@@ -87,16 +94,6 @@ def from_receipt(store, receipt_id):
         if key not in merged:
             price = (line.variant.effective_price if line.variant_id else line.product.price) or Decimal(0)
             merged[key] = Label(line.product.name, line.variant.name if line.variant_id else "", item.sku,
-                item.barcode or item.sku, price, 0, copies=0)
-        merged[key].copies += line.quantity
-    labels, total, cut = [], 0, False
-    for label in merged.values():
-        label.stock = label.copies
-        if total + label.copies > MAX_LABELS:
-            label.copies, cut = MAX_LABELS - total, True
-        if label.copies:
-            labels.append(label)
-            total += label.copies
-        if cut:
-            break
-    return receipt, labels, cut
+                item.barcode or item.sku, price, 0, key="".join(map(str, key)))
+        merged[key].stock += line.quantity
+    return receipt, list(merged.values())

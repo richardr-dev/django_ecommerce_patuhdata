@@ -4,7 +4,6 @@ Worked example: Zenko X (M3601), varian Black typed with sizes 36 and 37 and SKU
 exactly those SKUs (not M3601-BLK-36). An empty SKU, one typed twice, or one another item already uses is refused with
 the size it is about, and nothing is saved.
 """
-from django.urls import reverse
 from test_sales_docs import Base
 
 from apps.catalog import variant_groups as vg
@@ -17,48 +16,21 @@ class SizeSkuTests(Base):
         self.client.force_login(self.owner)
         self.zenko = Product.objects.create(store=self.store, sku="M3601", name="Zenko X", slug="zenko-s",
             price=650_000, cost_price=400_000)
-        self.url = reverse("merchant-variant-group", args=[self.zenko.pk])
 
-    def add(self, sizes, skus, name="Black", sku="M3601-BLK"):
-        return self.client.post(self.url, {"action": "add", "name": name, "sku": sku, "sizes": ", ".join(sizes),
-            "new_size": sizes, "new_size_sku": skus}, follow=True)
+    def make(self, skus):
+        return vg.create_group(self.zenko, name="Black", sizes=list(skus), size_skus=skus)
 
     def test_typed_skus_are_kept_exactly(self):
-        self.add(["36", "37"], ["m3601-36", " ZX37 "])
-        group = VariantGroup.objects.get(product=self.zenko, name="Black")
+        group = self.make({"36": "m3601-36", "37": " ZX37 "})
         self.assertEqual(sorted((v.size, v.sku) for v in group.sizes.all()), [("36", "M3601-36"), ("37", "ZX37")])
 
     def test_empty_twice_or_taken_is_refused_and_nothing_saved(self):
-        reply = self.add(["36", "37"], ["M3601-36", ""])
-        self.assertContains(reply, "Isi SKU untuk ukuran 37")
-        reply = self.add(["36", "37"], ["M3601-36", "m3601-36"])
-        self.assertContains(reply, "SKU M3601-36 diketik untuk ukuran 36 dan 37")
-        reply = self.add(["36"], ["KBL"])                            # the Kabel product's SKU
-        self.assertContains(reply, "SKU KBL untuk ukuran 36 sudah dipakai produk Kabel")
-        reply = self.client.post(self.url, {"action": "add", "name": "Black", "sku": "M3601-BLK", "sizes": "36"},
-            follow=True)                                            # sizes without their SKUs (no script)
-        self.assertContains(reply, "Isi SKU untuk ukuran 36")
+        for skus, words in (({"36": "M3601-36", "37": ""}, "Isi SKU untuk ukuran 37"),
+                ({"36": "M3601-36", "37": "m3601-36"}, "SKU M3601-36 diketik untuk ukuran 36 dan 37"),
+                ({"36": "KBL"}, "SKU KBL untuk ukuran 36 sudah dipakai produk Kabel")):   # the Kabel product's SKU
+            with self.assertRaisesMessage(vg.VariantGroupError, words):
+                self.make(skus)
         self.assertFalse(VariantGroup.objects.filter(product=self.zenko).exists())
-
-    def test_edit_swaps_and_refuses_a_repeat(self):
-        group = vg.create_group(self.zenko, name="Black", sku="M3601-BLK", sizes=["36", "37"],
-            size_skus={"36": "A36", "37": "A37"})
-        s36, s37 = sorted(group.sizes.all(), key=lambda v: v.size)
-        vg.update_group(group, size_skus={s36.pk: "A37", s37.pk: "A36"})     # a swap is fine
-        s36.refresh_from_db()
-        s37.refresh_from_db()
-        self.assertEqual((s36.sku, s37.sku), ("A37", "A36"))
-        with self.assertRaisesMessage(vg.VariantGroupError, "diketik untuk ukuran"):
-            vg.update_group(group, size_skus={s36.pk: "A36"})               # the same as 37's
-        with self.assertRaisesMessage(vg.VariantGroupError, "sudah dipakai produk Kabel"):
-            vg.update_group(group, add_sizes=["38"], new_size_skus={"38": "KBL"})
-        self.assertEqual(group.sizes.count(), 2)
-
-    def test_live_check(self):
-        url = reverse("merchant-sku-check")
-        self.assertEqual(self.client.get(url, {"sku": "kbl"}).json()["message"],
-            "Sudah dipakai produk Kabel. Pakai SKU lain.")
-        self.assertTrue(self.client.get(url, {"sku": "NEW-1"}).json()["free"])
 
     def test_new_product_rows_take_typed_skus(self):
         from test_product_variants import PRODUCT, variant_rows

@@ -1,62 +1,70 @@
-{% load books labels %}<!doctype html>
+{% load icons static %}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Label barcode · {{ store.name }}</title>
+<title>Label barcode · {{ store.name }}</title>{% include "platform/favicon.html" %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/print-pages.css' %}"><link rel="stylesheet" href="{% static 'css/print-label.css' %}">
 <style>
   *{box-sizing:border-box}
-  body{margin:0;background:#eaf7fe;color:#012441;font:13px/1.4 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;font-variant-numeric:tabular-nums}
-  .bar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #d6e6f0;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
-  .bar h1{font-size:17px;margin:0 16px 0 0;align-self:center}
-  .bar label{display:grid;gap:3px;font-size:12px;color:#5b7186}
-  .bar select,.bar input{height:36px;border:1px solid #9fbfd6;border-radius:8px;padding:0 10px;font:inherit;color:#012441;background:#fff}
-  .bar input[type=number]{width:90px}
-  .bar .check{display:flex;align-items:center;gap:6px;height:36px;color:#012441;font-size:13px}
-  .bar .check input{height:auto}
-  .btn{height:36px;border-radius:8px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;padding:0 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
-  .btn.primary{background:#0b6fb8;color:#fff}
-  .note{margin:12px 20px 0;color:#5b7186}
-  .note b{color:#012441}
-  .warn{color:#9a4b00}
-  .sheet{display:flex;flex-wrap:wrap;gap:10px;padding:20px}
-  .lbl{background:#fff;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:1.6mm 2.2mm;border:1px dashed #b9cfdf;border-radius:4px}
-  .lbl .name{font-weight:700;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .lbl .detail{color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .lbl .barcode{display:block;width:100%}
-  .lbl .foot{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
-  .lbl .code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .lbl .price{font-weight:800;white-space:nowrap}
-  .s-50x30 .lbl{width:50mm;height:30mm;font-size:7.5pt}.s-50x30 .barcode{height:10mm}.s-50x30 .price{font-size:10pt}
-  .s-40x30 .lbl{width:40mm;height:30mm;font-size:6.8pt}.s-40x30 .barcode{height:10mm}.s-40x30 .price{font-size:9pt}
-  .s-a4 .lbl{width:70mm;height:37mm;font-size:9pt;padding:3mm 4mm}.s-a4 .barcode{height:12mm}.s-a4 .price{font-size:12pt}
-  .empty{margin:40px auto;max-width:520px;background:#fff;border-radius:14px;padding:24px;text-align:center;color:#5b7186}
+  body{margin:0;background:#f2f4f7;color:#012441}
+  .sheet{display:flex;flex-wrap:wrap;gap:12px;padding:20px}@media screen{.sheet{overflow-x:auto}}
+  .lbl-row{display:flex;gap:{{ gap_mm }}mm;width:{{ page_w }}mm;background:#fff;outline:1px dashed #b9cfdf}
+  .empty{margin:40px auto;max-width:520px;background:#fff;border-radius:14px;padding:24px;text-align:center;color:#5b7186;font:14px/1.5 'Plus Jakarta Sans',sans-serif}
+  .lbl.used{background:repeating-linear-gradient(45deg,#eef3f7 0 6px,#fff 6px 12px)}
   @media print{
-    body{background:#fff}.bar,.note,.empty{display:none}
-    .sheet{padding:0;gap:0}.lbl{border:0;border-radius:0}
-    .s-50x30 .lbl,.s-40x30 .lbl{break-after:page}
-    .s-a4 .sheet{display:grid;grid-template-columns:repeat(3,70mm);grid-auto-rows:37mm}
+    .lbl.used{background:none}
+    body{background:#fff}.empty{display:none}
+    .sheet{padding:0;gap:0;display:block}.lbl-row{outline:0;break-inside:avoid;{% if a4 %}{% if row_gap %}margin-left:{{ row_gap }}mm{% endif %}{% else %}break-after:page{% endif %}}
+    .lbl-row:last-child{break-after:auto}{% if a4 %}.lbl-row:nth-child({{ per_page }}n){break-after:page}{% endif %}
   }
-  {% if size == "a4" %}@page{size:A4;margin:0}{% elif size == "40x30" %}@page{size:40mm 30mm;margin:0}{% else %}@page{size:50mm 30mm;margin:0}{% endif %}
+  @page{size:{% if a4 %}A4{% else %}{{ page_w }}mm {{ page_h }}mm{% endif %};margin:0}
 </style></head>
-<body class="s-{{ size }}">
-<form class="bar" method="get">
+<body>
+<form class="pp-bar" method="get" id="lf">
   <h1>Label barcode</h1>
   {% for pk in ids %}<input type="hidden" name="ids" value="{{ pk }}">{% endfor %}{% if receipt %}<input type="hidden" name="penerimaan" value="{{ receipt.pk }}">{% endif %}
-  <label>Ukuran label<select name="ukuran" onchange="this.form.submit()">{% for key, text in sizes.items %}<option value="{{ key }}"{% if key == size %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
-  {% if receipt %}<span>Penerimaan <b>{{ receipt.number|default:"tanpa nomor" }}</b>: 1 label per unit diterima</span>{% else %}<label>Jumlah<select name="jumlah" onchange="this.form.submit()">{% for key, text in counts.items %}<option value="{{ key }}"{% if key == count %} selected{% endif %}>{{ text }}</option>{% endfor %}{% if count not in counts and count != "2" and count != "5" and count != "10" %}<option value="{{ count }}" selected>{{ count }} label per SKU</option>{% endif %}<option value="2"{% if count == "2" %} selected{% endif %}>2 label per SKU</option><option value="5"{% if count == "5" %} selected{% endif %}>5 label per SKU</option><option value="10"{% if count == "10" %} selected{% endif %}>10 label per SKU</option></select></label>{% endif %}
-  <label class="check"><input type="checkbox" name="harga" value="0"{% if not show_price %} checked{% endif %} onchange="this.form.submit()"> Sembunyikan harga</label>
-  <span style="flex:1"></span>
-  <a class="btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali ke produk</a>
-  <button type="button" class="btn primary" onclick="window.print()"{% if not copies %} disabled{% endif %}>Cetak {{ copies|length }} label</button>
+  <label>Desain label<select name="desain" data-send>{% if layouts %}<optgroup label="Desain Anda">{% for row in layouts %}<option value="{{ row.pk }}"{% if row.pk == layout.pk %} selected{% endif %}>{{ row.name }}{% if row.is_default %} (utama){% endif %}</option>{% endfor %}</optgroup>{% endif %}<optgroup label="Ukuran siap pakai">{% for key, row in presets.items %}<option value="{{ key }}"{% if key == size %} selected{% endif %}>{{ row.0 }}</option>{% endfor %}</optgroup></select></label>
+  {% if receipt %}<span style="align-self:center">Penerimaan <b>{{ receipt.number|default:"tanpa nomor" }}</b>: 1 label per unit diterima</span>{% else %}<label>Jumlah<select name="jumlah" data-send="reset">{% for key, text in counts.items %}<option value="{{ key }}"{% if key == count %} selected{% endif %}>{{ text }}</option>{% endfor %}{% if count not in counts and count != "2" and count != "5" and count != "10" %}<option value="{{ count }}" selected>{{ count }} label per SKU</option>{% endif %}<option value="2"{% if count == "2" %} selected{% endif %}>2 label per SKU</option><option value="5"{% if count == "5" %} selected{% endif %}>5 label per SKU</option><option value="10"{% if count == "10" %} selected{% endif %}>10 label per SKU</option></select></label>{% endif %}
+  <label>{% if a4 %}Mulai di stiker ke-{% else %}Mulai dari label ke-{% endif %}<input type="number" name="mulai" data-send min="1" max="{% if a4 %}{{ positions|stringformat:"s" }}{% else %}{{ every|stringformat:"s" }}{% endif %}" value="{{ start|stringformat:"s" }}" inputmode="numeric"{% if a4 %} title="Untuk lembar A4 yang sebagian stikernya sudah terpakai"{% else %} title="Untuk melanjutkan setelah kertas macet"{% endif %}></label>
+  <label class="check"><input type="checkbox" name="harga" value="0"{% if not show_price %} checked{% endif %} data-send> Sembunyikan harga</label>
+  <span class="gap"></span>
+  <a class="pp-btn" href="{% url 'merchant-entity-list' 'products' %}">Kembali ke produk</a>
+  {% if can_design %}<a class="pp-btn" href="{% if layout.pk %}{% url 'merchant-print-layout' layout.pk %}{% else %}{% url 'merchant-print-layout-new' 'label' %}?ukuran={{ size }}{% endif %}">{% icon "sliders" %} Ubah desain</a>{% endif %}
+  {% if not a4 %}<button type="button" class="pp-btn" data-printer="label">{% icon "printer" %} Printer</button>{% endif %}
+  <button type="button" class="pp-btn primary" id="go"{% if not total %} disabled{% endif %}>Cetak {{ total }} label</button>
 </form>
-{% if copies %}
-<p class="note"><b>{{ labels|length }} SKU</b>, {{ copies|length }} label. Barcode memakai barcode barang, atau SKU bila barcode kosong (bisa dipindai di invoice, Beli tunai dan kasir). Di jendela cetak pilih ukuran kertas yang sama dan skala 100%.{% if skipped %} <span class="warn">{{ skipped }} SKU tanpa stok tidak dicetak.</span>{% endif %}{% if cut %} <span class="warn">Dibatasi {{ max_labels }} label sekali cetak.</span>{% endif %}</p>
-<div class="sheet">
-{% for label in copies %}<div class="lbl">
-  <div><div class="name">{{ label.name }}</div>{% if label.detail %}<div class="detail">{{ label.detail }}</div>{% endif %}</div>
-  {{ label.code|code128 }}
-  <div class="foot"><span class="code">{{ label.code }}</span>{% if show_price %}<span class="price">{{ label.price|rp }}</span>{% endif %}</div>
-</div>{% endfor %}
-</div>
+{% if items %}<details class="pp-each"{% if each %} open{% endif %}><summary>Atur jumlah per SKU{% if each %} ({{ each|length }} diubah){% endif %}</summary>
+<div class="pp-rows">{% for item in items %}<label><span><b>{{ item.name }}</b>{% if item.detail %} · {{ item.detail }}{% endif %}<small>{{ item.sku }} · {% if receipt %}diterima{% else %}stok{% endif %} {{ item.stock }}</small></span><input form="lf" type="number" name="n_{{ item.key }}" min="0" max="{{ max_each|stringformat:"s" }}" value="{{ item.wanted|stringformat:"s" }}" data-usual="{{ item.usual|stringformat:"s" }}" inputmode="numeric"></label>{% endfor %}</div>
+<button class="pp-btn" form="lf" id="apply">Terapkan jumlah</button></details>{% endif %}
+{% if total %}
+<p class="pp-note"><b>{{ labels|length }} SKU</b>, {{ total }} label. Barcode memakai barcode barang, atau SKU bila barcode kosong (bisa dipindai di invoice, Beli tunai dan kasir). Di jendela cetak pilih ukuran kertas yang sama dan skala 100%.</p>
+{% if skipped %}<p class="pp-note warn">{{ skipped }} SKU dengan jumlah 0 tidak dicetak.</p>{% endif %}{% if cut %}<p class="pp-note warn">Dibatasi {{ max_labels }} label sekali cetak.</p>{% endif %}
+{% if dense %}<p class="pp-note warn"><b>{{ dense|length }} kode terlalu panjang untuk barcode selebar ini</b> dan mungkin sulit dipindai: {{ dense|slice:":3"|join:", " }}{% if dense|length > 3 %}, dan lainnya{% endif %}. Pakai label yang lebih lebar, kode QR, atau barcode angka (di daftar produk: Buat barcode).</p>{% endif %}
+<p class="pp-note" id="said" role="status" hidden></p>
+<main class="sheet">
+{% for row in rows %}<div class="lbl-row">{% for parts in row %}<div class="lbl{% if not parts %} used{% endif %}" style="width:{{ label_w }}mm;height:{{ label_h }}mm">{% for part in parts %}<div class="lbl-p{% if part.kind == 'price' or part.kind == 'code' or part.kind == 'sku' %} one{% endif %}" style="{{ part.style }}"{% if not part.svg %} data-size="{{ part.size }}"{% endif %}>{% if part.svg %}{{ part.svg }}{% else %}{{ part.text }}{% endif %}</div>{% endfor %}</div>{% endfor %}</div>{% endfor %}
+</main>
 {% else %}
 <div class="empty">{% if ids %}Tidak ada label untuk dicetak{% if skipped %}: {{ skipped }} SKU tidak punya stok. Pilih “1 label per SKU”{% endif %}.{% else %}Tandai produk di daftar produk, lalu pilih <b>Cetak label barcode</b>.{% endif %}</div>
 {% endif %}
+<script src="{% static 'js/print-label.js' %}"></script><script src="{% static 'js/printer.js' %}"></script>
+<script>
+(function () {
+  var pages = Array.prototype.slice.call(document.querySelectorAll(".lbl-row")), go = document.getElementById("go"), said = document.getElementById("said"), roll = {{ a4|yesno:"false,true" }};
+  var paper = {w: {{ page_w }}, h: {{ page_h }}};
+  document.fonts.ready.then(function () { pdFitLabels(document); });
+  if (go && pages.length) pdPrinter.job({pages: pages, paper: roll ? paper : null, button: go, note: said, per: {{ cols|stringformat:"s" }}});
+  // Only numbers that differ go into the address, so a long list of SKUs still fits in it.
+  var form = document.getElementById("lf"), each = document.querySelectorAll("[data-usual]");
+  function slim(all) { each.forEach(function (i) { i.disabled = all || i.value === "" || i.value === i.dataset.usual; }); }
+  form.addEventListener("submit", function () { slim(false); });
+  form.addEventListener("change", function (e) {
+    if (!e.target.hasAttribute("data-send")) return;
+    go.disabled = true;      // the press that left this box must not print the old labels
+    if (e.target.dataset.send === "reset") { slim(true); form.mulai.value = 1; } else slim(false);
+    form.submit();
+  });
+  each.forEach(function (i) { i.addEventListener("input", function () { go.disabled = true; go.textContent = "Terapkan jumlah dulu"; document.getElementById("apply").classList.add("primary"); }); });
+  addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+})();
+</script>
 </body></html>

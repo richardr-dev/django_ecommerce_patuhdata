@@ -42,9 +42,6 @@ from .services import (
 
 logger = logging.getLogger(__name__)
 
-# Keep old alias used in a few tests.
-OrdersCsvForm = OrdersImportForm
-
 CHANNEL_ROLES = roles("channels.manage")
 # The invoice list admits sales.view, so every page an invoice opens on (detail, PDF, print, CSV, Excel) does too;
 # acting on one (payment, write-off, early-pay) follows sales.edit, the invoice form's permission.
@@ -613,15 +610,6 @@ def merchant_sales(request):
 
 
 @login_required(login_url="/login/")
-def merchant_sales_stats(request):
-    """htmx partial: the summary tiles and channel split of the same period."""
-    store = _staff_store(request)
-    _require_roles(request, store, CHANNEL_ROLES | {"viewer"})
-    from .sales_summary import summary
-    return render(request, "merchant/sales_stats_partial.html", summary(store, request.GET, detail=False))
-
-
-@login_required(login_url="/login/")
 def merchant_sales_invoices(request):
     """Unified sales invoice list — all orders from all channels."""
     from decimal import Decimal
@@ -679,14 +667,15 @@ def merchant_sales_invoices(request):
         apply_filters,
         apply_sort,
         apply_tab,
+        origin_table,
         values,
     )
 
     params = request.GET
-    qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
+    every_sale = qs = sites.scope(Order.objects.filter(store=store), request.user, store, "invoice__warehouse").select_related(
         "invoice", "customer", "consignment_partner").order_by("-created_at")
     qs, active_filters = apply_filters(qs, params, _dt.date.today())
-    channel_filter, status_filter = values(params, "channel"), params.get("status", "")
+    status_filter = params.get("status", "")
     inv_filter = params.get("inv", "")
     tab_base = qs
     invoice_tabs = [(code, label, tab_base.filter(cond).count() if cond is not None
@@ -708,6 +697,11 @@ def merchant_sales_invoices(request):
             ).aggregate(t=Sum("applied"))["t"] or Decimal(0)
         return billed - paid - credited
     outstanding = _owed(open_invoices)
+    # The bottom line of the table: every invoice in this view (all pages), without drafts and voided ones.
+    billed = _Inv.objects.filter(store=store, order__in=qs, status__in=[*open_statuses, _Inv.STATUS_PAID])
+    grand = {"count": billed.count(), "total": billed.aggregate(t=Sum("total"))["t"] or Decimal(0),
+        "paid": _Pay.objects.filter(invoice__in=billed).aggregate(t=Sum("amount"))["t"] or Decimal(0), "left": outstanding}
+    grand["credited"] = grand["total"] - grand["paid"] - grand["left"]
     overdue_total = _owed(open_invoices.filter(status=_Inv.STATUS_OVERDUE))
     # Paid invoices less what credit notes took off them, so a sale that came back is not counted as paid.
     paid_invoices = _Inv.objects.filter(store=store, order__in=qs, status=_Inv.STATUS_PAID)
@@ -720,10 +714,6 @@ def merchant_sales_invoices(request):
     revenue = totals["revenue"] or Decimal(0)
     order_count = totals["orders"] or 0
 
-    channel_label_map = dict(Order.CHANNELS)
-    used_channels = (Order.objects.filter(store=store)
-                     .values_list("channel", flat=True).distinct().order_by("channel"))
-    channel_choices = [(c, channel_label_map.get(c, c)) for c in used_channels]
     used_statuses = (Order.objects.filter(store=store)
                      .values_list("status", flat=True).distinct().order_by("status"))
     status_label_map = dict(Order._meta.get_field("status").choices)
@@ -742,43 +732,30 @@ def merchant_sales_invoices(request):
         invoice = getattr(order, "invoice", None)
         order.inv_due = invoice.amount_due if invoice and invoice.status not in (
             _Inv.STATUS_VOID, _Inv.STATUS_DRAFT) else None
+        lines = list(invoice.items.all()) if invoice else []
+        order.goods, order.pieces = lines, sum((line.quantity for line in lines), Decimal(0))
         order.overdue_days = ((today - invoice.due_date).days if invoice and invoice.due_date
             and invoice.due_date < today and order.inv_due else 0)
 
     from urllib.parse import urlencode
     filter_query = urlencode([(key, value) for key in KEYS
-        for value in (values(params, key) if key in ("channel", "mitra") else [params.get(key, "")]) if value])
+        for value in (values(params, key) if key in ("channel", "mitra", "asal") else [params.get(key, "")]) if value])
 
-    chip_rows = (sites.scope(_Inv.objects.filter(store=store), request.user, store).exclude(status__in=(_Inv.STATUS_DRAFT,
-        _Inv.STATUS_VOID)).values("order__channel").annotate(n=Count("id")).order_by("-n"))
-    # Every channel the company sells on is a chip, also before its first invoice: the marketplaces, the company's own
-    # shops and anything already invoiced (count 0 for a channel without invoices yet).
-    from .models import SalesChannel
-    counted = {r["order__channel"]: r["n"] for r in chip_rows}
-    shown = list(counted)
-    for code in ["shopee", "tiktok_shop", "tokopedia", "manual", *SalesChannel.objects.filter(store=store)
-            .values_list("platform", flat=True)]:
-        if code in channel_label_map and code not in shown:
-            shown.append(code)
-    chip_label = {**channel_label_map, "tokopedia": "Tokopedia", "manual": "Manual / langsung"}
-    channel_chips = [{"code": code, "label": chip_label.get(code, code), "count": counted.get(code, 0),
-        "active": code in channel_filter} for code in shown]
-    channel_total = sum(chip["count"] for chip in channel_chips)
-    # Mitra / non-mitra chips, counted within the chosen channels (so "Shopee": mitra 3 · bukan mitra 120).
-    kind_base = sites.scope(_Inv.objects.filter(store=store), request.user, store).exclude(
-        status__in=(_Inv.STATUS_DRAFT, _Inv.STATUS_VOID))
-    if channel_filter:
-        kind_base = kind_base.filter(order__channel__in=channel_filter)
-    with_mitra = kind_base.filter(order__consignment_partner__isnull=False).count()
-    from .invoice_filters import MITRA_KINDS
-    kind_chips = [{"code": code, "label": label, "active": params.get("jenis") == code,
-        "count": with_mitra if code == "mitra" else kind_base.count() - with_mitra}
-        for code, label in MITRA_KINDS.items()]
-    mitra_filter = {int(v) for v in values(params, "mitra") if v.isdigit()}
-    # Every mitra is a chip (0 before its first sale), counted within the chosen channels: "Shopee" + ABShop.
+    # Own shop / mitra by marketplace, counted within every other filter.
     from apps.settlements.models import ConsignmentPartner
-    per_mitra = dict(kind_base.filter(order__consignment_partner__isnull=False)
-        .values_list("order__consignment_partner").annotate(n=Count("id")))
+
+    from .models import SalesChannel
+    others = {key: params.get(key) for key in KEYS if key not in ("channel", "jenis", "asal", "mitra")}
+    others["mitra"] = ",".join(values(params, "mitra"))
+    origin_base = apply_tab(apply_filters(every_sale, others, today)[0], inv_filter)
+    origin = origin_table(origin_base, params, with_mitra=ConsignmentPartner.objects.filter(store=store).exists(),
+        extra=SalesChannel.objects.filter(store=store).values_list("platform", flat=True))
+    mitra_filter = {int(v) for v in values(params, "mitra") if v.isdigit()}
+    # Every mitra is offered (0 before its first sale), counted within the chosen boxes: Shopee + ABShop.
+    boxes = {key: ",".join(values(params, key)) for key in ("channel", "jenis", "asal")}
+    per_mitra = dict(apply_filters(every_sale, boxes, today)[0].filter(consignment_partner__isnull=False,
+        invoice__isnull=False).exclude(invoice__status__in=(_Inv.STATUS_DRAFT, _Inv.STATUS_VOID)).order_by()
+        .values_list("consignment_partner").annotate(n=Count("pk")))
     mitra_chips = [{"id": partner.pk, "label": partner.name, "count": per_mitra.get(partner.pk, 0),
         "active": partner.pk in mitra_filter}
         for partner in ConsignmentPartner.objects.filter(store=store).order_by("name")
@@ -789,7 +766,7 @@ def merchant_sales_invoices(request):
     return render_partial(request, "merchant/sales_invoices.html", "merchant/_sales_invoices_list.html",
         _merchant_context(request, store,
         orders=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,
-        channel_filter=channel_filter, status_filter=status_filter, inv_filter=inv_filter,
+        origin=origin, grand=grand, mitra_value=",".join(values(params, "mitra")), status_filter=status_filter, inv_filter=inv_filter,
         presets=PRESETS, sorts=SORTS, sort=params.get("sort", "newest"), crm=params.get("crm", ""),
         draft_count=__import__("apps.tax.models", fromlist=["InvoiceDraft"]).InvoiceDraft.objects.filter(
             store=store).count(),
@@ -799,9 +776,7 @@ def merchant_sales_invoices(request):
         date_to=params.get("date_to") or (end.isoformat() if end and not params.get("range") else ""),
         min_total=params.get("min_total", ""), max_total=params.get("max_total", ""),
         query=params.get("q", "").strip(), filter_query=filter_query,
-        channel_chips=channel_chips, channel_total=channel_total, mitra_chips=mitra_chips,
-        kind_chips=kind_chips, kind_filter=params.get("jenis", ""),
-        channel_choices=channel_choices, status_choices=status_choices,
+        mitra_chips=mitra_chips, status_choices=status_choices,
         revenue=revenue, order_count=order_count, outstanding=outstanding,
         overdue_total=overdue_total, paid_total=paid_total,
         invoice_tabs=invoice_tabs, recent_batches=recent_batches,
@@ -1283,8 +1258,9 @@ def merchant_invoices_csv(request):
     writer = _csv.writer(response)
     writer.writerow(["Tanggal", "No. Pesanan", "Channel", "Pembeli", "No. HP",
                      "Subtotal", "Diskon", "Ongkir", "Total", "Status Pesanan",
-                     "No. Invoice", "Status Invoice"])
+                     "No. Invoice", "Status Invoice", "Dijual di", "Penjual", "Jatuh Tempo", "Dibayar", "Sisa Tagihan"])
     channel_map = dict(Order.CHANNELS)
+    qs = qs.prefetch_related("invoice__payments", "invoice__credit_notes", "invoice__exchanges_out")
     for order in qs:
         inv = getattr(order, "invoice", None)  # a missing reverse one-to-one raises an AttributeError subclass
         writer.writerow([
@@ -1297,6 +1273,11 @@ def merchant_invoices_csv(request):
             order.get_status_display(),
             inv.number if inv else "",
             inv.get_status_display() if inv else "",
+            order.sold_on, order.consignment_partner.name if order.consignment_partner else
+                "Mitra" if order.through_mitra else "Toko sendiri",
+            inv.due_date.isoformat() if inv and inv.due_date else "",
+            inv.amount_paid if inv else "",
+            inv.amount_due if inv and inv.status not in ("void", "draft") else "",
         ])
     return response
 

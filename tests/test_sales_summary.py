@@ -34,15 +34,13 @@ class SalesSummaryTests(Base):
             for row in data["channel_rows"] + data["daily"] + data["monthly"]:
                 self.assertNotIn(",", row["pct"])
 
-    def test_page_and_partial_render(self):
+    def test_page_renders(self):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-sales"))
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "Ringkasan penjualan")
         self.assertContains(page, "bb-bar-row")
-        part = self.client.get(reverse("merchant-sales-stats"))
-        self.assertNotContains(part, "<html")
-        self.assertContains(part, "Penjualan bersih")
+        self.assertContains(page, "Penjualan bersih")
 
     def test_swapped_dates_are_put_in_order(self):
         data = summary(self.store, {"date_from": "2026-12-31", "date_to": "2026-01-01"})

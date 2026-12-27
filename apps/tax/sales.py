@@ -183,6 +183,8 @@ def _build_order(store, *, lines, buyer_name, issued_on, channel, customer, phon
         # A sale to a mitra (a reseller): billed on this invoice at the mitra's prices, so it is
         # not offered again when the next settlement is made.
         extra.update(consignment_partner=partner, abshop_billing_status="billed")
+        # The marketplace the mitra sold on stays known ("Mitra Shopee" on Invoice penjualan).
+        extra["ab_shop_source"] = channel if channel in dict(Order.AB_SHOP_SOURCES) else ""
         channel, order_type = "abshop", "reseller_sell_in"
     order = Order.objects.create(store=store, channel=channel, order_type=order_type, **extra,
         customer_name=buyer_name[:120], phone=(phone or "-")[:30],
@@ -511,7 +513,7 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
             from .credit_limit import check
             check(customer or order.customer, total, exclude=invoice)
         new_order = _build_order(invoice.store, lines=lines, buyer_name=buyer_name,
-            issued_on=issued_on, channel=order.channel, customer=customer or order.customer,
+            issued_on=issued_on, channel=order.ab_shop_source or order.channel, customer=customer or order.customer,
             phone=phone, address=buyer_address, notes=notes,
             external_order_id=external_order_id or order.external_order_id, discount=discount,
             shipping=shipping, status=order.status if order.status in {"pending", "paid"} else "paid",

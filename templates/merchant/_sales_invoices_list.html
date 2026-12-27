@@ -1,10 +1,10 @@
-{% load icons books merchant_nav %}{% if oob %}{% include "merchant/_sales_invoices_tabs.html" with oob=True %}{% endif %}
+{% load icons books merchant_nav %}{% if oob %}{% include "merchant/_sales_invoices_tabs.html" with oob=True %}{% include "merchant/_sales_invoices_origin.html" with oob=True %}{% endif %}
 {# ── KPI bubbles: they follow the filter, so they answer "how much for this view" ── #}
-<div class="tiles">
+<div class="tiles slim">
   <button type="button" data-set="inv:awaiting" class="tile"><small>Belum dibayar</small><strong>{{ outstanding|rp }}</strong></button>
   <button type="button" data-set="inv:overdue" class="tile{% if overdue_total %} bad{% endif %}"><small>Jatuh tempo</small><strong>{{ overdue_total|rp }}</strong></button>
   <button type="button" data-set="inv:paid" class="tile"><small>Lunas</small><strong>{{ paid_total|rp }}</strong></button>
-  <div class="tile"><small>Penjualan dibayar</small><strong>{{ revenue|rp }}</strong><span>{{ order_count }} pesanan</span></div>
+  <div class="tile" title="{{ order_count }} pesanan"><small>Penjualan dibayar</small><strong>{{ revenue|rp }}</strong></div>
 </div>
 
 {# ── What is filtered, each removable ── #}
@@ -20,71 +20,60 @@
 {# ── Invoice table ──────────────────────────────────────────────────────── #}
 <div class="panel mt-3">
   <div class="scroll-x">
-  <table class="tbl inv-list" data-rows-link>
+  <table class="tbl inv-list inv-grid" data-rows-link>
     <thead>
       <tr>
         <th class="w-10"><input type="checkbox" id="chk-all" aria-label="Pilih semua" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"></th>
-        <th>Invoice</th>
-        <th>Pelanggan</th>
         <th>Tanggal</th>
+        <th>No. invoice</th>
+        <th>Pembeli</th>
+        <th>Dijual di</th>
+        <th>Barang</th>
         <th>Jatuh tempo</th>
         <th class="num">Total</th>
-        <th class="num">Sisa tagihan</th>
+        <th class="num">Dibayar</th>
+        <th class="num">Sisa</th>
         <th>Status</th>
-        <th></th>
       </tr>
     </thead>
     <tbody>
       {% for order in orders %}
       {% with inv=order.invoice %}
-      <tr class="group transition-colors hover:bg-blue-50/40">
+      <tr class="group">
         <td class="il-chk">{% if inv %}<input type="checkbox" class="inv-chk h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" value="{{ inv.id }}" aria-label="Pilih {{ inv.number }}">{% endif %}</td>
-        <td class="il-no whitespace-nowrap">
-          {% if inv %}<a href="{% url 'merchant-invoice-detail' inv.id %}" class="font-bold text-blue-700 hover:underline">{{ inv.number }}</a>
-          {% else %}<a href="{% url 'merchant-order-detail' order.id %}" class="font-medium text-slate-500 hover:text-blue-700">{{ order.invoice_number|default:"Pesanan" }}</a>{% endif %}
-          <div class="mt-1 flex max-w-[15rem] flex-wrap items-center gap-1.5">
-            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{{ order.get_channel_display }}</span>
-            {% if order.consignment_partner %}<span class="pill pill-info" title="Dijual ke mitra {{ order.consignment_partner.name }} dengan harga mitra">Mitra {{ order.consignment_partner.name }}</span>{% endif %}
-            {% if order.order_number_shown %}<span class="max-w-[9rem] truncate text-[11px] text-slate-400" title="No. pesanan {{ order.order_number_shown }}">{{ order.order_number_shown }}</span>{% endif %}
-          </div>
-        </td>
-        <td class="il-who">
-          <div class="flex items-center gap-3">
-            <div class="min-w-0">
-              {% if order.customer %}<a href="{% url 'merchant-customer-detail' order.customer.id %}" class="block max-w-[11rem] truncate font-semibold text-slate-800 hover:text-blue-700">{{ order.customer_name }}</a>
-              {% else %}<span class="block max-w-[11rem] truncate font-semibold text-slate-800">{{ order.customer_name }}</span>{% endif %}
-              {% if not order.customer %}<span class="text-xs text-slate-400">Belum di Pelanggan</span>{% endif %}
-            </div>
-          </div>
-        </td>
-        <td class="il-date whitespace-nowrap text-slate-600">{% if inv %}{{ inv.issued_on|date:"d M Y" }}{% else %}{{ order.created_at|date:"d M Y" }}{% endif %}</td>
-        <td class="il-due{% if not inv.due_date %} il-none{% endif %}">{% if inv.due_date %}<span class="whitespace-nowrap text-slate-600">{{ inv.due_date|date:"d M Y" }}</span>{% if order.overdue_days %}<span class="inline-flex whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600 ring-1 ring-rose-100">{{ order.overdue_days }} hari</span>{% endif %}{% else %}<span class="text-slate-300">—</span>{% endif %}</td>
-        <td class="il-total whitespace-nowrap text-right text-slate-700">{{ order.total|rp }}{% if order.inv_due and order.inv_paid %}<small class="block text-[11px] text-slate-500">dibayar {{ order.inv_paid|rp }}</small>{% endif %}{% if inv.credited %}<small class="block text-[11px] text-slate-500">nota kredit {{ inv.credited|rp }}</small>{% endif %}</td>
-        <td class="il-left{% if not order.inv_due %} il-none{% endif %} whitespace-nowrap text-right font-bold {% if order.inv_due %}text-slate-900{% else %}text-slate-500{% endif %}">{% if order.inv_due is not None %}{{ order.inv_due|rp }}{% else %}{{ order.total|rp }}{% endif %}</td>
+        <td class="il-date">{% if inv %}{{ inv.issued_on|date:"d M Y" }}{% else %}{{ order.created_at|date:"d M Y" }}{% endif %}</td>
+        <td class="il-no">{% if inv %}<a href="{% url 'merchant-invoice-detail' inv.id %}">{{ inv.number }}</a>{% else %}<a href="{% url 'merchant-order-detail' order.id %}">{{ order.invoice_number|default:"Pesanan" }}</a>{% endif %}{% if order.order_number_shown %}<small title="No. pesanan {{ order.order_number_shown }}">{{ order.order_number_shown }}</small>{% endif %}</td>
+        <td class="il-who">{% if order.customer %}<a href="{% url 'merchant-customer-detail' order.customer.id %}" title="{{ order.customer_name }}">{{ order.customer_name }}</a>{% else %}<span title="{{ order.customer_name }}">{{ order.customer_name }}</span><small title="Belum ada di daftar Pelanggan">Belum terdaftar</small>{% endif %}</td>
+        <td class="il-from"><b>{{ order.sold_on }}</b>{% if order.through_mitra %}<small class="mitra" title="Dijual lewat mitra dengan harga mitra">Mitra{% if order.consignment_partner %} {{ order.consignment_partner.name }}{% endif %}</small>{% else %}<small>Toko sendiri</small>{% endif %}</td>
+        <td class="il-goods">{% if order.goods %}<span title="{% for line in order.goods %}{{ line.description }} × {{ line.quantity|floatformat:"-2" }}{% if not forloop.last %}; {% endif %}{% endfor %}">{{ order.goods.0.description }}</span><small>{{ order.pieces|floatformat:"-2" }} unit{% if order.goods|length > 1 %} · {{ order.goods|length }} barang{% endif %}</small>{% else %}—{% endif %}</td>
+        <td class="il-due{% if not inv.due_date or not order.inv_due %} il-none{% endif %}">{% if inv.due_date and order.inv_due %}{{ inv.due_date|date:"d M Y" }}{% if order.overdue_days %}<small class="late">lewat {{ order.overdue_days }} hari</small>{% endif %}{% else %}—{% endif %}</td>
+        <td class="il-total num">{{ order.total|rp }}{% if inv.credited %}<small>nota kredit {{ inv.credited|rp }}</small>{% endif %}</td>
+        <td class="il-paid num">{% if order.inv_paid %}{{ order.inv_paid|rp }}{% else %}—{% endif %}</td>
+        <td class="il-left num{% if not order.inv_due %} il-none{% endif %}">{% if order.inv_due %}<b>{{ order.inv_due|rp }}</b>{% else %}—{% endif %}</td>
         <td class="il-st whitespace-nowrap">
           {% if inv %}
           <span class="pill {% if inv.fully_returned or inv.status == 'void' or inv.status == 'draft' %}pill-draft{% elif inv.status == 'paid' %}pill-paid{% elif inv.status == 'partial' %}pill-pending{% elif inv.status == 'overdue' %}pill-overdue{% else %}pill-open{% endif %}">{% if inv.fully_returned %}Diretur{% else %}{{ inv.get_status_display }}{% endif %}</span>
           {% elif order.status == 'cancelled' or order.status == 'payment_failed' or order.status == 'returned' %}{# tax.services.NOT_INVOICED #}<span class="pill pill-draft">Pesanan {{ order.get_status_display|lower }}</span>
           {% else %}<span class="pill pill-draft">Belum diterbitkan</span>{% endif %}
-        </td>
-        <td class="il-act whitespace-nowrap text-right">
+          <div class="il-act">
           {% if inv %}
-          <span class="inline-flex opacity-60 transition group-hover:opacity-100">
-            <a href="{% url 'merchant-invoice-pdf' inv.id %}" title="Unduh PDF" aria-label="PDF {{ inv.number }}" class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "download" %}</a>
-            {% if inv.status != "void" and inv.status != "draft" %}<a href="{% url 'merchant-invoice-detail' inv.id %}?retur=1" title="Retur / tukar" aria-label="Retur atau tukar {{ inv.number }}" data-no-soft class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "undo" %}</a>{% endif %}
-            <a href="{% url 'merchant-invoice-duplicate' inv.id %}" title="Duplikat" aria-label="Duplikat {{ inv.number }}" class="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "copy" %}</a>
+          <span class="inline-flex">
+            <a href="{% url 'merchant-invoice-pdf' inv.id %}" title="Unduh PDF" aria-label="PDF {{ inv.number }}" class="grid h-6 w-7 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "download" %}</a>
+            {% if inv.status != "void" and inv.status != "draft" %}<a href="{% url 'merchant-invoice-detail' inv.id %}?retur=1" title="Retur / tukar" aria-label="Retur atau tukar {{ inv.number }}" data-no-soft class="grid h-6 w-7 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "undo" %}</a>{% endif %}
+            <a href="{% url 'merchant-invoice-duplicate' inv.id %}" title="Duplikat" aria-label="Duplikat {{ inv.number }}" class="grid h-6 w-7 place-items-center rounded-full text-slate-500 hover:bg-blue-50 hover:text-blue-700 [&>svg]:h-4 [&>svg]:w-4">{% icon "copy" %}</a>
           </span>
           {% elif order.status != 'cancelled' and order.status != 'payment_failed' and order.status != 'returned' %}
           <form method="post" action="{% url 'merchant-invoice-issue' order.id %}" class="inline">{% csrf_token %}
             <button type="submit" class="btn">Terbitkan</button>
           </form>
           {% endif %}
+          </div>
         </td>
       </tr>
       {% endwith %}
       {% empty %}
       <tr>
-        <td colspan="9" class="px-4 py-16 text-center">{% first_use "invoices" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% else %}
+        <td colspan="11" class="px-4 py-16 text-center">{% first_use "invoices" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% else %}
           <span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600 [&>svg]:h-6 [&>svg]:w-6">{% icon "file" %}</span>
           <p class="mt-3 font-semibold text-slate-800">Tidak ada invoice di tampilan ini</p>
           <p class="mt-1 text-sm text-slate-500">Ubah filter, atau buat invoice pertama Anda.</p>
@@ -93,6 +82,7 @@
       </tr>
       {% endfor %}
     </tbody>
+    {% if grand.count %}<tfoot><tr><td colspan="7">Jumlah {{ grand.count }} invoice{% if page_obj.paginator.num_pages > 1 %} di semua halaman{% endif %} <small>tanpa draft dan yang dibatalkan</small></td><td class="num" data-label="Total">{{ grand.total|rp }}{% if grand.credited > 0 %}<small>nota kredit {{ grand.credited|rp }}</small>{% endif %}</td><td class="num" data-label="Dibayar">{{ grand.paid|rp }}</td><td class="num" data-label="Sisa">{{ grand.left|rp }}</td><td></td></tr></tfoot>{% endif %}
   </table>
   </div>
 </div>

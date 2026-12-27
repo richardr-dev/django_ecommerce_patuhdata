@@ -54,7 +54,7 @@
     var want = (line ? line.qty : 0) + 1;
     var label = p.variant ? p.name + " / " + p.variant : p.name;
     if (p.stock !== null && want > p.stock) { toast("Stok " + label + " di outlet ini tinggal " + p.stock + "."); return; }
-    if (line) line.qty = want; else cart.push({id: p.id, name: label, sku: p.sku, shelf: p.price, price: priceOf(p), qty: 1, discount: 0, stock: p.stock});
+    if (line) line.qty = want; else cart.push({id: p.id, name: label, sku: p.sku, shelf: p.price, price: priceOf(p), qty: 1, discount: 0, stock: p.stock, pid: p.pid, tiers: p.tiers || []});
     render();
   }
 
@@ -70,12 +70,21 @@
     var payable = setup.rounding > 1 ? Math.floor(total / setup.rounding) * setup.rounding : Math.round(total);
     return {shelf: shelf, discount: d, tax: tax, total: total, payable: payable, rounding: payable - total};
   }
+  /* Harga grosir: the units of one product on the receipt (all sizes) decide, the lower price wins (orders/wholesale.py). */
+  function quantityPrices() {
+    cart.forEach(function (l) {
+      var n = cart.reduce(function (s, x) { return s + (x.pid === l.pid ? x.qty : 0); }, 0), price = priceOf(l);
+      l.tiers.forEach(function (t) { if (n >= t[0] && t[1] < price) { price = t[1]; } });
+      l.grosir = price < priceOf(l); l.price = price; l.discount = Math.min(l.discount, l.qty * price);
+    });
+  }
   function render() {
+    quantityPrices();
     linesBox.innerHTML = "";
     if (!cart.length) linesBox.innerHTML = '<p class="pos-empty">Pilih produk di kiri atau scan SKU.</p>';
     cart.forEach(function (l, i) {
       var row = document.createElement("div"); row.className = "pos-line";
-      row.innerHTML = '<div><div class="name">' + esc(l.name) + '</div><div class="meta">' + esc(l.sku) + " · " + rp(l.price) + '</div></div>' +
+      row.innerHTML = '<div><div class="name">' + esc(l.name) + '</div><div class="meta">' + esc(l.sku) + " · " + rp(l.price) + (l.grosir ? " · harga grosir" : "") + '</div></div>' +
         '<div class="amt">' + rp(l.qty * l.price - l.discount) + '</div>' +
         '<div class="pos-qty"><button type="button" data-a="dec" aria-label="Kurangi">−</button><input data-a="qty" inputmode="numeric" aria-label="Jumlah ' + esc(l.name) + '" value="' + l.qty + '">' +
         '<button type="button" data-a="inc" aria-label="Tambah">+</button><input class="ld" data-a="disc" inputmode="numeric" aria-label="Diskon ' + esc(l.name) + '" placeholder="diskon Rp" value="' + (l.discount || "") + '">' +
@@ -228,7 +237,6 @@
   }
   function reprice() {
     var before = figures().payable;
-    cart.forEach(function (l) { l.price = priceOf(l); l.discount = Math.min(l.discount, l.qty * l.price); });
     render(); draw(); if (payDialog.open && figures().payable !== before) startSheet();
   }
   function pick(c) {
@@ -279,6 +287,24 @@
     var print = $("done-print"); print.href = receipt || "#"; print.dataset.temp = receipt ? "" : "1";
     if (receipt) print.target = "_blank"; else print.removeAttribute("target");
     showShift(); doneDialog.showModal(); $("done-next").focus();
+    if (setup.print && setup.print.auto) printReceipt(true);
+  }
+  /* Straight to this device's thermal printer when one is connected, else the print window; the sale is already
+     booked, so a printer that fails only says so and never holds up the queue. */
+  function direct() { return !!(window.pdPrinter && window.pdReceipt && pdPrinter.direct("receipt")); }
+  function printReceipt(drawer) {
+    var link = $("done-print"), temp = !!link.dataset.temp, p = setup.print || {};
+    if (!window.pdPrinter || !window.pdReceipt) { if (temp) window.print(); return; }
+    var job;
+    if (!temp) job = pdReceipt.load(link.href.replace("?print=1", "")).then(function (doc) { return pdReceipt.print(doc, drawer); });
+    else if (direct()) {
+      var slip = document.createElement("pre"); slip.textContent = $("temp-receipt").textContent;
+      slip.style.cssText = "position:fixed;left:-9999px;top:0;margin:0;background:#fff;color:#000;font:12px/1.5 monospace;white-space:pre-wrap;width:" + (p.width === "58" ? "48mm" : "72mm");
+      document.body.appendChild(slip);
+      job = pdPrinter.receipt(slip, {dots: p.width === "58" ? 384 : 576, copies: p.copies || 1, cut: p.cut, drawer: drawer && p.drawer});
+      job.then(function () { slip.remove(); }, function () { slip.remove(); });
+    } else { window.print(); return; }
+    job.catch(function (e) { toast(e.message); });
   }
   /* The shift's figures: what the server booked plus the receipts still waiting here. The newest stock and figures
      are remembered, because a page reopened without a connection is the copy from when it was last loaded. */
@@ -324,7 +350,7 @@
     if (e.key === "F4") { e.preventDefault(); disc.focus(); }
     if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); q.focus(); }
   });
-  $("done-print").addEventListener("click", function (e) { if (e.currentTarget.dataset.temp) { e.preventDefault(); window.print(); } });
+  $("done-print").addEventListener("click", function (e) { if (e.currentTarget.dataset.temp || direct()) { e.preventDefault(); printReceipt(false); } });
   $("queue-open").addEventListener("click", function () { $("queue-dialog").showModal(); });
   $("queue-send").addEventListener("click", function () { sendQueue().then(function () { if (!online) toast("Belum ada koneksi."); }); });
   $("close-shift").addEventListener("click", function (e) {

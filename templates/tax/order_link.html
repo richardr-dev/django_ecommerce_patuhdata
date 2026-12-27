@@ -1,0 +1,30 @@
+{% load books %}<!doctype html>
+<html lang="id"><head>{% include "tax/_order_link_head.html" %}</head>
+<body><div class="wrap">
+  {% if done %}<p class="state ok" role="status">Terima kasih, pesanan Anda sudah terkirim. {{ store.name }} akan memeriksa dan menerimanya.</p>{% endif %}
+  {% if error %}<p class="state bad" role="alert">{{ error }}</p>{% endif %}
+  <header class="card"><div class="head"><h1>Pesan ke {{ store.name }}</h1><p>Untuk {{ customer.name }}{% if customer.company_name and customer.company_name != customer.name %} · {{ customer.company_name }}{% endif %}</p></div></header>
+  {% if orders %}<section class="card"><div class="pad" style="padding-bottom:10px"><h2 style="margin:0">Pesanan Anda</h2></div>
+    {% for o in orders %}<div class="row sent" style="grid-template-columns:minmax(0,1fr) auto"><div><b>{{ o.number }}</b> <span class="tag{% if o.status == 'new' %} wait{% endif %}"{% if o.status == 'cancelled' %} style="background:#eef2f5;color:#5b7186"{% endif %}>{% if o.status == 'open' %}Diterima{% else %}{{ o.get_status_display }}{% endif %}</span><small>{{ o.issued_on|date:"d M Y" }} · {{ o.ordered_units }} unit{% if o.delivered_units %}, {{ o.delivered_units }} terkirim{% endif %}</small></div><div class="price">{{ o.total|rp }}</div></div>{% endfor %}</section>{% endif %}
+  {% if not open %}<section class="card"><div class="pad">Penjual sedang tidak menerima pesanan lewat tautan ini. Hubungi {{ store.name }} langsung.</div></section>
+  {% elif not items %}<section class="card"><div class="pad">Belum ada barang yang bisa dipesan. Hubungi {{ store.name }}.</div></section>
+  {% else %}<form method="post" action="{{ request.path }}"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+  <section class="card"><div class="pad"><label><span>Cari barang</span><input type="search" id="find" placeholder="Nama atau SKU" autocomplete="off"></label></div>
+    {% for i in items %}<div class="row" data-find="{{ i.name|lower }} {{ i.sku|lower }}"><div><b>{{ i.name }}</b><small>{{ i.sku }}</small>{% if i.ready %}<span class="tag">Tersedia</span>{% else %}<span class="tag wait">Menunggu stok</span>{% endif %}{% for units, price in i.tiers %}<small>Mulai {{ units }} {{ i.unit }}: {{ price|rp }}</small>{% endfor %}</div>
+      <div class="price">{{ i.price|rp }}<small style="font-weight:400">per {{ i.unit|default:"pcs" }}</small></div>
+      <input name="q_{{ i.key }}" inputmode="numeric" maxlength="5" value="{{ i.typed }}" placeholder="0" aria-label="Jumlah {{ i.name }}"></div>{% endfor %}
+    <p class="pad muted" id="none" hidden style="margin:0">Tidak ada barang yang cocok.</p></section>
+  <section class="card"><div class="pad" style="display:grid;gap:12px">
+    <label><span>Tanggal dibutuhkan (opsional)</span><input type="date" name="expected_on" min="{{ today|date:'Y-m-d' }}" value="{{ expected_on }}"></label>
+    <label><span>Catatan (opsional)</span><textarea name="notes" maxlength="500" rows="2">{{ notes }}</textarea></label></div></section>
+  <div class="bar"><div><span class="muted" id="count">Isi jumlah barang yang dipesan</span><button class="btn" name="step" value="check">Periksa pesanan</button></div></div></form>
+  <script>
+  (function () {
+    var rows = [].slice.call(document.querySelectorAll("[data-find]")), find = document.getElementById("find"), count = document.getElementById("count");
+    function tally() { var n = 0, u = 0; rows.forEach(function (r) { var q = parseInt(r.querySelector("input").value, 10) || 0; if (q > 0) { n++; u += q; } }); count.textContent = n ? n + " barang, " + u + " unit" : "Isi jumlah barang yang dipesan"; }
+    find.addEventListener("input", function () { var words = find.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0; rows.forEach(function (r) { r.hidden = !words.every(function (w) { return r.dataset.find.indexOf(w) >= 0; }); if (!r.hidden) shown++; }); document.getElementById("none").hidden = shown > 0; });
+    find.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });
+    document.addEventListener("input", tally); tally();
+  })();
+  </script>{% endif %}
+</div></body></html>

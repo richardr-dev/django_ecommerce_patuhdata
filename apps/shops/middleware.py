@@ -37,6 +37,10 @@ class StoreResolverMiddleware:
     def __call__(self, request):
         from . import currency
         currency.reset()  # a worker thread must not carry the previous request's currency
+        asked = request.META.get("QUERY_STRING", "")
+        if "%00" in asked or "\x00" in asked:       # pasted from a file; PostgreSQL refuses it as an error page
+            request.META["QUERY_STRING"] = asked.replace("%00", "").replace("\x00", "")
+            request.__dict__.pop("GET", None)
         host = request.get_host().split(":")[0].lower()
         request.is_platform = platform_host(host)
         if settings.PLATFORM_DOMAIN:

@@ -131,6 +131,7 @@
         {% include "merchant/_pf_field.html" with f=form.compare_at_price %}
       </div>
     </section>
+    {% include "merchant/product_wholesale.html" %}
 
     {% if activity %}{% with a=activity %}<section class="panel pf-sec pf-activity" aria-labelledby="pf-act"><header><h2 id="pf-act">Penjualan &amp; stok</h2></header>
       <dl class="pf-act-grid">

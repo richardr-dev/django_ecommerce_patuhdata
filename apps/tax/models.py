@@ -766,7 +766,8 @@ class SalesOrder(models.Model):
     Delivered through ``Delivery`` (surat jalan), invoiced from deliveries (tax/sales_orders.py)."""
     STATUS_OPEN, STATUS_PARTIAL, STATUS_FULFILLED = "open", "partial", "fulfilled"
     STATUS_CLOSED, STATUS_CANCELLED = "closed", "cancelled"
-    STATUS_CHOICES = [(STATUS_OPEN, "Terbuka"), (STATUS_PARTIAL, "Sebagian terkirim"),
+    STATUS_NEW = "new"      # placed by the customer on their order link: holds no stock until someone accepts it
+    STATUS_CHOICES = [(STATUS_NEW, "Menunggu diterima"), (STATUS_OPEN, "Terbuka"), (STATUS_PARTIAL, "Sebagian terkirim"),
         (STATUS_FULFILLED, "Terkirim semua"), (STATUS_CLOSED, "Ditutup"), (STATUS_CANCELLED, "Dibatalkan")]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -788,6 +789,7 @@ class SalesOrder(models.Model):
     tax = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     quote = models.OneToOneField(Quote, on_delete=models.SET_NULL, null=True, blank=True, related_name="sales_order")
+    via_link = models.BooleanField(default=False)     # the customer ordered it themselves (tax/order_link.py)
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 

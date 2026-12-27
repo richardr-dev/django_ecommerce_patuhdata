@@ -17,56 +17,16 @@ import re
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models.deletion import ProtectedError
 
 from .models import Product, ProductUnit, ProductVariant, VariantGroup, ensure_store_sku_available
 
-MAX_SIZES = 40
+
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 SIZE_KEY, GROUP_KEY = "Ukuran", "Varian"
 
 
 class VariantGroupError(ValueError):
     pass
-
-
-def parse_sizes(text):
-    """"39, 40, 41", a range "39-50", or one per line → ["39", "40", ...] (trimmed, upper case, no repeats)."""
-    found = []
-    for part in re.split(r"[,;\n]+", text or ""):
-        size = " ".join(part.split()).upper()[:20]
-        span = re.fullmatch(r"(\d{1,3})\s*-\s*(\d{1,3})", size)
-        if span and int(span.group(1)) < int(span.group(2)):   # "39-50": every size from 39 to 50
-            start, end = int(span.group(1)), int(span.group(2))
-            if end - start + 1 > MAX_SIZES:
-                raise VariantGroupError(f"Maksimal {MAX_SIZES} ukuran sekaligus.")
-            found += [str(n) for n in range(start, end + 1) if str(n) not in found]
-            continue
-        if size and size not in found:
-            found.append(size)
-    if len(found) > MAX_SIZES:
-        raise VariantGroupError(f"Maksimal {MAX_SIZES} ukuran sekaligus.")
-    return found
-
-
-def parse_fields(text):
-    """"Warna: Hitam" lines → {"Warna": "Hitam"}. A line without a colon is refused with its text."""
-    found = {}
-    for line in (text or "").splitlines():
-        if not line.strip():
-            continue
-        name, sep, value = line.partition(":")
-        if not sep or not name.strip():
-            raise VariantGroupError(f"Atribut “{line.strip()[:40]}” perlu ditulis Nama: Nilai, mis. Warna: Hitam.")
-        key = name.strip()[:40]
-        if key in {SIZE_KEY, GROUP_KEY}:
-            raise VariantGroupError(f"“{key}” sudah diisi otomatis; pakai nama atribut lain.")
-        found[key] = value.strip()[:80]
-    return found
-
-
-def fields_text(attributes):
-    return "\n".join(f"{k}: {v}" for k, v in (attributes or {}).items())
 
 
 def validate_photo(upload):
@@ -204,77 +164,3 @@ def create_group(product, *, name, sizes, photo=None, fields=None, price=None, s
         raise VariantGroupError(f"Varian “{name}” sudah ada di produk ini.") from None
     _add_sizes(group, sizes, price, size_skus)
     return group
-
-
-@transaction.atomic
-def update_group(group, *, name=None, photo=None, remove_photo=False, fields=None, add_sizes=(), price=None,
-        sku=None, notes=None, size_skus=None, size_prices=None, new_size_skus=None):
-    """Rename, change the photo, fields or notes, add sizes, and/or change a size's SKU (``size_skus``:
-    ``{variant id: new SKU}``). The sizes' names and attributes follow; their SKUs change only when typed, so
-    marketplace mappings keep working. ``sku`` (the old varian SKU) is ignored: a varian has none."""
-    group = VariantGroup.objects.select_for_update().select_related("product").get(pk=group.pk)
-    if notes is not None:
-        group.notes = notes.strip()[:1000]
-    if name is not None:
-        name = " ".join(name.split())[:80]
-        if not name:
-            raise VariantGroupError("Nama varian tidak boleh kosong.")
-        if group.product.variant_groups.filter(name__iexact=name).exclude(pk=group.pk).exists():
-            raise VariantGroupError(f"Varian “{name}” sudah ada di produk ini.")
-        group.name = name
-    if fields is not None:
-        group.attributes = fields
-    if photo:
-        validate_photo(photo)
-        group.image = photo
-    elif remove_photo:
-        group.image = ""
-    group.save()
-    for variant in group.sizes.all():
-        size = variant.size or variant.name.split("/")[-1].strip()
-        variant.name = f"{group.name} / {size}"[:160]
-        variant.attributes = _attributes(group, size)
-        variant.save(update_fields=["name", "attributes"])
-    for variant_id, size_price in (size_prices or {}).items():   # empty: the product's price
-        group.sizes.filter(pk=variant_id).update(price=size_price)
-    sizes = {variant.pk: variant for variant in group.sizes.all()}
-    changes = [(sizes[variant_id], typed) for variant_id, typed in (size_skus or {}).items()
-        if variant_id in sizes and clean_sku(typed) != sizes[variant_id].sku]
-    if changes:   # all of this varian's sizes as they will be, so a swap or a repeat is caught before anything moves
-        final = {variant.pk: (variant.size or variant.name, variant.sku, variant.pk) for variant in sizes.values()}
-        for variant, typed in changes:
-            final[variant.pk] = (variant.size or variant.name, typed, variant.pk)
-        clean = dict(zip(final, check_size_skus(group.product.store_id, list(final.values()), ignore=list(sizes)),
-            strict=True))
-        for variant, _typed in changes:   # through a free placeholder first, so two sizes may swap SKUs
-            ProductVariant.objects.filter(pk=variant.pk).update(sku=f"~{variant.pk}")
-        for variant, _typed in changes:
-            variant.sku = clean[variant.pk]
-            variant.save()
-    if add_sizes:
-        _check_product(group.product)
-        _add_sizes(group, add_sizes, price, new_size_skus)
-    return group
-
-
-@transaction.atomic
-def delete_group(group):
-    """Remove a varian and its sizes. Refused while a size holds stock; a size with history is switched off
-    instead of deleted (its invoices and movements stay), and the varian is kept for it."""
-    group = VariantGroup.objects.select_for_update().get(pk=group.pk)
-    held = [v.name for v in group.sizes.all() if v.stock or v.reserved]
-    if held:
-        raise VariantGroupError("Masih ada stok di " + ", ".join(held[:5]) + ". Nolkan dulu lewat Penyesuaian "
-            "stok atau pindahkan, lalu hapus variannya.")
-    kept = 0
-    for variant in list(group.sizes.all()):
-        try:
-            with transaction.atomic():
-                variant.delete()
-        except ProtectedError:
-            ProductVariant.objects.filter(pk=variant.pk).update(is_active=False)
-            kept += 1
-    if kept:
-        return kept
-    group.delete()
-    return 0

@@ -14,11 +14,6 @@ from apps.tax.services import normalize_npwp
 from .models import Supplier
 
 COLUMNS = ["kode_supplier", "nama", "kontak", "telepon", "email", "alamat", "npwp", "termin_hari", "catatan"]
-SAMPLE = [
-    ["V.00001", "PT Sumber Kulit Jaya", "Pak Hendra", "0215551234", "order@sumberkulit.co.id",
-     "Jl. Industri 8, Tangerang", "0123456789012345", "30", "Bahan kulit"],
-    ["V.00002", "CV Kardus Makmur", "", "081311112222", "", "Jl. Raya Bogor 21, Depok", "", "14", "Kemasan"],
-]
 # The same columns under the names Indonesian sheets and Accurate's vendor list use; ours win when both exist.
 ALIASES = {
     "kode_supplier": ("kode supplier", "kode pemasok", "id pemasok", "no. pemasok", "nomor pemasok", "vendor no",

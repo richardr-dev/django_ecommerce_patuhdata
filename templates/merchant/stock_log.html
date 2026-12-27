@@ -9,20 +9,22 @@
 
 {% if source %}<div class="notice info"><span>Hanya pergerakan dari satu dokumen. <a href="{% url 'merchant-stock-log' %}">Tampilkan semua</a></span></div>{% endif %}
 
-<form method="get" class="bb-filter">
+<form method="get" class="bb-filter fx" data-fold="log-stok">
   <div class="bb-filter-top">
     <label class="field" style="flex:1;min-width:220px"><span>Cari SKU atau nama barang</span><input name="q" value="{{ query }}" placeholder="mis. M2601-BLK-41"></label>
-    <label class="field"><span>Gudang</span><select name="gudang"><option value="">Semua gudang</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if place and w.pk == place.pk %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>
-    <label class="field"><span>Jenis</span><select name="jenis"><option value="">Semua jenis</option>{% for k, label in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <span class="bb-range"><label class="field"><span>Dari</span><input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label></span>
+    {% include "merchant/_fold_button.html" with label="Gudang, jenis & arah" %}
     <button class="btn-primary" style="align-self:end">Tampilkan</button>
     {% if source %}<input type="hidden" name="sumber" value="{{ source.0 }}"><input type="hidden" name="dok" value="{{ source.1 }}">{% endif %}
   </div>
-  <div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Arah</span><div class="bb-chips">
+  <div class="fx-panel" data-fold-panel hidden><div class="fx-fields">
+    <label><span>Gudang</span><select name="gudang"><option value="">Semua gudang</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if place and w.pk == place.pk %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>
+    <label><span>Jenis</span><select name="jenis"><option value="">Semua jenis</option>{% for k, label in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div><div class="bb-filter-rows"><div class="bb-filter-row"><span class="bb-filter-label">Arah</span><div class="bb-chips">
     <label><input class="peer sr-only" type="radio" name="arah" value=""{% if not direction %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Semua</span></label>
     <label><input class="peer sr-only" type="radio" name="arah" value="in"{% if direction == "in" %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Masuk</span></label>
     <label><input class="peer sr-only" type="radio" name="arah" value="out"{% if direction == "out" %} checked{% endif %} onchange="this.form.requestSubmit()"><span class="bb-chip">Keluar</span></label>
-  </div></div></div>
+  </div></div></div></div>
 </form>
 
 <div class="tiles"><div class="tile accent"><small>Masuk</small><strong>{{ totals.units_in }}</strong><span>unit · {{ totals.value_in|rp }}</span></div>

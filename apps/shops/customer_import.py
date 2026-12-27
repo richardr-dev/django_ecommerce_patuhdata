@@ -16,14 +16,6 @@ from .customer_match import Matcher, phone_key
 from .models import Customer
 from .tabular import RowProblems
 
-COLUMNS = ["nomor_pelanggan", "nama", "perusahaan", "telepon", "email", "alamat", "npwp",
-           "termin_hari", "batas_kredit", "tag"]
-SAMPLE = [
-    ["C-0001", "Budi Santoso", "", "081234567890", "budi@contoh.com", "Jl. Merdeka 10, Bandung", "", "", "", "pelanggan"],
-    ["C-0002", "Toko Maju Jaya", "PT Maju Jaya", "021555123", "kantor@majujaya.co.id", "Jl. Sudirman 5, Jakarta",
-     "0123456789012345", "30", "5000000", "reseller, vip"],
-]
-
 
 def _amount(text):
     text = (text or "").replace("Rp", "").replace(" ", "")

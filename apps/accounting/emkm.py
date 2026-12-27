@@ -23,10 +23,6 @@ POLICIES = [
 ]
 
 
-def _sum(rows):
-    return sum((row["amount"] for row in rows), ZERO)
-
-
 def pack(store, year):
     start, end = datetime.date(year, 1, 1), datetime.date(year, 12, 31)
     pl = reports.profit_and_loss(store, start, end, compare=False)

@@ -43,8 +43,7 @@ Detailed notes: SKU rule, sizes, product list, merging, categories, attributes. 
   script's first refresh waits for DOMContentLoaded because the rail is parsed after it (before, a full page load never
   hid the product's Harga panel). **Pages of 20 rows** in the browser (`paginate` in `product_variants.html`): every row
   stays in the form, new rows open the last page, a refused save opens the first page with an error. `views._settle_product_sku` refuses a product with neither SKU nor variants. The
-  varian dialogs (`_variant_group_dialogs.html`, `merchant-variant-group`) are no longer on the page (the view stays for
-  old posts); `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again. **One colour + size, one SKU** (2026-12-14, `SameColourAndSizeTwiceTests` in
+  old varian dialogs, their view and the live SKU check were removed 2026-12-27; `VariantGroup.sku` is unused ("" for new rows). Never add a second SKU level again. **One colour + size, one SKU** (2026-12-14, `SameColourAndSizeTwiceTests` in
   `tests/test_product_save.py`): the Varian formset refuses an active row whose `variant_dupes.key` (colour with the
   size's digits taken out, size, other attributes) another active row has, so "Black 36 / 36" beside "Black / 36"
   cannot be saved again; a switched-off row is not compared.
@@ -96,7 +95,7 @@ Detailed notes: SKU rule, sizes, product list, merging, categories, attributes. 
   `test_barcode_labels_one_per_sku_or_as_many_as_the_stock`): one label per SKU (a product without sizes, or each
   active size) with name, size, Code 128 of the barcode else the SKU (`orders/barcodes.py`), price (hideable); jumlah 1 /
   2 / 5 / 10 per SKU or "Sebanyak stok" (free stock; SKUs without stock skipped and counted), max 1.000 per print;
-  sizes thermal 50 × 30, 40 × 30 (one label per page, `@page` sized) and A4 3 × 8 (70 × 37 mm). Reads only.
+  drawn in one of the company's designs or a ready-made size (`docs/notes/ui.md`, Label & struk). Reads only.
   **Warehouse kit: scanner + label printer** (2026-12-17, user: "continue … the product and the barcode ecosystem";
   tests `tests/test_barcode_warehouse.py`): a goods receipt's page has "Cetak label" (`?penerimaan=<id>`,
   `product_labels.from_receipt`, count `RECEIPT_COUNT`: one label per unit received, the same SKU on several lines
@@ -154,30 +153,21 @@ Detailed notes: SKU rule, sizes, product list, merging, categories, attributes. 
   Ukuran / SKU / Barcode / the variant's own attributes (Bahan…) / Harga jual / Harga pokok (the size's, else the
   product's) / Stok / Nilai stok (units held x cost) / Status.
 - **Varian & ukuran** (`catalog/variant_groups.py`, model `VariantGroup`, `ProductVariant.group`, migration
-  `catalog/0032`; view `catalog/variant_group_views.py` at `/books/stock/produk/<id>/varian/` (POST add / edit /
-  delete, permission `catalog.edit`); cards in `merchant/product_variants.html`, dialogs in
-  `_variant_group_dialogs.html` after the product form; tests `tests/test_variant_groups.py`; 2026-11-30). One varian
-  (a colour, motif, model) has one photo (PNG/JPG/WebP ≤ 5 MB, Pillow-checked), free fields ("Warna: Hitam") and many
-  sizes. A varian has notes but **no SKU** (see the SKU rule above). It is step 3 of the product page ("Varian", right after Foto): a saved product lists one
-  compact row per varian (photo, name, SKU, size chips with stock) and edits in the dialog (per-size SKU and price, add
-  sizes, "39-50" = 12 sizes); a new product takes varian rows inside its own form (`vg_name_<i>`,
-  `vg_sizes_<i>`, `vg_photo_<i>`, made by `views._create_typed_varian` in the same transaction; a wrong row saves
-  nothing and keeps what was typed), and "Stok awal" hides while rows exist. The SKU table, Lainnya, attribute
-  columns, the option builder and Harga grosir are no longer on the product page (saved wholesale tiers are kept:
-  `_clean_wholesale` skips a post without them). **Each size is an ordinary
+  `catalog/0032`; tests `tests/test_variant_groups.py`, `tests/test_size_skus.py`; 2026-11-30). One varian
+  (a colour, motif, model) has one photo (PNG/JPG/WebP ≤ 5 MB, Pillow-checked), free fields and many
+  sizes. A varian has notes but **no SKU** (see the SKU rule above). On the product page every size is a row of the SKU
+  table (below); imports make varian through `variant_groups.create_group`. **Harga grosir** is back since 2026-12-27 as a
+  folded card under Harga (`product_wholesale.html`, open when tiers exist; `_clean_wholesale` skips a post without
+  the fields); the pricing rule is in `sales.md`. **Each size is an ordinary
   `ProductVariant`** (own SKU, price, stock), so stock per warehouse, invoices, SKU mapping and the books are unchanged:
   named "<varian> / <size>", **SKU typed by the person per size** (user decision 2026-12-07: nothing is appended;
-  `static/js/size-skus.js` turns the typed sizes into one SKU box per size, posted as `new_size` / `new_size_sku`, or
-  `vg_size_<i>` / `vg_size_sku_<i>` on a new product; `variant_groups.check_size_skus` refuses an empty SKU, one typed
-  twice, or one another item uses, naming the size and the owner, and saves nothing; live check
-  `merchant-sku-check` `/books/stock/produk/cek-sku/`; tests `tests/test_size_skus.py`). Only callers that pass no
-  `size_skus` (the marketplace product import, tests) get `<SKU induk>-<VARIAN>-<SIZE>`; an existing size's SKU changes
-  in the dialog's per-size fields (`update_group(size_skus=)`, swaps allowed), attributes `{"Varian", fields…, "Ukuran"}`, **stock 0** (stock comes through Kelola stok / receipts /
+  `variant_groups.check_size_skus` refuses an empty SKU, one typed twice, or one another item uses, naming the size and
+  the owner, and saves nothing). Only callers that pass no `size_skus` (the marketplace product import, tests) get
+  `<SKU induk>-<VARIAN>-<SIZE>`. Attributes `{"Varian", fields…, "Ukuran"}`, **stock 0** (stock comes through Kelola stok / receipts /
   Penyesuaian). Refused: digital products, products with larger units, a product holding stock without variants (use
-  Gabung jadi varian), a duplicate varian name, deleting a varian while a size holds stock (sizes with history are
-  switched off, not deleted). The SKU table's "Varian (warna/model)" field puts existing sizes in a varian.
+  Gabung jadi varian), a duplicate varian name. The SKU table's "Varian (warna/model)" field puts existing sizes in a varian.
   `ProductVariant.image_url` = the varian's photo, else the product's first photo.
-  **The SKU table** (`ProductVariantRowForm`, `product_variant_row.html`, `static/js/product-variants.js`): one row per SKU
+  **The SKU table** (`ProductVariantRowForm`, `product_variant_row.html`, script in `product_variants.html`): one row per SKU
   with Varian / warna, Ukuran, SKU, Harga, Stok, Aktif, plus attribute columns the person adds ("+ Kolom atribut", kept
   in each row's hidden `attributes` JSON; Varian and Ukuran are their own fields). A row's varian name finds or creates
   the `VariantGroup` (`BaseProductVariantFormSet._group`, case-insensitive), so typed rows become cards; the name

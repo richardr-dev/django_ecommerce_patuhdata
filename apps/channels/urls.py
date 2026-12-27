@@ -32,7 +32,6 @@ urlpatterns = [
     path("books/marketplace/flash-sale/<int:sale_id>/", flash_views.merchant_flash_sale, name="merchant-flash-sale"),
     path("platform/tarif-marketplace/", margin_views.platform_marketplace_fees, name="platform-marketplace-fees"),
     path("books/sales/", views.merchant_sales, name="merchant-sales"),
-    path("books/sales/stats/", views.merchant_sales_stats, name="merchant-sales-stats"),
     path("books/marketplace/import/", views.merchant_import, name="merchant-import"),
     path("books/marketplace/import/status/", views.merchant_import_statuses, name="merchant-import-statuses"),
     path("books/marketplace/rekonsiliasi/", recon_views.merchant_marketplace_recon,

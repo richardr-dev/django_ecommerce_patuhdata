@@ -58,7 +58,7 @@ MORE_TABLES = [
     ("tax", "SalesCommission", "Komisi penjual"), ("tax", "ComplianceDuty", "Kewajiban perusahaan"),
     ("tax", "ComplianceReminder", "Pengingat kewajiban"), ("tax", "ComplianceReminderLog", "Pengingat kewajiban terkirim"),
     ("accounting", "GroupMember", "Kepemilikan grup"),
-    ("settlements", "ConsignmentStock", "Stok di mitra"),
+    ("settlements", "ConsignmentStock", "Stok di mitra"), ("shops", "PrintLayout", "Desain label & struk"),
     ("channels", "SalesChannel", "Toko marketplace"), ("channels", "ImportBatch", "Impor pesanan"), ("channels", "ImportedFile", "File impor"),
     ("channels", "ChannelBuyer", "Pembeli marketplace"),
     ("channels", "OrderImportJob", "Antrean impor pesanan"), ("channels", "UnmappedSku", "SKU belum dikenal"),

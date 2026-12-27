@@ -50,6 +50,7 @@
     {% for r in a.all_rows|slice:":10" %}<li><span>{% if r.is_variant %}<b>{{ r.name }}</b>{% if "produk" not in fields %} <small>{{ r.product }}</small>{% endif %}{% else %}<b>{{ r.product }}</b>{% endif %}</span><b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b></li>{% endfor %}</ol></section>{% endif %}
   {% if "channel" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Channel" b=a.breakdowns.channel %}{% endif %}
   {% if "provinsi" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Provinsi" b=a.breakdowns.province %}{% endif %}
+  {% if "kota" not in fields %}{% include "merchant/_dash_detail_block.html" with h="Kota" b=a.breakdowns.city %}{% endif %}
   {% endif %}
   <footer class="dd-foot"><a href="#" class="btn-primary" data-dd-filter data-set="{{ detail_set }}" data-value="{{ detail_value }}">Saring seluruh halaman dengan ini</a></footer>
 {% endif %}

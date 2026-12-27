@@ -18,10 +18,6 @@ class PartnerAccessError(Exception):
     pass
 
 
-def has_access(user, store):
-    return StoreStaff.objects.filter(store=store, user=user).exists()
-
-
 def is_partner_visit(user, store):
     """A superuser, or a reseller partner's member in one of its clients, working in a company that is not their
     own: the back office shows a banner."""
