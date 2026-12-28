@@ -65,6 +65,9 @@ It reads the same on a black and white print and for someone who cannot tell gre
 
 ## UI conventions
 
+- A person is printed with `{{ user|person }}` (`books`): their name, not the address they sign in with.
+- A small table (three or four short columns) gets `tbl-fit`, so a phone shows every column instead of scrolling.
+
 - Shell: `templates/merchant/base.html` (`.pd-main` fills the width beside the sidebar, no max-width: decided 2026-12-04;
   `.pd-main [hidden]` is `display:none !important`, so a Tailwind `grid`/`flex` class never shows a hidden element);
   sidebar is defined once in

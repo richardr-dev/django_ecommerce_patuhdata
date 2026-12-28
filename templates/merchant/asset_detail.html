@@ -28,7 +28,7 @@
       <div><span>Dibayar dari</span><span>{{ asset.paid_from.name }}</span></div>
       <div><span>Masa manfaat</span><span>{{ asset.useful_life_months }} bulan</span></div>
       {% if asset.status == 'disposed' %}<div><span>Dilepas</span><span>{{ asset.disposed_on|date:"d M Y" }}</span></div><div><span>Hasil penjualan</span><span>{{ asset.disposal_amount|rp }}</span></div>{% endif %}
-      <div><span>Dicatat oleh</span><span>{{ asset.created_by.username|default:"—" }}</span></div></div>
+      <div><span>Dicatat oleh</span><span>{{ asset.created_by|person|default:"—" }}</span></div></div>
       {% if asset.notes %}<p class="dp-help">{{ asset.notes }}</p>{% endif %}</div></section>
     {% include "merchant/_journal_card.html" %}
   </aside>

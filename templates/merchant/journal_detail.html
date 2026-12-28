@@ -20,7 +20,7 @@
     <dl class="dp-meta">
       <div><dt>Tanggal</dt><dd>{{ entry.date|date:"d M Y" }}</dd></div>
       <div><dt>Sumber</dt><dd>{{ source_label }}</dd></div>
-      <div><dt>Dicatat oleh</dt><dd>{{ entry.created_by.username|default:"Sistem" }}</dd></div>
+      <div><dt>Dicatat oleh</dt><dd>{{ entry.created_by|person|default:"Sistem" }}</dd></div>
       <div><dt>Waktu dicatat</dt><dd>{{ entry.created_at|date:"d M Y H:i" }}</dd></div>
     </dl>
     <div style="height:18px"></div>

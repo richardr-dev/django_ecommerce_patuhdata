@@ -42,7 +42,7 @@
       <div><dt>Tanggal</dt><dd>{{ txn.date|date:"d M Y" }}</dd></div>
       <div><dt>{% if txn.kind == 'receive' %}Diterima dari{% elif txn.kind == 'spend' %}Dibayar ke{% else %}Ke rekening{% endif %}</dt><dd>{% if txn.kind == 'transfer' %}{{ txn.to_bank_account.name }}{% else %}{{ txn.contact|default:"—" }}{% endif %}</dd></div>
       <div><dt>Referensi</dt><dd>{{ txn.reference|default:"—" }}</dd></div>
-      <div><dt>Dicatat oleh</dt><dd>{{ txn.created_by.username|default:"—" }}</dd></div>
+      <div><dt>Dicatat oleh</dt><dd>{{ txn.created_by|person|default:"—" }}</dd></div>
     </dl>
     {% if txn.description %}<div class="dp-parties" style="grid-template-columns:1fr"><div><h4>Keterangan</h4><p style="color:var(--pd-text)">{{ txn.description }}</p></div></div>{% else %}<div style="height:18px"></div>{% endif %}
     {% if txn.kind != 'transfer' %}

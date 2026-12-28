@@ -30,7 +30,7 @@
             <td class="tabular-nums">{{ d.issued_on|date:"d M Y"|default:"–" }}</td>
             <td class="text-right tabular-nums">{{ d.line_count }}</td>
             <td class="text-right tabular-nums">{{ d.subtotal|rp }}</td>
-            <td class="text-slate-500">{{ d.created_by.get_full_name|default:d.created_by.username|default:"–" }}</td>
+            <td class="text-slate-500">{{ d.created_by|person|default:"–" }}</td>
             <td class="text-right"><a href="{% url 'merchant-invoice-new' %}?{% if d.data.type.0 == "return" %}banyak=1&amp;{% endif %}draft={{ d.pk }}" class="text-xs font-bold text-blue-700 hover:underline">{% if draft and draft.pk == d.pk %}Sedang dibuka{% else %}Buka{% endif %}</a></td>
           </tr>{% endfor %}
         </tbody>

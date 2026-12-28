@@ -2,8 +2,8 @@
 {% block title %}{{ adjustment.number }}{% endblock %}
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-stock-adjustments' %}">Penyesuaian stok</a> / {{ adjustment.number }}</div>
-<div class="pg-head"><div><h1 class="dp-title">{{ adjustment.number }}</h1><p>{{ adjustment.reason_label }} · {{ adjustment.warehouse.name }} · {{ adjustment.adjusted_on|date:"d F Y" }} · dibuat {{ adjustment.created_by.username|default:"—" }} ·
-  {% if adjustment.status == "void" %}<span class="pill pill-draft">Dibatalkan</span>{% if adjustment.voided_by %} oleh {{ adjustment.voided_by.username }}{% endif %}{% else %}<span class="pill pill-paid">Dibukukan</span>{% endif %}</p></div>
+<div class="pg-head"><div><h1 class="dp-title">{{ adjustment.number }}</h1><p>{{ adjustment.reason_label }} · {{ adjustment.warehouse.name }} · {{ adjustment.adjusted_on|date:"d F Y" }} · dibuat {{ adjustment.created_by|person|default:"—" }} ·
+  {% if adjustment.status == "void" %}<span class="pill pill-draft">Dibatalkan</span>{% if adjustment.voided_by %} oleh {{ adjustment.voided_by|person }}{% endif %}{% else %}<span class="pill pill-paid">Dibukukan</span>{% endif %}</p></div>
   {% if can_void %}<div class="dp-actions"><form method="post">{% csrf_token %}<button class="btn btn-danger" name="action" value="void" data-confirm="Batalkan penyesuaian {{ adjustment.number }}? Stok dikembalikan dan jurnalnya dibalik." data-confirm-ok="Batalkan penyesuaian">Batalkan</button></form></div>{% endif %}</div>
 
 <div class="tiles">

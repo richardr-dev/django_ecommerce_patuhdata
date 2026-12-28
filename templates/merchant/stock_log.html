@@ -33,7 +33,7 @@
 <section class="panel"><div class="scroll-x"><table class="tbl sl-table">
   <thead><tr><th>Waktu</th><th>Dokumen</th><th>SKU · barang</th><th>Jenis</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Stok setelah</th><th class="num">Nilai</th></tr></thead>
   <tbody>{% for r in rows %}<tr>
-    <td class="sl-time">{{ r.move.created_at|date:"d M Y" }}<small>{{ r.move.created_at|date:"H:i" }} · {{ r.move.actor.username|default:"sistem"|truncatechars:16 }}</small></td>
+    <td class="sl-time">{{ r.move.created_at|date:"d M Y" }}<small>{{ r.move.created_at|date:"H:i" }} · {{ r.move.actor|person|default:"sistem"|truncatechars:16 }}</small></td>
     <td class="sl-doc">{% if r.url %}<a href="{{ r.url }}">{{ r.document|default:"Buka" }}</a>{% else %}{{ r.document|default:"—" }}{% endif %}{% if r.move.reason_shown %}<small>{{ r.move.reason_shown|truncatechars:70 }}</small>{% endif %}</td>
     <td><b class="sl-sku">{{ r.sku|default:"—" }}</b><small>{{ r.name }}{% if r.warehouse %} · {{ r.warehouse }}{% endif %}</small></td>
     <td><span class="pill {% if r.in %}pill-paid{% elif r.out %}pill-overdue{% else %}pill-draft{% endif %}">{{ r.move.get_kind_display }}</span></td>

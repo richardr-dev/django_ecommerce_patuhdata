@@ -16,5 +16,5 @@
     </tr>{% endfor %}
     </tbody>
   </table></div>
-  <footer class="cr-foot"><span>Dicetak {% now "j F Y H:i" %} oleh {{ request.user.get_full_name|default:request.user.username }}</span><span>Belum diaudit</span></footer>
+  <footer class="cr-foot"><span>Dicetak {% now "j F Y H:i" %} oleh {{ request.user|person }}</span><span>Belum diaudit</span></footer>
 </article>

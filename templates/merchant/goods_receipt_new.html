@@ -9,14 +9,14 @@
     <section class="panel"><header><h2>1. Dari siapa</h2></header><div class="dp-card-body">
       <div class="field-row">
         <div class="field gr-supplier"><label for="gr-supplier">Supplier</label>
-          <input id="gr-supplier" name="supplier_name" maxlength="160" autocomplete="off" required placeholder="Ketik nama supplier (lama atau baru)" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false">
-          <input type="hidden" name="supplier_id" id="gr-supplier-id">
+          <input id="gr-supplier" name="supplier_name" value="{{ request.POST.supplier_name }}" maxlength="160" autocomplete="off" required placeholder="Ketik nama supplier (lama atau baru)" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false">
+          <input type="hidden" name="supplier_id" id="gr-supplier-id" value="{{ request.POST.supplier_id }}">
           <small class="gr-supplier-note" id="gr-supplier-note">Pilih dari daftar, atau ketik nama baru: supplier baru dibuat saat disimpan.</small></div>
       </div>
       <div class="field-row">
-        <label class="field"><span>No. surat jalan</span><input name="number" maxlength="40" placeholder="mis. SJ-2026-001"></label>
-        <label class="field"><span>Tanggal diterima</span><input type="date" name="received_on" value="{{ today }}" required></label>
-        {% if warehouses|length > 1 %}<label class="field"><span>Gudang</span><select name="warehouse">{% for w in warehouses %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
+        <label class="field"><span>No. surat jalan</span><input name="number" value="{{ request.POST.number }}" maxlength="40" placeholder="mis. SJ-2026-001"></label>
+        <label class="field"><span>Tanggal diterima</span><input type="date" name="received_on" value="{{ request.POST.received_on|default:today }}" required></label>
+        {% if warehouses|length > 1 %}<label class="field"><span>Gudang</span><select name="warehouse">{% for w in warehouses %}<option value="{{ w.pk }}"{% if w.pk|stringformat:"s" == request.POST.warehouse %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
       </div>
     </div></section>
     <section class="panel"><header><h2>2. Barang yang diterima</h2><p>Ketik SKU atau nama produk lalu pilih dari daftar (foto, varian, stok). Jumlah dalam unit utuh. Lot dan kedaluwarsa hanya untuk barang yang dilacak lotnya (kosong: nomor lot dibuat otomatis).</p></header>
@@ -26,16 +26,16 @@
         <span id="gr-scan-last" class="sc-scan-last" aria-live="polite">Setiap pindaian menambah 1 pada barang itu, atau membuat barisnya.</span>
       </div>
       <div class="scroll-x"><table class="tbl editor"><thead><tr><th>Barang (SKU)</th><th class="num">Jumlah</th><th class="num">Harga satuan</th><th>Lot</th><th>Kedaluwarsa</th><th class="num">Nilai</th></tr></thead><tbody id="rows">
-        {% for i in "123" %}<tr><td class="gr-item"><input name="sku[]" class="gr-sku" autocomplete="off" placeholder="Ketik SKU atau nama produk" aria-label="Barang baris {{ forloop.counter }}" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false"><small class="gr-picked" data-picked></small></td>
-          <td><input name="qty[]" inputmode="numeric" class="num" aria-label="Jumlah baris {{ forloop.counter }}"></td>
-          <td><input name="unit_cost[]" data-rupiah class="num" aria-label="Harga baris {{ forloop.counter }}"></td>
-          <td><input name="lot[]" maxlength="60" aria-label="Lot baris {{ forloop.counter }}" style="width:110px"></td>
-          <td><input type="date" name="expiry[]" aria-label="Kedaluwarsa baris {{ forloop.counter }}"></td>
+        {% for r in rows %}<tr><td class="gr-item"><input name="sku[]" value="{{ r.sku|default:'' }}" class="gr-sku" autocomplete="off" placeholder="Ketik SKU atau nama produk" aria-label="Barang baris {{ forloop.counter }}" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="pp-menu" aria-expanded="false"><small class="gr-picked" data-picked></small></td>
+          <td><input name="qty[]" value="{{ r.qty|default:'' }}" inputmode="numeric" class="num" aria-label="Jumlah baris {{ forloop.counter }}"></td>
+          <td><input name="unit_cost[]" value="{{ r.unit_cost|default:'' }}" data-rupiah class="num" aria-label="Harga baris {{ forloop.counter }}"></td>
+          <td><input name="lot[]" value="{{ r.lot|default:'' }}" maxlength="60" aria-label="Lot baris {{ forloop.counter }}" style="width:110px"></td>
+          <td><input type="date" name="expiry[]" value="{{ r.expiry|default:'' }}" aria-label="Kedaluwarsa baris {{ forloop.counter }}"></td>
           <td class="num"><span data-line>{{ 0|rp }}</span></td></tr>{% endfor %}
       </tbody></table></div>
       <div class="gr-tools"><button type="button" class="btn" id="gr-add">+ Tambah baris</button><small class="dp-help">Barang bukan dari supplier (stok lama, ditemukan, pindahan gudang)? Pakai <b>Ubah stok</b> atau <b>Pindah</b> di Kelola stok.</small></div>
     </section>
-    <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="2" maxlength="300"></textarea></label>
+    <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="2" maxlength="300">{{ request.POST.notes }}</textarea></label>
   </div>
   <aside class="dp-rail"><div class="bb-summary"><small>Nilai penerimaan</small><strong id="total" style="display:block;font-size:30px">{{ 0|rp }}</strong>
     <p style="margin:8px 0 14px;opacity:.85">Persediaan bertambah dan GRNI (utang belum ditagih) bertambah sebesar ini.</p>
@@ -137,7 +137,7 @@
     input.addEventListener("blur", function () { setTimeout(close, 120); showPicked(tr); });
     tr.addEventListener("input", recalc);
   }
-  body.querySelectorAll("tr").forEach(wireRow);
+  body.querySelectorAll("tr").forEach(wireRow); body.querySelectorAll("tr").forEach(showPicked); recalc();
   document.getElementById("gr-add").addEventListener("click", function () {
     var tr = body.querySelector("tr").cloneNode(true);
     tr.querySelectorAll("input").forEach(function (i) { i.value = ""; });

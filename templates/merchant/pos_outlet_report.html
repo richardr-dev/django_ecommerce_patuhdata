@@ -36,7 +36,7 @@
 
 {% if report.special %}<section class="panel" id="harga-khusus"><header><div><h2>Struk dengan harga khusus</h2><p>Dijual dengan daftar harga pelanggan yang dipilih kasir. {% if t.special_count > report.special|length %}{{ report.special|length }} terbaru dari {{ t.special_count }}.{% endif %}</p></div></header>
 <div class="scroll-x"><table class="tbl"><thead><tr><th>Struk</th><th>Waktu</th><th>Outlet</th><th>Kasir</th><th>Pelanggan</th><th>Daftar harga</th><th class="num">Total</th></tr></thead><tbody>
-{% for s in report.special %}<tr><td><a data-no-soft href="{% url 'merchant-pos-receipt' s.pk %}">{{ s.number }}</a></td><td>{{ s.at|date:"d M Y H.i" }}</td><td>{{ s.outlet }}</td><td>{{ s.cashier }}</td><td>{{ s.customer }}</td><td>{{ s.list }}</td><td class="num">{{ s.total|rp }}</td></tr>{% endfor %}
+{% for s in report.special %}<tr><td><a data-no-soft href="{% url 'merchant-pos-receipt' s.pk %}">{{ s.number }}</a></td><td>{{ s.at|date:"d M Y H.i" }}</td><td>{{ s.outlet }}</td><td>{{ s.cashier|person }}</td><td>{{ s.customer }}</td><td>{{ s.list }}</td><td class="num">{{ s.total|rp }}</td></tr>{% endfor %}
 </tbody></table></div></section>{% endif %}
 
 {% if report.methods %}<section class="panel"><header><div><h2>Cara bayar</h2><p>Jumlahnya sama dengan penjualan sebelum retur.</p></div></header>

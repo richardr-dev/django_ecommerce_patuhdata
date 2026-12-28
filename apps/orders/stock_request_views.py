@@ -7,7 +7,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from apps.accounting import idempotency
-from apps.catalog.models import Warehouse
+from apps.catalog.models import InventoryLevel, VariantStock, Warehouse
 from apps.shops import permissions, sites
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
@@ -42,6 +42,8 @@ def merchant_stock_request_new(request):
     store = _staff_store(request)
     _require_roles(request, store, permissions.roles("stock.request"))
     warehouses = list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id"))
+    own = sites.default_site(request.user, store)
+    source, target = _suggested_route(warehouses, own)
     if request.method == "POST":
         key = request.POST.get("idem", "")
         earlier = idempotency.claim(store, "stock_request", key)
@@ -67,8 +69,37 @@ def merchant_stock_request_new(request):
             audit_log(store, request.user, "stock_request.created", created, to=target.name)
             messages.success(request, f"Permintaan {created.number} diajukan. Admin atau manajer menyetujui, lalu gudang mengirim.")
             return redirect("merchant-stock-request", request_id=created.pk)
+    typed = [{"sku": sku.strip(), "qty": "".join(c for c in qty if c.isdigit())} for sku, qty in zip(
+        request.POST.getlist("sku[]"), request.POST.getlist("qty[]"), strict=False) if sku.strip()]   # a refusal keeps what was typed
     return render(request, "merchant/stock_request_new.html", _merchant_context(request, store, warehouses=warehouses,
-        idem_key=idempotency.new_key()))
+        source_id=source.pk if source else None, target_id=target.pk if target else None, items=_items(store), typed=typed[::-1],
+        notes=request.POST.get("notes", ""), idem_key=idempotency.new_key()))
+
+
+def _suggested_route(warehouses, own=None):
+    """Who sends to whom to start with (``own`` = the id of a limited person's location): a warehouse to the
+    person's own location, else to the first outlet; never to itself."""
+    outlets = [w for w in warehouses if w.is_outlet]
+    target = next((w for w in warehouses if w.pk == own), None)
+    if target is None:
+        target = next((w for w in outlets if w != warehouses[0]), None) or (warehouses[-1] if warehouses else None)
+    source = next((w for w in warehouses if not w.is_outlet and w != target), None) or next(
+        (w for w in warehouses if w != target), None)
+    return source, target
+
+
+def _items(store):
+    """What can be asked for (one row per sold item) with the units on the shelf of every warehouse, for the search box."""
+    from apps.accounting.views_receipts import _receipt_catalog
+    shelf = {}
+    for sku, warehouse, units in VariantStock.objects.filter(variant__product__store=store).values_list(
+            "variant__sku", "warehouse_id", "on_hand"):
+        shelf.setdefault(sku, {})[warehouse] = units
+    for sku, warehouse, units in InventoryLevel.objects.filter(product__store=store).exclude(
+            product__variants__is_active=True).values_list("product__sku", "warehouse_id", "on_hand"):
+        shelf.setdefault(sku, {})[warehouse] = units
+    return [{"sku": row["sku"], "name": row["name"], "var": row["var"], "codes": row["codes"], "at": shelf.get(row["sku"], {})}
+        for row in _receipt_catalog(store)]
 
 
 @login_required(login_url=LOGIN)

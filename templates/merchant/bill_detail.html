@@ -68,7 +68,7 @@
       <div><dt>Tanggal tagihan</dt><dd>{{ bill.bill_date|date:"d M Y" }}</dd></div>
       <div><dt>Jatuh tempo</dt><dd>{{ bill.due_date|date:"d M Y"|default:"—" }}</dd></div>
       <div><dt>Kategori</dt><dd>{{ bill.get_category_display }}</dd></div>
-      <div><dt>Dicatat oleh</dt><dd>{{ bill.created_by.username|default:"—" }}</dd></div>
+      <div><dt>Dicatat oleh</dt><dd>{{ bill.created_by|person|default:"—" }}</dd></div>
     </dl>
 
     <div class="dp-parties">

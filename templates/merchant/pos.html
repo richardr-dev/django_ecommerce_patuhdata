@@ -8,7 +8,7 @@
   <dl class="pos-facts">
     <div><dt>Isi laci menurut buku</dt><dd>{{ row.balance|rp }}</dd></div>
     {% if row.shift %}<div><dt>Penjualan shift ini</dt><dd>{{ row.summary.total|rp }} <small>· {{ row.summary.count }} struk</small></dd></div>
-    <div><dt>Dibuka</dt><dd>{{ row.shift.opened_at|date:"d M H.i" }} <small>· {{ row.shift.opened_by.get_full_name|default:row.shift.opened_by.username }}</small></dd></div>{% endif %}
+    <div><dt>Dibuka</dt><dd>{{ row.shift.opened_at|date:"d M H.i" }} <small>· {{ row.shift.opened_by|person }}</small></dd></div>{% endif %}
   </dl>
   <footer>{% if row.shift %}{% if can_sell %}<a class="btn-primary" data-no-soft {% if pos_base %}target="_blank" rel="noopener" {% endif %}href="{{ pos_base }}{% url 'merchant-pos-sell' row.register.pk %}">{% icon "cash" %} Masuk kasir</a>{% endif %}
     <a class="btn" href="{% url 'merchant-pos-shift' row.shift.pk %}">Laporan &amp; tutup shift</a>
@@ -36,11 +36,11 @@
   {% if cashier_invite %}<div class="notice ok" style="margin:0 22px 14px"><span style="flex:1"><b>Kirim link ke {{ cashier_invite.name }} ({{ cashier_invite.outlet }}).</b> Link sekali pakai untuk membuat kata sandi, lalu ia masuk di {{ kasir_url }} dengan {{ cashier_invite.contact }}.
     <span style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input class="control" value="{{ cashier_invite.link }}" readonly aria-label="Link undangan" style="flex:1;min-width:240px">
     <button type="button" class="btn" data-copy="{{ cashier_invite.link }}">Salin link</button>{% if not cashier_invite.email %}<a class="btn" target="_blank" rel="noopener" href="https://wa.me/62{{ cashier_invite.contact|slice:'1:' }}?text={{ 'Anda diundang menjadi kasir '|urlencode }}{{ merchant_store.name|urlencode }}{{ ' ('|urlencode }}{{ cashier_invite.outlet|urlencode }}{{ '). Buat kata sandi lewat link ini: '|urlencode }}{{ cashier_invite.link|urlencode }}">Kirim via WhatsApp</a>{% endif %}</span></span></div>{% endif %}
-  {% if loose_cashiers %}<div class="notice" style="margin:0 22px 14px"><span><b>{{ loose_cashiers|length }} kasir belum punya outlet</b> ({% for m in loose_cashiers %}{{ m.user.get_full_name|default:m.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}): mereka bisa membuka register semua outlet. Atur outletnya di bawah atau di Staf &amp; akses.</span></div>{% endif %}
+  {% if loose_cashiers %}<div class="notice" style="margin:0 22px 14px"><span><b>{{ loose_cashiers|length }} kasir belum punya outlet</b> ({% for m in loose_cashiers %}{{ m.user|person }}{% if not forloop.last %}, {% endif %}{% endfor %}): mereka bisa membuka register semua outlet. Atur outletnya di bawah atau di Staf &amp; akses.</span></div>{% endif %}
   {% if cashier_rows %}<div class="pos-outlets">{% for row in cashier_rows %}<div class="nested pos-outlet">
     <div class="pos-outlet-head"><div><b>{{ row.outlet.name }}</b><small>{% if row.registers %}{% for r in row.registers %}{{ r.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}belum ada register{% endif %}</small></div>
       <button type="button" class="btn" data-open="cashier-new-{{ row.outlet.pk }}">+ Kasir</button></div>
-    {% if row.cashiers %}<ul class="pos-cashiers">{% for m in row.cashiers %}<li><span><b>{{ m.user.get_full_name|default:m.user.username }}</b><small>{{ m.user.username }}{% if not m.user.has_usable_password %} · belum membuat kata sandi{% endif %}</small></span>
+    {% if row.cashiers %}<ul class="pos-cashiers">{% for m in row.cashiers %}<li><span><b>{{ m.user|person }}</b><small>{{ m.user|person }}{% if not m.user.has_usable_password %} · belum membuat kata sandi{% endif %}</small></span>
       {% if cashier_rows|length > 1 %}<button type="button" class="btn" data-open="cashier-move-{{ m.pk }}">Pindah</button>{% endif %}</li>{% endfor %}</ul>
     {% else %}<p class="pos-muted" style="margin:8px 0 0">Belum ada kasir. Pemilik dan manajer tetap bisa membuka register ini.</p>{% endif %}
   </div>{% endfor %}</div>
@@ -59,7 +59,7 @@
 </dialog>
 {% for m in row.cashiers %}{% if cashier_rows|length > 1 %}<dialog id="cashier-move-{{ m.pk }}" class="pd-dialog" style="max-width:420px">
   <form method="post" action="{% url 'merchant-staff-update' m.pk %}">{% csrf_token %}<input type="hidden" name="action" value="outlet"><input type="hidden" name="next" value="pos">
-    <header><h2>Pindah outlet · {{ m.user.get_full_name|default:m.user.username }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <header><h2>Pindah outlet · {{ m.user|person }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
     <div style="display:grid;gap:8px">{% for other in cashier_rows %}<label style="display:flex;gap:8px;align-items:center"><input type="radio" name="outlet" value="{{ other.outlet.pk }}" required {% if other.outlet.pk == m.outlet_id %}checked{% endif %}> {{ other.outlet.name }}</label>{% endfor %}</div>
     <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan</button></footer>
   </form>
@@ -67,7 +67,7 @@
 
 <section class="panel"><header class="panel-head"><h2>Shift terakhir</h2></header>
 {% if shifts %}<table class="tbl"><thead><tr><th>Ditutup</th><th>Outlet · register</th><th>Kasir</th><th class="num">Menurut buku</th><th class="num">Dihitung</th><th class="num">Selisih</th><th class="num">Disetor</th></tr></thead><tbody>
-{% for shift in shifts %}<tr><td><a class="rowlink" href="{% url 'merchant-pos-shift' shift.pk %}"><b>{{ shift.closed_at|date:"d M Y H.i" }}</b></a></td><td>{{ shift.register.outlet.name }} · {{ shift.register.code }}</td><td>{{ shift.closed_by.get_full_name|default:shift.closed_by.username }}</td>
+{% for shift in shifts %}<tr><td><a class="rowlink" href="{% url 'merchant-pos-shift' shift.pk %}"><b>{{ shift.closed_at|date:"d M Y H.i" }}</b></a></td><td>{{ shift.register.outlet.name }} · {{ shift.register.code }}</td><td>{{ shift.closed_by|person }}</td>
 <td class="num">{{ shift.expected_cash|rp }}</td><td class="num">{{ shift.counted_cash|rp }}</td><td class="num">{% if shift.variance %}<span class="pill {% if shift.variance < 0 %}pill-overdue{% else %}pill-warn{% endif %}">{{ shift.variance|signed_rp }}</span>{% else %}—{% endif %}</td><td class="num">{{ shift.deposited|rp }}</td></tr>{% endfor %}
 </tbody></table>{% else %}<div class="empty-box"><b>Belum ada shift yang ditutup.</b> <span>Laporan tiap shift muncul di sini setelah ditutup.</span></div>{% endif %}</section>
 

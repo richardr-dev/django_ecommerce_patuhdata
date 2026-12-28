@@ -25,7 +25,7 @@
     <td>{{ s.result.supplier_name|default:"-" }}</td><td>{{ s.result.number|default:"-" }}</td>
     <td class="num">{% if s.result.total %}{{ s.result.total|rp }}{% else %}-{% endif %}</td>
     <td>{% if s.status == "billed" %}<span class="pill pill-paid">Sudah jadi tagihan</span>{% elif s.status == "failed" %}<span class="pill pill-void">Gagal dibaca</span>{% else %}<span class="pill pill-open">Perlu diperiksa</span>{% endif %}</td>
-    <td>{{ s.created_at|date:"d M Y H:i" }}{% if s.created_by %}<small>{{ s.created_by.get_full_name|default:s.created_by.username }}</small>{% endif %}</td></tr>
+    <td>{{ s.created_at|date:"d M Y H:i" }}{% if s.created_by %}<small>{{ s.created_by|person }}</small>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="!py-10 text-center text-slate-400">Belum ada dokumen yang dibaca.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>

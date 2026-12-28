@@ -96,3 +96,9 @@ def amt(value):
 def currency_name():
     """"Rupiah" for the heading line "(Dinyatakan dalam Rupiah)"."""
     return currency.current().label.split(" (")[0]
+
+
+@register.filter
+def person(user):
+    """The name a colleague knows, not the address they sign in with; the sign-in name only when no name is filled in."""
+    return "" if not user else (user.get_full_name() or user.username)

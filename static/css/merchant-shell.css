@@ -3124,3 +3124,15 @@ summary.btn { list-style: none; } summary.btn::-webkit-details-marker { display:
   .dp-items { font-size: 12.5px; } .dp-items :is(th, td) { padding-left: 5px; padding-right: 5px; } .dp-items th { font-size: 11.5px; } .dp-items .num { letter-spacing: -.01em; }
   .dp-items [data-col="foto"] + :is(th, td) { padding-left: 20px; }
 }
+/* Small tables fit a phone instead of scrolling; asking for stock is one search box and a list (2026-12-28) */
+@media (max-width: 760px) { .tbl.tbl-fit { min-width: 0; } }
+.dp-card-body > .field-row + :is(.btn, .btn-primary) { margin-top: 14px; }
+.sr-same { margin: 10px 0 0; color: var(--ds-bad); font-size: 13px; font-weight: 600; } .sr-total { display: block; font-size: 28px; font-weight: 700; color: var(--ds-ink); }
+.pd-main .panel:has(.sr-find) { overflow: visible; } .sr-find { position: relative; background: none; } .sr-find > .sc-scan-last { flex-basis: 100%; }
+.sr-menu { position: absolute; z-index: 30; left: 18px; right: 18px; top: 58px; max-height: 320px; overflow-y: auto; padding: 6px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px var(--ds-line), 0 16px 32px -12px rgba(1, 36, 65, .3); }
+.sr-menu > div { padding: 9px 12px; border-radius: 8px; cursor: pointer; } .sr-menu > div:is(:hover, .on) { background: #eaf7fe; } .sr-menu b, .sr-lines b { display: block; font-size: 14px; font-weight: 600; color: var(--ds-ink); } .sr-menu small, .sr-lines small { font-size: 12.5px; color: var(--ds-muted); }
+.sr-lines { list-style: none; margin: 0; padding: 0 18px; } .sr-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 84px auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid #eaf0f5; } .sr-lines li:last-child { border: 0; }
+.sr-lines input.num { width: 84px; height: 42px; padding: 0 12px; border: 1px solid #9fbfd6; border-radius: 10px; text-align: right; font: inherit; font-weight: 600; } .sr-lines small.is-over { color: var(--ds-bad); font-weight: 600; }
+.sr-del { padding: 8px 4px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ds-muted); cursor: pointer; } .sr-del:hover { color: var(--ds-bad); } .sr-none { margin: 0; padding: 22px 18px; color: var(--ds-muted); font-size: 13.5px; }
+@media (max-width: 640px) { .sr-menu { top: 96px; } }
+.shift-diff { margin: -4px 0 12px; font-size: 13.5px; font-weight: 600; color: var(--ds-ink); } .shift-diff.is-off { color: var(--ds-bad); }

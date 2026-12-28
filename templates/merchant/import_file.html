@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons %}
+{% extends "merchant/base.html" %}{% load books icons %}
 {% block title %}{{ kept.name }}{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-import-files' %}">File impor</a></span><h1>{{ kept.name }}</h1>
@@ -8,7 +8,7 @@
 <div class="tiles">
   <div class="tile accent"><small>Pesanan</small><strong>{{ kept.order_count }}</strong><span>nomor pesanan berbeda</span></div>
   <div class="tile"><small>Baris</small><strong>{{ kept.row_count }}</strong><span>baris yang dibaca</span></div>
-  <div class="tile"><small>Diunggah</small><strong>{{ kept.uploads }} kali</strong><span>pertama {{ kept.uploaded_at|date:"d M Y H:i" }}{% if kept.uploaded_by %} oleh {{ kept.uploaded_by.get_full_name|default:kept.uploaded_by.username }}{% endif %}</span></div>
+  <div class="tile"><small>Diunggah</small><strong>{{ kept.uploads }} kali</strong><span>pertama {{ kept.uploaded_at|date:"d M Y H:i" }}{% if kept.uploaded_by %} oleh {{ kept.uploaded_by|person }}{% endif %}</span></div>
 </div>
 <section class="panel"><header><h2>Baris di file</h2></header>
   <form method="get" class="toolbar" style="padding:16px 20px 0"><label class="sr-only" for="if-q">Nomor pesanan</label>

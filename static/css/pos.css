@@ -24,10 +24,10 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;flex:none}
 .pos-cats button{border:var(--line);background:var(--surface);border-radius:999px;padding:8px 16px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
 .pos-cats button[aria-selected=true]{background:var(--primary);border-color:var(--primary);color:#fff}
-.pos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow-y:auto;align-content:start;padding:2px 2px 16px}
+.pos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow-y:auto;grid-auto-rows:max-content;align-content:start;padding:2px 2px 16px}
 .pos-item{display:flex;flex-direction:column;gap:6px;text-align:left;min-height:104px;padding:14px;border-radius:20px;border:var(--line);background:var(--surface);box-shadow:var(--shadow);cursor:pointer;transition:transform .08s}
 .pos-item:hover{border-color:var(--ice)}.pos-item:active{transform:scale(.97)}
-.pos-item b{font-size:14px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pos-item > *{flex:none}.pos-item b{font-size:14px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pos-item .price{margin-top:auto;font-weight:700;color:var(--primary)}
 .pos-item .pos-size{font-style:normal;font-size:13px;font-weight:700;color:var(--ink,#012441);background:#eaf7fe;border-radius:8px;padding:2px 8px;align-self:flex-start}
 .pos-item small{color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between;gap:6px}
@@ -93,7 +93,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 
 @media (max-width:900px){
   body{overflow:auto;height:auto}.pos-main{grid-template-columns:1fr;padding:12px}.pos-grid{overflow:visible;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
-  .pos-cart{position:sticky;bottom:0;max-height:62vh}.pos-shift{display:none}.pos-top{flex-wrap:wrap}.pos-search{order:5;flex-basis:100%}
+  .pos-cart{position:sticky;bottom:0;max-height:62vh}.pos-cart.is-empty{display:none}.pos-shift{display:none}.pos-top{flex-wrap:wrap}.pos-search{order:5;flex-basis:100%}
 }
 /* the success drawings move as in the back office (merchant-shell.css) */
 .a-stamp { transform-box: fill-box; transform-origin: center; animation: art-stamp .42s .18s cubic-bezier(.2, 1.5, .4, 1) both; }

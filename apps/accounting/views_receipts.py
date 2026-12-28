@@ -2,6 +2,7 @@
 import datetime
 import uuid as _uuid
 from decimal import Decimal, InvalidOperation
+from itertools import zip_longest
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -90,9 +91,17 @@ def merchant_goods_receipt_new(request):
             return redirect("merchant-goods-receipt", receipt_id=receipt.pk)
     return render(request, "merchant/goods_receipt_new.html", _merchant_context(request, store, suppliers=suppliers,
         warehouses=sites.warehouses(request.user, store), today=timezone.localdate().isoformat(),
-        idem_key=idempotency.new_key(), receipt_catalog=_receipt_catalog(store),
+        idem_key=idempotency.new_key(), receipt_catalog=_receipt_catalog(store), rows=_typed_rows(request.POST),
         supplier_list=[{"id": str(s.pk), "name": s.name, "phone": getattr(s, "phone", "") or "",
             "code": getattr(s, "code", "") or ""} for s in suppliers.order_by("name")[:3000]]))
+
+
+def _typed_rows(data):
+    """The lines as typed, so a refused receipt does not have to be typed again; at least three rows to start with."""
+    names = ("sku", "qty", "unit_cost", "lot", "expiry")
+    columns = [data.getlist(f"{name}[]") for name in names]
+    rows = [dict(zip(names, values, strict=True)) for values in zip_longest(*columns, fillvalue="") if values[0].strip()]
+    return rows + [{}] * (3 - len(rows))
 
 
 def _receipt_catalog(store):

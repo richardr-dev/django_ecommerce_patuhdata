@@ -115,3 +115,35 @@ class StockRequestTests(Base):
         self.client.post(reverse("merchant-stock-request", args=[self.req.pk]), {"action": "approve"})
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, StockRequest.APPROVED)
+
+    def test_the_form_starts_with_two_different_warehouses_and_shows_both_shelves(self):
+        self.client.force_login(self.clerk)
+        page = self.client.get(reverse("merchant-stock-request-new"))
+        self.assertEqual((page.context["source_id"], page.context["target_id"]), (self.main.pk, self.outlet.pk))
+        cable = next(row for row in page.context["items"] if row["sku"] == "KBL")
+        self.assertEqual(cable["at"], {self.main.pk: 100})
+        Warehouse.objects.filter(pk=self.main.pk).update(is_outlet=True)          # a shop that sells from its main warehouse
+        page = self.client.get(reverse("merchant-stock-request-new"))
+        self.assertNotEqual(page.context["source_id"], page.context["target_id"])
+
+    def test_a_refused_request_keeps_what_was_typed(self):
+        self.client.force_login(self.clerk)
+        page = self.client.post(reverse("merchant-stock-request-new"), {"from_warehouse": self.main.pk, "to_warehouse": self.outlet.pk,
+            "sku[]": ["LMP", "NOPE"], "qty[]": ["4", "2"], "notes": "untuk Sabtu", "idem": "sr2"})
+        self.assertEqual(StockRequest.objects.count(), 1)
+        self.assertCountEqual(page.context["typed"], [{"sku": "LMP", "qty": "4"}, {"sku": "NOPE", "qty": "2"}])
+        self.assertContains(page, "untuk Sabtu")
+
+    def test_one_warehouse_says_what_to_do(self):
+        self.req.delete()
+        self.outlet.delete()
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("merchant-stock-request-new")), "Baru ada satu gudang")
+
+    def test_a_refused_goods_receipt_keeps_what_was_typed(self):
+        self.client.force_login(self.owner)
+        page = self.client.post(reverse("merchant-goods-receipt-new"), {"supplier_name": "PT Kabel", "number": "SJ-77", "idem": "gr9",
+            "sku[]": ["KBL", "NOPE"], "qty[]": ["4", "2"], "unit_cost[]": ["60.000", "1"]})
+        self.assertEqual([r.get("sku") for r in page.context["rows"]], ["KBL", "NOPE", None])
+        for typed in ('value="PT Kabel"', 'value="SJ-77"', 'value="60.000"'):
+            self.assertContains(page, typed)

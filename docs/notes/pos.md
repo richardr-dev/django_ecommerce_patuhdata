@@ -132,3 +132,12 @@ Detailed notes: outlets, registers, shifts, receipts, offline selling, cashier h
 - **Harga grosir at the cashier** (2026-12-27; rule in `sales.md`): `catalog()` sends each item's product id (`pid`) and
   `tiers`; `quantityPrices()` in `pos.js` shows "harga grosir" on the line and `_clean_cart` prices again on the
   server. An exchange keeps the price on the original receipt.
+
+## Retailer day on a tablet and a phone (2026-12-28)
+
+Walked in the browser on the demo company: ask stock, approve, send, receive, sell by scan, close the shift, count. What it changed:
+
+- A product card keeps its full height (`grid-auto-rows:max-content`): on a tablet the name was squeezed away and only the size was left.
+- An empty cart is hidden on a phone (`.pos-cart.is-empty`).
+- Closing a shift shows the difference while the count is typed and again in the confirmation: closing cannot be undone.
+- Not tried yet: a real scanner, label printer, receipt printer and tablet.

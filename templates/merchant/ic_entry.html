@@ -4,10 +4,10 @@
 <div class="dp-crumb"><a href="{% url 'merchant-ic-entries' %}">Transaksi antar perusahaan</a> / {{ entry.number }}</div>
 <div class="pg-head"><div><h1 class="dp-title">{{ entry.from_store.name }} → {{ entry.to_store.name }}</h1><p>{{ entry.get_kind_display }} · {{ entry.entry_date|date:"d F Y" }} · {{ entry.number }}{% if entry.voided_at %} <span class="pill pill-void">Dibatalkan</span>{% endif %}</p></div>
   <div class="dp-actions">{% if may_void and not entry.voided_at %}<button type="button" class="btn" data-open="void-dialog">Batalkan</button>{% endif %}</div></div>
-{% if entry.voided_at %}<div class="notice">{% icon "alert" %}<span>Dibatalkan {{ entry.voided_at|date:"d M Y H:i" }}{% if entry.voided_by %} oleh {{ entry.voided_by.get_full_name|default:entry.voided_by.username }}{% endif %}: {{ entry.void_reason }}</span></div>{% endif %}
+{% if entry.voided_at %}<div class="notice">{% icon "alert" %}<span>Dibatalkan {{ entry.voided_at|date:"d M Y H:i" }}{% if entry.voided_by %} oleh {{ entry.voided_by|person }}{% endif %}: {{ entry.void_reason }}</span></div>{% endif %}
 <div class="dp-grid"><div class="space-y-5">
   <section class="panel"><header><h2>Keterangan</h2></header><div class="dp-card-body"><p style="margin:0">{{ entry.description }}</p>
-    <p class="dp-help">Dicatat {{ entry.created_at|date:"d M Y H:i" }}{% if entry.created_by %} oleh {{ entry.created_by.get_full_name|default:entry.created_by.username }}{% endif %}. Jurnal di bawah adalah sisi {{ merchant_store.name }}; sisi {{ other.name }} ada di pembukuan perusahaan itu.</p></div></section>
+    <p class="dp-help">Dicatat {{ entry.created_at|date:"d M Y H:i" }}{% if entry.created_by %} oleh {{ entry.created_by|person }}{% endif %}. Jurnal di bawah adalah sisi {{ merchant_store.name }}; sisi {{ other.name }} ada di pembukuan perusahaan itu.</p></div></section>
   {% include "merchant/_journal_card.html" %}
 </div><aside class="dp-rail"><div class="bb-summary"><small>Jumlah</small><strong style="display:block;font-size:30px">{{ entry.amount|rp }}</strong></div></aside></div>
 {% if may_void and not entry.voided_at %}<dialog id="void-dialog" class="pd-dialog" aria-labelledby="void-head"><form method="post">{% csrf_token %}

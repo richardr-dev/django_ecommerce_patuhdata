@@ -22,7 +22,7 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
 <main class="pd-main">
 {% if messages %}{% include "merchant/_messages.html" %}{% endif %}
 <div class="pg-head"><div><span class="pg-kicker">Kasir (POS) › {{ register.outlet.name }}</span><h1>Shift {{ register.name }}</h1>
-  <p>Dibuka {{ shift.opened_at|date:"d M Y H.i" }} oleh {{ shift.opened_by.get_full_name|default:shift.opened_by.username }}{% if not shift.is_open %} · ditutup {{ shift.closed_at|date:"d M Y H.i" }} oleh {{ shift.closed_by.get_full_name|default:shift.closed_by.username }}{% endif %}</p></div>
+  <p>Dibuka {{ shift.opened_at|date:"d M Y H.i" }} oleh {{ shift.opened_by|person }}{% if not shift.is_open %} · ditutup {{ shift.closed_at|date:"d M Y H.i" }} oleh {{ shift.closed_by|person }}{% endif %}</p></div>
   <div class="dp-actions">{% if shift.is_open %}<a class="btn" href="{% url 'merchant-pos-sell' register.pk %}">{% icon "cash" %} Masuk kasir</a>{% endif %}<button type="button" class="btn" onclick="window.print()">{% icon "printer" %} Cetak laporan</button></div></div>
 {% if shift.is_open %}<div class="notice" id="offline-waiting" hidden>{% icon "alert" %}<span><b></b> struk offline di perangkat ini belum terkirim, jadi belum dihitung di bawah. <a href="{% url 'merchant-pos-sell' register.pk %}">Masuk kasir untuk mengirimnya</a> sebelum menutup shift.</span></div>
 <script>(function () { try { var n = (JSON.parse(localStorage.getItem("pd-pos-queue:{{ register.pk }}")) || []).length, box = document.getElementById("offline-waiting"); if (n) { box.querySelector("b").textContent = n; box.hidden = false; } } catch (e) {} })();</script>{% endif %}
@@ -35,7 +35,7 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
 {% if shift.variance_pending_approval %}{% if shift.variance_request.status == "rejected" %}<div class="notice">Selisih kas {{ shift.variance|signed_rp }} ditolak ({{ shift.variance_request.decision_note }}) dan belum dicatat ke buku besar. Perbaiki dengan jurnal manual bila perlu.</div>{% else %}<div class="notice">Selisih kas {{ shift.variance|signed_rp }} menunggu persetujuan manajer/keuangan lain sebelum dicatat ke buku besar. Lihat halaman <a href="{{ books_base }}{% url 'merchant-approvals' %}">Persetujuan</a>.</div>{% endif %}{% endif %}
 <div class="shift-grid">
 <section class="panel"><header class="panel-head"><h2>Cara bayar</h2></header>
-  <table class="tbl"><thead><tr><th>Cara bayar</th><th class="num">Transaksi</th><th class="num">Jumlah</th></tr></thead><tbody>
+  <table class="tbl tbl-fit"><thead><tr><th>Cara bayar</th><th class="num">Transaksi</th><th class="num">Jumlah</th></tr></thead><tbody>
   {% for tender in summary.tenders %}<tr><td>{{ tender.label }}</td><td class="num">{{ tender.count }}</td><td class="num">{{ tender.amount|rp }}</td></tr>{% endfor %}
   </tbody></table>
   <p class="shift-note">Tunai masuk ke akun {{ register.cash_account.name }}. Kartu dan QRIS menunggu di Piutang EDC / QRIS (1210) sampai bank mencairkannya.</p>
@@ -55,13 +55,25 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
 </section>
 <section class="panel"><header class="panel-head"><h2>Tutup shift</h2></header>
   <form method="post" data-confirm="Tutup shift ini? Selisih kas akan dicatat dan shift tidak bisa dibuka lagi." data-confirm-ok="Tutup shift" data-confirm-tone="neutral">{% csrf_token %}
-    <label class="field"><span>Uang tunai di laci (hasil hitung)</span><input name="counted_cash" data-rupiah inputmode="numeric" required></label>
+    <label class="field"><span>Uang tunai di laci (hasil hitung)</span><input name="counted_cash" id="shift-counted" data-expected="{{ summary.expected_cash|stringformat:".0f" }}" data-rupiah inputmode="numeric" required></label>
+    <p class="shift-diff" id="shift-diff" role="status" hidden></p>
     <label class="field"><span>Modal ditinggal untuk besok</span><input name="keep_float" data-rupiah inputmode="numeric" value="{{ shift.opening_float|floatformat:'0' }}"></label>
     <label class="field"><span>Setor sisanya ke</span><select name="deposit_to"><option value="">— tidak disetor, tetap di laci —</option>{% for account in accounts %}<option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}</select></label>
     <label class="field"><span>Catatan</span><input name="note" maxlength="300" placeholder="mis. kembalian kurang Rp2.000"></label>
     <p class="shift-note">Menurut buku laci berisi <b>{{ summary.expected_cash|rp }}</b>. Kekurangan dicatat ke Selisih kas kasir (6980), kelebihan ke Lebih kas kasir (7250).</p>
     <button class="btn-primary">Tutup shift</button>
   </form>
+  <script>
+  (function () {   // the difference before closing: a mistyped count is seen while it can still be changed
+    var box = document.getElementById("shift-counted"), out = document.getElementById("shift-diff"), form = box.form, ask = form.dataset.confirm;
+    box.addEventListener("input", function () {
+      var typed = box.value.replace(/[^0-9]/g, ""), diff = Number(typed) - Number(box.dataset.expected);
+      out.hidden = !typed; out.classList.toggle("is-off", diff !== 0);
+      out.textContent = diff === 0 ? "Cocok dengan buku." : (diff < 0 ? "Kurang " : "Lebih ") + pdMoney(Math.abs(diff)) + " dari buku. Hitung ulang bila tidak yakin.";
+      form.dataset.confirm = typed && diff ? (diff < 0 ? "Uang di laci kurang " : "Uang di laci lebih ") + pdMoney(Math.abs(diff)) + ". " + ask : ask;
+    });
+  })();
+  </script>
 </section>{% elif not shift.is_open %}<section class="panel"><header class="panel-head"><h2>Penutupan</h2></header>
   <dl class="shift-facts"><div><dt>Menurut buku</dt><dd>{{ shift.expected_cash|rp }}</dd></div><div><dt>Dihitung</dt><dd>{{ shift.counted_cash|rp }}</dd></div>
   <div><dt>Selisih</dt><dd>{{ shift.variance|signed_rp }}</dd></div><div><dt>Disetor ke bank</dt><dd>{{ shift.deposited|rp }}</dd></div>{% if shift.note %}<div><dt>Catatan</dt><dd>{{ shift.note }}</dd></div>{% endif %}</dl>
@@ -69,7 +81,7 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
 </div>
 <section class="panel"><header class="panel-head"><h2>Struk shift ini</h2></header>
 {% if sales %}<table class="tbl"><thead><tr><th>Struk</th><th>Jam</th><th>Kasir</th><th>Invoice</th><th>Cara bayar</th><th class="num">Total</th><th data-no-row></th></tr></thead><tbody>
-{% for sale in sales %}<tr><td><a class="rowlink" target="_blank" rel="noopener" href="{% url 'merchant-pos-receipt' sale.pk %}"><b>{{ sale.number }}</b></a>{% if sale.status == 'void' %} <span class="pill pill-void">batal</span>{% endif %}{% if sale.exchanged_from_id %} <span class="pill pill-info">tukar</span>{% endif %}</td><td>{{ sale.sold_at|date:"H.i" }}</td><td>{{ sale.cashier.get_full_name|default:sale.cashier.username }}</td><td>{{ sale.invoice.number }}</td>
+{% for sale in sales %}<tr><td><a class="rowlink" target="_blank" rel="noopener" href="{% url 'merchant-pos-receipt' sale.pk %}"><b>{{ sale.number }}</b></a>{% if sale.status == 'void' %} <span class="pill pill-void">batal</span>{% endif %}{% if sale.exchanged_from_id %} <span class="pill pill-info">tukar</span>{% endif %}</td><td>{{ sale.sold_at|date:"H.i" }}</td><td>{{ sale.cashier|person }}</td><td>{{ sale.invoice.number }}</td>
 <td>{% for tender in sale.tenders.all %}{{ tender.get_method_display }}{% if not forloop.last %}, {% endif %}{% endfor %}</td><td class="num">{{ sale.total|rp }}</td>
 <td data-no-row>{% if sale.status == 'paid' %}{% if shift.is_open %}{% if can_refund or sale.cashier_id == request.user.id and can_void %}<form method="post" action="{% url 'merchant-pos-void' sale.pk %}" data-confirm="Batalkan struk {{ sale.number }}? Stok kembali ke rak dan invoicenya dibalik." data-confirm-ok="Batalkan struk" style="display:inline">{% csrf_token %}<input type="hidden" name="reason" value=""><button class="btn" style="padding:4px 10px;font-size:12px">Batal</button></form>{% endif %}{% endif %}
 {% if can_refund %}<a class="btn" style="padding:4px 10px;font-size:12px" href="{% url 'merchant-pos-exchange' sale.pk %}">Tukar</a> <a class="btn" style="padding:4px 10px;font-size:12px" href="{% url 'merchant-pos-refund' sale.pk %}">Retur</a>{% endif %}{% endif %}</td></tr>{% endfor %}

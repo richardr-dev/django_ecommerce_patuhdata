@@ -247,7 +247,7 @@
         <li class="{% if note.status == 'void' %}{% else %}ok{% endif %}"><strong><span><a href="{% url 'merchant-credit-note-detail' note.id %}" style="color:inherit">Nota kredit {{ note.number }}</a>{% if note.status == 'void' %} <span class="tag" style="background:#f2f4f7;color:#667085;padding:0 6px;border-radius:4px;font-size:10.5px">batal</span>{% endif %}</span><span>−{{ note.total|rp }}</span></strong>
           <small>{{ note.issued_on|date:"d M Y" }} · {{ note.get_reason_display }}</small></li>
         {% endfor %}
-        {% if invoice.status == 'void' %}<li><strong>Invoice dibatalkan</strong><small>{% if invoice.voided_at %}{{ invoice.voided_at|date:"d M Y H:i" }}{% if invoice.voided_by %} · {{ invoice.voided_by.get_full_name|default:invoice.voided_by.username }}{% endif %} · {% endif %}Pembukuannya dibalik.</small>{% if invoice.void_reason %}<small>Alasan: {{ invoice.void_reason }}</small>{% endif %}</li>{% endif %}
+        {% if invoice.status == 'void' %}<li><strong>Invoice dibatalkan</strong><small>{% if invoice.voided_at %}{{ invoice.voided_at|date:"d M Y H:i" }}{% if invoice.voided_by %} · {{ invoice.voided_by|person }}{% endif %} · {% endif %}Pembukuannya dibalik.</small>{% if invoice.void_reason %}<small>Alasan: {{ invoice.void_reason }}</small>{% endif %}</li>{% endif %}
       </ul>
     </section>
 

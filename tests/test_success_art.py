@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from xml.etree import ElementTree
 
+from django.contrib.auth.models import User
 from django.contrib.messages import constants
 from django.contrib.messages.storage.base import Message
 from django.template import Context, Template
@@ -133,3 +134,20 @@ class StatusMarkTests(SimpleTestCase):
         """`.mark` is the round initial in a document header; a status mark on that class hid it (found 2026-12-28)."""
         self.assertIn('class="st-mark st-mark-paid"', Template('{% load icons %}{% mark "paid" %}').render(Context()))
         self.assertNotRegex(self.CSS, r"\.mark[^{}]*\{[^}]*mask:")
+
+
+class RetailDayTests(SimpleTestCase):
+    """What the retailer day on a tablet and a phone found (2026-12-28)."""
+
+    def test_a_person_is_shown_by_name(self):
+        def shown(user):
+            return Template('{% load books %}{{ u|person|default:"—" }}').render(Context({"u": user}))
+        self.assertEqual(shown(User(username="sari@toko.id", first_name="Sari", last_name="Dewi")), "Sari Dewi")
+        self.assertEqual(shown(User(username="sari@toko.id")), "sari@toko.id")
+        self.assertEqual(shown(None), "—")
+
+    def test_a_kasir_card_never_squeezes_the_product_name(self):
+        """On a tablet the rows were shorter than their content: only "Hitam / L" was left, not of what."""
+        css = Path("static/css/pos.css").read_text()
+        self.assertIn(".pos-item > *{flex:none}", css)
+        self.assertIn("grid-auto-rows:max-content", css)

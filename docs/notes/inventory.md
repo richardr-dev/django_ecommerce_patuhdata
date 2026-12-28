@@ -197,3 +197,9 @@ Detailed notes: movements, stock per warehouse, minus stock, adjustments, lots, 
     posted `lot[]` / `expiry[]`), the bill page's "Terima barang" opens `receive-dialog` with `lot_<id>` / `expiry_<id>`
     per tracked line when there is one; Impor tagihan with "Terima barang" gets the made codes.
     Not built: lots per warehouse, serial numbers.
+
+## Asking for stock (2026-12-28)
+
+`/books/stock/permintaan/baru/` is one search box: a scan, `12*SKU` or a name adds a line showing the units at the sender and the receiver
+(`stock_request_views._items`). It starts with two different warehouses (`_suggested_route`; a limited person's own location receives).
+A refused request, like a refused goods receipt (`views_receipts._typed_rows`), comes back with everything that was typed.

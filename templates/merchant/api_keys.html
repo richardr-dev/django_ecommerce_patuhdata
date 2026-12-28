@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons %}{% block title %}API{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load books icons %}{% block title %}API{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>API integrasi</h1>
   <p>Sistem lain milik perusahaan (ERP, Power BI, Excel, website sendiri) dapat membaca data perusahaan ini lewat API. Akses hanya baca: API tidak bisa membuat, mengubah, atau menghapus apa pun.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>{% icon "external" %} Dokumentasi Swagger</a>
@@ -18,7 +18,7 @@
   <header><div><h2>Kunci API</h2><p>Setiap sistem sebaiknya memakai kuncinya sendiri dengan data seperlunya, supaya satu bisa dicabut tanpa mengganggu yang lain. Hanya admin perusahaan yang dapat membuat, mengubah, dan mencabut kunci; setiap perubahan tercatat di Aktivitas.</p></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Data yang boleh dibaca</th><th>Alamat IP</th><th>Berlaku sampai</th><th>Terakhir dipakai</th><th>Status</th><th></th></tr></thead><tbody>
   {% for r in rows %}{% with k=r.key %}<tr>
-    <td><b>{{ k.name }}</b><br><small><code>{{ k.prefix }}…</code> · {{ k.created_by.get_full_name|default:k.created_by.username|default:"—" }}, {{ k.created_at|date:"d M Y" }}</small></td>
+    <td><b>{{ k.name }}</b><br><small><code>{{ k.prefix }}…</code> · {{ k.created_by|person|default:"—" }}, {{ k.created_at|date:"d M Y" }}</small></td>
     <td>{{ r.scopes|join:", "|default:"—" }}</td>
     <td>{% if k.ip_list %}{% for ip in k.ip_list %}<code>{{ ip }}</code>{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}<span class="muted">Semua alamat</span>{% endif %}</td>
     <td>{% if k.expires_at %}{{ k.expires_at|date:"d M Y" }}{% else %}<span class="muted">Tanpa batas</span>{% endif %}</td>

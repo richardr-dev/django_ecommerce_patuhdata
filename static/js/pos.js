@@ -80,7 +80,7 @@
   }
   function render() {
     quantityPrices();
-    linesBox.innerHTML = "";
+    linesBox.innerHTML = ""; linesBox.closest(".pos-cart").classList.toggle("is-empty", !cart.length);   // a phone hides an empty cart
     if (!cart.length) linesBox.innerHTML = '<p class="pos-empty">Pilih produk di kiri atau scan SKU.</p>';
     cart.forEach(function (l, i) {
       var row = document.createElement("div"); row.className = "pos-line";

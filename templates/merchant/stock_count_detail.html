@@ -2,8 +2,8 @@
 {% block title %}{{ count.number }}{% endblock %}
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-stock-counts' %}">Stok opname</a> / {{ count.number }}</div>
-<div class="pg-head"><div><h1 class="dp-title">{{ count.number }}</h1><p>{{ count.warehouse.name }} · {{ count.count_date|date:"d F Y" }} · dibuat {{ count.created_by.username|default:"—" }} ·
-  <span class="pill pill-{% if count.status == 'approved' %}paid{% elif count.status == 'draft' %}pending{% else %}draft{% endif %}">{{ count.get_status_display }}</span>{% if count.approved_by %} · disetujui {{ count.approved_by.username }}{% endif %}</p></div></div>
+<div class="pg-head"><div><h1 class="dp-title">{{ count.number }}</h1><p>{{ count.warehouse.name }} · {{ count.count_date|date:"d F Y" }} · dibuat {{ count.created_by|person|default:"—" }} ·
+  <span class="pill pill-{% if count.status == 'approved' %}paid{% elif count.status == 'draft' %}pending{% else %}draft{% endif %}">{{ count.get_status_display }}</span>{% if count.approved_by %} · disetujui {{ count.approved_by|person }}{% endif %}</p></div></div>
 <div class="tiles">
   <div class="tile"><small>Sudah dihitung</small><strong>{{ summary.counted }} / {{ summary.lines }}</strong><span>barang</span></div>
   <div class="tile {% if summary.short_units %}warn{% endif %}"><small>Kurang</small><strong>{{ summary.short_units }}</strong><span>unit lebih sedikit dari sistem</span></div>

@@ -17,7 +17,7 @@
 <div id="list"><section class="panel">
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Alasan</th><th>Gudang</th><th>Dibuat oleh</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
   {% for a in page %}<tr><td><a href="{% url 'merchant-stock-adjustment' a.pk %}"><b>{{ a.number }}</b></a>{% if a.notes %}<small>{{ a.notes|truncatechars:60 }}</small>{% endif %}</td>
-    <td>{{ a.adjusted_on|date:"d M Y" }}</td><td>{{ a.reason_label }}</td><td>{{ a.warehouse.name }}</td><td>{{ a.created_by.username|default:"—" }}</td>
+    <td>{{ a.adjusted_on|date:"d M Y" }}</td><td>{{ a.reason_label }}</td><td>{{ a.warehouse.name }}</td><td>{{ a.created_by|person|default:"—" }}</td>
     <td class="num">{{ a.value|signed_rp }}</td>
     <td>{% if a.status == "void" %}<span class="pill pill-draft">Dibatalkan</span>{% else %}<span class="pill pill-paid">Dibukukan</span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">{% if lf.active %}Tidak ada yang cocok dengan filter ini.{% else %}Belum ada penyesuaian stok.{% endif %}{% if can_make and not lf.active %} <a href="{% url 'merchant-stock-adjustment-new' %}">Catat penyesuaian pertama</a>.{% endif %}</td></tr>{% endfor %}
