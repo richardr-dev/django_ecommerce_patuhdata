@@ -83,7 +83,7 @@
             </tbody></table></div>
           </section>{% endfor %}</div>
         {% if row.off %}<p class="pl-muted">{{ row.off }} varian nonaktif disembunyikan. <a href="?varian=semua">Tampilkan</a></p>{% elif show_off %}<p class="pl-muted"><a href="?">Sembunyikan varian nonaktif</a></p>{% endif %}
-        <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }} →</a>
+        <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }}</a>
       </td></tr>{% endif %}
     {% endwith %}{% empty %}
       <tr><td colspan="{% if can_edit %}8{% else %}7{% endif %}" class="pl-empty">{% first_use "products" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% elif filtered %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>

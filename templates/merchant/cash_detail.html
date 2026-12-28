@@ -65,7 +65,7 @@
         <div class="grand"><span>Total</span><span>{{ txn.total|rp }}</span></div>
       </div>
     </div>
-    {% if txn.voided %}<span class="dp-stamp void">DIBATALKAN</span>{% endif %}
+    {% if txn.voided %}{% stamp "void" %}{% endif %}
   </article>
 
   <aside class="dp-stack">
@@ -73,7 +73,7 @@
       <header><h2>Rekonsiliasi bank</h2></header>
       <div class="dp-card-body">
         {% if matched %}
-        <p style="margin:0;font-size:13px;color:#067647;font-weight:600">✓ Cocok dengan mutasi bank</p>
+        <p style="margin:0;font-size:13px;color:#095f9e;font-weight:600">✓ Cocok dengan mutasi bank</p>
         <p class="dp-help">{{ matched.date|date:"d M Y" }} · {{ matched.description|truncatechars:60 }}</p>
         {% elif txn.voided %}
         <p class="dp-help" style="margin:0">Transaksi dibatalkan.</p>

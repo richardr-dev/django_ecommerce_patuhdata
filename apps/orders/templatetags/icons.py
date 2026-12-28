@@ -1,6 +1,10 @@
 """Simple line icons for the back office: {% icon "box" %}. One stroke style in the text
 colour, so they look the same on every device (emoji differ per phone and are colourful)."""
+from functools import cache
+from pathlib import Path
+
 from django import template
+from django.conf import settings
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -86,3 +90,56 @@ def icon(name, label=""):
     return format_html('<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
         'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"{}><path d="{}"/></svg>',
         aria, path)
+
+
+@cache
+def _drawing(name):
+    """static/img/art/<name>.svg, written into the page so its stamp can move and the cash register has it offline."""
+    svg = (Path(settings.BASE_DIR) / "static" / "img" / "art" / f"{name}.svg").read_text().strip()
+    return mark_safe(svg.replace("<svg ", '<svg class="art" aria-hidden="true" focusable="false" ', 1))
+
+
+@register.simple_tag
+def art(name):
+    """{% art "calm" %}: one of the drawings of the success set (docs/notes/ui.md, "Drawings")."""
+    return _drawing(name)
+
+
+@register.simple_tag
+def success_art(message):
+    """Which drawing goes with a success message, and whether it is a moment (a banner) or a passing note."""
+    from apps.shops.success_art import pick
+    return pick(message)
+
+
+@register.simple_tag
+def mark(name):
+    """{% mark "paid" %}: a status mark alone; the shapes are in merchant-shell.css ("Status marks")."""
+    return format_html('<i class="st-mark st-mark-{}" aria-hidden="true"></i>', name)
+
+
+STAMPS = {"paid": "LUNAS", "open": "BELUM DIBAYAR", "partial": "DIBAYAR SEBAGIAN", "overdue": "LEWAT JATUH TEMPO",
+          "void": "DIBATALKAN", "returned": "DIRETUR", "swapped": "DITUKAR"}
+
+
+@register.simple_tag
+def stamp(kind):
+    """{% stamp "paid" %}: the ink stamp of a document's status. What still has to be paid has a broken frame:
+    only a finished document looks stamped for good. The ink is uneven like a real pad (one SVG filter)."""
+    word = STAMPS.get(kind)
+    if not word:
+        return ""
+    text = len(word) * 16
+    width = text + 40
+    dash = mark_safe(' stroke-dasharray="9 6"') if kind in ("open", "partial", "overdue") else ""
+    inner = "" if dash else format_html(
+        '<rect x="8" y="10" width="{}" height="38" rx="4" fill="none" stroke="currentColor" stroke-width="1.2"/>', width - 8)
+    return format_html('<svg class="stamp-ink is-{}" viewBox="0 0 {} 66" role="img" aria-label="{}">'
+        '<filter id="ink-{}" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".55" '
+        'numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" result="d"/>'
+        '<feColorMatrix in="n" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -5 4.3" result="m"/>'
+        '<feComposite in="d" in2="m" operator="in"/></filter>'
+        '<g filter="url(#ink-{})"><g transform="rotate(-3 {} 33)"><rect x="4" y="6" width="{}" height="46" rx="7" fill="none" '
+        'stroke="currentColor" stroke-width="2.6"{}/>{}<text x="{}" y="36.5" text-anchor="middle" textLength="{}" fill="currentColor">{}'
+        '</text></g></g></svg>', kind, width + 8, word.capitalize(), kind, kind, width // 2, width, dash, inner,
+        width // 2 + 4, text, word)

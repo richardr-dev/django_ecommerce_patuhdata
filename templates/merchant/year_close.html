@@ -19,7 +19,7 @@
     <li class="{% if s.done %}done{% endif %}">
       <span class="bb-bubble {% if s.done %}ok{% else %}warn{% endif %}">{% if s.done %}{% icon "check" %}{% else %}{% icon "alert" %}{% endif %}</span>
       <div><b>{{ s.title }}</b><small>{{ s.detail }}</small></div>
-      {% if not s.done and s.url %}<a class="btn" href="{{ s.url }}">{{ s.action }} →</a>{% endif %}
+      {% if not s.done and s.url %}<a class="btn" href="{{ s.url }}">{{ s.action }}</a>{% endif %}
     </li>
   {% endfor %}
   </ul>

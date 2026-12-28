@@ -24,13 +24,12 @@
   .inv-title-block { text-align: right; }
   .inv-title { font-size: 20pt; font-weight: 800; color: #0f1f38; letter-spacing: -0.5pt; }
   .inv-number { font-size: 10pt; font-weight: 600; color: #374151; margin-top: 2pt; font-family: 'Courier New', monospace; }
-  .status-badge { display: inline-block; margin-top: 5pt; padding: 2pt 7pt; border-radius: 20pt; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5pt; }
-  .status-draft    { background: #f3f4f6; color: #6b7280; }
-  .status-issued   { background: #dbeafe; color: #1d4ed8; }
-  .status-paid     { background: #dcfce7; color: #15803d; }
-  .status-partial  { background: #fef9c3; color: #a16207; }
-  .status-overdue  { background: #fee2e2; color: #b91c1c; }
-  .status-void     { background: #f3f4f6; color: #9ca3af; }
+  /* One ink, readable on a black and white printer: the frame says how final it is. */
+  .status-badge { display: inline-block; margin-top: 5pt; padding: 2pt 7pt; border: 1pt solid #0f1f38; border-radius: 3pt; font-size: 7.5pt; font-weight: 700; color: #0f1f38; }
+  .status-draft, .status-issued, .status-partial { border-style: dashed; }
+  .status-paid { border-width: 1.6pt; }
+  .status-overdue { background: #0f1f38; color: #fff; }
+  .status-void { border-color: #9ca3af; color: #6b7280; }
 
   /* ── Divider ── */
   .divider { border: none; border-top: 1.5pt solid #0f1f38; margin: 10pt 0; }

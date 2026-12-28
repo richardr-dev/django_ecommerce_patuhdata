@@ -1,4 +1,4 @@
-{% load static books %}<!doctype html>
+{% load static books icons %}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kasir {{ register.code }} · {{ merchant_store.name }}</title>{% include "platform/favicon.html" %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -59,7 +59,7 @@
 </dialog>
 
 <dialog id="done-dialog" class="pos-dialog" aria-labelledby="done-title">
-  <div class="pos-done"><div class="pos-check" aria-hidden="true">✓</div><h2 id="done-title">Transaksi selesai</h2>
+  <div class="pos-done">{% art "money" %}<h2 id="done-title">Transaksi selesai</h2>
     <p id="done-number"></p><div class="pos-due"><span>Kembalian</span><b id="done-change">Rp0</b></div>
     <a id="done-wa" class="pos-btn" target="_blank" rel="noopener" href="#" hidden>Kirim struk lewat WhatsApp</a>
     <footer><a id="done-print" class="pos-btn" target="_blank" rel="noopener" href="#">Cetak struk</a><button type="button" id="done-next" class="pos-pay">Transaksi baru <kbd>Enter</kbd></button></footer></div>

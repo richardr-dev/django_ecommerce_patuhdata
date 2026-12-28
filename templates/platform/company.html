@@ -204,7 +204,7 @@
     <button class="pa-btn sm danger" name="trial_action" value="end" data-confirm="Uji coba {{ store.name }} diakhiri sekarang dan perusahaan langsung terkunci." data-confirm-ok="Akhiri sekarang">Akhiri sekarang</button></form>
 </section>{% endif %}
 <section class="pa-card" id="pengguna">
-  <div class="pa-card-head"><div><h2>Pengguna</h2><p>Tambahkan staf klien. Akun baru dibuat tanpa kata sandi; orangnya memasang sendiri lewat link sekali pakai.</p></div>{% if owner_only %}<a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola →</a>{% endif %}</div>
+  <div class="pa-card-head"><div><h2>Pengguna</h2><p>Tambahkan staf klien. Akun baru dibuat tanpa kata sandi; orangnya memasang sendiri lewat link sekali pakai.</p></div>{% if owner_only %}<a class="pa-btn sm ghost" href="{% url 'platform-users' %}">Kelola</a>{% endif %}</div>
   {% if invite %}<div class="ln-msg ok" role="status"><b>{{ invite.user.first_name|default:invite.user.username }}</b> {% if invite.created %}dibuat{% else %}sudah punya akun{% endif %} dan ditambahkan ke <b>{{ store.name }}</b>.
     {% if invite.emailed %}<br>Link kata sandi dikirim ke <b>{{ invite.user.email }}</b>.{% endif %}
     {% if invite.link %}<br>{% if invite.emailed %}Salinan link{% else %}Berikan link sekali pakai ini{% endif %}:<br><input class="ln-copy" readonly value="{{ invite.link }}" onclick="this.select()" aria-label="Link kata sandi">{% else %}<br>Akun itu sudah punya kata sandi.{% endif %}</div>{% endif %}

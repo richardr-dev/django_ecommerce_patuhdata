@@ -4,7 +4,7 @@
 {% brand store invoice as b %}<style>
   body { margin:0; background:#f5f8fd; color:#0f1f38; font:14px/1.5 Inter,system-ui,sans-serif; }
   .bar { max-width:800px; margin:16px auto 0; padding:0 16px; display:flex; justify-content:flex-end; }
-  button { height:38px; padding:0 18px; border:0; border-radius:99px; background:linear-gradient(180deg,#3b82f6,#2563eb); color:#fff; font:650 13px Inter,system-ui,sans-serif; cursor:pointer; }
+  button { height:38px; padding:0 18px; border:0; border-radius:99px; background:var(--accent,#0b6fb8); color:#fff; font:650 13px Inter,system-ui,sans-serif; cursor:pointer; }
   .sheet { max-width:800px; margin:12px auto 32px; background:#fff; padding:36px; border-radius:20px; box-shadow:0 10px 30px -18px rgba(26,102,217,.35),0 0 0 1px rgba(15,23,42,.05); }
   header { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; border-bottom:3px solid {{ b.accent }}; padding-bottom:14px; }
   h1 { margin:0; font-size:24px; letter-spacing:.08em; color:{{ b.accent }}; } header p { margin:2px 0 0; color:#6a7a92; white-space:pre-line; font-size:13px; }

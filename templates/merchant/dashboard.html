@@ -7,9 +7,9 @@
 {% endif %}{% endwith %}
 
 <section class="bb-hero mb-5">
-  <p class="text-xs font-bold uppercase tracking-widest text-blue-100">Beranda</p>
+  <p>Beranda</p>
   <div class="mt-1 flex flex-wrap items-end justify-between gap-4">
-    <div><h1>Halo, {{ merchant_store.name }}</h1><p>{{ today|date:"l, j F Y" }}. Keadaan hari ini dan yang perlu Anda kerjakan.</p></div>
+    <div><h1>{{ merchant_store.name }}</h1><p>{{ today|date:"l, j F Y" }}</p></div>
     <div class="flex flex-wrap gap-2">
       {% if merchant_role == "admin" or merchant_role == "manager" or merchant_role == "ops" %}<a class="btn-primary" href="{% url 'merchant-invoice-new' %}">+ Buat invoice</a><a class="btn" href="{% url 'merchant-entity-new' 'products' %}">+ Produk baru</a>{% endif %}
     </div>
@@ -37,7 +37,7 @@
     {% if actions %}<div class="hm-todo">
       {% for item in actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}
       {% if more_actions %}<details class="hm-more"><summary>Lihat {{ more_actions|length }} lainnya</summary>{% for item in more_actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}</details>{% endif %}
-    </div>{% else %}<p class="px-5 py-8 text-center text-sm font-semibold text-emerald-700">Semua beres. Tidak ada yang menunggu.</p>{% endif %}
+    </div>{% else %}<div class="hm-calm">{% art "calm" %}<b>Semua beres</b><span>Tidak ada yang menunggu. Waktunya ngopi.</span></div>{% endif %}
   </section>
   {% if board_periods %}<section class="panel" hx-get="{% url 'merchant-dashboard' %}?papan=stok" hx-trigger="load" hx-swap="innerHTML"><header><div><h2>Perlu dipesan</h2><p>Memeriksa stok…</p></div></header></section>{% endif %}
 </div>

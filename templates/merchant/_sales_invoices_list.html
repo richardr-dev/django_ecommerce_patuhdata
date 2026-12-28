@@ -52,7 +52,7 @@
         <td class="il-left num{% if not order.inv_due %} il-none{% endif %}">{% if order.inv_due %}<b>{{ order.inv_due|rp }}</b>{% else %}—{% endif %}</td>
         <td class="il-st whitespace-nowrap">
           {% if inv %}
-          <span class="pill {% if inv.fully_returned or inv.status == 'void' or inv.status == 'draft' %}pill-draft{% elif inv.status == 'paid' %}pill-paid{% elif inv.status == 'partial' %}pill-pending{% elif inv.status == 'overdue' %}pill-overdue{% else %}pill-open{% endif %}">{% if inv.fully_returned %}Diretur{% else %}{{ inv.get_status_display }}{% endif %}</span>
+          <span class="pill {% if inv.fully_returned %}pill-returned{% elif inv.status == 'void' %}pill-cancelled{% elif inv.status == 'draft' %}pill-draft{% elif inv.status == 'paid' %}pill-paid{% elif inv.status == 'partial' %}pill-partial{% elif inv.status == 'overdue' %}pill-overdue{% else %}pill-open{% endif %}">{% if inv.fully_returned %}Diretur{% else %}{{ inv.get_status_display }}{% endif %}</span>
           {% elif order.status == 'cancelled' or order.status == 'payment_failed' or order.status == 'returned' %}{# tax.services.NOT_INVOICED #}<span class="pill pill-draft">Pesanan {{ order.get_status_display|lower }}</span>
           {% else %}<span class="pill pill-draft">Belum diterbitkan</span>{% endif %}
           <div class="il-act">

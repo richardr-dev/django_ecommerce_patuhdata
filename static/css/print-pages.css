@@ -9,7 +9,7 @@
 .pp-btn:hover{background:#eaf7fe}.pp-btn.primary{background:#0b6fb8;color:#fff}.pp-btn.primary:hover{background:#095f9e}.pp-btn:disabled{opacity:.5;cursor:not-allowed}
 .pp-btn svg{width:16px;height:16px}.pp-btn:focus-visible{outline:3px solid #bfe8fb;outline-offset:2px}
 .pp-note{margin:12px 20px 0;color:#5b7186;font:13px/1.5 'Plus Jakarta Sans','Inter',-apple-system,sans-serif}.pp-note b{color:#012441}.pp-note a{color:#0b6fb8;font-weight:600}
-.pp-note.warn{color:#9a4b00;background:#fff4e5;border-radius:10px;padding:10px 14px}.pp-note.bad{color:#c92a2a;background:#ffebeb;border-radius:10px;padding:10px 14px}
+.pp-note.warn{color:#012441;background:#eef3f7;border-radius:10px;padding:10px 14px}.pp-note.bad{color:#c92a2a;background:#ffebeb;border-radius:10px;padding:10px 14px}
 .pp-each{margin:12px 20px 0;background:#fff;border:1px solid #d6e6f0;border-radius:10px;padding:10px 14px;color:#012441;font:13px/1.4 'Plus Jakarta Sans','Inter',-apple-system,sans-serif}.pp-each summary{cursor:pointer;font-weight:600;color:#0b6fb8}
 .pp-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 24px;margin:8px 0 12px;max-height:320px;overflow:auto}.pp-rows label{display:flex;align-items:center;gap:12px;padding:7px 2px;border-bottom:1px solid #eaf1f6}.pp-rows span{flex:1;min-width:0;overflow-wrap:anywhere}.pp-rows small{display:block;color:#5b7186}
 .pp-rows input{width:76px;height:40px;border:1px solid #9fbfd6;border-radius:8px;padding:0 10px;font:inherit;text-align:right;box-sizing:border-box}

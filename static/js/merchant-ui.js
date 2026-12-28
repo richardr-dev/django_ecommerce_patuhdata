@@ -63,7 +63,7 @@
       close.innerHTML = "&times;";
       close.addEventListener("click", function () { dismiss(toast); });
       toast.appendChild(close);
-      if (!toast.classList.contains("error")) setTimeout(function () { dismiss(toast); }, 5000 + i * 700);
+      if (!toast.classList.contains("error")) setTimeout(function () { dismiss(toast); }, 6000 + i * 700);
     });
   }
   function dismiss(toast) {
@@ -88,6 +88,8 @@
     }
     var toast = document.createElement("div");
     toast.className = "pd-message " + (kind || "success"); toast.setAttribute("role", "status");
+    var drawing = document.getElementById("pd-art-done");
+    if (drawing && !kind || drawing && kind === "success") toast.appendChild(drawing.content.cloneNode(true));
     var span = document.createElement("span"); span.textContent = text; toast.appendChild(span);
     stack.appendChild(toast); wireToasts();
   };

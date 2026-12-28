@@ -2,7 +2,7 @@
    table and message classes the older platform pages still use; this file makes them sit well inside the shell. */
 :root { --pa-blue: #0b6fb8; --pa-blue-h: #095f9e; --pa-ink: #012441; --pa-ice: #bfe8fb; --pa-frost: #eaf7fe;
   --pa-muted: #5b7186; --pa-faint: #8aa0b3; --pa-line: #d6e6f0; --pa-canvas: #f2f4f7;
-  --pa-ok: #0d7a3e; --pa-ok-bg: #e6f7ee; --pa-warn: #b85d00; --pa-warn-bg: #fff4e5; --pa-bad: #c92a2a; --pa-bad-bg: #ffebeb; }
+  --pa-ok: #095f9e; --pa-ok-bg: #eaf7fe; --pa-warn: #012441; --pa-warn-bg: #eef3f7; --pa-bad: #c92a2a; --pa-bad-bg: #ffebeb; }
 body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa-canvas); place-items: initial; }
 
 /* sidebar */
@@ -17,7 +17,7 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
 .pa-nav a i { width: 18px; text-align: center; font-style: normal; color: var(--pa-faint); }
 .ln .pa-nav a:hover { background: var(--pa-frost); text-decoration: none; }
 .ln .pa-nav a.on { background: var(--pa-blue); color: #fff; font-weight: 600; }
-.pa-nav a.on i { color: #fff; }
+.pa-nav a.on i { color: #fff; } .pa-nav a i .ico, .pa-burger .ico { display: block; width: 18px; height: 18px; }
 .pa-nav-label { margin: 16px 12px 6px; color: var(--pa-faint); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .pa-side-foot { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--pa-line); display: grid; gap: 10px; }
 .pa-legal { margin: 0; color: var(--pa-muted, #5b7186); font-size: 11.5px; }
@@ -103,14 +103,12 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
 .pa-empty { padding: 36px 16px; text-align: center; color: var(--pa-muted); }
 
 /* pills */
-.pa-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600;
+.pa-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 600;
   background: var(--pa-frost); color: var(--pa-blue); white-space: nowrap; }
-.pa-pill::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
-.pa-pill.full, .pa-pill.paid, .pa-pill.ok { background: var(--pa-ok-bg); color: var(--pa-ok); }
-.pa-pill.trial, .pa-pill.warn { background: var(--pa-warn-bg); color: var(--pa-warn); }
-.pa-pill.locked, .pa-pill.bad { background: var(--pa-bad-bg); color: var(--pa-bad); }
+.pa-pill.full, .pa-pill.paid, .pa-pill.ok { background: var(--pa-frost); color: var(--pa-ink); }
+.pa-pill.trial, .pa-pill.warn { background: #fff; color: var(--pa-ink); box-shadow: inset 0 0 0 1.5px var(--pa-ink); }
+.pa-pill.locked, .pa-pill.bad { background: var(--pa-ink); color: #fff; }
 .pa-pill.inactive, .pa-pill.off { background: #eef1f4; color: var(--pa-muted); }
-.pa-pill.plain::before { display: none; }
 
 /* filters */
 .pa-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 14px; }

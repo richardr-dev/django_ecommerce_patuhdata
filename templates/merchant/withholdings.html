@@ -17,7 +17,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th style="width:36px"></th><th>Bukti potong</th><th>Penerima</th><th>Jenis</th><th class="num">DPP</th><th class="num">Tarif</th><th class="num">PPh</th><th>Setor</th></tr></thead><tbody>
     {% for r in rows %}<tr><td>{% if not r.deposit_id %}<input type="checkbox" name="ids" value="{{ r.pk }}" aria-label="Pilih {{ r.number }}">{% endif %}</td>
       <td><a class="rowlink" href="{% url 'merchant-withholding-slip' r.pk %}" target="_blank" rel="noopener" data-no-soft>{{ r.number }}</a><small>{{ r.date|date:"d M Y" }}</small></td>
-      <td><b>{{ r.payee_name }}</b><small>{% if r.payee_npwp %}NPWP {{ r.payee_npwp }}{% else %}<span class="text-amber-600">NPWP belum ada</span>{% endif %}</small></td>
+      <td><b>{{ r.payee_name }}</b><small>{% if r.payee_npwp %}NPWP {{ r.payee_npwp }}{% else %}<span class="text-slate-900">NPWP belum ada</span>{% endif %}</small></td>
       <td>{{ r.tax_name }}<small>{{ r.get_kind_display }}</small></td><td class="num">{{ r.base|rp }}</td><td class="num">{{ r.rate|floatformat:"-2" }}%</td><td class="num"><b>{{ r.amount|rp }}</b></td>
       <td>{% if r.deposit_id %}<span class="pill pill-paid">Disetor {{ r.deposit.date|date:"d M" }}</span>{% else %}<span class="pill pill-pending">Belum</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="8" class="!py-10 text-center text-slate-400">Belum ada PPh dipotong bulan ini. Pilih "Potong PPh" saat membayar tagihan supplier atau mencatat biaya.</td></tr>{% endfor %}

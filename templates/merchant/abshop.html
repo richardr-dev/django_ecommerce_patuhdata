@@ -3,7 +3,7 @@
   <div class="dp-actions"><a class="btn" href="{% url 'settlement-new' %}">Buat settlement</a><a class="btn-primary" href="{% url 'merchant-order-new' %}?channel=abshop">{% icon "plus" %} Tambah pesanan mitra</a></div></div>
 <div class="tiles">
   <div class="tile"><small>Total pesanan</small><strong>{{ summary.total }}</strong></div>
-  <div class="tile"><small>Belum ditagih</small><strong{% if summary.unbilled %} style="color:var(--ds-warn,#b85d00)"{% endif %}>{{ summary.unbilled }}</strong><span>penjualan ke mitra</span></div>
+  <div class="tile"><small>Belum ditagih</small><strong{% if summary.unbilled %} style="color:var(--ds-warn,#012441)"{% endif %}>{{ summary.unbilled }}</strong><span>penjualan ke mitra</span></div>
   <div class="tile"><small>Nilai dijual ke mitra</small><strong>{{ summary.total_amount|rp }}</strong></div>
 </div>
 <form class="toolbar" method="get" role="search">

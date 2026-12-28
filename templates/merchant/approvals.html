@@ -20,7 +20,7 @@
 </section>
 
 <section class="panel">
-  <header><div><h2>Aturan</h2><p>Mulai dari jumlah berapa sebuah tindakan perlu persetujuan.{% if not others %} <b class="text-amber-700">Anda satu-satunya yang bisa menyetujui, jadi aturan belum berlaku sampai ada admin, manajer, atau finance lain.</b>{% endif %}</p></div></header>
+  <header><div><h2>Aturan</h2><p>Mulai dari jumlah berapa sebuah tindakan perlu persetujuan.{% if not others %} <b class="text-slate-900">Anda satu-satunya yang bisa menyetujui, jadi aturan belum berlaku sampai ada admin, manajer, atau finance lain.</b>{% endif %}</p></div></header>
   <form method="post" class="p-3" {% if not is_admin %}onsubmit="return false"{% endif %}>{% csrf_token %}
     <div class="scroll-x"><table class="tbl"><thead><tr><th>Tindakan</th><th style="width:90px">Aktif</th><th style="width:220px" class="num">Mulai dari (Rp)</th></tr></thead><tbody>
       {% for r in rules %}<tr><td><b class="rowlink">{{ r.label }}</b></td><td><input type="checkbox" name="on_{{ r.kind }}" value="1" {% if r.policy.enabled %}checked{% endif %} {% if not is_admin %}disabled{% endif %}></td>

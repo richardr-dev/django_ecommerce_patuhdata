@@ -17,7 +17,7 @@ body.pd-body{font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;ov
      on the cashier's own host, POS_HOST). -->
 <header class="ka-top"><a href="{% url 'merchant-pos-receipt' sale.pk %}">← Struk {{ sale.number }}</a><span style="color:var(--ds-muted)">·</span><span>{{ sale.register.outlet.name }} · {{ sale.register.name|default:sale.register.code }}</span></header>
 <main class="pd-main">
-{% if messages %}<div class="pd-messages">{% for message in messages %}<div class="pd-message {{ message.tags }}" role="status">{% if message.tags == 'error' %}{% icon "alert" %}{% else %}{% icon "check-circle" %}{% endif %}<span>{{ message }}</span></div>{% endfor %}</div>{% endif %}
+{% if messages %}{% include "merchant/_messages.html" %}{% endif %}
 <div class="pg-head"><div><span class="pg-kicker">Kasir (POS) › {{ sale.register.outlet.name }}</span><h1>Tukar barang struk {{ sale.number }}</h1>
   <p>Barang yang kembali masuk lagi ke rak {{ sale.register.outlet.name }}, barang pengganti keluar dari rak yang sama. Struk lama tetap; tukar barang membuat nota kredit dan struk baru.</p></div></div>
 

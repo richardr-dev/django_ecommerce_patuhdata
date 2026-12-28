@@ -111,7 +111,7 @@
         {% if bill.status != 'void' %}<div class="due{% if amount_due <= 0 %} settled{% endif %}"><span>{% if amount_due <= 0 %}Lunas{% else %}Sisa utang{% endif %}</span><span>{{ amount_due|rp }}</span></div>{% endif %}
       </div>
     </div>
-    {% if bill.status == 'paid' %}<span class="dp-stamp paid">LUNAS</span>{% elif bill.status == 'void' %}<span class="dp-stamp void">DIBATALKAN</span>{% endif %}
+    {% if bill.status == 'paid' %}{% stamp "paid" %}{% elif bill.status == 'void' %}{% stamp "void" %}{% elif bill.status == 'overdue' or bill.status == 'partial' or bill.status == 'open' %}{% stamp bill.status %}{% endif %}
   </article>
 
   <aside class="dp-stack">

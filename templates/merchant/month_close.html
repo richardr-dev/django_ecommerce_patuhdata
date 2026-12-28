@@ -6,7 +6,7 @@
     <p>Tujuh langkah dari penjualan sampai kunci bulan. Kerjakan dari atas; setiap langkah tercentang sendiri begitu beres.</p></div>
   <div class="ms-actions mc-months">
     <a class="btn" href="?month={{ close.before|date:'Y-m' }}">← {{ close.before|date:"M Y" }}</a>
-    {% if close.after %}<a class="btn" href="?month={{ close.after|date:'Y-m' }}">{{ close.after|date:"M Y" }} →</a>{% endif %}
+    {% if close.after %}<a class="btn" href="?month={{ close.after|date:'Y-m' }}">{{ close.after|date:"M Y" }}</a>{% endif %}
   </div>
 </div>
 
@@ -30,7 +30,7 @@
       <div class="ms-body mc-body">
         {% if s.key == "lock" %}
           {% if close.locked %}<p>Pembukuan terkunci sampai {{ close.locked_through|date:"d F Y" }}. Admin bisa membukanya kembali lewat Ringkasan akuntansi.</p>
-            {% if close.december %}<div class="ms-actions"><a class="btn" href="{% url 'merchant-year-close' %}">Lanjut tutup tahun {{ close.first|date:"Y" }} →</a></div>{% endif %}
+            {% if close.december %}<div class="ms-actions"><a class="btn" href="{% url 'merchant-year-close' %}">Lanjut tutup tahun {{ close.first|date:"Y" }}</a></div>{% endif %}
           {% elif not close.over %}<p>Bisa dikunci setelah {{ close.last|date:"d F Y" }}.</p>
           {% else %}<p>{% if close.open %}Masih ada {{ close.open }} hal yang perlu dikerjakan di langkah sebelumnya. Sebaiknya selesaikan dulu; mengunci sekarang tetap bisa.{% else %}Semua langkah sebelumnya sudah beres.{% endif %}</p>
             {% if can_close %}<form method="post" action="{% url 'merchant-ledger-lock' %}">{% csrf_token %}<input type="hidden" name="next" value="month"><input type="hidden" name="locked_through" value="{{ close.last|date:'Y-m-d' }}">
@@ -40,7 +40,7 @@
           <ul class="mc-rows">{% for r in s.rows %}<li class="is-{{ r.state }}">
             <span class="mc-mark" aria-hidden="true">{% if r.state == "ok" %}✓{% elif r.state == "todo" %}!{% else %}i{% endif %}</span>
             <span class="mc-text"><span class="sr-only">{% if r.state == "ok" %}Beres: {% elif r.state == "todo" %}Perlu dikerjakan: {% else %}Info: {% endif %}</span>{{ r.text }}</span>
-            {% if r.url %}<a class="btn" href="{{ r.url }}">{{ r.action }} →</a>{% endif %}</li>{% endfor %}</ul>
+            {% if r.url %}<a class="btn" href="{{ r.url }}">{{ r.action }}</a>{% endif %}</li>{% endfor %}</ul>
         {% endif %}
       </div>
     </details>

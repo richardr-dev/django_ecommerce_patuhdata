@@ -46,6 +46,6 @@
       <td class="num"><strong>{{ row.total|rp }}</strong></td></tr>{% endfor %}</tbody>
     <tfoot><tr><td>Total</td><td class="num">{{ totals.current|rp }}</td><td class="num">{{ totals.d30|rp }}</td><td class="num">{{ totals.d60|rp }}</td><td class="num">{{ totals.d90|rp }}</td><td class="num">{{ totals.over|rp }}</td><td class="num">{{ totals.total|rp }}</td></tr></tfoot>
   </table></div>
-  {% else %}<div class="empty-box"><strong>Tidak ada utang</strong>Semua tagihan supplier sudah lunas.</div>{% endif %}
+  {% else %}<div class="empty-box is-good"><strong>Tidak ada utang</strong>Semua tagihan supplier sudah lunas.</div>{% endif %}
 </section>
 {% endblock %}

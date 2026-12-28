@@ -38,14 +38,14 @@
   <a href="#ringkasan" data-no-soft>Ringkasan</a><a href="#penjualan" data-no-soft>Penjualan</a><a href="#produk" data-no-soft>Produk</a><a href="#pelanggan" data-no-soft>Pelanggan</a><a href="#stok" data-no-soft>Stok</a>
 </nav>
 
-<section class="dash-sec" id="ringkasan"><div class="dash-section"><div><h2>Ringkasan</h2><p>Hal terpenting dari {{ a.label|lower }}, dalam kalimat.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-overview' %}">Ringkasan & email →</a></div></div>
+<section class="dash-sec" id="ringkasan"><div class="dash-section"><div><h2>Ringkasan</h2><p>Hal terpenting dari {{ a.label|lower }}, dalam kalimat.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-overview' %}">Ringkasan & email</a></div></div>
 {% if a.findings %}<div class="panel dash-findings"><h3 class="sr-only">Yang perlu Anda tahu</h3>
   <ul>{% for kind, text in a.findings %}<li class="is-{{ kind }}"><i aria-hidden="true"></i>{{ text }}</li>{% endfor %}</ul>
 </div>{% endif %}
 
 </section>
 
-<section class="dash-sec" id="penjualan"><div class="dash-section"><div><h2>Penjualan</h2><p>Kapan penjualan naik, dan channel mana yang benar-benar menghasilkan laba.</p></div><div class="dash-more-links"><a href="{% url 'merchant-sales-analytics' %}">Tren & channel →</a> <a href="{% url 'merchant-analysis-channels' %}">Laba per channel →</a> <a href="{% url 'merchant-analysis-timing' %}">Jam & hari ramai →</a></div></div>
+<section class="dash-sec" id="penjualan"><div class="dash-section"><div><h2>Penjualan</h2><p>Kapan penjualan naik, dan channel mana yang benar-benar menghasilkan laba.</p></div><div class="dash-more-links"><a href="{% url 'merchant-sales-analytics' %}">Tren & channel</a> <a href="{% url 'merchant-analysis-channels' %}">Laba per channel</a> <a href="{% url 'merchant-analysis-timing' %}">Jam & hari ramai</a></div></div>
 <div class="dash-grid">
   <section class="panel dash-span2">
     <header><div><h2>Penjualan dari waktu ke waktu</h2><p>{{ a.measure_label }}{% if unit != "unit" %} sebelum PPN{% endif %}{% if a.best_bucket %} · tertinggi {{ a.best_bucket.label }}: <b>{% if unit == "unit" %}{{ a.best_bucket.units|floatformat:"0g" }} unit{% else %}{{ a.best_bucket.value|rp }}{% endif %}</b>{% endif %}{% if a.grain_note %} · {{ a.grain_note }}{% endif %}</p></div>
@@ -86,7 +86,7 @@
 </section>{% endif %}
 </section>
 
-<section class="dash-sec" id="produk"><div class="dash-section"><div><h2>Produk</h2><p>Barang, varian, ukuran dan warna yang paling laku. Klik satu baris untuk melihat rinciannya: siapa yang membeli, di mana, lewat channel apa.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-products' %}">ABC & margin →</a> <a href="{% url 'merchant-size-analysis' %}">Ukuran & varian →</a> <a href="{% url 'merchant-analysis-baskets' %}">Dibeli bersamaan →</a></div></div>
+<section class="dash-sec" id="produk"><div class="dash-section"><div><h2>Produk</h2><p>Barang, varian, ukuran dan warna yang paling laku. Klik satu baris untuk melihat rinciannya: siapa yang membeli, di mana, lewat channel apa.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-products' %}">ABC & margin</a> <a href="{% url 'merchant-size-analysis' %}">Ukuran & varian</a> <a href="{% url 'merchant-analysis-baskets' %}">Dibeli bersamaan</a></div></div>
 <div class="dash-tops dash-board">
   {% include "merchant/_dash_bars.html" with dim="product" title="Produk terlaris" b=a.breakdowns.product set="produk" picked=a.product_id wide=1 %}
   {% if a.has_variants %}  <section class="panel dash-top-card">
@@ -94,7 +94,7 @@
     <ol class="dash-list dash-ranked">{% for r in a.top_variants %}<li{% if a.variant and r.variant_id == a.variant %} class="is-picked"{% endif %}><a href="#" class="dash-row" {% if r.is_variant %}data-detail="varian" data-value="{{ r.variant_id }}"{% else %}data-detail="produk" data-value="{{ r.product_id }}"{% endif %} data-tip="{{ r.product }} · {{ r.sku }} · {{ r.units|floatformat:'0g' }} unit · {{ r.revenue|rp }}">
       <span class="dash-name"><i class="dash-rank">{{ forloop.counter }}</i>{% if r.is_variant %}{{ r.name }}{% else %}{{ r.product }}{% endif %}{% if not r.is_variant %}<small>{{ r.sku }}</small>{% elif a.breakdowns.product.count > 1 %}<small>{{ r.product }}</small>{% endif %}</span>
       <span class="dash-bar"><i style="width:{{ r.bar|stringformat:'s' }}%"></i></span>
-      <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>{% endfor %}</ol><a href="#" class="dash-all-link" data-detail="list" data-value="variant">Lihat semua {{ a.variants }} →</a>
+      <b>{% if a.measure == "unit" %}{{ r.units|floatformat:"0g" }}{% elif a.measure == "laba" %}{{ r.profit|rp }}{% else %}{{ r.revenue|rp }}{% endif %}</b><small>{{ r.share|floatformat:"0" }}%</small></a></li>{% endfor %}</ol><a href="#" class="dash-all-link" data-detail="list" data-value="variant">Lihat semua {{ a.variants }}</a>
   </section>
   {% endif %}
   {% if a.has_size %}{% include "merchant/_dash_bars.html" with dim="size" title="Ukuran terlaris" b=a.breakdowns.size set="ukuran" picked=a.size missing_word="ukuran" %}{% endif %}
@@ -142,7 +142,7 @@
 </section></details>
 </section>
 
-<section class="dash-sec" id="pelanggan"><div class="dash-section"><div><h2>Pelanggan</h2><p>Siapa yang paling banyak membeli, dari mana, dan siapa yang perlu disapa lagi.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-customers' %}">Segmen & retensi →</a></div></div>
+<section class="dash-sec" id="pelanggan"><div class="dash-section"><div><h2>Pelanggan</h2><p>Siapa yang paling banyak membeli, dari mana, dan siapa yang perlu disapa lagi.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-customers' %}">Segmen & retensi</a></div></div>
 <div class="dash-tops">
   {% include "merchant/_dash_bars.html" with dim="buyer" title="Pelanggan terbesar" b=a.breakdowns.buyer set="pelanggan" picked=pelanggan note="Siapa yang paling banyak membeli" %}
   {% include "merchant/_dash_bars.html" with dim="province" title="Provinsi pembeli" b=a.breakdowns.province set="provinsi" picked=a.province note="Dari alamat pesanan" %}
@@ -158,7 +158,7 @@
 </div>
 </section>
 
-<section class="dash-sec" id="stok"><div class="dash-section"><div><h2>Stok</h2><p>Barang laku yang perlu dipesan sekarang, dari kecepatan jual {{ x.restock.base|default:28 }} hari terakhir.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-restock' %}">Prakiraan & restock →</a></div></div>
+<section class="dash-sec" id="stok"><div class="dash-section"><div><h2>Stok</h2><p>Barang laku yang perlu dipesan sekarang, dari kecepatan jual {{ x.restock.base|default:28 }} hari terakhir.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-restock' %}">Prakiraan & restock</a></div></div>
 {% if x %}<div class="dash-grid">
   <section class="panel dash-span2">
     <header><div><h2>Perlu dipesan</h2><p>Waktu tunggu {{ x.restock.lead }} hari, stok untuk {{ x.restock.cover }} hari sesudahnya. {% if x.restock.to_order %}{{ x.restock.to_order }} barang perlu dipesan, senilai {{ x.restock.order_value|rp }} (harga pokok).{% endif %}</p></div>
@@ -180,7 +180,7 @@
     {% if runs.broken %}<div class="run-alert"><b>{{ runs.broken|length }} artikel ukuran putus.</b> Ukuran yang masih laku sudah habis padahal ukuran lain masih ada: pembeli ukuran itu pergi.
       <ul>{% for r in runs.broken_shown %}<li><a href="#" data-detail="{{ r.detail }}" data-value="{{ r.detail_value }}">{{ r.label }}</a>: habis {{ r.broken_text }} <small>({{ r.at_risk|floatformat:"0" }}% penjualannya)</small></li>{% endfor %}</ul></div>{% endif %}
     {% include "merchant/_dash_runs_table.html" with rows=runs.shown seri=runs.seri %}
-    {% if runs.count > runs.shown|length %}<a href="#" class="dash-more" data-detail="list" data-value="artikel">Lihat semua {{ runs.count }} artikel →</a>{% endif %}
+    {% if runs.count > runs.shown|length %}<a href="#" class="dash-more" data-detail="list" data-value="artikel">Lihat semua {{ runs.count }} artikel</a>{% endif %}
   </section>
 </div>{% endif %}
 </section>

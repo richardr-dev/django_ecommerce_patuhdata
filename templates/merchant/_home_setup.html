@@ -1,7 +1,7 @@
 {# Beranda: the setup steps still open. Finished ones are only counted, so the page is not filled with ticks. #}
 <section class="panel" data-tour="setup"{% if tour_new %} data-tour-auto="intro"{% endif %}>
-  <header><div><h2>Siapkan pembukuan</h2><p>{{ books_setup_done }} dari {{ books_setup_count }} selesai. Sisanya di bawah ini, agar angka di buku besar bisa dipercaya.</p></div><button type="button" class="btn" data-tour-start="intro">Tur singkat</button> <a class="btn" href="{% url 'merchant-start-guide' %}">Panduan langkah demi langkah →</a></header>
+  <header><div><h2>Siapkan pembukuan</h2><p>{{ books_setup_done }} dari {{ books_setup_count }} selesai. Sisanya di bawah ini, agar angka di buku besar bisa dipercaya.</p></div><button type="button" class="btn" data-tour-start="intro">Tur singkat</button> <a class="btn" href="{% url 'merchant-start-guide' %}">Panduan langkah demi langkah</a></header>
   <div class="grid gap-1 p-3 md:grid-cols-2">
-    {% for step in books_setup %}<a class="flex items-start gap-3 rounded-2xl p-3 hover:bg-blue-50" href="{{ step.url }}"><span class="bb-bubble step" style="flex:none">{{ forloop.counter }}</span><span><b class="block text-sm">{{ step.title }}</b><small class="text-slate-500">{{ step.hint }}</small><small class="mt-1 block font-semibold text-blue-700">{{ step.action }} →</small></span></a>{% endfor %}
+    {% for step in books_setup %}<a class="flex items-start gap-3 rounded-2xl p-3 hover:bg-blue-50" href="{{ step.url }}"><span class="bb-bubble step" style="flex:none">{{ forloop.counter }}</span><span><b class="block text-sm">{{ step.title }}</b><small class="text-slate-500">{{ step.hint }}</small><small class="mt-1 block font-semibold text-blue-700">{{ step.action }}</small></span></a>{% endfor %}
   </div>
 </section>

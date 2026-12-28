@@ -37,7 +37,7 @@
   <div class="tile"><small>Rata-rata per pesanan</small><strong>{{ average_order|rp }}</strong></div>
   <div class="tile"><small>Terakhir belanja</small><strong>{% if days_since is not None %}{% if days_since == 0 %}Hari ini{% elif days_since == 1 %}Kemarin{% else %}{{ days_since }} hari lalu{% endif %}{% else %}—{% endif %}</strong></div>
   <div class="tile"><small>Piutang</small><strong{% if overdue_receivable %} style="color:var(--ds-bad,#c92a2a)"{% endif %}>{{ receivable|rp }}</strong>
-    {% if open_invoice_count %}<span><a href="{% url 'merchant-receivables' %}?customer={{ customer.id }}">{{ open_invoice_count }} invoice terbuka{% if overdue_receivable %} · {{ overdue_receivable|rp }} terlambat{% endif %} →</a></span>{% else %}<span>Tidak ada tagihan terbuka</span>{% endif %}</div>
+    {% if open_invoice_count %}<span><a href="{% url 'merchant-receivables' %}?customer={{ customer.id }}">{{ open_invoice_count }} invoice terbuka{% if overdue_receivable %} · {{ overdue_receivable|rp }} terlambat{% endif %}</a></span>{% else %}<span>Tidak ada tagihan terbuka</span>{% endif %}</div>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-3 gap-5">

@@ -23,6 +23,6 @@
     <td>{% for item in order.items.all %}<div>{{ item.quantity }} × {{ item.name }}{% if item.sku %} <small class="muted">{{ item.sku }}</small>{% endif %} <small class="muted">· {{ item.line_total|rp }}</small></div>{% empty %}<small class="muted">Tidak ada detail produk.</small>{% endfor %}
       {% if order.discount or order.shipping_cost %}<small class="muted">{% if order.discount %}Diskon −{{ order.discount|rp }} {% endif %}{% if order.shipping_cost %}Ongkir {{ order.shipping_cost|rp }}{% endif %}</small>{% endif %}</td>
     <td class="num"><b>{{ order.total|rp }}</b></td>
-    <td data-no-row>{% if order.invoice %}<a href="{% url 'merchant-invoice-detail' order.invoice.id %}">Invoice →</a>{% else %}<a href="{% url 'merchant-order-detail' order.id %}">Detail →</a>{% endif %}</td></tr>
+    <td data-no-row>{% if order.invoice %}<a href="{% url 'merchant-invoice-detail' order.invoice.id %}">Invoice</a>{% else %}<a href="{% url 'merchant-order-detail' order.id %}">Detail</a>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7" class="dp-empty">Belum ada riwayat pembelian.</td></tr>{% endfor %}
   </tbody></table></div></section>

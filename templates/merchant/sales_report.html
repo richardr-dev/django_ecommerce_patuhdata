@@ -13,6 +13,6 @@
 <section class="panel"><header><div><h2>Status invoice per bulan</h2><p>Jumlah invoice menurut statusnya.</p></div></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Bulan</th><th class="num">Lunas</th><th class="num">Diterbitkan</th><th class="num">Sebagian</th><th class="num">Jatuh tempo</th><th class="num">Total invoice</th></tr></thead><tbody>
   {% for row in table_rows %}{% if row.inv_total %}<tr><td><b>{{ row.name }}</b></td><td class="num">{% if row.inv_paid %}{{ row.inv_paid }}{% else %}-{% endif %}</td><td class="num">{% if row.inv_issued %}{{ row.inv_issued }}{% else %}-{% endif %}</td>
     <td class="num">{% if row.inv_partial %}{{ row.inv_partial }}{% else %}-{% endif %}</td><td class="num">{% if row.inv_overdue %}{{ row.inv_overdue }}{% else %}-{% endif %}</td><td class="num"><b>{{ row.inv_total }}</b></td></tr>{% endif %}{% endfor %}
-  {% if not table_rows %}<tr><td colspan="6">Belum ada invoice diterbitkan di tahun {{ year }}. <a href="{% url 'merchant-sales-invoices' %}">Terbitkan invoice →</a></td></tr>{% endif %}</tbody></table></div></section>
+  {% if not table_rows %}<tr><td colspan="6">Belum ada invoice diterbitkan di tahun {{ year }}. <a href="{% url 'merchant-sales-invoices' %}">Terbitkan invoice</a></td></tr>{% endif %}</tbody></table></div></section>
 </div>
 {% endblock %}

@@ -21,8 +21,8 @@
     <td>{{ order.customer_name }}{% if order.delivery_notes %}<small>{{ order.delivery_notes|truncatechars:80 }}</small>{% endif %}</td>
     <td class="num"><b>{{ order.total|rp }}</b></td>
     <td><span class="pill {% if order.abshop_billing_status == 'paid' %}pill-paid{% elif order.abshop_billing_status == 'billed' %}pill-info{% else %}pill-pending{% endif %}">{{ order.get_abshop_billing_status_display }}</span></td>
-    <td data-no-row><a href="{% url 'merchant-order-detail' order.id %}">Detail →</a></td></tr>
-  {% empty %}<tr><td colspan="6" class="dp-empty">Belum ada penjualan untuk mitra ini. <a href="{% url 'mitra-invoice-new' partner.id %}">Catat penjualan pertama →</a></td></tr>{% endfor %}
+    <td data-no-row><a href="{% url 'merchant-order-detail' order.id %}">Detail</a></td></tr>
+  {% empty %}<tr><td colspan="6" class="dp-empty">Belum ada penjualan untuk mitra ini. <a href="{% url 'mitra-invoice-new' partner.id %}">Catat penjualan pertama</a></td></tr>{% endfor %}
   </tbody></table></div></section>
 {% include "storefront/pagination.html" %}
 {% endblock %}

@@ -1,6 +1,6 @@
 {# Beranda's stock panel (?papan=stok): sold out or running out before new goods arrive, as on Prakiraan & restock #}
 <header><div><h2>Perlu dipesan</h2><p>{% if r.count %}{% if r.gone %}<b class="sa-down">{{ r.gone }} habis</b>{% if r.count != r.gone %}, {% endif %}{% endif %}{% if r.count != r.gone %}{{ r.count|add:0 }} barang seluruhnya{% endif %} · dari kecepatan jual {{ r.base }} hari{% else %}Dari kecepatan jual {{ r.base }} hari terakhir{% endif %}</p></div></header>
 {% if r.rows %}<ul class="hm-stock">{% for row in r.rows %}<li><span><b>{{ row.label }}</b><small>{{ row.sku }}{% if row.sku %} · {% endif %}terjual {{ row.week }} per minggu</small></span><span class="pill {% if row.state == 'habis' %}pill-overdue{% else %}pill-warn{% endif %}">{% if row.state == "habis" %}Habis{% else %}Sisa {{ row.stock }}{% endif %}</span><strong>{% if row.order %}pesan {{ row.order }}{% endif %}</strong></li>{% endfor %}</ul>
-<p class="hm-foot"><a href="{% url 'merchant-analysis-restock' %}">{% if r.count > r.rows|length %}Lihat semua {{ r.count }} barang →{% else %}Rincian dan saran pesan →{% endif %}</a></p>
+<p class="hm-foot"><a href="{% url 'merchant-analysis-restock' %}">{% if r.count > r.rows|length %}Lihat semua {{ r.count }} barang →{% else %}Rincian dan saran pesan{% endif %}</a></p>
 {% elif r.tracked %}<div class="empty">Stok barang yang laku masih cukup untuk {{ r.lead }} hari ke depan.</div>
 {% else %}<div class="empty">Belum ada penjualan {{ r.base }} hari terakhir, jadi belum bisa dihitung.</div>{% endif %}

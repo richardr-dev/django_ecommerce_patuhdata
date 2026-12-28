@@ -14,7 +14,7 @@
 <div class="dp-grid">
   <article class="dp-paper">
     {% brand note.store note.invoice as b %}
-    <div class="dp-paper-head" style="background:{{ b.gradient }}">
+    <div class="dp-paper-head" style="background:{{ b.accent }}">
       <div class="dp-seller">{% if b.logo_url %}<span style="background:#fff;border-radius:12px;padding:6px 8px;display:grid;place-items:center"><img src="{{ b.logo_url }}" alt="" style="max-height:44px;width:auto;border-radius:0"></span>{% else %}<span class="mark">{{ b.initial }}</span>{% endif %}<div>{% if b.show_name or not b.logo_url %}<strong>{{ note.invoice.seller_name }}</strong>{% endif %}{% if note.invoice.seller_address_shown %}<p>{{ note.invoice.seller_address_shown }}</p>{% endif %}{% if note.invoice.seller_npwp %}<p>NPWP {{ note.invoice.seller_npwp }}</p>{% endif %}</div></div>
       <div class="dp-doc-type"><span>{% if note.tax %}NOTA RETUR / KREDIT{% else %}NOTA KREDIT{% endif %}</span><small>{{ note.number }}</small></div></div>
     <dl class="dp-meta"><div><dt>Tanggal</dt><dd>{{ note.issued_on|date:"d M Y" }}</dd></div><div><dt>Invoice asal</dt><dd>{{ note.invoice.number }}</dd></div><div><dt>Alasan</dt><dd>{{ note.get_reason_display }}</dd></div><div><dt>Diterbitkan oleh</dt><dd>{{ note.created_by.username|default:"—" }}</dd></div></dl>
@@ -24,7 +24,7 @@
       <tbody>{% for i in items %}<tr><td><strong>{{ i.description }}</strong>{% if i.restock %}<small>Barang kembali ke stok</small>{% elif promo %}<small>Dipakai untuk promosi (biaya 6250)</small>{% endif %}</td><td class="num">{{ i.quantity|floatformat:"-2" }}</td><td class="num">{{ i.unit_price|rp }}</td><td class="num"><strong>{{ i.line_total|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
     <div class="dp-foot"><div class="dp-notes">{% if returns %}<h4>Retur</h4><p>{% for r in returns %}<a href="{% url 'merchant-return-detail' r.pk %}">Retur #{{ r.pk }}</a>{% if r.order_item %} ({{ r.order_item.name }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% elif note.notes %}<h4>Catatan</h4><p>{{ note.notes }}</p>{% endif %}</div>
       <div class="dp-totals"><div><span>Subtotal</span><span>{{ note.subtotal|rp }}</span></div>{% if note.tax %}<div><span>PPN {{ note.tax_rate|floatformat:"-2" }}%</span><span>{{ note.tax|rp }}</span></div>{% endif %}<div class="grand"><span>Total kredit</span><span>{{ note.total|rp }}</span></div></div></div>
-    {% if note.status == 'void' %}<span class="dp-stamp void">DIBATALKAN</span>{% if note.void_reason %}<p class="dp-help" style="margin:6px 0 0">Alasan pembatalan: {{ note.void_reason }}{% if note.voided_at %} · {{ note.voided_at|date:"d M Y H:i" }}{% endif %}</p>{% endif %}{% endif %}
+    {% if note.status == 'void' %}{% stamp "void" %}{% if note.void_reason %}<p class="dp-help" style="margin:6px 0 0">Alasan pembatalan: {{ note.void_reason }}{% if note.voided_at %} · {{ note.voided_at|date:"d M Y H:i" }}{% endif %}</p>{% endif %}{% endif %}
   </article>
   <aside class="dp-stack">{% include "merchant/_journal_card.html" %}  {% include "merchant/_audit_card.html" %}
   </aside>

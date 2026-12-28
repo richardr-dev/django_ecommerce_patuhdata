@@ -35,6 +35,34 @@ buttons carry both classes.
 The section name above a title is the one of the sidebar; every stock page says "Persediaan". Channels are named, never coloured. On purpose different: the start page, the printed reports (`cr-table`, laporan keuangan
 lengkap, tampilan invoice), the cash register and the sign-in page.
 
+## Drawings (2026-12-28, user: "remove the AI slop… assets for each of the success… professional but yet fun and visible")
+
+`static/img/art/*.svg` is one set: the logo's ice disc, one solid office object, and for success an ink stamp that lands on it. Only the
+Glacier blues, 96 x 96, no outlines, no faces, no confetti. `{% art "calm" %}` writes one into the page. A new drawing needs its name in
+`shops/success_art.NAMES`; `tests/test_success_art.py` checks files, colours and the rules below.
+
+- **Success messages** (`merchant/_messages.html`): `shops/success_art.pick` reads the text and chooses the drawing, so a view only calls
+  `messages.success`. Something undone (dibatalkan, dihapus, ditolak…) gets the grey undo stamp, never the check. The end of a job (month or
+  year closed, import, opening balance, payroll posted, shop connected) is a *moment*: a dark banner in the page until the next one. Do not add
+  moments for work done many times a day. Errors stay red, without a drawing, and stay until closed.
+- **Nothing to show**: `.empty-box` with a `<strong>` or `<b>` gets the empty folder by itself; add `is-good` when empty is good news (the mug).
+- **Not used**: emoji, "→" after a link or button, small capitals above a title, dots in status labels, tinted rows, gradient buttons.
+  "→" stays where it means from–to ("Gudang → Toko"). Movement stops under `prefers-reduced-motion`.
+
+## Status marks and stamps (2026-12-28, user: "for lunas, belum dibayar maybe avoid the colouring")
+
+The **shape** says the status, in one ink: full disc with a check = lunas / selesai, empty ring = belum dibayar / terbuka, half ring = sebagian,
+clock = menunggu, ring with a dot = sedang jalan, slashed ring = dibatalkan, arrow back = diretur. Only what is late or failed is solid ink.
+It reads the same on a black and white print and for someone who cannot tell green from red.
+
+- Write `<span class="pill pill-{{ status }}">`: the mark comes from the class ("Status marks" at the end of `merchant-shell.css`). A new status
+  code goes in that list. `pill-void`, `pill-draft`, `pill-info` and a bare `pill` are plain grey tags for words that are not a status.
+  `{% mark "paid" %}` writes the mark alone (invoice tabs).
+- `{% stamp "paid" %}` puts the ink stamp on a document: LUNAS, DIBATALKAN, DIRETUR, DITUKAR have a full frame; BELUM DIBAYAR, DIBAYAR SEBAGIAN and
+  LEWAT JATUH TEMPO a broken one, and those three are not printed. The buyer's page (`/i/<token>/`) shows only the final ones.
+- **No green, orange or yellow** in the back office (`tests/test_success_art.py` checks the stylesheets). Blue and ink do that work;
+  red is only for errors, late money and loss. The sidebar's icon tiles keep their own tones.
+
 ## UI conventions
 
 - Shell: `templates/merchant/base.html` (`.pd-main` fills the width beside the sidebar, no max-width: decided 2026-12-04;

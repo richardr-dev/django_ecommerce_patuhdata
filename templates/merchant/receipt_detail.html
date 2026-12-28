@@ -20,6 +20,6 @@
     {% for s in parts %}<tr><td><strong><a href="{% url 'settlement-detail' s.settlement_id %}" style="color:inherit">{{ s.settlement.invoice_number|default:"Settlement" }}</a></strong>{% if s.voided %} <span class="pill pill-void">Dibatalkan</span>{% endif %}<small>Dicatat di settlement-nya, jurnal terpisah</small></td><td class="num">{% if s.voided %}<s>{{ s.amount|rp }}</s>{% else %}<strong>{{ s.amount|rp }}</strong>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   {% endif %}{% endwith %}
   <div class="dp-foot"><div class="dp-notes">{% if receipt.note %}<h4>Catatan</h4><p>{{ receipt.note }}</p>{% endif %}</div><div class="dp-totals"><div class="grand"><span>Total diterima</span><span>{{ receipt.amount|rp }}</span></div></div></div>
-  {% if receipt.voided %}<span class="dp-stamp void">DIBATALKAN</span>{% endif %}</article>
+  {% if receipt.voided %}{% stamp "void" %}{% endif %}</article>
   <aside class="dp-stack">{% include "merchant/_journal_card.html" %}</aside></div>
 {% endblock %}

@@ -38,7 +38,7 @@
     {% include "merchant/_dash_run_sizes.html" with rows=runs.articles seri=runs.seri %}
     <p class="dd-note">Porsi = bagian tiap ukuran dari yang terjual; ukuran merah sudah habis. Seri {{ runs.seri }} = berapa potong tiap ukuran bila memesan {{ runs.seri }} potong.</p></section>{% endif %}
   {% if buyer %}<div class="dd-buyer">{% if buyer.last %}Terakhir membeli <b>{{ buyer.last|date:"d M Y" }}</b> · {% endif %}{{ buyer.invoices }} transaksi pada periode ini.
-    <span>{% if buyer.customer_id %}<a href="{% url 'merchant-customer-detail' buyer.customer_id %}">Buka data pelanggan →</a>{% endif %}<a href="{{ invoices_url }}">Lihat invoice →</a></span></div>{% endif %}
+    <span>{% if buyer.customer_id %}<a href="{% url 'merchant-customer-detail' buyer.customer_id %}">Buka data pelanggan</a>{% endif %}<a href="{{ invoices_url }}">Lihat invoice</a></span></div>{% endif %}
 
   {% if "pelanggan" not in fields %}{% with b=a.breakdowns.buyer %}<section class="dd-block"><h3>Pelanggan <small>{{ b.count }} pembeli</small></h3>
     <table class="dd-table"><thead><tr><th>Nama</th><th class="num">Transaksi</th><th>Terakhir</th><th class="num">{% if a.measure == "unit" %}Unit{% else %}{{ a.measure_label }}{% endif %}</th></tr></thead><tbody>

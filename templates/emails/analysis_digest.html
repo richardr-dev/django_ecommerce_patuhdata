@@ -9,7 +9,7 @@
   <tr><td style="padding:16px 24px 0">
     <p style="margin:0 0 4px;font-size:13px;color:#5b7186">Penjualan (nilai invoice setelah retur)</p>
     <p style="margin:0;font-size:26px;font-weight:bold">{{ m.s_net }}</p>
-    <p style="margin:4px 0 0;font-size:13px;color:#5b7186">{{ s.count }} invoice{% if s.change is not None %} · <b style="color:{% if s.change >= 0 %}#0d7a3e{% else %}#c92a2a{% endif %}">{% if s.change >= 0 %}▲{% else %}▼{% endif %} {{ s.change|floatformat:"0" }}%</b> dari {{ s.prev_start|date:"d M" }} – {{ s.prev_end|date:"d M Y" }} ({{ m.s_prev }}){% endif %}</p>
+    <p style="margin:4px 0 0;font-size:13px;color:#5b7186">{{ s.count }} invoice{% if s.change is not None %} · <b style="color:{% if s.change >= 0 %}#095f9e{% else %}#c92a2a{% endif %}">{% if s.change >= 0 %}▲{% else %}▼{% endif %} {{ s.change|floatformat:"0" }}%</b> dari {{ s.prev_start|date:"d M" }} – {{ s.prev_end|date:"d M Y" }} ({{ m.s_prev }}){% endif %}</p>
   </td></tr>
   {% if groups %}<tr><td style="padding:12px 24px 0">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
@@ -29,7 +29,7 @@
       {% if s.mitra_open %}<tr><td style="padding:8px 0;color:#5b7186;border-top:1px solid #eef4f9">Rekening mitra terbuka (semua periode)</td><td align="right" style="padding:8px 0;border-top:1px solid #eef4f9">{{ m.s_mitra_open }}</td></tr>{% endif %}
     </table></td></tr>
   {% if s.issues %}<tr><td style="padding:12px 24px 0">
-    <div style="background:#fff4e5;border-radius:8px;padding:12px 14px;font-size:14px;color:#7a3e00"><b>Perlu dicek ({{ s.issue_count }})</b>
+    <div style="background:#eef3f7;border-radius:8px;padding:12px 14px;font-size:14px;color:#012441"><b>Perlu dicek ({{ s.issue_count }})</b>
       {% for issue in s.issues %}<p style="margin:6px 0 0">{{ issue }}</p>{% endfor %}</div></td></tr>{% endif %}
   <tr><td style="padding:16px 24px 0"><p style="margin:0;font-size:12px;font-weight:bold;color:#0b6fb8;text-transform:uppercase;letter-spacing:.05em">Analisis (sebelum PPN)</p></td></tr>
   <tr><td style="padding:4px 24px 16px">
@@ -47,7 +47,7 @@
     </table>
   </td></tr>
   {% if a.out or a.soon or a.risk %}<tr><td style="padding:0 24px 16px">
-    <div style="background:#fff4e5;border-radius:8px;padding:12px 14px;font-size:14px;color:#7a3e00">
+    <div style="background:#eef3f7;border-radius:8px;padding:12px 14px;font-size:14px;color:#012441">
       <b>Perlu tindakan</b>
       {% if a.out or a.soon %}<p style="margin:6px 0 0">{{ a.out }} barang habis, {{ a.soon }} segera habis; {{ a.to_order }} barang perlu dipesan.</p>{% endif %}
       {% if a.risk %}<p style="margin:6px 0 0">{{ a.risk }} pelanggan mulai pergi: layak dihubungi segera.</p>{% endif %}

@@ -1,7 +1,7 @@
 /* The sign-in page: one white card on the frost canvas, in the PatuhData glacier and ice colours. */
 :root { --ln-blue: #0b6fb8; --ln-blue-hover: #095f9e; --ln-ink: #012441; --ln-muted: #5b7186; --ln-faint: #8aa0b3;
   --ln-ice: #bfe8fb; --ln-line: #d6e6f0;
-  --ln-canvas: #eaf7fe; --ln-field: #f7fcff; --ln-bad: #c92a2a; --ln-bad-bg: #ffebeb; --ln-ok: #0d7a3e; --ln-ok-bg: #e6f7ee; }
+  --ln-canvas: #eaf7fe; --ln-field: #f7fcff; --ln-bad: #c92a2a; --ln-bad-bg: #ffebeb; --ln-ok: #095f9e; --ln-ok-bg: #eaf7fe; }
 * { box-sizing: border-box; }
 body.ln { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--ln-ink);
   background: radial-gradient(900px 500px at 50% -10%, #bfe8fb 0%, rgba(191, 232, 251, 0) 70%), var(--ln-canvas);

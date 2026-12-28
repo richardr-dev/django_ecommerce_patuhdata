@@ -1,7 +1,7 @@
 /* Kasir (POS) selling screen. Glacier tokens, larger touch targets than the back office. */
 :root{--canvas:#f3fafe;--surface:#fff;--nested:#eaf7fe;--sub:#f6fbfe;--ice:#bfe8fb;--primary:#0b6fb8;--primary-hover:#095f9e;
   --ink:#012441;--muted:#5b7186;--faint:#8a9bb5;--line:1px solid rgba(11,111,184,.10);
-  --shadow:0 8px 24px -4px rgba(1,36,65,.06),0 2px 6px -1px rgba(11,111,184,.05);--bad:#c92a2a;--bad-bg:#ffebeb;--ok:#0d7a3e;--ok-bg:#e6f7ee}
+  --shadow:0 8px 24px -4px rgba(1,36,65,.06),0 2px 6px -1px rgba(11,111,184,.05);--bad:#c92a2a;--bad-bg:#ffebeb;--ok:#095f9e;--ok-bg:#eaf7fe}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.45 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;
@@ -50,7 +50,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-disc input{width:130px;height:38px;border-radius:12px;border:var(--line);background:var(--sub);padding:0 12px;text-align:right;outline:none}
 .pos-row{display:flex;justify-content:space-between;color:var(--muted)}.pos-row b{color:var(--ink);font-weight:600}
 .pos-total{font-size:20px;color:var(--ink);font-weight:800;margin-top:2px}.pos-total b{font-weight:800;color:var(--primary)}
-.pos-pay{height:54px;border:0;border-radius:999px;background:linear-gradient(135deg,#0b6fb8,#3aa0e0);color:#fff;font-weight:700;font-size:16px;cursor:pointer;padding:0 26px}
+.pos-pay{height:54px;border:0;border-radius:999px;background:#0b6fb8;color:#fff;font-weight:700;font-size:16px;cursor:pointer;padding:0 26px}
 .pos-pay:hover{filter:brightness(.96)}.pos-pay:disabled{background:#cfe0ec;color:#fff;cursor:not-allowed;filter:none}
 .pos-btn{height:54px;display:inline-grid;place-items:center;border:0;border-radius:999px;background:var(--nested);color:var(--primary);font-weight:700;padding:0 24px;cursor:pointer;text-decoration:none}
 
@@ -78,8 +78,8 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 #pay-form footer{position:sticky;bottom:0;background:#fff;margin:0 -20px -20px;padding:10px 20px 20px}
 .pos-error{margin:0;background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:10px 14px;font-weight:600}
 .pos-done{text-align:center}.pos-done p{margin:0;color:var(--muted)}
-.pos-check{width:64px;height:64px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font-size:32px;display:grid;place-items:center;margin:0 auto}
-.pos-offline{display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 16px;background:var(--warn-bg,#fff4e5);color:var(--warn,#b85d00);font-weight:600;font-size:14px}
+.pos-done .art{display:block;width:128px;height:128px;margin:0 auto}
+.pos-offline{display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 16px;background:var(--warn-bg,#eef3f7);color:var(--warn,#012441);font-weight:600;font-size:14px}
 .pos-offline.bad{background:var(--bad-bg);color:var(--bad)}
 .pos-offline button{border:1px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:5px 12px;font-weight:600;cursor:pointer}
 .pos-queue{padding:20px;display:grid;gap:14px}.pos-queue p{margin:0;color:var(--muted);font-size:14px}.pos-queue p.pos-error{color:var(--bad);margin-top:8px}
@@ -95,3 +95,13 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
   body{overflow:auto;height:auto}.pos-main{grid-template-columns:1fr;padding:12px}.pos-grid{overflow:visible;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
   .pos-cart{position:sticky;bottom:0;max-height:62vh}.pos-shift{display:none}.pos-top{flex-wrap:wrap}.pos-search{order:5;flex-basis:100%}
 }
+/* the success drawings move as in the back office (merchant-shell.css) */
+.a-stamp { transform-box: fill-box; transform-origin: center; animation: art-stamp .42s .18s cubic-bezier(.2, 1.5, .4, 1) both; }
+.a-item { transform-box: fill-box; transform-origin: 50% 100%; animation: art-press .3s .34s ease-out; }
+.a-tool { transform-box: fill-box; transform-origin: 50% 100%; animation: art-tool .5s .1s ease-in-out both; }
+.a-steam { animation: art-steam 3s ease-in-out infinite; }
+@keyframes art-stamp { from { opacity: 0; transform: translate(10px, -16px) scale(2.1) rotate(18deg); } 45% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes art-press { 0%, 100% { transform: none; } 40% { transform: scale(1.02, .965); } }
+@keyframes art-tool { 0%, 100% { transform: none; } 35% { transform: translateY(-9px); } 65% { transform: translateY(5px); } }
+@keyframes art-steam { 0%, 100% { transform: none; opacity: .95; } 50% { transform: translateY(-3px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { :is(.a-stamp, .a-item, .a-tool, .a-steam) { animation: none; } }

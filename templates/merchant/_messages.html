@@ -1,0 +1,8 @@
+{% load icons %}{# Messages of the last action. Success carries a drawing; the end of a job is a banner in the page, the rest a note that passes. #}
+<div class="pd-messages">
+  {% for message in messages %}{% if message.level_tag == "success" %}{% success_art message as s %}{% if not s.moment %}
+  <div class="pd-message {{ message.tags }}" role="status">{% art s.name %}<span>{{ message }}</span></div>{% endif %}
+  {% else %}<div class="pd-message {{ message.tags }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">{% icon "alert" %}<span>{{ message }}</span></div>{% endif %}{% endfor %}
+</div>
+{% for message in messages %}{% if message.level_tag == "success" %}{% success_art message as s %}{% if s.moment %}
+<section class="pd-moment" role="status">{% art s.name %}<div><h2>{% if s.detail %}{{ s.title }}{% else %}{{ message }}{% endif %}</h2>{% if s.detail %}<p>{{ s.detail }}</p>{% endif %}</div></section>{% endif %}{% endif %}{% endfor %}

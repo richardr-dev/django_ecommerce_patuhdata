@@ -267,7 +267,7 @@ def todo_items(store, today=None, *, full_books=True):
     count, total = late_releases(store, today)
     if count:
         items.append({"count": count, "label": f"pesanan marketplace belum cair lewat {limits(store).late_days} hari "
-            f"({_rp(total)})", "url": url, "action": "Periksa →", "icon": "alert", "tone": "warn"})
+            f"({_rp(total)})", "url": url, "action": "Periksa", "icon": "alert", "tone": "warn"})
     from .margin_guard import LABELS, losing_sales
     losing = losing_sales(store, today)
     if losing:
@@ -275,7 +275,7 @@ def todo_items(store, today=None, *, full_books=True):
         items.append({"count": len(losing), "label": f"produk terjual rugi di {where} 90 hari terakhir "
             f"(rugi {_rp(sum(row['loss'] for row in losing))})",
             "url": reverse("merchant-margin-calculator") + f"?mp={losing[0]['platform']}&status=loss",
-            "action": "Atur harga →", "icon": "alert", "tone": "bad"})
+            "action": "Atur harga", "icon": "alert", "tone": "bad"})
     from .flash_sales import todo_items as campaign_items
     items += campaign_items(store)
     if full_books:
@@ -286,7 +286,7 @@ def todo_items(store, today=None, *, full_books=True):
                 late += sum(1 for w in withdrawals(account, today - timedelta(days=60), today, today) if w["late"])
         if late:
             items.append({"count": late, "label": "penarikan saldo marketplace belum ada di mutasi bank",
-                "url": url, "action": "Cocokkan →", "icon": "cash", "tone": "warn"})
+                "url": url, "action": "Cocokkan", "icon": "cash", "tone": "warn"})
     return items
 
 

@@ -31,15 +31,15 @@
     <section class="panel" style="margin:0">
       <header><h2>Menu akuntansi</h2></header>
       <div class="dp-links">
-        <a href="{% url 'merchant-books-checks' %}"><span>Pemeriksaan pembukuan <small>· apakah semuanya cocok: buku, invoice, stok, bank</small></span><span>→</span></a>
-        <a href="{% url 'merchant-journal-list' %}"><span>Jurnal <small>· semua pencatatan buku besar</small></span><span>→</span></a>
-        <a href="{% url 'merchant-opening-balances' %}"><span>Saldo awal <small>· mulai pembukuan dari kas, piutang, stok, dan utang yang ada</small></span><span>→</span></a>
-        <a href="{% url 'merchant-chart-of-accounts' %}"><span>Bagan akun <small>· {{ total_accounts }} akun</small></span><span>→</span></a>
-        <a href="{% url 'merchant-assets' %}"><span>Aset tetap <small>· penyusutan bulanan</small></span><span>→</span></a>
-        <a href="{% url 'merchant-balance-sheet' %}"><span>Neraca <small>· aset, liabilitas, ekuitas</small></span><span>→</span></a>
-        <a href="{% url 'merchant-cash-flow' %}"><span>Arus kas <small>· masuk dan keluar</small></span><span>→</span></a>
-        <a href="{% url 'merchant-trial-balance' %}"><span>Neraca saldo <small>· debit dan kredit semua akun</small></span><span>→</span></a>
-        <a href="{% url 'merchant-tax' %}"><span>Pajak <small>· PPN dan PPh</small></span><span>→</span></a>
+        <a href="{% url 'merchant-books-checks' %}"><span>Pemeriksaan pembukuan <small>· apakah semuanya cocok: buku, invoice, stok, bank</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-journal-list' %}"><span>Jurnal <small>· semua pencatatan buku besar</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-opening-balances' %}"><span>Saldo awal <small>· mulai pembukuan dari kas, piutang, stok, dan utang yang ada</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-chart-of-accounts' %}"><span>Bagan akun <small>· {{ total_accounts }} akun</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-assets' %}"><span>Aset tetap <small>· penyusutan bulanan</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-balance-sheet' %}"><span>Neraca <small>· aset, liabilitas, ekuitas</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-cash-flow' %}"><span>Arus kas <small>· masuk dan keluar</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-trial-balance' %}"><span>Neraca saldo <small>· debit dan kredit semua akun</small></span><span>{% icon "chevron" %}</span></a>
+        <a href="{% url 'merchant-tax' %}"><span>Pajak <small>· PPN dan PPh</small></span><span>{% icon "chevron" %}</span></a>
       </div>
     </section>
   </div>

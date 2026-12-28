@@ -46,7 +46,7 @@
           <td class="num"><strong {% if b.amount_due > 0 and b.status != 'void' %}style="color:#b42318"{% endif %}>{% if b.status == 'void' %}—{% else %}{{ b.amount_due|rp }}{% endif %}</strong></td>
         </tr>
       {% empty %}
-        <tr><td colspan="6" class="dp-empty">Belum ada tagihan dari supplier ini. <a href="{% url 'merchant-bill-new' %}" class="text-indigo-700">Catat tagihan pertama →</a></td></tr>
+        <tr><td colspan="6" class="dp-empty">Belum ada tagihan dari supplier ini. <a href="{% url 'merchant-bill-new' %}" class="text-indigo-700">Catat tagihan pertama</a></td></tr>
       {% endfor %}
       </tbody>
     </table>

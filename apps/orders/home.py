@@ -66,24 +66,24 @@ def shop_actions(store, queue, *, low_stock=0):
         cart_text += f" senilai {angka(cart['abandoned_value'])}"
     rows = [
         (queue.filter(status="pending", payment_provider="bank_transfer").count(), "transfer bank menunggu dicek",
-            orders + "?status=pending", "Konfirmasi →", "cash", "warn"),
+            orders + "?status=pending", "Konfirmasi", "cash", "warn"),
         (queue.filter(status__in=("paid", "confirmed", "allocated", "picking", "packed", "shipped")).count(),
-            "pesanan perlu diproses & dikirim", orders, "Proses →", "box", "warn"),
+            "pesanan perlu diproses & dikirim", orders, "Proses", "box", "warn"),
         (Order.objects.filter(store=store, invoice__isnull=True).exclude(order_type="opening").exclude(
             status__in=(*NOT_INVOICED, "pending")).count(), "pesanan belum dibuatkan invoice, jadi belum masuk penjualan",
-            reverse("merchant-sales-invoices") + "?inv=none", "Terbitkan →", "file", "warn"),
-        (low_stock, "produk stoknya tinggal sedikit", reverse("merchant-stock"), "Tambah stok →", "trend-down", ""),
-        (cart["abandoned_count"], cart_text, reverse("merchant-engagement"), "Lihat →", "cart", ""),
+            reverse("merchant-sales-invoices") + "?inv=none", "Terbitkan", "file", "warn"),
+        (low_stock, "produk stoknya tinggal sedikit", reverse("merchant-stock"), "Tambah stok", "trend-down", ""),
+        (cart["abandoned_count"], cart_text, reverse("merchant-engagement"), "Lihat", "cart", ""),
         (payments.filter(status="failed", updated_at__gte=now - timedelta(days=7)).count(),
-            "pembayaran online gagal dalam 7 hari terakhir", connections, "Periksa →", "alert", "bad"),
+            "pembayaran online gagal dalam 7 hari terakhir", connections, "Periksa", "alert", "bad"),
         (payments.filter(reconciled=False).exclude(status__in=("pending", "failed")).count(),
-            "pembayaran online belum cocok dengan catatan penyedianya", connections, "Periksa →", "alert", "bad"),
+            "pembayaran online belum cocok dengan catatan penyedianya", connections, "Periksa", "alert", "bad"),
         (store.orders.filter(status="packed", tracking_number="", created_at__lt=now - timedelta(hours=24)).count(),
-            "pesanan sudah dikemas lebih dari 24 jam tanpa nomor resi", orders + "?status=packed", "Isi resi →", "box", "bad"),
-        (events.filter(status="failed").count(), "pemberitahuan atau pengiriman data gagal", connections, "Periksa →",
+            "pesanan sudah dikemas lebih dari 24 jam tanpa nomor resi", orders + "?status=packed", "Isi resi", "box", "bad"),
+        (events.filter(status="failed").count(), "pemberitahuan atau pengiriman data gagal", connections, "Periksa",
             "alert", "bad"),
         (waiting.filter(created_at__lt=now - timedelta(minutes=5)).count(), "proses otomatis menunggu lebih dari 5 menit",
-            connections, "Periksa →", "clock", ""),
+            connections, "Periksa", "clock", ""),
     ]
     return [{"count": count, "label": label, "url": url, "action": action, "icon": icon, "tone": tone}
         for count, label, url, action, icon, tone in rows if count]

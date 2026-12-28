@@ -6,7 +6,7 @@
     {% if merchant_role in edit_roles %}<button type="button" class="btn-primary" data-open="expense-dialog">{% icon "plus" %} Catat biaya</button>{% endif %}</div>
 </div>
 
-<div class="tabs" aria-label="Bulan"><a href="?month={{ previous|date:'Y-m' }}">← {{ previous|date:"F Y" }}</a><a class="on" href="?month={{ month|date:'Y-m' }}">{{ month|date:"F Y" }}</a>{% if following %}<a href="?month={{ following|date:'Y-m' }}">{{ following|date:"F Y" }} →</a>{% endif %}</div>
+<div class="tabs" aria-label="Bulan"><a href="?month={{ previous|date:'Y-m' }}">← {{ previous|date:"F Y" }}</a><a class="on" href="?month={{ month|date:'Y-m' }}">{{ month|date:"F Y" }}</a>{% if following %}<a href="?month={{ following|date:'Y-m' }}">{{ following|date:"F Y" }}</a>{% endif %}</div>
 
 <div class="tiles">
   <div class="tile accent"><small>Total biaya {{ month|date:"F Y" }}</small><strong>{{ total|rp }}</strong><span>{{ expenses|length }} catatan</span></div>

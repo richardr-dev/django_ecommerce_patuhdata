@@ -401,10 +401,10 @@ def todo_items(store, now=None):
         url = reverse("merchant-flash-sale", args=[sale.pk])
         if found["loss"]:
             items.append({"count": found["loss"], "label": f"barang kampanye \"{sale.name}\" dijual di bawah harga impas",
-                "url": url, "action": "Periksa →", "icon": "alert", "tone": "bad"})
+                "url": url, "action": "Periksa", "icon": "alert", "tone": "bad"})
         if found["short"]:
             items.append({"count": found["short"], "label": f"barang kampanye \"{sale.name}\" kuotanya melebihi stok",
-                "url": url, "action": "Periksa →", "icon": "alert", "tone": "warn"})
+                "url": url, "action": "Periksa", "icon": "alert", "tone": "warn"})
     return items
 
 

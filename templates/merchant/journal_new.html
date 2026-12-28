@@ -37,7 +37,7 @@
     document.getElementById("td").textContent=fmt(d);document.getElementById("tc").textContent=fmt(c);
     var diff=d-c,el=document.getElementById("diff"),st=document.getElementById("state");
     el.textContent=diff===0&&d>0?"Seimbang ✓":fmt(Math.abs(diff));st.textContent=diff===0&&d>0?"Status":"Selisih";
-    el.style.color=diff===0&&d>0?"#067647":(d||c?"#b42318":"");document.getElementById("save").disabled=!(d>0&&diff===0);}
+    el.style.color=diff===0&&d>0?"#095f9e":(d||c?"#b42318":"");document.getElementById("save").disabled=!(d>0&&diff===0);}
   rows.addEventListener("input",function(e){var tr=e.target.closest("tr");
     if(e.target.matches("[data-debit]")&&e.target.value)tr.querySelector("[data-credit]").value="";
     if(e.target.matches("[data-credit]")&&e.target.value)tr.querySelector("[data-debit]").value="";calc();});

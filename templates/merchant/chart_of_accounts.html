@@ -8,7 +8,7 @@
 {% for key, group in grouped.items %}
 <section class="panel">
   <header><div><h2>{{ group.label }}</h2></div><span class="pill pill-draft">{{ group.accounts|length }} akun</span></header>
-  {% if group.accounts %}<table class="tbl"><tbody>{% for a in group.accounts %}<tr><td style="width:90px"><span class="code">{{ a.code }}</span></td><td><a class="rowlink" href="{% url 'merchant-account-ledger' a.code %}">{{ a.name }}</a></td><td class="num"><a class="link-btn" href="{% url 'merchant-account-ledger' a.code %}">Buku besar →</a></td></tr>{% endfor %}</tbody></table>
+  {% if group.accounts %}<table class="tbl"><tbody>{% for a in group.accounts %}<tr><td style="width:90px"><span class="code">{{ a.code }}</span></td><td><a class="rowlink" href="{% url 'merchant-account-ledger' a.code %}">{{ a.name }}</a></td><td class="num"><a class="link-btn" href="{% url 'merchant-account-ledger' a.code %}">Buku besar</a></td></tr>{% endfor %}</tbody></table>
   {% else %}<div class="empty-box" style="padding:20px">Belum ada akun {{ group.label|lower }}.</div>{% endif %}
 </section>
 {% endfor %}

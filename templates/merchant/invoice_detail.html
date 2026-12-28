@@ -71,7 +71,7 @@
   {% if not invoice.seller_address_shown and may_style %}<div class="notice info no-print" style="margin-bottom:16px">{% icon "alert" %}<span><b>Alamat perusahaan belum diisi</b>, jadi invoice hanya menampilkan nama. <a href="{% url 'merchant-invoice-style' %}">Isi di Tampilan invoice</a>: alamatnya langsung tampil di semua invoice, PDF, dan tautan pembeli.</span></div>{% endif %}
   <article class="dp-paper" id="invoice-printable">
     {% brand merchant_store invoice as b %}
-    <div class="dp-paper-head" style="background:{{ b.gradient }}">
+    <div class="dp-paper-head" style="background:{{ b.accent }}">
       <div class="dp-seller">
         {% if b.logo_url %}<span style="background:#fff;border-radius:12px;padding:6px 8px;display:grid;place-items:center"><img src="{{ b.logo_url }}" alt="" style="max-height:44px;width:auto;border-radius:0"></span>{% else %}<span class="mark">{{ b.initial }}</span>{% endif %}
         <div>
@@ -107,7 +107,7 @@
           {% if order.phone and order.phone != '-' and '*' not in order.phone and order.phone|first in '+0123456789' %}<div><dt>No. HP</dt><dd>{{ order.phone }}</dd></div>{% endif %}
           {% if invoice.buyer_npwp %}<div><dt>NPWP</dt><dd>{{ invoice.buyer_npwp }}</dd></div>{% endif %}
         </dl>
-        {% if order.customer %}<a href="{% url 'merchant-customer-detail' order.customer.id %}" class="no-print">Lihat profil pelanggan →</a>{% endif %}
+        {% if order.customer %}<a href="{% url 'merchant-customer-detail' order.customer.id %}" class="no-print">Lihat profil pelanggan</a>{% endif %}
       </div>
       {% if order.shipping_address and order.shipping_address != '-' and order.shipping_address != invoice.buyer_address and '*' not in order.shipping_address %}
       <div>
@@ -175,7 +175,7 @@
       {% for x in swap.swaps %}<p>{{ x.credit_note.issued_on|date:"d M Y" }} · Ditukar {{ x.quantity|floatformat:"-2" }} × {{ x.original_item.sku|default:x.original_item.description }} → {{ x.replacement_sku }} · nota kredit {{ x.credit_note.number }} · invoice pengganti <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a></p>{% endfor %}
       {% if swap.replaces %}<p>{{ invoice.issued_on|date:"d M Y" }} · Pengganti dari <a href="{% url 'merchant-invoice-detail' swap.replaces.original_invoice.pk %}">{{ swap.replaces.original_invoice.number }}</a> · nota kredit {{ swap.replaces.credit_note.number }}</p>{% endif %}
     </div>{% endif %}
-    {% if swap.state == "Ditukar" %}<span class="dp-stamp swap">DITUKAR</span>{% elif invoice.fully_returned %}<span class="dp-stamp swap">DIRETUR</span>{% elif invoice.status == 'paid' %}<span class="dp-stamp paid">LUNAS</span>{% elif invoice.status == 'void' %}<span class="dp-stamp void">DIBATALKAN</span>{% endif %}
+    {% if swap.state == "Ditukar" %}{% stamp "swapped" %}{% elif invoice.fully_returned %}{% stamp "returned" %}{% elif invoice.status == 'paid' %}{% stamp "paid" %}{% elif invoice.status == 'void' %}{% stamp "void" %}{% elif invoice.status == 'overdue' or invoice.status == 'partial' %}{% stamp invoice.status %}{% elif invoice.status == 'issued' %}{% stamp "open" %}{% endif %}
   </article>
 
   {# ── Side panel: money, history, books ──────────────────────────────── #}
@@ -254,10 +254,10 @@
     {% include "merchant/_journal_card.html" %}
 
     <section class="dp-card dp-links">
-      <a href="{% url 'merchant-order-detail' order.id %}"><span>Pesanan {{ order.invoice_number|default:"terkait" }}</span><small>{{ order.get_status_display }} →</small></a>
-      {% if order.customer %}<a href="{% url 'merchant-receivables' %}?customer={{ order.customer.id }}"><span>Tagihan {{ order.customer.name }}</span><small>Piutang →</small></a>{% endif %}
-      {% if invoice.status != 'void' and amount_due > 0 %}<a href="{% url 'merchant-receive-payment' %}?{% if order.customer %}customer={{ order.customer.id }}{% else %}buyer={{ invoice.buyer_name|urlencode }}{% endif %}"><span>Satu pembayaran untuk beberapa invoice</span><small>Terima pembayaran →</small></a>{% endif %}
-      {% if credit_available and amount_due > 0 %}<a href="{% url 'merchant-customer-credit' %}"><span>Kredit pelanggan tersedia</span><small>{{ credit_available|rp }} →</small></a>{% endif %}
+      <a href="{% url 'merchant-order-detail' order.id %}"><span>Pesanan {{ order.invoice_number|default:"terkait" }}</span><small>{{ order.get_status_display }}</small></a>
+      {% if order.customer %}<a href="{% url 'merchant-receivables' %}?customer={{ order.customer.id }}"><span>Tagihan {{ order.customer.name }}</span><small>Piutang</small></a>{% endif %}
+      {% if invoice.status != 'void' and amount_due > 0 %}<a href="{% url 'merchant-receive-payment' %}?{% if order.customer %}customer={{ order.customer.id }}{% else %}buyer={{ invoice.buyer_name|urlencode }}{% endif %}"><span>Satu pembayaran untuk beberapa invoice</span><small>Terima pembayaran</small></a>{% endif %}
+      {% if credit_available and amount_due > 0 %}<a href="{% url 'merchant-customer-credit' %}"><span>Kredit pelanggan tersedia</span><small>{{ credit_available|rp }}</small></a>{% endif %}
       <a href="{% url 'merchant-sales-invoices' %}?channel={{ order.channel }}"><span>Invoice {{ order.get_channel_display }} lainnya</span><small>→</small></a>
     </section>
     {% include "merchant/_attachments_card.html" %}

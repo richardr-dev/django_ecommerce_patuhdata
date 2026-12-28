@@ -26,7 +26,7 @@
         <td class="num">{% if c.other is not None %}{{ c.other|rp }}<small>{{ c.other_label }}</small>{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num {% if c.difference %}neg{% endif %}">{% if c.difference is not None %}{% if c.difference %}<strong>{{ c.difference|rp }}</strong>{% else %}<span class="muted">0</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num">{% if c.key in 'unposted invoice_status' and can_edit and c.status != 'ok' %}<form method="post">{% csrf_token %}<button class="btn" style="height:32px">{% if c.key == 'unposted' %}{{ c.action }}{% else %}Perbaiki sekarang{% endif %}</button></form>
-          {% elif c.url and c.action %}<a class="link-btn" style="color:var(--pd-primary);font-weight:600" href="{{ c.url }}">{{ c.action }} →</a>{% endif %}</td>
+          {% elif c.url and c.action %}<a class="link-btn" style="color:var(--pd-primary);font-weight:600" href="{{ c.url }}">{{ c.action }}</a>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

@@ -26,7 +26,7 @@
 <section class="panel" id="sr-{{ g.key }}">
 {% if g.key == "marketplace" %}
   <header><div><h2>Marketplace</h2><p>Marketplace mencairkan dana setelah dipotong biaya. Yang belum cair adalah Piutang marketplace, bukan utang pembeli.</p></div>
-    <a class="btn" href="{% url 'merchant-marketplace-recon' %}?month={{ month|date:'Y-m' }}">Rekonsiliasi marketplace →</a></header>
+    <a class="btn" href="{% url 'merchant-marketplace-recon' %}?month={{ month|date:'Y-m' }}">Rekonsiliasi marketplace</a></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Toko</th><th class="num">Invoice</th><th class="num">Penjualan</th><th class="num">Retur</th><th class="num">Bersih</th><th class="num">Potongan marketplace</th><th class="num">Dana cair</th><th class="num">Masih di marketplace</th><th>Laporan penghasilan</th></tr></thead><tbody>
   {% for r in g.rows %}<tr><td><a href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}&date_from={{ data.start|date:'Y-m-d' }}&date_to={{ data.end|date:'Y-m-d' }}">{{ r.label }}</a></td>
     <td class="num">{{ r.count }}</td><td class="num">{{ r.sold|rp }}</td><td class="num">{% if r.returned %}({{ r.returned|rp }}){% else %}-{% endif %}</td><td class="num"><strong>{{ r.net|rp }}</strong></td>
@@ -36,7 +36,7 @@
   {% if data.sheet_owed %}<p class="dp-help" style="padding:0 20px 16px">Dari impor penjualan Excel, semua bulan: {% for o in data.sheet_owed %}{{ o.label }} masih berutang {{ o.owed|rp }}{% if not forloop.last %}; {% endif %}{% endfor %}. {% if full_books %}Catat dana cairnya di <a href="{% url 'merchant-sheet-payouts' %}">Pencairan penjualan dari Excel</a>.{% endif %}</p>{% endif %}
 {% elif g.key == "mitra" %}
   <header><div><h2>Mitra</h2><p>Dijual dengan harga mitra (harga khusus mitra, atau Harga mitra di produk). Potongan harga mitra = selisih dengan harga jual katalog hari ini. Yang belum dibayar ada di rekening mitra.</p></div>
-    {% if full_books %}<a class="btn" href="{% url 'settlement-partners' %}">Daftar mitra →</a>{% endif %}</header>
+    {% if full_books %}<a class="btn" href="{% url 'settlement-partners' %}">Daftar mitra</a>{% endif %}</header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Mitra</th><th class="num">Invoice</th><th class="num">Nilai harga jual</th><th class="num">Potongan harga mitra</th><th class="num">Penjualan</th><th class="num">Retur</th><th class="num">Diterima</th><th class="num">Belum dibayar</th><th class="num">Sisa rekening (semua bulan)</th><th></th></tr></thead><tbody>
   {% for r in g.rows %}<tr><td>{% if full_books %}<a href="{% url 'settlement-partner-detail' r.partner.pk %}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}
       {% if r.above_price %}<small class="sr-bad">{{ r.above_price|length }} baris di atas harga mitra</small>{% endif %}{% if r.no_price %}<small class="sr-warn">belum ada harga mitra: {{ r.no_price|slice:":4"|join:", " }}{% if r.no_price|length > 4 %} +{{ r.no_price|length|add:"-4" }}{% endif %}</small>{% endif %}</td>
@@ -49,7 +49,7 @@
   </tbody><tfoot><tr><th>Jumlah</th><th class="num">{{ g.total.count }}</th><th class="num">{{ g.total.retail|rp }}</th><th class="num">{{ g.total.given|rp }}</th><th class="num">{{ g.total.sold|rp }}</th><th class="num">{{ g.total.returned|rp }}</th><th class="num">{{ g.total.received|rp }}</th><th class="num">{{ g.total.outstanding|rp }}</th><th></th><th></th></tr></tfoot></table></div>
 {% else %}
   <header><div><h2>Penjualan langsung</h2><p>Invoice manual, kasir, toko online dan saluran Anda sendiri. Yang belum dibayar adalah Piutang pelanggan.</p></div>
-    {% if full_books %}<a class="btn" href="{% url 'merchant-receivables' %}">Piutang pelanggan →</a>{% endif %}</header>
+    {% if full_books %}<a class="btn" href="{% url 'merchant-receivables' %}">Piutang pelanggan</a>{% endif %}</header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Saluran</th><th class="num">Invoice</th><th class="num">Penjualan</th><th class="num">Retur</th><th class="num">Bersih</th><th class="num">Diterima</th><th class="num">Belum dibayar</th><th class="num">Lewat jatuh tempo</th></tr></thead><tbody>
   {% for r in g.rows %}<tr><td><a href="{% url 'merchant-sales-invoices' %}?channel={{ r.channel }}&jenis=non&date_from={{ data.start|date:'Y-m-d' }}&date_to={{ data.end|date:'Y-m-d' }}">{{ r.label }}</a></td>
     <td class="num">{{ r.count }}</td><td class="num">{{ r.sold|rp }}</td><td class="num">{% if r.returned %}({{ r.returned|rp }}){% else %}-{% endif %}</td><td class="num"><strong>{{ r.net|rp }}</strong></td>
@@ -61,7 +61,7 @@
 
 {% if data.books %}<section class="panel" id="sr-buku">
   <header><div><h2>Cocok dengan pembukuan?</h2><p>Pemeriksaan buku hari ini untuk penjualan dan piutang: Piutang usaha (pembeli langsung dan mitra) dan Piutang marketplace harus sama dengan rinciannya.</p></div>
-    <a class="btn" href="{% url 'merchant-books-checks' %}">Semua pemeriksaan →</a></header>
+    <a class="btn" href="{% url 'merchant-books-checks' %}">Semua pemeriksaan</a></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Pemeriksaan</th><th>Hasil</th><th class="num">Di buku</th><th class="num">Rincian</th><th></th></tr></thead><tbody>
   {% for c in data.books %}<tr><td><b>{{ c.title }}</b><small style="white-space:normal">{{ c.summary }}</small></td>
     <td><span class="pill {% if c.status == 'ok' %}pill-paid{% elif c.status == 'info' %}pill-info{% elif c.status == 'warn' %}pill-warn{% else %}pill-overdue{% endif %}">{% if c.status == 'ok' %}Cocok{% elif c.status == 'info' %}Info{% elif c.status == 'warn' %}Perlu dicek{% else %}Selisih{% endif %}</span></td>

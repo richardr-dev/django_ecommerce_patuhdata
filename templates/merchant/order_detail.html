@@ -85,7 +85,7 @@
       <b>{{ order.customer_name }}</b>
       {% if order.phone and order.phone != "-" and not order.is_marketplace %}<br><span class="muted">{{ order.phone }}</span>{% endif %}
       {% if order.email %}<br><span class="muted">{{ order.email }}</span>{% endif %}
-      {% if crm_customer %}<p class="dp-help"><a href="{% url 'merchant-customer-detail' crm_customer.id %}">{% icon "user" %} Lihat profil pelanggan →</a></p>{% endif %}
+      {% if crm_customer %}<p class="dp-help"><a href="{% url 'merchant-customer-detail' crm_customer.id %}">{% icon "user" %} Lihat profil pelanggan</a></p>{% endif %}
     </div></section>
 
     <section class="dp-card"><header><h2>Pengiriman</h2></header><div class="dp-card-body">

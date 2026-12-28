@@ -86,10 +86,10 @@
           </div>
           <button type="button" data-open="customer-dialog" class="btn if-new">{% icon "plus" %} Pelanggan baru</button>
         </div>
-        <div id="cust-chip" class="items-center gap-3 rounded-2xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 ring-1 ring-emerald-100" style="display:{% if initial.customer %}flex{% else %}none{% endif %}">
-          <span id="cust-chip-av" class="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-400 text-sm font-bold text-white">{{ initial.customer.name|slice:":1"|upper }}</span>
+        <div id="cust-chip" class="items-center gap-3 rounded-2xl bg-blue-50 px-3 py-2 text-sm text-blue-700 ring-1 ring-blue-100" style="display:{% if initial.customer %}flex{% else %}none{% endif %}">
+          <span id="cust-chip-av" class="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-blue-600 to-blue-600 text-sm font-bold text-white">{{ initial.customer.name|slice:":1"|upper }}</span>
           <span class="flex-1">Terhubung ke pelanggan <b id="cust-chip-name">{{ initial.customer.name }}</b></span>
-          <button type="button" id="cust-clear" class="rounded-full px-3 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100">Lepas</button>
+          <button type="button" id="cust-clear" class="rounded-full px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100">Lepas</button>
         </div>
       </div>
       <div class="grid gap-4 px-5 pb-5 pt-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -515,8 +515,8 @@
       var given = gross > 0 ? Math.round((lineDisc + disc) * 10000 / gross) / 100 : 0;
       var over = limit !== null && given > limit;
       dnote.hidden = !over;
-      dnote.style.color = mayOverDiscount ? "#b45309" : "#e11d48";
-      dnote.textContent = over ? "⚠ Diskon " + String(given).replace(".", ",") + "% melebihi batas diskon invoice "
+      dnote.style.color = mayOverDiscount ? "#012441" : "#e11d48";
+      dnote.textContent = over ? "Diskon " + String(given).replace(".", ",") + "% melebihi batas diskon invoice "
         + discountLimit + "%" + (mayOverDiscount ? ": Anda boleh melewatinya, dan dicatat di riwayat invoice."
         : ". Invoice akan ditolak; minta admin atau manajer.") : "";
     }
@@ -538,7 +538,7 @@
     var note = document.getElementById("stock-note");
     // With stok minus allowed the invoice goes through (the shortfall is recorded and covered by the next receipt),
     // so there is nothing to warn about; without it the invoice would be refused, and the note says so.
-    note.textContent = short.length && !allowMinus ? "⚠ Stok tidak cukup: " + short.join("; ")
+    note.textContent = short.length && !allowMinus ? "Stok tidak cukup: " + short.join("; ")
       + ". Invoice akan ditolak; izinkan stok minus di Stok & Produk › Stok minus bila boleh terjual dulu." : "";
     note.style.color = short.length ? "#e11d48" : "";
   }

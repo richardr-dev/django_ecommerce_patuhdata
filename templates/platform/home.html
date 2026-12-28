@@ -32,7 +32,7 @@
 </section>
 
 <section class="pa-card" id="onboarding" style="margin-bottom:20px">
-  <div class="pa-card-head"><div><h2>Onboarding klien</h2><p>Kesiapan pembukuan, produk dan invoice tiap perusahaan aktif. Yang paling perlu dibantu di atas. Klik "Bantu" untuk membuka akses partner dan melihat rinciannya.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua perusahaan →</a></div>
+  <div class="pa-card-head"><div><h2>Onboarding klien</h2><p>Kesiapan pembukuan, produk dan invoice tiap perusahaan aktif. Yang paling perlu dibantu di atas. Klik "Bantu" untuk membuka akses partner dan melihat rinciannya.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua perusahaan</a></div>
   {% if d.onboarding %}<div class="pa-table-wrap"><table class="pa-table pa-onb"><thead><tr><th>Perusahaan</th><th>Kesiapan</th><th class="num">Produk</th><th class="num">Invoice</th><th>Perlu dicek</th><th>Aktivitas terakhir</th><th class="actions"></th></tr></thead><tbody>
   {% for s in d.onboarding %}{% with h=s.health %}<tr data-href="{% url 'platform-company' s.pk %}#akses">
     <td><b>{{ s.name }}</b><small>{{ s.owner.get_full_name|default:s.owner.username }}</small></td>
@@ -49,7 +49,7 @@
 <div class="pa-grid two">
   <div>
     <section class="pa-card">
-      <div class="pa-card-head"><div><h2>Masa aktif segera berakhir</h2><p>Berakhir dalam 7 hari atau sudah berakhir: uji coba dan paket berbayar.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-renewals' %}">Semua →</a></div>
+      <div class="pa-card-head"><div><h2>Masa aktif segera berakhir</h2><p>Berakhir dalam 7 hari atau sudah berakhir: uji coba dan paket berbayar.</p></div><a class="pa-btn sm ghost" href="{% url 'platform-renewals' %}">Semua</a></div>
       {% if d.watch %}<div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Perusahaan</th><th>Paket</th><th>Berakhir</th><th></th></tr></thead><tbody>
       {% for r in d.watch %}<tr data-href="{% url 'platform-company' r.store.pk %}"><td><b>{{ r.store.name }}</b><small>{{ r.store.slug }}</small></td>
         <td>{% if r.kind == "paid" %}{{ r.plan.name }}{% if r.bill %}<small>tagihan menunggu</small>{% endif %}{% else %}Uji coba{% endif %}</td>
@@ -58,7 +58,7 @@
       </tbody></table></div>{% else %}<p class="pa-empty">Tidak ada yang berakhir dalam 7 hari.</p>{% endif %}
     </section>
     <section class="pa-card">
-      <div class="pa-card-head"><h2>Perusahaan terbaru</h2><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua →</a></div>
+      <div class="pa-card-head"><h2>Perusahaan terbaru</h2><a class="pa-btn sm ghost" href="{% url 'platform-companies' %}">Semua</a></div>
       <div class="pa-list">{% for s in d.recent %}
         <div class="pa-list-row"><span class="pa-co-avatar">{{ s.name|slice:":1"|upper }}</span><div class="grow"><a href="{% url 'platform-company' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.owner.username }} · dipasang {{ s.created_at|date:"d M Y" }}</small></div>
           <span class="pa-pill plain off">{% if s.subscription %}{{ s.subscription.plan.name }}{% else %}Tanpa paket{% endif %}</span><span class="pa-pill {{ s.status_key }}">{{ s.status_label }}</span></div>
@@ -81,7 +81,7 @@
       <div class="pa-chips">{% for key, label, n in d.statuses %}<a class="pa-chip" href="{% url 'platform-companies' %}?status={{ key }}"><span class="pa-pill {{ key }} plain">{{ label }}</span><em>{{ n }}</em></a>{% endfor %}</div>
     </section>
     <section class="pa-card">
-      <div class="pa-card-head"><h2>Aktivitas terakhir</h2>{% if request.user.is_superuser %}<a class="pa-btn sm ghost" href="{% url 'platform-log' %}">Riwayat →</a>{% endif %}</div>
+      <div class="pa-card-head"><h2>Aktivitas terakhir</h2>{% if request.user.is_superuser %}<a class="pa-btn sm ghost" href="{% url 'platform-log' %}">Riwayat</a>{% endif %}</div>
       <div class="pa-timeline">{% for e in d.log %}<div><b>{{ e.target_label }}</b> · {{ e.action }}<small>{{ e.created_at|date:"d M Y H:i" }} · {{ e.actor_name|default:"sistem" }}</small></div>{% empty %}<p class="pa-empty">Belum ada aktivitas.</p>{% endfor %}</div>
     </section>
   </div>
