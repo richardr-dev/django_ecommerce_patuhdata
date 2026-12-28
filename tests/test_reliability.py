@@ -117,9 +117,7 @@ class CommerceReliabilityTests(TestCase):
         response = client.get("/books/", {"store": self.store.id})
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["today_gross"], Decimal("100.00"))
-        self.assertEqual(response.context["today_orders"], 1)
-        self.assertEqual(response.context["fulfillment"]["paid"], 1)
-        self.assertEqual(response.context["payment_errors"], 1)
-        self.assertContains(response, "Kesehatan sistem")
+        rows = {row["label"]: row["count"] for row in response.context["actions"] + response.context["more_actions"]}
+        self.assertEqual(rows["pesanan perlu diproses & dikirim"], 1)
+        self.assertEqual(rows["pembayaran online gagal dalam 7 hari terakhir"], 1)
         self.assertNotContains(response, "9999")

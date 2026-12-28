@@ -3048,3 +3048,17 @@ summary.btn { list-style: none; } summary.btn::-webkit-details-marker { display:
 .pd-main form.segment-tag-form { margin: 10px 0 16px; }
 @media (max-width: 640px) { .fx-row .fx-when { flex: 1 1 130px; min-width: 0; } .fx-row .fx-toggle { order: 1; flex: 1 1 auto; } .pd-main .pl-filter .pl-select { flex: 1 1 calc(50% - 6px); min-width: 130px; } .pl-filter .fx-toggle { flex: 1; } }
 .pd-main .empty-box > b { display: block; margin-bottom: 4px; }
+/* Beranda (2026-12-28, user: "improve the dashboard to become usable"): figures, what to do beside what to order, then the board */
+.pd-main .tiles.hm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; } .hm-note { margin: 0 4px 16px; font-size: 12.5px; color: var(--ds-muted); }
+.hm-tiles .tile > span { line-height: 1.45; color: var(--ds-muted); }
+.hm-cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; margin-bottom: 16px; } .hm-cols.is-one { grid-template-columns: minmax(0, 1fr); } .hm-cols > .panel { margin: 0; min-width: 0; }
+.hm-todo { display: grid; gap: 4px; padding: 10px 12px 12px; } .hm-more > summary { padding: 10px 12px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--ds-primary); border-radius: 10px; } .hm-more > summary:hover { background: #f0f4f8; } .hm-more > a { margin-top: 4px; }
+.hm-stock { list-style: none; margin: 0; padding: 8px 20px 0; } .hm-stock li { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid #eaf0f5; } .hm-stock li:last-child { border: 0; }
+.hm-stock b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ds-ink); } .hm-stock small { font-size: 12px; color: var(--ds-muted); } .hm-stock strong { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hm-foot { margin: 0; padding: 8px 20px 16px; font-size: 13.5px; font-weight: 600; } .hm-foot a { color: var(--ds-primary); }
+.hm-sales { padding: 8px 12px 12px; } .hm-sales a { display: grid; grid-template-columns: minmax(0, 1fr) 60px 130px 130px; gap: 12px; align-items: center; padding: 9px 10px; border-radius: 12px; } .hm-sales a:hover { background: #f0f4f8; }
+.hm-sales b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--ds-ink); } .hm-sales :is(small, time) { font-size: 12.5px; color: var(--ds-muted); } .hm-sales .pill { justify-self: start; } .hm-sales strong { text-align: right; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ob-grid > .panel:has(> .ob-sizes) { display: flex; flex-direction: column; } .ob-sizes { flex: 1; } .ob-sizes button { grid-template-rows: auto 1fr auto; } .ob-sizes button > i { height: 100%; min-height: 132px; }
+.pd-main .ob .sa-heat { width: calc(100% - 32px); }
+@media (max-width: 1100px) { .hm-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .pd-main .tiles.hm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-sales a { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; } .hm-sales time { display: none; } .hm-sales strong { grid-row: 1; grid-column: 2; } .hm-sales .pill { grid-column: 1; } }

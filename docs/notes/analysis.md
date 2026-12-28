@@ -184,3 +184,12 @@ Detailed notes: dashboard, sizes, restock, segments, margin source. The short ru
 - **Where a buyer lives** (`shops/places.py`, pure): the order's or marketplace buyer's province and city; else the invoice's
   address text ("Bandung, Jawa Barat"), only when a province's name is written in it. A city alone is never guessed into a
   province. Nothing is stored. The Dasbor has the `kota` filter and the card "Kota pembeli" too.
+- **Beranda** (2026-12-28, user: "improve the dashboard to become usable"; `orders/home.py`, `dashboard.html`, `_home_*.html`,
+  tests `tests/test_home.py`): six tiles (sales today and this month, profit, cash, receivables, payables), then Perlu tindakan
+  beside Perlu dipesan, the open setup steps (above both while the company has no order), the sales board, the latest invoices.
+  **One source per figure**: sales are `size_analysis._lines` (Analisis's Omzet: day of the sale, before PPN), never orders by
+  `created_at` (an old order file imported today counted as today's sale, and 30 days showed two totals); this month is compared
+  with the same days of last month. Perlu dipesan is `insights.restock` (`?papan=stok`, fetched after the page); only people
+  without the board get the "stoknya tinggal sedikit" row. Perlu tindakan is sorted by `tone` (late or wrong first), six rows and
+  the rest folded; each problem has its own row with its own link. "Kesehatan sistem" is gone: it said "Normal" for the
+  application and the database without checking them.

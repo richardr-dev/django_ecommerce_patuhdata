@@ -14,7 +14,7 @@ from apps.catalog.models import (
 )
 from apps.catalog.views import CATALOG_PAGE_SIZE
 from apps.orders.forms import FlashSaleProductForm
-from apps.shops.models import Store
+from apps.shops.models import Store, StoreStaff
 
 
 def make_products(store, warehouse, start, count):
@@ -112,10 +112,12 @@ class CatalogScaleTests(TestCase):
     def test_dashboard_low_stock_is_counted_in_sql(self):
         products = make_products(self.store, self.warehouse, 1, 12)
         InventoryLevel.objects.filter(product__in=products[:9]).update(on_hand=2)
-        self.client.force_login(self.owner)
+        clerk = User.objects.create_user("low-stock-clerk")     # the owner reads "Perlu dipesan" by sales speed instead
+        StoreStaff.objects.create(store=self.store, user=clerk, role="warehouse")
+        self.client.force_login(clerk)
         response = self.client.get("/books/")
         self.assertEqual(response.context["low_stock_count"], 9)
-        self.assertEqual(len(response.context["low_stock"]), 8)
+        self.assertContains(response, "produk stoknya tinggal sedikit")
 
     def test_product_picker_uses_store_scoped_sku_not_a_giant_dropdown(self):
         product, = make_products(self.store, self.warehouse, 1, 1)

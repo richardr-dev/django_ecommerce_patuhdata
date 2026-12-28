@@ -1,5 +1,4 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Beranda{% endblock %}{% block content %}
-{% url 'merchant-orders' as todo_orders %}{% url 'merchant-stock' as todo_stock %}{% url 'merchant-engagement' as todo_engagement %}{% url 'merchant-integrations' as todo_integrations %}{% with todo_orders_pending=todo_orders|add:'?status=pending' %}
 {% with sub=subscription_status %}{% if sub and not merchant_store.is_demo %}
 {% if sub.lapsed %}{% include "merchant/_plan_banner.html" with tone="bad" %}
 {% elif sub.renewal %}{% include "merchant/_plan_banner.html" with tone="renewal" %}
@@ -10,7 +9,7 @@
 <section class="bb-hero mb-5">
   <p class="text-xs font-bold uppercase tracking-widest text-blue-100">Beranda</p>
   <div class="mt-1 flex flex-wrap items-end justify-between gap-4">
-    <div><h1>Halo, {{ merchant_store.name }}</h1><p>Keadaan hari ini dan yang perlu Anda kerjakan.</p></div>
+    <div><h1>Halo, {{ merchant_store.name }}</h1><p>{{ today|date:"l, j F Y" }}. Keadaan hari ini dan yang perlu Anda kerjakan.</p></div>
     <div class="flex flex-wrap gap-2">
       {% if merchant_role == "admin" or merchant_role == "manager" or merchant_role == "ops" %}<a class="btn-primary" href="{% url 'merchant-invoice-new' %}">+ Buat invoice</a><a class="btn" href="{% url 'merchant-entity-new' 'products' %}">+ Produk baru</a>{% endif %}
     </div>
@@ -19,71 +18,37 @@
 
 {% if board_periods %}{% include "merchant/_view_pair.html" with here="beranda" %}{% endif %}
 
-{% if books %}
-<div class="tiles">
-  <a class="tile accent" href="{% url 'merchant-bank-accounts' %}"><small>Kas &amp; bank</small><strong>{{ books.cash|rp }}</strong><span>Saldo semua rekening</span></a>
-  <a class="tile" href="{% url 'merchant-receivables' %}"><small>Piutang usaha</small><strong>{{ books.ar|rp }}</strong><span>Belum dibayar pelanggan</span></a>
-  <a class="tile" href="{% url 'merchant-payables' %}"><small>Utang usaha</small><strong>{{ books.ap|rp }}</strong><span>Belum dibayar ke supplier</span></a>
-  <a class="tile" href="{% url 'merchant-profit-loss' %}"><small>Laba bersih bulan ini</small><strong>{{ books.net|rp }}</strong><span>Pendapatan {{ books.revenue|rp }}</span></a>
+{% if sales or books %}<div class="tiles hm-tiles">
+  {% if sales %}<a class="tile accent" href="{% url 'merchant-sales-invoices' %}?range=today"><small>Penjualan hari ini</small><strong>{{ sales.today.amount|rp }}</strong><span>{{ sales.today.count }} transaksi · kemarin {{ sales.yesterday.amount|rp }}</span></a>
+  <a class="tile" href="{% url 'merchant-sales-invoices' %}?range=month"><small>Penjualan bulan ini</small><strong>{{ sales.month.amount|rp }}</strong><span>{% if sales.change is None %}{{ sales.month.count }} transaksi · {{ sales.earlier_from|date:"j" }}–{{ sales.earlier_to|date:"j M" }} belum ada penjualan{% else %}<b class="{% if sales.change >= 0 %}sa-up{% else %}sa-down{% endif %}">{% if sales.change >= 0 %}▲{% else %}▼{% endif %} {{ sales.change|floatformat:"0"|cut:"-" }}%</b> dari {{ sales.earlier_from|date:"j" }}–{{ sales.earlier_to|date:"j M" }} ({{ sales.earlier.amount|rp }}){% endif %}</span></a>{% endif %}
+  {% if books %}<a class="tile{% if books.net < 0 %} bad{% endif %}" href="{% url 'merchant-profit-loss' %}"><small>{% if books.net < 0 %}Rugi{% else %}Laba{% endif %} bersih bulan ini</small><strong>{{ books.net|rp }}</strong><span>Pendapatan {{ books.revenue|rp }}, sesudah semua biaya</span></a>
+  <a class="tile" href="{% url 'merchant-bank-accounts' %}"><small>Kas &amp; bank</small><strong>{{ books.cash|rp }}</strong><span>Saldo semua rekening</span></a>
+  <a class="tile" href="{% url 'merchant-receivables' %}"><small>Piutang usaha</small><strong>{{ books.ar|rp }}</strong><span>{% if books.ar_late %}<b class="sa-down">{{ books.ar_late|rp }}</b> lewat jatuh tempo{% else %}Tidak ada yang lewat jatuh tempo{% endif %}</span></a>
+  <a class="tile" href="{% url 'merchant-payables' %}"><small>Utang usaha</small><strong>{{ books.ap|rp }}</strong><span>{% if books.ap_soon %}<b class="sa-down">{{ books.ap_soon|rp }}</b> dibayar paling lambat 7 hari lagi{% else %}Tidak ada yang jatuh tempo 7 hari ini{% endif %}</span></a>{% endif %}
 </div>
-{% endif %}
+{% if sales %}<p class="hm-note">Penjualan dihitung menurut tanggal jualnya, sebelum PPN, dari semua channel.</p>{% endif %}{% endif %}
 
-{% if not books_setup and not order_count %}<div class="notice" role="status" style="margin-bottom:16px"{% if tour_new %} data-tour-auto="intro"{% endif %}><b>Baru mulai?</b> Ikuti <a href="{% url 'merchant-start-guide' %}">Mulai di sini</a>: langkah demi langkah dari data perusahaan sampai penjualan pertama. <button type="button" class="btn" data-tour-start="intro">Lihat tur singkat</button></div>{% endif %}
-{% if books and books_setup %}
-<section class="panel" data-tour="setup"{% if tour_new and books_setup_done < books_setup|length %} data-tour-auto="intro"{% endif %}>
-  <header><div><h2>Siapkan pembukuan</h2><p>Selesaikan langkah ini agar angka di buku besar bisa dipercaya.</p></div><span class="pill pill-info">{{ books_setup_done }} dari {{ books_setup|length }} selesai</span> <button type="button" class="btn" data-tour-start="intro">Tur singkat</button> <a class="btn" href="{% url 'merchant-start-guide' %}">Panduan langkah demi langkah →</a></header>
-  <div class="grid gap-1 p-3 md:grid-cols-2">
-    {% for step in books_setup %}<a class="flex items-start gap-3 rounded-2xl p-3 hover:bg-blue-50" href="{{ step.url }}"><span class="bb-bubble {% if step.done %}ok{% else %}step{% endif %}" style="flex:none">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><span><b class="block text-sm">{{ step.title }}</b><small class="text-slate-500">{{ step.hint }}</small>{% if not step.done %}<small class="block mt-1 font-semibold text-blue-700">{{ step.action }} →</small>{% endif %}</span></a>{% endfor %}
-  </div>
-</section>
-{% endif %}
+{% if not books_setup and not has_orders %}<div class="notice" role="status" style="margin-bottom:16px"{% if tour_new %} data-tour-auto="intro"{% endif %}><b>Baru mulai?</b> Ikuti <a href="{% url 'merchant-start-guide' %}">Mulai di sini</a>: langkah demi langkah dari data perusahaan sampai penjualan pertama. <button type="button" class="btn" data-tour-start="intro">Lihat tur singkat</button></div>{% endif %}
+{% if books and books_setup and not has_orders %}{% include "merchant/_home_setup.html" %}{% endif %}
 
-<div class="tiles slim">
-  <div class="tile"><small>Penjualan hari ini</small><strong>{{ today_net|rp }}</strong><span>{% if today_refunds %}Setelah refund {{ today_refunds|rp }}{% else %}Pesanan yang sudah dibayar{% endif %}</span></div>
-  <div class="tile"><small>Pesanan hari ini</small><strong>{{ today_orders }}</strong><span>Rata-rata {{ today_aov|rp }}</span></div>
-  <div class="tile"><small>Pelanggan baru hari ini</small><strong>{{ today_new_customers }}</strong><span>{{ today_repeat_customers }} pelanggan kembali</span></div>
-  <div class="tile"><small>Penjualan 30 hari</small><strong>{{ month_revenue|rp }}</strong><span>Total sejak awal {{ revenue|rp }}</span></div>
+<div class="hm-cols{% if not board_periods %} is-one{% endif %}">
+  <section class="panel">
+    <header><div><h2>Perlu tindakan</h2><p>Yang terlambat atau salah ada di atas.</p></div></header>
+    {% if actions %}<div class="hm-todo">
+      {% for item in actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}
+      {% if more_actions %}<details class="hm-more"><summary>Lihat {{ more_actions|length }} lainnya</summary>{% for item in more_actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}</details>{% endif %}
+    </div>{% else %}<p class="px-5 py-8 text-center text-sm font-semibold text-emerald-700">Semua beres. Tidak ada yang menunggu.</p>{% endif %}
+  </section>
+  {% if board_periods %}<section class="panel" hx-get="{% url 'merchant-dashboard' %}?papan=stok" hx-trigger="load" hx-swap="innerHTML"><header><div><h2>Perlu dipesan</h2><p>Memeriksa stok…</p></div></header></section>{% endif %}
 </div>
-
-<section class="panel">
-  <header><div><h2>Perlu tindakan</h2><p>Hal yang menunggu Anda sekarang.</p></div></header>
-  <div class="grid gap-1 p-3 md:grid-cols-2">
-    {% if transfers_to_confirm %}{% include "merchant/_todo_row.html" with href=todo_orders_pending icon="cash" count=transfers_to_confirm text="transfer bank menunggu dicek" action="Konfirmasi →" %}{% endif %}
-    {% if to_ship %}{% include "merchant/_todo_row.html" with href=todo_orders icon="box" count=to_ship text="pesanan perlu diproses & dikirim" action="Proses →" %}{% endif %}
-    {% if low_stock_count %}{% include "merchant/_todo_row.html" with href=todo_stock icon="trend-down" count=low_stock_count text="produk stoknya tinggal sedikit" action="Tambah stok →" %}{% endif %}
-    {% if engagement.abandoned_count %}{% include "merchant/_todo_row.html" with href=todo_engagement icon="cart" count=engagement.abandoned_count text="keranjang tertinggal" extra=engagement.abandoned_value action="Lihat →" %}{% endif %}
-    {% if problem_count %}{% include "merchant/_todo_row.html" with href=todo_integrations icon="alert" count=problem_count text="kendala pembayaran, pengiriman, atau integrasi" action="Periksa →" tone="bad" %}{% endif %}
-    {% for item in finance_todo %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}
-  </div>
-  {% if not transfers_to_confirm and not to_ship and not low_stock_count and not engagement.abandoned_count and not problem_count and not finance_todo %}
-  <p class="px-5 py-8 text-center text-sm font-semibold text-emerald-700">Semua beres. Tidak ada yang menunggu.</p>
-  {% endif %}
-</section>
+{% if books and books_setup and has_orders %}{% include "merchant/_home_setup.html" %}{% endif %}
 
 {% if board_periods %}{% include "merchant/_owner_board.html" %}{% endif %}
 
-<div class="mt-5 grid gap-5 lg:grid-cols-2">
-  <section class="panel !mb-0">
-    <header><h2>Pesanan terbaru</h2><a class="text-sm font-semibold text-blue-700 hover:underline" href="{% url 'merchant-orders' %}">Lihat semua</a></header>
-    <div class="grid gap-1 p-3">
-      {% for order in recent_orders %}<div class="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-blue-50/60"><span class="bb-avatar !h-8 !w-8 !text-xs">{{ order.customer_name|slice:":1"|upper }}</span><span class="min-w-0 flex-1"><b class="block text-sm text-slate-900">#{{ order.id|stringformat:'s'|slice:':8' }}</b><small class="text-xs text-slate-500">{{ order.customer_name }}</small></span><span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span><strong class="w-28 text-right text-sm text-slate-900">{{ order.total|rp }}</strong></div>
-      {% empty %}<p class="px-3 py-8 text-center text-sm text-slate-400">Belum ada pesanan.</p>{% endfor %}
-    </div>
-  </section>
-  <section class="panel !mb-0">
-    <header><div><h2>Perlu restock</h2><p>Stok tersedia ≤ 5</p></div><a class="text-sm font-semibold text-blue-700 hover:underline" href="{% url 'merchant-stock' %}">Kelola stok</a></header>
-    <div class="grid gap-1 p-3">
-      {% for product in low_stock %}<div class="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-blue-50/60"><span class="bb-bubble warn !h-8 !w-8 [&>svg]:h-4 [&>svg]:w-4">{% icon "box" %}</span><span class="min-w-0 flex-1 text-sm font-semibold text-slate-800">{{ product.name }}<small class="block text-xs font-normal text-slate-400">{{ product.sku }}</small></span><strong class="text-sm text-amber-700">{{ product.stock_available }} unit</strong></div>
-      {% empty %}<p class="px-3 py-8 text-center text-sm text-slate-400">Semua stok aman.</p>{% endfor %}
-    </div>
-  </section>
-</div>
-
-<details class="panel mt-5">
-  <summary class="flex cursor-pointer items-center gap-3 px-5 py-4 text-sm"><span class="bb-bubble {% if problem_count or queue_backlogged %}warn{% else %}ok{% endif %} !h-8 !w-8">●</span><b class="text-slate-900">Kesehatan sistem</b> <span class="text-slate-500">· {% if problem_count or queue_backlogged %}ada kendala{% else %}semua normal{% endif %}</span></summary>
-  <div class="grid gap-1 px-5 pb-2 sm:grid-cols-2">{% for service in operational_health %}<div class="flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm"><span class="h-2.5 w-2.5 rounded-full {% if service.state == 'issue' %}bg-rose-500{% else %}bg-emerald-500{% endif %}"></span><span class="flex-1 text-slate-700">{{ service.name }}</span><b class="text-xs text-slate-500">{{ service.label }}</b></div>{% endfor %}</div>
-  <p class="px-5 pb-4 text-xs text-slate-500">{{ queue_pending }} antrean · {{ notification_failures }} notifikasi gagal · {{ payment_errors }} pembayaran gagal · {{ reconciliation_mismatches }} selisih pembayaran</p>
-</details>
-{% endwith %}
+{% if latest is not None %}<section class="panel">
+  <header><h2>Penjualan terbaru</h2><a class="text-sm font-semibold text-blue-700 hover:underline" href="{% url 'merchant-sales-invoices' %}">Lihat semua</a></header>
+  <div class="hm-sales">{% for inv in latest %}<a href="{% url 'merchant-invoice-detail' inv.pk %}"><span><b>{{ inv.buyer_name }}</b><small>{{ inv.number }} · {{ inv.order.get_channel_display }}</small></span><time datetime="{{ inv.issued_on|date:'Y-m-d' }}">{{ inv.issued_on|date:"j M" }}</time><span class="pill {% if inv.status == 'paid' %}pill-paid{% elif inv.status == 'partial' %}pill-pending{% elif inv.status == 'overdue' %}pill-overdue{% else %}pill-open{% endif %}">{{ inv.get_status_display }}</span><strong>{{ inv.total|rp }}</strong></a>
+  {% empty %}<p class="px-3 py-8 text-center text-sm text-slate-500">Belum ada penjualan.</p>{% endfor %}</div>
+</section>{% endif %}
 
 {% endblock %}

@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.validators import validate_email
 from django.db import models, transaction
-from django.db.models import Count, F, Max, Min, Sum
+from django.db.models import Count, F, Max, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -125,7 +125,6 @@ from .models import (
     OrderItem,
     OrderStatusEvent,
     PaymentTransaction,
-    Refund,
     ReturnRequest,
     ShippingMethod,
 )
@@ -1117,102 +1116,45 @@ def merchant_dashboard(request):
     store = _staff_store(request)
     if store.owner_id != request.user.id and store.staff_members.filter(user=request.user, role="cashier").exists():
         return redirect("pos-app")  # a cashier's home is the kiosk, not the back office
+    from . import home
+    today = timezone.localdate()
     board = _owner_board(request, store)
-    if request.GET.get("papan"):
+    part = request.GET.get("papan")
+    if part:                                       # the slower parts, fetched after the page
         if not board:
             raise Http404
+        if part == "stok":
+            return render(request, "merchant/_home_restock.html", {"r": home.to_order(store, today)})
         return render(request, "merchant/_owner_board_body.html", board["read"]())
-    revenue_statuses = {"paid", "confirmed", "allocated", "picking", "packed", "shipped",
-        "delivered", "completed", "refund_requested", "partially_refunded", "refunded"}
-    realized = Order.objects.filter(store=store, status__in=revenue_statuses)
-    totals = realized.aggregate(revenue=Sum("total"), orders=Count("id"))
-    order_count = totals["orders"] or 0
-    revenue = totals["revenue"] or Decimal(0)
-    low_stock_products = annotate_available_stock(Product.objects.filter(store=store, is_active=True)
-        ).filter(stock_available__lte=5)
-    low_stock_count = low_stock_products.count()
-    low_stock = list(low_stock_products.order_by("stock_available", "name")[:8])
-    recent = Order.objects.filter(store=store).order_by("-created_at")[:8]
-    from .scope import kept_out
-    queue = store.orders.exclude(pk__in=kept_out(store.orders.all()).values("pk"))
-    fulfillment = {status: queue.filter(status=status).count() for status in
-        ("paid", "confirmed", "allocated", "picking", "packed", "shipped")}
-    now = timezone.now()
-    today = timezone.localdate()
-    today_orders = realized.filter(created_at__date=today)
-    today_totals = today_orders.aggregate(gross=Sum("total"), orders=Count("id"))
-    today_gross = today_totals["gross"] or Decimal(0)
-    today_refunds = (Refund.objects.filter(order__store=store, status="succeeded",
-        updated_at__date=today).aggregate(total=Sum("amount"))["total"] or Decimal(0))
-    today_paid = today_orders.count()
-    today_aov = today_gross / today_paid if today_paid else Decimal(0)
-    customer_first_orders = (realized.values("phone").annotate(first_order=Min("created_at")))
-    new_customers = sum(1 for row in customer_first_orders
-        if timezone.localtime(row["first_order"]).date() == today)
-    today_customer_phones = set(today_orders.values_list("phone", flat=True))
-    repeat_customers = max(0, len(today_customer_phones) - new_customers)
-    failed_integrations = OutboxEvent.objects.filter(store=store, status="failed").count()
-    pending_events = OutboxEvent.objects.filter(store=store, status__in={"pending", "processing"})
-    oldest_pending = pending_events.order_by("created_at").values_list("created_at", flat=True).first()
-    queue_backlogged = pending_events.count() >= 100 or bool(
-        oldest_pending and oldest_pending < now - timedelta(minutes=5))
-    notification_failures = OutboxEvent.objects.filter(store=store, status="failed",
-        topic__in={"order.created", "payment.received", "order.status_changed", "order.refunded"}).count()
-    payment_errors = PaymentTransaction.objects.filter(order__store=store, status="failed").count()
-    reconciliation_mismatches = PaymentTransaction.objects.filter(order__store=store,
-        reconciled=False).exclude(status="pending").count()
-    shipping_problems = store.orders.filter(status="packed", tracking_number="",
-        created_at__lt=now - timedelta(hours=24)).count()
-    operational_health = [
-        {"name": "Aplikasi", "state": "healthy", "label": "Normal"},
-        {"name": "Database", "state": "healthy", "label": "Normal"},
-        {"name": "Pembayaran", "state": "issue" if payment_errors or reconciliation_mismatches else "healthy",
-            "label": "Ada kendala" if payment_errors or reconciliation_mismatches else "Normal"},
-        {"name": "Pengiriman", "state": "issue" if shipping_problems else "healthy",
-            "label": "Ada kendala" if shipping_problems else "Normal"},
-        {"name": "Email", "state": "issue" if notification_failures else "healthy",
-            "label": "Ada kendala" if notification_failures else "Normal"},
-        {"name": "Antrean", "state": "issue" if queue_backlogged else "healthy",
-            "label": "Menumpuk" if queue_backlogged else "Normal"},
-    ]
-    engagement = engagement_summary(store)
-    setup = setup_steps(store)
-    setup_done = sum(step.done for step in setup)
-    live_state = store_state(store)
-    loyalty = LoyaltyAccount.objects.filter(store=store).aggregate(
-        members=Count("id"), outstanding=Sum("balance"), earned=Sum("lifetime_earned"))
     from apps.accounting.todo import todo_items
     from apps.billing.modules import full_books
     from apps.channels.recon import todo_items as marketplace_todo
     from apps.shops import permissions
+
+    from .scope import kept_out
     everything = full_books(store)   # Starter (marketplace package): no books tiles, setup or finance rows
     books_setup = books_setup_steps(store) if everything else []
-    return render(request, "merchant/dashboard.html", _merchant_context(request, store,
-        books=_books_summary(request, store, today) if everything else None,
-        books_setup=books_setup if not all(step.done for step in books_setup) else [],
-        books_setup_done=sum(step.done for step in books_setup),
-        finance_todo=(todo_items(store, today, request.user) if everything else []) + (
-            marketplace_todo(store, today, full_books=everything)
-            if permissions.can(request.user, store, "channels.income") else []), live_state=live_state, revenue=revenue, order_count=order_count, average_order=(revenue / order_count if order_count else 0),
-        customer_count=store.customers.count(), pending_count=queue.filter(status="pending").count(),
-        low_stock=low_stock, **(board["controls"] if board else {}),
-        low_stock_count=low_stock_count, recent_orders=recent,
-        fulfillment=fulfillment, failed_integrations=failed_integrations,
-        reconciliation_mismatches=reconciliation_mismatches, today_gross=today_gross,
-        today_net=today_gross - today_refunds, today_orders=today_totals["orders"] or 0,
-        today_paid=today_paid, today_aov=today_aov, today_new_customers=new_customers,
-        today_repeat_customers=repeat_customers, today_refunds=today_refunds,
-        payment_errors=payment_errors, shipping_problems=shipping_problems,
-        notification_failures=notification_failures, queue_pending=pending_events.count(),
-        queue_backlogged=queue_backlogged, operational_health=operational_health,
-        engagement=engagement, loyalty=loyalty, setup=setup, setup_done=setup_done,
-        subscription_status=subscription_status(store),
-        to_ship=sum(fulfillment.values()), problem_count=payment_errors + reconciliation_mismatches
-            + failed_integrations + shipping_problems,
-        transfers_to_confirm=queue.filter(status="pending",
-            payment_provider="bank_transfer").count(),
-        month_revenue=realized.filter(created_at__gte=now - timedelta(days=30)).aggregate(t=Sum("total"))["t"]
-            or Decimal(0)))
+    queue = store.orders.exclude(pk__in=kept_out(store.orders.all()).values("pk"))
+    # One stock warning on the page: whoever has the board reads "Perlu dipesan" (by sales speed), the others this count.
+    low_stock_count = 0 if board else annotate_available_stock(Product.objects.filter(store=store, is_active=True)
+        ).filter(stock_available__lte=5).count()
+    finance_todo = (todo_items(store, today, request.user) if everything else []) + (
+        marketplace_todo(store, today, full_books=everything)
+        if permissions.can(request.user, store, "channels.income") else [])
+    actions, more_actions = home.by_urgency(
+        home.shop_actions(store, queue, low_stock=low_stock_count) + finance_todo)
+    role = permissions.role_of(request.user, store)
+
+    def may(permission):
+        return role in ("owner", "accountant") or permissions.holds(role, permission)     # the accountant reads all
+    return render(request, "merchant/dashboard.html", _merchant_context(request, store, today=today,
+        books=home.money(store, today) if everything and may("books.view") else None,
+        sales=home.sales(store, today) if may("sales.view") or may("reports.view") else None,
+        latest=home.latest_sales(store) if may("sales.view") else None,
+        books_setup=[step for step in books_setup if not step.done], books_setup_count=len(books_setup),
+        books_setup_done=sum(step.done for step in books_setup), has_orders=store.orders.exists(),
+        actions=actions, more_actions=more_actions, finance_todo=finance_todo, low_stock_count=low_stock_count,
+        subscription_status=subscription_status(store), **(board["controls"] if board else {})))
 
 
 def _owner_board(request, store):
@@ -1237,23 +1179,6 @@ def _owner_board(request, store):
         "board_periods": [("7d", "7 hari"), ("30d", "30 hari"), ("90d", "90 hari"), ("12m", "12 bulan")],
         "board_measures": [("omzet", "Omzet"), ("unit", "Unit")],
         "board_channels": [(code, label) for code, label in Order.CHANNELS if code in sold_in]}}
-
-
-def _books_summary(request, store, today):
-    """Beranda's first row: where the company's money stands, read from the ledger. Only for people
-    who may read the books; everyone else keeps the sales tiles."""
-    from apps.shops import permissions
-    role = "admin" if store.owner_id == request.user.id else (
-        store.staff_members.filter(user=request.user).values_list("role", flat=True).first() or "")
-    if role != "accountant" and not permissions.holds(role, "books.view"):
-        return None
-    from apps.accounting import bank, reports
-    from apps.accounting.payables import aging as payables_aging
-    from apps.tax.receivables import aging as receivables_aging
-    profit = reports.profit_and_loss(store, today.replace(day=1), today)
-    return {"cash": sum(bank.balances(store).values(), Decimal(0)),
-        "ar": receivables_aging(store, today)[1]["total"], "ap": payables_aging(store, today)[1]["total"],
-        "net": profit["totals"]["net"]["amount"], "revenue": profit["totals"]["revenue"]["amount"]}
 
 
 def _order_kpis(orders, own=None):
