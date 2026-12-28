@@ -63,7 +63,8 @@ def books_setup_steps(store):
     profile = TaxProfile.objects.filter(store=store).first()
     if profile:
         regime = "PPh Final 0,5% dari omzet" if profile.pph_regime == "umkm_final" else "PPh tarif umum"
-        tax_hint = (f"Saat ini: {profile.get_taxpayer_type_display().lower()}, {regime}, "
+        kind = profile.get_taxpayer_type_display()
+        tax_hint = (f"Saat ini: {kind[:1].lower() + kind[1:]}, {regime}, "
             f"{'PKP (memungut PPN)' if profile.is_pkp else 'bukan PKP'}."
             + ("" if profile.npwp else " Periksa, lalu isi NPWP atau NIK."))
     else:
@@ -79,7 +80,7 @@ def books_setup_steps(store):
         product_hint = "Impor dari Excel (CSV): nama, SKU, harga jual, stok, dan harga pokok sekaligus."
     elif no_cost:
         product_hint = (f"{no_cost} produk belum punya harga pokok, jadi HPP dan laba belum akurat. "
-            "Isi kolom cost_price lalu impor ulang.")
+            "Isi di halaman produknya, atau di kolom harga pokok lalu impor ulang.")
     else:
         product_hint = "Semua produk punya harga pokok."
 

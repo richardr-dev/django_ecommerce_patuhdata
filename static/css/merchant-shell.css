@@ -1368,7 +1368,7 @@ a.tile:hover { transform: translateY(-1px); box-shadow: var(--ds-shadow-lift); }
    SAP-like: a white page, cards marked by a thin line instead of floating shadows, a plain title row
    instead of a blue banner, and three button kinds that never look alike:
      primary   solid blue, white text      (.btn-primary, one per page)
-     secondary white, blue outline          (.btn)
+     secondary soft blue fill, no outline   (.btn, see the end of this file)
      danger    white, red outline           (.btn-danger)
    Last in the file on purpose, so it wins over the bubble layers above without editing them.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -3022,3 +3022,29 @@ summary.btn { list-style: none; } summary.btn::-webkit-details-marker { display:
 .nav-ico { corner-shape: squircle; } @supports (corner-shape: squircle) { .nav-ico { border-radius: 13px; } }
 .pd-main .bb-hero { border-radius: 0; }
 .pd-topbar :is(.btn-primary, .pd-search input) { border-radius: var(--r-ctl); corner-shape: squircle; }
+/* One corner family (2026-12-28, second pass): every box that stood alone with an older 9-16px corner takes the card, tile or inner size.
+   Inner boxes (--r-in) lie inside a card, so their corner is smaller than the card's. */
+:root { --r-in: 14px; --r-menu: 16px; } @supports (corner-shape: squircle) { :root { --r-in: 22px; --r-menu: 26px; } }
+.pd-main :is(.bb-summary, .if-bar) { border-radius: var(--r-card); corner-shape: squircle; }
+.pd-main :is(.acct, .an-card, .sg-tile, .ih-card, .pick-card) { border-radius: var(--r-tile); corner-shape: squircle; }
+.pd-main :is(.nested, .pv-quick, .pf-drop, .fd-box, .sa-reason, .mr-step, .ms-way, .rf-now, .bank, .location-map) { border-radius: var(--r-in); corner-shape: squircle; }
+.pd-main :is(.menu-panel, .si-menu), .pd-topbar .menu-panel { border-radius: var(--r-menu); corner-shape: squircle; }
+.pd-main td :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=file]), select) { border-radius: 10px; } @supports (corner-shape: squircle) { .pd-main td :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=file]), select) { border-radius: 15px; corner-shape: squircle; } }
+.pd-main .acct { border-color: var(--ds-card-line); box-shadow: var(--ds-shadow); } .pd-main .acct:hover { box-shadow: var(--ds-shadow-lift); }
+.pd-main .acct .acct-foot { margin-top: auto; } .pd-main .acct.add { border-color: var(--ds-line-strong); }
+/* A secondary button is a soft blue fill, not an outline: boxes to type in have the outline, things to press do not. */
+.pd-main :is(.btn, .pg-head .btn, .bb-hero .btn, .bb-summary .btn):not(.btn-danger, .btn-primary), .pd-dialog .btn:not(.btn-danger, .btn-primary) { background: #dcebf8 !important; color: #095f9e !important; box-shadow: none !important; }
+.pd-main :is(.btn, .pg-head .btn, .bb-hero .btn, .bb-summary .btn):not(.btn-danger, .btn-primary):hover, .pd-dialog .btn:not(.btn-danger, .btn-primary):hover, .pd-main .fx-toggle.fx-toggle[aria-expanded=true] { background: #c8e0f4 !important; color: #084f84 !important; }
+.pd-main :is(.btn, .btn-primary), .pd-dialog :is(.btn, .btn-primary), .pd-topbar .btn-primary { transition: background .15s, transform .12s; }
+:is(.pd-main, .pd-dialog, .pd-topbar) :is(.btn, .btn-primary):active:not(:disabled) { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { :is(.pd-main, .pd-dialog, .pd-topbar) :is(.btn, .btn-primary):active { transform: none !important; } }
+/* Menus to choose from: one arrow with room around it, the same in every browser */
+.pd-main select:not([multiple], [size]), .pd-dialog select:not([multiple], [size]) { appearance: none; -webkit-appearance: none; padding-right: 32px !important; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235b7186' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 12px center !important; background-size: 12px !important; }
+/* Same-size step circles, done or not; the blue tile no longer pushes its text 1px off its neighbours */
+.pd-main .tile.accent { border: 1px solid #b5d3ea; box-shadow: var(--ds-shadow); }
+.pd-main a > .bb-bubble.ok[style] { width: 32px; height: 32px; font-size: 13px; }
+.pd-main form.segment-tag-form { margin: 10px 0 16px; }
+@media (max-width: 640px) { .fx-row .fx-when { flex: 1 1 130px; min-width: 0; } .fx-row .fx-toggle { order: 1; flex: 1 1 auto; } .pd-main .pl-filter .pl-select { flex: 1 1 calc(50% - 6px); min-width: 130px; } .pl-filter .fx-toggle { flex: 1; } }
+.pd-main .empty-box > b { display: block; margin-bottom: 4px; }

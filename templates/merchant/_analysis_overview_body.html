@@ -1,6 +1,6 @@
 {% load books %}{% with q=request.GET.urlencode %}
 <div class="tiles">
-  <div class="tile accent"><small>Penjualan bersih · {{ a.label }}</small><strong>{{ a.net|rp }}</strong><span>{{ a.invoices }} invoice · rata-rata {{ a.basket|rp }}{% if a.change is not None %} · unit {% if a.change >= 0 %}▲{% else %}▼{% endif %} {{ a.change|floatformat:"0"|cut:"-" }}%{% endif %}</span></div>
+  <div class="tile accent"><small>Penjualan bersih · {{ a.label }}</small><strong>{{ a.net|rp }}</strong><span>{{ a.invoices }} invoice · rata-rata {{ a.basket|rp }}{% if a.change is not None %} · <span style="display:inline;white-space:nowrap" title="Jumlah unit dibanding periode sebelumnya">unit {% if a.change >= 0 %}▲{% else %}▼{% endif %} {{ a.change|floatformat:"0"|cut:"-" }}%</span>{% endif %}</span></div>
   <div class="tile"><small>Laba kotor</small><strong>{{ a.profit|rp }}</strong><span>{% if a.margin is None %}—{% else %}margin {{ a.margin|floatformat:"1" }}%{% endif %}</span></div>
   <div class="tile"><small>Pembeli aktif</small><strong>{{ a.active }}</strong><span>{{ a.new }} baru · {{ a.repeat_pct|floatformat:"0" }}% kembali membeli</span></div>
   <div class="tile"><small>Perkiraan 4 minggu ke depan</small><strong>{{ a.next4|rp }}</strong><span>dari rata-rata 4 minggu terakhir</span></div>

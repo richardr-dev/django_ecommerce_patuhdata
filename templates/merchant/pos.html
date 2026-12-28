@@ -69,7 +69,7 @@
 {% if shifts %}<table class="tbl"><thead><tr><th>Ditutup</th><th>Outlet · register</th><th>Kasir</th><th class="num">Menurut buku</th><th class="num">Dihitung</th><th class="num">Selisih</th><th class="num">Disetor</th></tr></thead><tbody>
 {% for shift in shifts %}<tr><td><a class="rowlink" href="{% url 'merchant-pos-shift' shift.pk %}"><b>{{ shift.closed_at|date:"d M Y H.i" }}</b></a></td><td>{{ shift.register.outlet.name }} · {{ shift.register.code }}</td><td>{{ shift.closed_by.get_full_name|default:shift.closed_by.username }}</td>
 <td class="num">{{ shift.expected_cash|rp }}</td><td class="num">{{ shift.counted_cash|rp }}</td><td class="num">{% if shift.variance %}<span class="pill {% if shift.variance < 0 %}pill-overdue{% else %}pill-warn{% endif %}">{{ shift.variance|signed_rp }}</span>{% else %}—{% endif %}</td><td class="num">{{ shift.deposited|rp }}</td></tr>{% endfor %}
-</tbody></table>{% else %}<div class="empty-box"><b>Belum ada shift yang ditutup.</b><span>Laporan tiap shift muncul di sini setelah ditutup.</span></div>{% endif %}</section>
+</tbody></table>{% else %}<div class="empty-box"><b>Belum ada shift yang ditutup.</b> <span>Laporan tiap shift muncul di sini setelah ditutup.</span></div>{% endif %}</section>
 
 {% if can_settings %}<dialog id="register-dialog" class="pd-dialog" aria-labelledby="reg-title" style="max-width:480px">
   <form method="post" action="{% url 'merchant-pos-register-new' %}">{% csrf_token %}
@@ -107,10 +107,10 @@
 .pos-register h2{font-size:17px;font-weight:700;color:var(--ds-ink);margin:2px 0 0}
 .pos-register small,.pos-muted{color:var(--ds-muted);font-size:12.5px}
 .pos-code{font-size:12px;font-weight:600;background:var(--ds-nested);color:var(--ds-primary);border-radius:999px;padding:2px 9px;vertical-align:middle}
-.pos-facts{display:grid;gap:8px;margin:0;padding:0 22px}.pos-register>footer{padding:0 22px 20px}.pos-facts div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.pos-facts{display:grid;gap:8px;margin:0;padding:2px 22px}.pos-register>footer{padding:14px 22px}.pos-facts div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
 .pos-facts dt{color:var(--ds-muted)}.pos-facts dd{margin:0;font-weight:600;color:var(--ds-ink);font-variant-numeric:tabular-nums;text-align:right}
 .pos-register>footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
-.pos-outlets{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:0 22px 20px}
+.pos-outlets{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:18px 22px 20px}
 .pos-outlet{padding:14px 16px;border-radius:14px}.pos-outlet-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .pos-outlet-head small,.pos-cashiers small{display:block;color:var(--ds-muted);font-size:12.5px}
 .pos-cashiers{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.pos-cashiers li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--ds-line,#d6e6f0);padding-top:8px}

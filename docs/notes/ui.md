@@ -15,7 +15,7 @@ every page"); never set them on a page. `tests/test_ui_standard.py` refuses a pa
 | Filter | `bb-filter`, or `toolbar` for one or two boxes | white card |
 | Table | `panel` > `scroll-x` > `table.tbl` | titles 12px, rows 13.5px |
 | Form | `panel` > `header` with `bb-bubble step`, `field` | boxes 40px (36px in a table row), 10px corners |
-| Buttons | `btn-primary` (one per page), `btn` | 36px, 10px corners |
+| Buttons | `btn-primary` (solid blue, one per page), `btn` (soft blue fill, no outline: only boxes to type in have an outline) | 36px |
 
 **Boxes and sidebar (2026-12-28, user: "apple grade", "each of the sidebar more visible and can be differentiated").** Every box is
 white with a hairline (`--ds-card-line`), 18px corners and one soft shadow (`--ds-shadow`). The sidebar is grey with one white
@@ -26,6 +26,11 @@ A section title shows only over two or more groups.
 **Invoice penjualan's filter is one slim row** (2026-12-28, user: "take too much space while the content is much more important"):
 status tabs, search, period, and "Toko, mitra & filter lain" with the number set inside; the panel (`#fx-panel`) opens on the
 button and stays so per device (`localStorage` `pd-invoice-filter-open`). Its fields always submit, open or closed.
+
+**Corners come from one family** (2026-12-28, end of `merchant-shell.css`): `--r-card` (panels, filters, summaries), `--r-tile` (figures, account and
+report cards), `--r-in` (a box inside a card), `--r-ctl` (buttons, boxes), `--r-menu`, `--r-sheet` (dialogs), `--r-nav`. A new kind of card is added to
+one of those lists; never type a radius on a page. Every `select` has the shell's own arrow. A rule for `.btn` must leave out `.btn-primary`: some
+buttons carry both classes.
 
 The section name above a title is the one of the sidebar; every stock page says "Persediaan". Channels are named, never coloured. On purpose different: the start page, the printed reports (`cr-table`, laporan keuangan
 lengkap, tampilan invoice), the cash register and the sign-in page.
