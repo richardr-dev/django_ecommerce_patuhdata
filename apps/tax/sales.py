@@ -201,9 +201,11 @@ def _build_order(store, *, lines, buyer_name, issued_on, channel, customer, phon
             variant, unit_factor = line.get("variant"), int(line.get("unit_factor") or 1)
             # the shelf counts base units; the price follows
             from apps.catalog.units import per_base
+            from apps.settlements.pricing import on_the_day
             OrderItem.objects.create(order=order, product=product, variant=variant, name=product.name,
                 sku=variant.sku if variant else product.sku, variant_name=variant.name if variant else "",
-                unit_price=per_base(line["unit_price"], unit_factor), quantity=_units(line), line_total=line_net(line))
+                unit_price=per_base(line["unit_price"], unit_factor), quantity=_units(line), line_total=line_net(line),
+                **on_the_day(partner, product, variant))
     OrderStatusEvent.objects.create(order=order, status=status,
         note=f"Invoice dibuat manual{' (belum dibayar)' if status == 'pending' else ''} · "
              f"channel: {channel}")

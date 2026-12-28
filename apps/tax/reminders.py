@@ -5,13 +5,12 @@ WhatsApp) and the daily run that sends them. One reminder per invoice, step and 
 Email goes to the customer's address; WhatsApp through the store's own connected account
 (``integrations/whatsapp.py``), never from a number of the platform. The text is the same the seller
 sends by hand (``sharing.message_text``), with a "falls due in N days" variant before the date."""
-from django.core.mail import EmailMessage
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.shops.tenancy import platform_url
 
-from . import sharing
+from . import mailing, sharing
 from .models import Invoice, ReminderLog, ReminderPolicy
 
 
@@ -60,15 +59,15 @@ def _text(invoice, url, kind, offset):
     return sharing.message_text(invoice, url, invoice.amount_due)
 
 
-def _send_one(policy, invoice, kind, offset, channel, to, text, account=None):
+def _send_one(policy, invoice, kind, offset, channel, to, text, url="", account=None):
     log, created = ReminderLog.objects.get_or_create(invoice=invoice, kind=kind, offset=offset,
         channel=channel, defaults={"to": to, "status": ReminderLog.PENDING})
     if not created:
         return False
     try:
         if channel == ReminderLog.EMAIL:
-            EmailMessage(subject=f"Pengingat invoice {invoice.number} dari {invoice.seller_name}",
-                body=text, to=[to]).send(fail_silently=False)
+            mailing.send_invoice(invoice, url, to, message=text,
+                subject=f"Pengingat invoice {invoice.number} dari {invoice.seller_name}")
         else:
             from apps.integrations.whatsapp import send
             message = send(account, kind="invoice_reminder", to=to, text=text, order=invoice.order)
@@ -100,10 +99,10 @@ def run(store, today=None):
         customer = invoice.order.customer if invoice.order.customer_id else None
         email = (customer.email if customer else "").strip()
         if policy.use_email and email:
-            sent += _send_one(policy, invoice, kind, offset, ReminderLog.EMAIL, email, text)
+            sent += _send_one(policy, invoice, kind, offset, ReminderLog.EMAIL, email, text, url)
         phone = msisdn(invoice.order.phone)
         if account is not None and phone:
-            sent += _send_one(policy, invoice, kind, offset, ReminderLog.WHATSAPP, phone, text, account)
+            sent += _send_one(policy, invoice, kind, offset, ReminderLog.WHATSAPP, phone, text, url, account)
     return sent
 
 

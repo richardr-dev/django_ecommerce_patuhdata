@@ -379,6 +379,12 @@ class OrderItem(models.Model):
     unit_cost = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     # mitra reseller price charged to the mitra; different from regular retail unit_price.
     ab_shop_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    # A sale to a mitra keeps, per base unit, what applied when it was recorded (settlements/pricing.on_the_day), so a
+    # later price change never rewrites an old invoice: the selling price, the mitra's price (null = none was set) and
+    # whose price that was ("khusus" = this mitra's own, "umum" = the product's Harga mitra). All empty on older sales.
+    list_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    agreed_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    agreed_from = models.CharField(max_length=10, blank=True, default="", db_default="")
 
     @property
     def effective_ab_shop_price(self):

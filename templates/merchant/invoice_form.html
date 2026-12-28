@@ -249,7 +249,8 @@
       <div class="if-bar-actions">
         <a href="{% if source and mode == 'edit' %}{% url 'merchant-invoice-detail' source.id %}{% else %}{% url 'merchant-sales-invoices' %}{% endif %}" class="if-cancel">Batal</a>
         <button type="submit" class="btn-primary if-save">{% icon "check" %}{% if mode == 'edit' %}Simpan perubahan{% else %}Simpan invoice{% endif %}</button>
-        {% if mode != 'edit' %}<button type="submit" name="next" value="new" class="btn if-save">Simpan & buat lagi</button>
+        {% if mode != 'edit' %}<button type="submit" name="next" value="send" class="btn if-save">{% icon "arrow-out" %}Simpan & kirim email</button>
+        <button type="submit" name="next" value="new" class="btn if-save">Simpan & buat lagi</button>
         <button type="submit" name="next" value="draft" formnovalidate class="btn if-save" title="Belum diterbitkan: tanpa nomor, stok, dan jurnal">{% icon "note" %}{% if draft %}Perbarui draft{% else %}Simpan draft & tambah invoice lain{% endif %}</button>{% endif %}
       </div>
   </div>

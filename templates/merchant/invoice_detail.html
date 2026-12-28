@@ -24,15 +24,11 @@
     <details class="dp-more">
       <summary class="btn" aria-label="Kirim ke pembeli">{% icon "arrow-out" %} Kirim ▾</summary>
       <div class="menu-panel" style="min-width:300px">
+        <button type="button" data-open="mail-dialog">{% icon "file" %}<span>{% if reminder %}Kirim pengingat lewat email{% else %}Kirim lewat email{% endif %}</span></button>
         <a href="{{ wa_link }}" target="_blank" rel="noopener" data-no-soft data-mark-sent="{% url 'merchant-invoice-sent' invoice.id %}">{% icon "megaphone" %}<span>{% if reminder %}Kirim pengingat lewat WhatsApp{% else %}Kirim lewat WhatsApp{% endif %}</span></a>
         {% if wa_account %}<form method="post" action="{% url 'merchant-invoice-whatsapp' invoice.id %}">{% csrf_token %}<button>{% icon "megaphone" %}<span>{% if reminder %}Kirim pengingat dari akun WhatsApp toko{% else %}Kirim dari akun WhatsApp toko{% endif %}</span></button></form>{% endif %}
         <button type="button" data-copy-link="{{ share_url }}">{% icon "link" %}<span>Salin tautan invoice</span></button>
         <a href="{{ share_url }}" target="_blank" rel="noopener" data-no-soft>{% icon "eye" %}<span>Lihat seperti pembeli</span></a>
-        <hr>
-        <form method="post" action="{% url 'merchant-invoice-email' invoice.id %}" style="padding:6px 8px;display:grid;gap:6px">{% csrf_token %}
-          <label class="field"><span>Kirim lewat email</span><input type="email" name="to" placeholder="email@pembeli.com" value="{{ buyer_email }}" required></label>
-          <button class="btn-primary justify-center" data-no-loading>{% icon "check" %} Kirim email</button>
-        </form>
       </div>
     </details>
     {% endif %}
@@ -81,16 +77,16 @@
       {% if order.phone and order.phone != '-' and '*' not in order.phone and order.phone|first in '+0123456789' %}<div><span>No. HP</span><span>{% contact order.phone %}</span></div>{% endif %}
       {% if not invoice.buyer_address_shown %}<div><span>Alamat</span><span><span class="dp-missing">Belum diisi</span>{% if invoice.status != 'void' and order.order_type != 'opening' %} <a class="no-print" href="{% url 'merchant-invoice-edit' invoice.id %}">Isi alamat</a>{% endif %}</span></div>{% endif %}
       {% if order.shipping_address and order.shipping_address != '-' and order.shipping_address != invoice.buyer_address and '*' not in order.shipping_address %}<div><span>Dikirim ke</span><span>{% contact order.full_address|default:order.shipping_address "address" %}</span></div>{% endif %}
-      {% if order.consignment_partner %}<div><span>Mitra</span><span><a href="{% url 'settlement-partner-detail' order.consignment_partner.pk %}">{{ order.consignment_partner.name }}</a><span> · harga mitra · <a href="{% url 'partner-statement' order.consignment_partner.pk %}">rekening mitra</a></span></span></div>{% endif %}
+      {% if order.consignment_partner %}<div><span>Mitra</span><span><a href="{% url 'settlement-partner-detail' order.consignment_partner.pk %}">{{ order.consignment_partner.name }}</a><span> · <a href="{% url 'partner-prices' order.consignment_partner.pk %}">harga khusus</a> · <a href="{% url 'partner-statement' order.consignment_partner.pk %}">rekening mitra</a></span></span></div>{% endif %}
       {% if invoice.warehouse %}<div><span>Dijual dari</span><span>{{ invoice.warehouse.name }}</span></div>{% endif %}
       {% if invoice.salesperson %}<div><span>Penjual</span><span>{{ invoice.salesperson.name }}</span></div>{% endif %}
-      {% if mitra_gap %}<div title="Harga jual katalog hari ini dikurangi harga mitra, untuk semua baris barang. Tidak dibukukan."><span>Selisih dari harga jual (mitra)</span><span>{{ mitra_gap|rp }}</span></div>{% endif %}
+      {% if mitra_gap %}<div title="Harga jual dikurangi harga yang dipakai, untuk semua baris barang. Tidak dibukukan."><span>Selisih dari harga jual (mitra)</span><span>{{ mitra_gap|rp }}</span></div>{% endif %}
     </div></div>
     <div class="dp-items-tools"><label class="pf-check"><input type="checkbox" data-items-foto> <span>Foto produk</span></label></div>
     <div class="scroll-x"><table class="dp-items" id="inv-items">
-      <thead><tr><th data-col="foto" class="dp-foto">Foto</th><th>Barang</th><th class="num">Banyaknya</th>{% if mitra_gap != None %}<th class="num" title="Harga jual di katalog hari ini, sebagai pembanding">Harga jual</th><th class="num">Harga mitra</th>{% else %}<th class="num">Harga satuan</th>{% endif %}<th class="num">Jumlah</th></tr></thead>
+      <thead><tr><th data-col="foto" class="dp-foto">Foto</th><th>Barang</th><th class="num">Banyaknya</th>{% if mitra_gap != None %}<th class="num" title="Harga jual saat barang dijual, sebagai pembanding">Harga jual</th><th class="num">Harga mitra</th>{% else %}<th class="num">Harga satuan</th>{% endif %}<th class="num">Jumlah</th></tr></thead>
       <tbody>{% for item in items %}
-        <tr><td data-col="foto" class="dp-foto">{% with url=item.photo_url %}<span class="line-pic">{% if url %}<img src="{{ url }}" alt="" onerror="this.remove()">{% endif %}</span>{% endwith %}</td><td><strong>{{ item.description }}</strong>{% if item.sku %}<small>SKU {{ item.sku }}</small>{% endif %}</td><td class="num">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>{% if mitra_gap != None %}<td class="num muted">{% if item.retail != None %}{{ item.retail|rp }}{% else %}—{% endif %}</td>{% endif %}<td class="num">{{ item.unit_price|rp }}{% if item.mitra_missing %}<br><span class="pill pill-warn" title="Harga mitra produk ini belum diisi, jadi dijual dengan harga jual">harga mitra belum diisi</span>{% endif %}</td><td class="num">{{ item.line_total|rp }}</td></tr>
+        <tr><td data-col="foto" class="dp-foto">{% with url=item.photo_url %}<span class="line-pic">{% if url %}<img src="{{ url }}" alt="" onerror="this.remove()">{% endif %}</span>{% endwith %}</td><td><strong>{{ item.description }}</strong>{% if item.sku %}<small>SKU {{ item.sku }}</small>{% endif %}</td><td class="num">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td>{% if mitra_gap != None %}<td class="num muted">{% if item.retail != None %}{{ item.retail|rp }}{% if not item.kept %}<small>harga hari ini</small>{% endif %}{% else %}—{% endif %}</td>{% endif %}<td class="num">{{ item.unit_price|rp }}{% if mitra_gap != None and item.product_id and item.agreed != None %}<small class="no-print">{% if item.typed %}<b>berbeda, harga mitra {{ item.agreed|rp }}</b>{% elif item.agreed_from == "khusus" %}harga khusus{% else %}harga mitra umum{% endif %}</small>{% endif %}{% if item.mitra_missing %}<br><span class="pill pill-warn" title="Harga mitra produk ini belum diisi, jadi dijual dengan harga jual">harga mitra belum diisi</span>{% endif %}</td><td class="num">{{ item.line_total|rp }}</td></tr>
         {% for r in item.return_rows %}<tr class="dp-swap-row"><td colspan="{{ item_cols }}">↳ Diretur {{ r.quantity|floatformat:"-2" }} · nota kredit <a href="{% url 'merchant-credit-note-detail' r.note_id %}">{{ r.note.number }}</a>{% for ret in r.returns %} · <a href="{% url 'merchant-return-detail' ret.pk %}">Retur #{{ ret.pk }}</a>{% endfor %}{% if r.restock %} · kembali ke stok{% endif %}</td></tr>{% endfor %}
         {% for x in item.exchange_rows %}<tr class="dp-swap-row"><td colspan="{{ item_cols }}">↳ Ditukar {{ x.quantity|floatformat:"-2" }} dengan <b>{{ x.replacement_sku }}</b> · <a href="{% url 'merchant-invoice-detail' x.replacement_invoice.pk %}">{{ x.replacement_invoice.number }}</a> · nota kredit {{ x.credit_note.number }}{% if x.condition == "damaged" %} · barang kembali rusak{% endif %}</td></tr>{% endfor %}
       {% empty %}<tr><td colspan="{{ item_cols }}" class="dp-empty">Invoice ini belum punya baris barang.</td></tr>{% endfor %}</tbody>
@@ -302,6 +298,7 @@
 </dialog>
 
 {# ── Record a payment ────────────────────────────────────────────────── #}
+{% if invoice.status != 'void' and invoice.status != 'draft' %}{% url 'merchant-invoice-email' invoice.id as mail_url %}{% if reminder %}{% include "merchant/_email_dialog.html" with mail_title="Kirim pengingat lewat email" mail_to=buyer_email mail_copy=user.email mail_pdf=1 %}{% else %}{% include "merchant/_email_dialog.html" with mail_title="Kirim invoice lewat email" mail_to=buyer_email mail_copy=user.email mail_pdf=1 %}{% endif %}{% endif %}
 <dialog id="pay-dialog" class="pd-dialog" aria-labelledby="pay-title">
   <form method="post">
     {% csrf_token %}<input type="hidden" name="action" value="pay">

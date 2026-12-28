@@ -125,24 +125,25 @@ def _marketplace(ids, by_invoice):
 
 
 def _mitra_prices(ids, by_invoice):
-    """Each mitra line against the mitra's price and the catalog price (per base unit)."""
-    from apps.settlements.pricing import partner_price
+    """Each mitra line against the mitra's price and the selling price (per base unit): those kept with the sale, or
+    today's for a sale from before prices were kept."""
+    from apps.settlements.pricing import on_the_day
+    from apps.tax.mitra_lines import kept_prices
     from apps.tax.models import InvoiceItem
-    known = {}
-    for item in InvoiceItem.objects.filter(invoice_id__in=ids, product__isnull=False).select_related(
-            "product", "variant"):
+    known, items = {}, list(InvoiceItem.objects.filter(product__isnull=False, invoice_id__in=[
+        pk for pk in ids if by_invoice[pk]["group"] == "mitra"]).select_related("product", "variant", "invoice"))
+    kept = kept_prices(items)
+    for item in items:
         row = by_invoice[item.invoice_id]
-        if row["group"] != "mitra":
-            continue
         factor = Decimal(item.unit_factor or 1)
         units = item.quantity * factor
-        retail = item.variant.effective_price if item.variant else item.product.price
+        key, sale = (row["partner"].pk, item.product_id, item.variant_id), kept.get(item.pk)
+        if sale is None and key not in known:
+            known[key] = on_the_day(row["partner"], item.product, item.variant)
+        retail = sale.list_price if sale else known[key]["list_price"]
         row["retail"] += units * Decimal(retail or 0)
         row["at_mitra"] = row.get("at_mitra", ZERO) + item.line_total
-        key = (row["partner"].pk, item.product_id, item.variant_id)
-        if key not in known:
-            known[key] = partner_price(row["partner"], item.product, item.variant)
-        special = known[key]
+        special = sale.agreed_price if sale else known[key]["agreed_price"]
         per_unit = item.unit_price / factor
         name = str(item.variant) if item.variant else item.product.name
         if special is None:

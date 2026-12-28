@@ -34,6 +34,7 @@ from .services import (
 )
 
 SETTLEMENT_ROLES = roles("settlement.manage")
+PRICE_ROLES = roles("settlement.prices")
 VIEW_ROLES = roles("settlement.view")
 PAGE_SIZE = 20
 
@@ -385,46 +386,77 @@ def merchant_role_from_request(request, store):
 
 @login_required(login_url="/login/")
 def product_partner_prices(request, product_id):
-    """htmx endpoint — save per-partner sell-in prices for a product."""
+    """htmx endpoint: the price of one product for every mitra."""
     from apps.catalog.models import Product
     store = _staff_store(request)
-    _require_roles(request, store, {"admin", "manager"})
+    _require_roles(request, store, PRICE_ROLES)
     product = get_object_or_404(Product, pk=product_id, store=store)
     partners = ConsignmentPartner.objects.filter(store=store, is_active=True)
-
+    saved, refused = None, []
     if request.method == "POST":
-        saved = 0
-        for partner in partners:
-            raw = request.POST.get(f"price_{partner.pk}", "").strip()
-            if raw:
-                try:
-                    price = Decimal(raw.replace(",", ".").replace(".", "", raw.count(".") - 1)
-                                    if raw.count(".") > 1 else raw.replace(",", "."))
-                    PartnerProductPrice.objects.update_or_create(
-                        partner=partner, product=product,
-                        defaults={"price": price,
-                                  "notes": request.POST.get(f"notes_{partner.pk}", "")[:200]})
-                    saved += 1
-                except InvalidOperation:
-                    pass  # an unreadable price is skipped; the others on the form are still saved
-            else:
-                # Empty = remove custom price (fall back to product default)
-                PartnerProductPrice.objects.filter(partner=partner, product=product).delete()
-
-        # For htmx: return the updated table partial
-        prices = {pp.partner_id: pp for pp in
-                  PartnerProductPrice.objects.filter(product=product, partner__store=store)}
-        partner_rows = [(p, prices.get(p.pk)) for p in partners]
-        return render(request, "merchant/product_partner_prices_partial.html", {
-            "product": product, "partner_rows": partner_rows, "saved": saved,
-        })
-
+        saved, refused = _save_prices(request, [(partner, product, f"price_{partner.pk}",
+            request.POST.get(f"notes_{partner.pk}", "")) for partner in partners])
     prices = {pp.partner_id: pp for pp in
               PartnerProductPrice.objects.filter(product=product, partner__store=store)}
-    partner_rows = [(p, prices.get(p.pk)) for p in partners]
     return render(request, "merchant/product_partner_prices_partial.html", {
-        "product": product, "partner_rows": partner_rows, "saved": None,
+        "product": product, "partner_rows": [(p, prices.get(p.pk)) for p in partners], "saved": saved,
+        "refused": refused,
     })
+
+
+def _save_prices(request, rows):
+    """``rows`` is ``[(partner, product, field name, notes)]``: an empty box removes the price, a missing box leaves it.
+    Returns ``(how many changed, [what could not be read])``."""
+    from apps.accounting.bank import parse_amount
+
+    from .pricing import PriceError, set_price
+    changed, refused = 0, []
+    for partner, product, field, notes in rows:
+        if field not in request.POST:
+            continue
+        raw = request.POST[field].strip()
+        price = parse_amount(raw) if raw else None
+        if raw and price is None:
+            refused.append(f"{product.name}: “{raw[:20]}” bukan harga")
+            continue
+        try:
+            changed += set_price(partner, product, price, actor=request.user, notes=notes)
+        except PriceError as error:
+            refused.append(str(error))
+    return changed, refused
+
+
+@login_required(login_url="/login/")
+def partner_prices(request, pk):
+    """Harga khusus satu mitra: its prices, the invoices they were used on, and who changed them."""
+    from . import price_tracking as tracking
+    store = _staff_store(request)
+    _require_roles(request, store, VIEW_ROLES)
+    partner = get_object_or_404(ConsignmentPartner, pk=pk, store=store)
+    query = request.GET.get("q", "").strip()[:80]
+    if request.method == "POST":
+        _require_roles(request, store, PRICE_ROLES)
+        from apps.catalog.models import Product
+        ids = [name[6:] for name in request.POST if name.startswith("price_") and name[6:].isdigit()][:200]
+        changed, refused = _save_prices(request, [(partner, product, f"price_{product.pk}", None)
+            for product in Product.objects.filter(store=store, pk__in=ids)])
+        if refused:
+            messages.error(request, "Belum disimpan: " + "; ".join(refused[:5]))
+        if changed or not refused:
+            messages.success(request, f"{changed} harga khusus diubah. Invoice yang sudah ada tetap memakai harganya sendiri."
+                if changed else "Tidak ada harga yang berubah.")
+        return redirect(request.get_full_path())
+    page, page_range, page_query = paginate(request, tracking.products(store, partner, query), 50)
+    chosen = request.GET.get("produk", "")
+    lines, lines_range, lines_query = paginate(request,
+        tracking.used(store, partner, int(chosen) if chosen.isdigit() else None), 25, param="hal")
+    return render(request, "merchant/partner_prices.html", _merchant_context(request, store, partner=partner, q=query,
+        products=tracking.fill(store, partner, list(page.object_list)), page_obj=page, page_range=page_range,
+        page_query=page_query, lines=tracking.explain(list(lines.object_list)), lines_page=lines,
+        lines_range=lines_range, lines_query=lines_query, chosen=chosen,
+        chosen_product=store.products.filter(pk=chosen).first() if chosen.isdigit() else None,
+        changes=tracking.changes(store, partner),
+        can_edit=merchant_role_from_request(request, store) in PRICE_ROLES))
 
 
 def _mark_orders_billed(settlement: Settlement):
@@ -492,6 +524,7 @@ def mitra_invoice_new(request, partner_id):
     from apps.accounting import idempotency
     from apps.orders.models import OrderItem, OrderStatusEvent
 
+    from .pricing import on_the_day
     from .services import MITRA_REPORT
 
     store = _staff_store(request)
@@ -563,7 +596,8 @@ def mitra_invoice_new(request, partner_id):
             product, variant = line["product"], line["variant"]
             OrderItem.objects.create(order=order, product=product, variant=variant, sku=(variant or product).sku,
                 name=f"{product.name} / {variant.name}" if variant else product.name, unit_price=line["unit_price"],
-                ab_shop_price=line["unit_price"], quantity=line["qty"], line_total=line["line_total"])
+                ab_shop_price=line["unit_price"], quantity=line["qty"], line_total=line["line_total"],
+                **on_the_day(partner, product, variant))
         OrderStatusEvent.objects.create(order=order, status="paid", note=f"Penjualan mitra dicatat untuk {partner.name}")
         order.status = "paid"
         order.save(update_fields=["status"])

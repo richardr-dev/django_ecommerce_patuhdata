@@ -435,6 +435,12 @@ Detailed notes: invoices, returns, exchanges, credit limits, quotes, sales order
   Beranda row "konfirmasi transfer dari pembeli"). **Automatic reminders** (`tax/reminders.py`, `ReminderPolicy`
   per store from Piutang pelanggan › Pengingat otomatis, `ReminderLog` one row per invoice/step/channel): run by
   `run_books`; email to the customer's address, WhatsApp through the store's account; never twice.
+- **Email** (2026-12-28, `tax/mailing.py`, `templates/emails/document.html` and `.txt`, `tests/test_document_email.py`): one
+  layout for the invoice, the reminder (by hand and automatic) and the quote. The invoice PDF is attached (the same sheet); a
+  quote has only its link. It leaves from `DEFAULT_FROM_EMAIL` under the seller's name; replies go to `Store.support_email`,
+  else to the person who sends. The window `merchant/_email_dialog.html` opens from Kirim, or by itself after "Simpan & kirim
+  email" (`?kirim=1`). At most five addresses, one send per window (`idem`), draft and void refused, a failing mail service
+  becomes one sentence and the invoice is not marked sent. The history keeps the address masked.
 - **Proforma** (`merchant-quote-proforma`, `tax/proforma.html`): printed from a quote, numbered `PRO-<quote>`,
   says it is neither a faktur pajak nor a receipt, shows the bank accounts. Books nothing. Surat jalan prints from
   an invoice (`merchant-delivery-note`); a goods-issue document of its own is still missing (architecture item 2).

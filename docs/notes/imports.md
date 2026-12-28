@@ -154,7 +154,7 @@ Detailed notes: sales sheet, customers, suppliers, bills, receipts, cash book, p
   invoice list a "Mitra <name>" pill (`consignment_partner` joined in the list query); the template's Contoh mitra row
   has no Penjualan (priced from Harga mitra), `test_a_mitra_sale_is_named_on_the_invoice_*`. **Harga jual beside harga mitra**
   (2026-12-22, `tax/mitra_lines.annotate`, `test_a_mitra_invoice_shows_harga_jual_beside_harga_mitra`): a mitra's
-  invoice page has columns Harga jual (today's catalog price × unit factor, `no-print`) and Harga mitra (the charged
+  invoice page has columns Harga jual (the selling price of the day of sale since 2026-12-28, `no-print`) and Harga mitra (the charged
   price), a pill "harga mitra belum diisi" on a line no mitra price covers, and "Selisih dari harga jual (mitra)"
   under Subtotal; display only, PDF and buyer link unchanged. The invoice form's line hint adds "harga jual … · harga
   mitra …" while "Jual ke mitra" is chosen. Daftar SKU of the sales template has "Harga mitra <mitra>" per active

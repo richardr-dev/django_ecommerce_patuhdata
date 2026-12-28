@@ -23,7 +23,7 @@ from apps.shops.dates import parse_date
 from apps.shops.models import AuditLog, Customer
 from apps.shops.permissions import can, roles
 
-from . import credit_notes, quotes, receipts, recurring, sharing
+from . import credit_notes, mailing, quotes, receipts, recurring, sharing
 from .models import (
     CreditNote,
     CustomerReceipt,
@@ -532,7 +532,9 @@ def merchant_quote_detail(request, quote_id):
         expired=quotes.is_expired(quote), can_edit=_can_edit(request, store), share_url=share_url,
         wa_link=sharing.whatsapp_link(quote.phone if contacts else "", sharing.quote_message_text(quote, share_url)),
         wa_account=_whatsapp_account(store) is not None,
-        buyer_email=quote.customer.email if quote.customer_id and contacts else ""))
+        buyer_email=quote.customer.email if quote.customer_id and contacts else "",
+        idem_key=idempotency.new_key(), mail_text=mailing.quote_message(quote),
+        mail_reply=mailing.reply_address(store, request.user)))
 
 
 # ---------------------------------------------------------------------------

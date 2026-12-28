@@ -48,6 +48,7 @@ MATRIX = {
     "orders.manage": ("Penjualan", "Membuat dan mengubah pesanan manual", {"admin", "manager", "ops", "customer_service"}),
     "giftcards.manage": ("Penjualan", "Mengelola kartu hadiah", {"admin", "manager", "customer_service"}),
     "settlement.manage": ("Mitra", "Settlement dan pembayaran mitra", {"admin", "manager", "finance"}),
+    "settlement.prices": ("Mitra", "Mengubah harga khusus mitra", {"admin", "manager"}),
     "settlement.view": ("Mitra", "Melihat settlement mitra", {"admin", "manager", "finance", "viewer", "bookkeeper"}),
     "catalog.edit": ("Stok", "Menambah dan mengubah produk, kategori, gudang, dan impor produk", {"admin", "manager", "ops"}),
     "stock.fulfil": ("Stok", "Memproses pesanan dan stok keluar", {"admin", "manager", "ops", "warehouse"}),

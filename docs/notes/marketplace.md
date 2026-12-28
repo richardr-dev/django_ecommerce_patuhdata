@@ -403,6 +403,14 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   a sale typed there (`Order.payment_method` = "mitra") is billed as typed, less its discount; any other mitra order at the mitra's
   price list, without the end buyer's discount. Until that day the typed price and discount were ignored on the bill.
   **Lunas / dibayar sebagian come only from recorded payments** (`needs_payment`), never from the status box.
+- **Harga mitra is traceable both ways** (2026-12-28, `tests/test_mitra_prices.py`, migration `orders/0061`): a sale to a mitra keeps on
+  its `OrderItem`, per base unit, `list_price` (harga jual), `agreed_price` (harga mitra, null = none set) and `agreed_from`
+  (`khusus` = this mitra's own, `umum` = the product's), written by `pricing.on_the_day` in `tax/sales._build_order` and in Catat
+  penjualan mitra. The invoice page (`tax/mitra_lines.py`) and Rekonsiliasi penjualan compare with those, so changing a price never
+  rewrites an old invoice. Sales from before kept none: they are compared with today's prices and say "harga hari ini"; never backfill.
+  Page `partner-prices` (`/books/mitra/<id>/harga/`, `settlements/price_tracking.py`): the mitra's prices, the lines sold with which
+  price was used, and who changed a price. Every change goes through `pricing.set_price` (audit `settlement.price_changed`), also from
+  the product page; permission `settlement.prices`. A mitra's own price is per product, not per size.
 - **A reseller is a mitra** (a `ConsignmentPartner`, added by the person in Mitra; no partner is built in), not a sales channel. Its prices live in
   `PartnerProductPrice` ("Harga mitra" on a product) and are read through
   `settlements/pricing.py:partner_price` (own list, then the general `ab_shop_price` field, shown as "Harga mitra", then retail);

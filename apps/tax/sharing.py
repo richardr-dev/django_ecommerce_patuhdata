@@ -1,13 +1,12 @@
-"""Sending an invoice: a secret link the buyer opens, a WhatsApp message, an email.
+"""Sending an invoice: a secret link the buyer opens and a WhatsApp message. Email is in ``mailing.py``.
 
 The link (``/i/<token>/``) shows the invoice read-only with how to pay, and records the first time
 it was opened. Sending by WhatsApp opens the seller's WhatsApp with the message ready (no API
-needed); email goes through the configured Django backend. A reminder is the same message with the
+needed). A reminder is the same message with the
 amount still due and how late it is."""
 import re
 import secrets
 
-from django.core.mail import EmailMessage
 from django.urls import reverse
 from django.utils import timezone
 
@@ -92,18 +91,6 @@ def mark_quote_sent(quote):
     Quote.objects.filter(pk=quote.pk).update(**fields)
 
 
-def send_quote_email(quote, url, to, *, note=""):
-    address = (to or "").strip()
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
-        raise ShareError("Masukkan alamat email yang valid.")
-    body = quote_message_text(quote, url)
-    if note:
-        body = f"{note.strip()}\n\n{body}"
-    EmailMessage(subject=f"Penawaran {quote.number} dari {quote.store.name}", body=body,
-        to=[address]).send(fail_silently=False)
-    mark_quote_sent(quote)
-
-
 def record_quote_view(quote):
     if quote.viewed_at is None:
         Quote.objects.filter(pk=quote.pk, viewed_at__isnull=True).update(viewed_at=timezone.now())
@@ -120,18 +107,6 @@ def whatsapp_link(phone, text):
 
 def mark_sent(invoice):
     Invoice.objects.filter(pk=invoice.pk).update(sent_at=timezone.now())
-
-
-def send_email(invoice, url, to, amount_due, *, note=""):
-    address = (to or "").strip()
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
-        raise ShareError("Masukkan alamat email yang valid.")
-    body = message_text(invoice, url, amount_due)
-    if note:
-        body = f"{note.strip()}\n\n{body}"
-    EmailMessage(subject=f"Invoice {invoice.number} dari {invoice.seller_name}", body=body,
-        to=[address]).send(fail_silently=False)
-    mark_sent(invoice)
 
 
 def record_view(invoice):

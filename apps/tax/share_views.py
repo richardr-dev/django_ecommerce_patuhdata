@@ -9,12 +9,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from apps.accounting import idempotency
 from apps.accounting.models import BankAccount
 from apps.orders.views import _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
+from apps.shops.buyer_privacy import mask_email
 from apps.shops.permissions import can, roles
 
-from . import quotes, reminders, sharing
+from . import mailing, quotes, reminders, sharing
 from .models import Invoice, Quote, ReminderLog, ReminderPolicy
 
 LOGIN = "/login/"
@@ -105,14 +107,19 @@ def merchant_quote_email(request, quote_id):
     store = _staff_store(request)
     _require_roles(request, store, EDIT_ROLES)
     quote = _quote(store, quote_id)
-    try:
-        sharing.send_quote_email(quote, sharing.quote_public_url(request, quote), request.POST.get("to", ""),
-            note=request.POST.get("note", ""))
-    except (sharing.ShareError, OSError) as error:
-        messages.error(request, str(error) or "Email gagal dikirim.")
-    else:
-        audit_log(store, request.user, "quote.sent", quote, channel="email", to=request.POST.get("to", "").strip())
-        messages.success(request, f"Penawaran {quote.number} dikirim ke {request.POST.get('to', '').strip()}.")
+    with idempotency.once(store, "quote_email", request.POST.get("idem")) as run:
+        if run.repeat:
+            messages.info(request, "Email ini sudah dikirim.")
+            return redirect("merchant-quote-detail", quote.pk)
+        try:
+            to = mailing.send_quote(quote, sharing.quote_public_url(request, quote), request.POST.get("to", ""),
+                note=request.POST.get("note", ""), user=request.user)
+        except sharing.ShareError as error:
+            messages.error(request, str(error))
+        else:
+            run.finish(quote.pk)
+            audit_log(store, request.user, "quote.sent", quote, channel="email", to=", ".join(map(mask_email, to)))
+            messages.success(request, f"Penawaran {quote.number} dikirim ke {', '.join(to)}.")
     return redirect("merchant-quote-detail", quote.pk)
 
 

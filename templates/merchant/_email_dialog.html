@@ -1,0 +1,13 @@
+{% load icons %}{% comment %}Send a document by email. Needs mail_url, mail_to, mail_text, mail_reply, mail_copy, idem_key; mail_title,
+mail_autoopen and mail_pdf are optional.{% endcomment %}
+<dialog id="mail-dialog" class="pd-dialog" aria-labelledby="mail-title"{% if mail_autoopen %} data-autoopen{% endif %}><form method="post" action="{{ mail_url }}">
+  {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}-mail">
+  <header><h2 id="mail-title">{{ mail_title }}</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div>
+    <label class="field"><span>Email pembeli</span><input type="text" inputmode="email" autocomplete="off" autocapitalize="none" name="to" value="{{ mail_to }}" placeholder="email@pembeli.com" maxlength="600" required><small class="dp-help">Lebih dari satu? Pisahkan dengan koma.</small></label>
+    <label class="field"><span>Pesan</span><textarea name="note" rows="7" maxlength="1500">{{ mail_text }}</textarea><small class="dp-help">Nomor, tanggal, jumlah, dan tautan otomatis ada di bawah pesan ini.{% if mail_pdf %} PDF invoice ikut terlampir.{% endif %}</small></label>
+    {% if mail_copy %}<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" name="copy" value="1" style="width:auto;height:auto"> Kirim salinan ke saya ({{ mail_copy }})</label>{% endif %}
+    <p class="dp-help">{% if mail_reply %}Balasan pembeli masuk ke {{ mail_reply }}.{% else %}Email perusahaan belum diisi, jadi balasan pembeli tidak sampai ke Anda.{% endif %}</p>
+  </div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button type="submit" class="btn-primary">{% icon "arrow-out" %} Kirim email</button></footer>
+</form></dialog>

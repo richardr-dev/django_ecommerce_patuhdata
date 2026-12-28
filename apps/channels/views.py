@@ -1055,7 +1055,7 @@ def merchant_invoice_detail(request, invoice_id):
         early = {"label": _early_pay.label(invoice), "deadline": _early_pay.deadline(invoice), "taken": _gone,
             "discount": _cut, "open": bool(_cut) and _today <= _early_pay.deadline(invoice)}
     from apps.shops.audit import trail as audit_trail
-    from apps.tax import sharing
+    from apps.tax import mailing, sharing
     from apps.tax.exchanges import exchange_context
 
     from .invoice_recap import marketplace_summary
@@ -1085,6 +1085,8 @@ def merchant_invoice_detail(request, invoice_id):
         wa_account=__import__("apps.tax.share_views", fromlist=["_whatsapp_account"])._whatsapp_account(store) is not None,
         reminder_rows=__import__("apps.tax.share_views", fromlist=["reminder_rows"]).reminder_rows(invoice),
         reminder=bool(invoice.due_date and invoice.due_date < _date.today() and amount_due > 0),
+        mail_text=mailing.default_message(invoice, invoice.amount_due) if text else "",
+        mail_reply=mailing.reply_address(store, request.user), mail_autoopen=request.GET.get("kirim") == "1",
         buyer_email=(order.customer.email if order.customer_id and contacts else ""),
         marketplace=marketplace_summary(store, order), audit=audit_trail(store, invoice),
         attachments=attachment_list(store, "invoice", invoice.pk), attach_kind="invoice", attach_id=invoice.pk,
@@ -1142,10 +1144,13 @@ def credit_notes_off_ledger(notes):
 
 @login_required(login_url="/login/")
 def merchant_invoice_email(request, invoice_id):
-    """Email the invoice link (or a payment reminder when it is late) to the buyer."""
+    """Email the invoice with its PDF (a payment reminder when it is late) to the buyer."""
     import uuid as _uuid
 
-    from apps.tax import sharing
+    from apps.accounting import idempotency
+    from apps.shops.audit import log as audit_log
+    from apps.shops.buyer_privacy import mask_email
+    from apps.tax import mailing, sharing
     from apps.tax.models import Invoice
 
     if request.method != "POST":
@@ -1153,13 +1158,20 @@ def merchant_invoice_email(request, invoice_id):
     store = _staff_store(request)
     _require_roles(request, store, CHANNEL_ROLES)
     invoice = get_object_or_404(Invoice, id=_uuid.UUID(str(invoice_id)), store=store)
-    try:
-        sharing.send_email(invoice, sharing.public_url(request, invoice), request.POST.get("to", ""),
-            invoice.amount_due)
-    except (sharing.ShareError, OSError) as error:
-        messages.error(request, str(error) or "Email gagal dikirim.")
-    else:
-        messages.success(request, f"Invoice {invoice.number} dikirim ke {request.POST['to'].strip()}.")
+    with idempotency.once(store, "invoice_email", request.POST.get("idem")) as run:
+        if run.repeat:
+            messages.info(request, "Email ini sudah dikirim.")
+            return redirect("merchant-invoice-detail", invoice_id=invoice.id)
+        try:
+            to = mailing.send_invoice(invoice, sharing.public_url(request, invoice), request.POST.get("to", ""),
+                message=request.POST.get("note", ""), user=request.user,
+                copy_to=request.user.email if request.POST.get("copy") else "")
+        except sharing.ShareError as error:
+            messages.error(request, str(error))
+        else:
+            run.finish(invoice.pk)
+            audit_log(store, request.user, "invoice.sent", invoice, channel="email", to=", ".join(map(mask_email, to)))
+            messages.success(request, f"Invoice {invoice.number} dikirim ke {', '.join(to)}.")
     return redirect("merchant-invoice-detail", invoice_id=invoice.id)
 
 

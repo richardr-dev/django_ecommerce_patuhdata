@@ -1,6 +1,6 @@
 {% load books %}
 <div id="mitra-price-section" class="pf-mitra">
-{% if saved is not None %}<div class="notice ok"><span>{{ saved }} harga mitra disimpan.</span></div>{% endif %}
+{% if saved is not None %}<div class="notice ok"><span>{% if saved %}{{ saved }} harga mitra diubah. Invoice yang sudah ada tetap memakai harganya sendiri.{% else %}Tidak ada harga yang berubah.{% endif %}</span></div>{% endif %}{% if refused %}<div class="notice bad"><span>Belum disimpan: {{ refused|join:"; " }}</span></div>{% endif %}
 <form hx-post="{% url 'product-partner-prices' product.pk %}" hx-target="#mitra-price-section" hx-swap="outerHTML">
   {% csrf_token %}
   {% if partner_rows %}
@@ -8,7 +8,7 @@
     <thead><tr><th>Mitra</th><th class="num">Harga jual</th><th class="num">Harga mitra</th><th>Catatan</th></tr></thead>
     <tbody>
     {% for partner, pp in partner_rows %}<tr>
-      <td><b>{{ partner.name }}</b>{% if partner.contact_name %}<small style="display:block;color:var(--ds-muted)">{{ partner.contact_name }}</small>{% endif %}</td>
+      <td><a href="{% url 'partner-prices' partner.pk %}?produk={{ product.pk }}"><b>{{ partner.name }}</b></a>{% if partner.contact_name %}<small style="display:block;color:var(--ds-muted)">{{ partner.contact_name }}</small>{% endif %}</td>
       <td class="num">{{ product.price|rp }}</td>
       <td class="num" data-no-row style="width:180px"><label class="sr-only" for="mp-{{ partner.pk }}">Harga mitra {{ partner.name }}</label>
         <input id="mp-{{ partner.pk }}" name="price_{{ partner.pk }}" data-rupiah inputmode="numeric" value="{% if pp %}{{ pp.price|floatformat:0 }}{% endif %}" placeholder="{{ product.price|floatformat:0 }}"></td>

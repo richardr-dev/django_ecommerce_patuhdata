@@ -27,7 +27,7 @@ GROUPS = {"order": "Pesanan", "refund": "Refund", "payment": "Pembayaran", "prod
     "employee": "Penggajian", "pos": "Kasir", "settlement": "Mitra", "api_key": "API", "api_access": "API",
     "integration": "Integrasi", "print_layout": "Label & struk", "platform_payout": "Pencairan dana", "reseller": "Partner", "system": "Sistem"}
 VERBS = {"created": "membuat", "updated": "mengubah", "invited": "mengundang", "removed": "menghapus",
-    "deleted": "menghapus", "changed": "mengubah", "saved": "menyimpan", "voided": "membatalkan", "posted": "membukukan",
+    "deleted": "menghapus", "changed": "mengubah", "price_changed": "mengubah harga khusus", "saved": "menyimpan", "voided": "membatalkan", "posted": "membukukan",
     "paid": "mencatat pembayaran", "sent": "mengirim", "settled": "menyelesaikan", "unsettled": "membatalkan penyelesaian",
     "opened": "membuka", "closed": "menutup", "reopened": "membuka kembali", "revoked": "mencabut", "merged": "menggabungkan",
     "enabled": "mengaktifkan", "disabled": "menonaktifkan", "activated": "mengaktifkan", "deactivated": "menonaktifkan",

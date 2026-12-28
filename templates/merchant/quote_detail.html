@@ -10,11 +10,11 @@
     {% if quote.sales_order %}<a class="btn" href="{% url 'merchant-sales-order-detail' quote.sales_order.pk %}">{% icon "clipboard" %} Pesanan {{ quote.sales_order.number }}</a>{% endif %}
     {% if quote.invoice %}<a class="btn-primary" href="{% url 'merchant-invoice-detail' quote.invoice.id %}">{% icon "file" %} Buka invoice {{ quote.invoice.number }}</a>{% endif %}
     {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' %}<details class="dp-more"><summary class="btn" aria-label="Kirim ke pembeli">{% icon "arrow-out" %} Kirim ▾</summary><div class="menu-panel" style="min-width:300px">
+      <button type="button" data-open="mail-dialog">{% icon "file" %}<span>Kirim lewat email</span></button>
       <a href="{{ wa_link }}" target="_blank" rel="noopener" data-no-soft data-mark-sent="{% url 'merchant-quote-sent' quote.id %}">{% icon "megaphone" %}<span>Kirim lewat WhatsApp</span></a>
       {% if wa_account %}<form method="post" action="{% url 'merchant-quote-whatsapp' quote.id %}">{% csrf_token %}<button>{% icon "megaphone" %}<span>Kirim dari akun WhatsApp toko</span></button></form>{% endif %}
       <button type="button" data-copy-link="{{ share_url }}">{% icon "link" %}<span>Salin tautan penawaran</span></button>
-      <a href="{{ share_url }}" target="_blank" rel="noopener" data-no-soft>{% icon "eye" %}<span>Lihat seperti pembeli</span></a><hr>
-      <form method="post" action="{% url 'merchant-quote-email' quote.id %}" style="padding:6px 8px;display:grid;gap:6px">{% csrf_token %}<label class="field"><span>Kirim lewat email</span><input type="email" name="to" placeholder="email@pembeli.com" value="{{ buyer_email }}" required></label><button class="btn-primary justify-center" data-no-loading>{% icon "check" %} Kirim email</button></form>
+      <a href="{{ share_url }}" target="_blank" rel="noopener" data-no-soft>{% icon "eye" %}<span>Lihat seperti pembeli</span></a>
     </div></details>{% endif %}
     <a class="btn" href="{% url 'merchant-quote-proforma' quote.id %}" target="_blank" rel="noopener" data-no-soft>{% icon "file" %} Proforma</a>
     <button class="btn" onclick="window.print()">{% icon "printer" %} Cetak / PDF</button>
@@ -33,6 +33,7 @@
 </style>{% brand quote.store as b %}<div class="a4"><article class="ip">{% include "tax/_quote_paper.html" %}</article></div>
 <p class="dp-help" style="margin-top:12px">Telepon: {% if quote.phone %}{% contact quote.phone %}{% else %}—{% endif %} · Dibuat oleh: {{ quote.created_by|person|default:"—" }}</p>
 {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' %}
+{% url 'merchant-quote-email' quote.id as mail_url %}{% include "merchant/_email_dialog.html" with mail_title="Kirim penawaran lewat email" mail_to=buyer_email %}
 <dialog id="inv-dialog" class="pd-dialog"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="convert">
   <header><h2>Jadikan invoice</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
   <div><label class="field"><span>Jatuh tempo (hari setelah hari ini)</span><input type="number" name="due_days" value="14" min="0"></label>

@@ -493,6 +493,8 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
             messages.success(request, f"Invoice {invoice.number} {'diperbarui' if editing else 'dibuat'}.")
             if post.get("next") == "new" and not editing:
                 return redirect("merchant-invoice-new")
+            if post.get("next") == "send" and not editing:   # the saved invoice opens with the send window
+                return redirect(reverse("merchant-invoice-detail", args=[invoice.pk]) + "?kirim=1")
             return redirect("merchant-invoice-detail", invoice_id=invoice.pk)
     vat_rate, _ = vat_for(store, Decimal(100), is_pkp=source.seller_is_pkp if editing else None)
     from apps.orders.deficits import may_sell_short

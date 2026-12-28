@@ -1,0 +1,16 @@
+{% autoescape off %}{{ message }}
+
+{% for label, value in rows %}{{ label }}: {{ value }}
+{% endfor %}{{ amount_label }}: {{ amount }}
+
+{{ button }}: {{ url }}
+{% if banks %}
+Transfer ke rekening:
+{% for bank in banks %}{{ bank.bank_name|default:bank.name }} {{ bank.account_number }}
+{% endfor %}{% endif %}{% if footer %}
+{{ footer }}
+{% endif %}
+{{ seller }}{% if address %}
+{{ address }}{% endif %}{% if phone %}
+{{ phone }}{% endif %}
+{% endautoescape %}
