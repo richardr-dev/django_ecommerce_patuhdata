@@ -340,7 +340,7 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   `static/img/marketplaces/<name>.svg|png|webp` (e.g. shopee.svg, tiktok-shop.svg; see the README there), else the name.
   Impor data lists every import as a card (what it does, files accepted incl. Accurate, template, last run from
   `AuditLog` / `ImportBatch.imported_at`), only those the person may use and the plan opens; a new import gets a card in
-  `import_hub.CARDS`. Impor & rekonsiliasi shows per active shop five steps (pesanan, invoice, penghasilan, cek selisih,
+  `import_hub.CARDS`. Impor & rekonsiliasi shows (one folded line per shop with its next step) per active shop five steps (pesanan, invoice, penghasilan, cek selisih,
   tutup bulan) with ok/warn/todo and the button that fixes each, figures from `marketplace_tax.build`. Reads only.
   **Shopee API connector** (`channels/shopee_api.py`, built 2026-12-02, tests `tests/test_shopee_api.py`; **not yet run
   against Shopee**: needs the platform's partner app keys, sandbox first). **Partner keys live on the dashboard**
@@ -396,6 +396,13 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   What hangs from the row: `Order.consignment_partner` (invoices through their order), `PartnerProductPrice`, `ConsignmentStock`
   (1450), `Settlement`. Not linked to `shops.Customer`; `shops.ResellerPartner` is something else (it sells this software).
   A commission partner is not built. Tests: `tests/test_mitra_kind.py`.
+- **The mitra day, end to end** (2026-12-28, `tests/test_mitra_flow.py`): Tambah mitra (dialog) opens the new mitra's page; Stok di
+  mitra sends or takes back many goods in one form (`consignment.move_goods`, all or nothing, idem key, the search box shared with
+  Minta stok: `_stock_lines.html` + `pdStockLines` in merchant-ui.js); Catat penjualan mitra sells sizes by their own SKU and refuses
+  the product that has them; Buat settlement starts at the oldest sale waiting. **What the mitra owes is `services.mitra_total`**:
+  a sale typed there (`Order.payment_method` = "mitra") is billed as typed, less its discount; any other mitra order at the mitra's
+  price list, without the end buyer's discount. Until that day the typed price and discount were ignored on the bill.
+  **Lunas / dibayar sebagian come only from recorded payments** (`needs_payment`), never from the status box.
 - **A reseller is a mitra** (a `ConsignmentPartner`, added by the person in Mitra; no partner is built in), not a sales channel. Its prices live in
   `PartnerProductPrice` ("Harga mitra" on a product) and are read through
   `settlements/pricing.py:partner_price` (own list, then the general `ab_shop_price` field, shown as "Harga mitra", then retail);

@@ -25,24 +25,21 @@
       <p>Mulai dari laporan pesanan. File yang sama boleh diunggah lagi, tidak akan dobel.</p></details>
   </div>
 </form>
-<script>(function(){var f=document.getElementById("fd-form"),box=f.querySelector(".fd-box"),input=box.querySelector("input"),name=f.querySelector("[data-fd-name]");
-input.addEventListener("change",function(){if(input.files[0])name.textContent=input.files[0].name});
-["dragover","dragleave","drop"].forEach(function(t){box.addEventListener(t,function(e){e.preventDefault();box.classList.toggle("over",t==="dragover");
-  if(t==="drop"&&e.dataTransfer.files.length){var d=new DataTransfer();d.items.add(e.dataTransfer.files[0]);input.files=d.files;input.dispatchEvent(new Event("change",{bubbles:true}))}})})})()</script>
 {% endif %}
 
 {% if latest %}<div class="notice"><span>Belum ada penjualan di {{ start|date:"F Y" }}. Pesanan terakhir ada di <a href="?month={{ latest|date:"Y-m" }}"><b>{{ latest|date:"F Y" }}</b></a>.</span></div>{% endif %}
 {% for shop in shops %}
-<section class="panel mm-shop">
-  <header><div><h2>{{ shop.channel.name }} <span class="pill pill-info">{{ shop.channel.get_platform_display }}</span></h2>
-    <p>{{ start|date:"F Y" }} · {{ shop.done }} dari {{ shop.steps|length }} langkah selesai{% if shop.seller_type %} · {{ shop.seller_type }}{% elif can_upload and merchant_role != "finance" %} · <a href="{% url 'merchant-channel-detail' shop.channel.pk %}#profil">isi jenis toko</a>{% endif %}</p></div>
-    {% if shop.complete %}<span class="pill pill-ok">Bulan ini beres</span>{% endif %}</header>
+<details class="panel mm-shop"{% if shops|length == 1 %} open{% endif %}>
+  <summary><div><h2>{{ shop.channel.name }} <span class="pill pill-info">{{ shop.channel.get_platform_display }}</span></h2>
+    <p>{{ shop.done }} dari {{ shop.steps|length }} selesai{% if shop.next %}, berikutnya: <b>{{ shop.next.title|lower }}</b>{% endif %}{% if shop.seller_type %} · {{ shop.seller_type }}{% elif can_upload and merchant_role != "finance" %} · <a href="{% url 'merchant-channel-detail' shop.channel.pk %}#profil">isi jenis toko</a>{% endif %}</p></div>
+    {% if shop.complete %}<span class="pill pill-ok">Bulan ini beres</span>{% endif %}<span class="mm-more" aria-hidden="true">{% icon "chevron" %}</span></summary>
   <ol class="mm-steps">
     {% for step in shop.steps %}
     <li class="mm-step {{ step.state }}">
       <span class="mm-mark" aria-hidden="true">{% if step.state == "ok" %}✓{% elif step.state == "warn" %}!{% else %}{{ forloop.counter }}{% endif %}</span>
       <div><b>{{ step.title }}</b><p>{{ step.text }}</p></div>
-      {% if step.url and step.state != "ok" %}<a class="{% if step.state == 'warn' %}btn-primary{% else %}btn{% endif %}" href="{{ step.url }}">{{ step.action }}</a>{% elif step.url %}<a class="mm-link" href="{{ step.url }}">{{ step.action }}</a>{% endif %}
+      {% if can_upload and step.state != "ok" and step.key in "orders income" %}<button type="button" class="{% if step.state == 'warn' %}btn-primary{% else %}btn{% endif %}" data-pick-file>Unggah file</button>
+      {% elif step.url and step.state != "ok" %}<a class="{% if step.state == 'warn' %}btn-primary{% else %}btn{% endif %}" href="{{ step.url }}">{{ step.action }}</a>{% elif step.url %}<a class="mm-link" href="{{ step.url }}">{{ step.action }}</a>{% endif %}
     </li>
     {% endfor %}
   </ol>
@@ -55,10 +52,15 @@ input.addEventListener("change",function(){if(input.files[0])name.textContent=in
     <div><dt>Belum cair</dt><dd>{{ shop.row.awaiting_value|rp }}</dd></div>
   </dl>
   {% endif %}
-</section>
+</details>
 {% empty %}
 <div class="empty-box"><strong>Belum ada toko marketplace</strong>{% if can_upload %}Unggah laporan pesanan di atas: tokonya dibuat otomatis. Atau <a href="{% url 'merchant-channels' %}">tambah toko sendiri</a>.{% else %}Toko muncul di sini setelah pesanannya diimpor.{% endif %}</div>
 {% endfor %}
+{% if can_upload %}<script>(function(){var f=document.getElementById("fd-form"),box=f.querySelector(".fd-box"),input=box.querySelector("input"),name=f.querySelector("[data-fd-name]");
+document.querySelectorAll("[data-pick-file]").forEach(function(b){b.addEventListener("click",function(){box.scrollIntoView({block:"center",behavior:"smooth"});input.click()})});
+input.addEventListener("change",function(){if(input.files[0])name.textContent=input.files[0].name});
+["dragover","dragleave","drop"].forEach(function(t){box.addEventListener(t,function(e){e.preventDefault();box.classList.toggle("over",t==="dragover");
+  if(t==="drop"&&e.dataTransfer.files.length){var d=new DataTransfer();d.items.add(e.dataTransfer.files[0]);input.files=d.files;input.dispatchEvent(new Event("change",{bubbles:true}))}})})})()</script>{% endif %}
 <style>
 .fd-box{display:grid;justify-items:center;gap:4px;padding:26px 16px;border:2px dashed #9fbfd6;border-radius:14px;background:#f7fbfe;color:var(--ds-ink,#012441);text-align:center;cursor:pointer}
 .fd-box:hover,.fd-box.over,.fd-box:focus-within{border-color:var(--ds-primary,#0b6fb8);background:#eaf7fe}
@@ -72,6 +74,9 @@ input.addEventListener("change",function(){if(input.files[0])name.textContent=in
 .fd-problems{margin:8px 0 0;padding-left:18px;list-style:disc;display:grid;gap:3px;max-height:260px;overflow:auto}
 .fd-help{margin-top:14px;font-size:13px;color:var(--ds-muted,#5b7186)}.fd-help summary{cursor:pointer;font-weight:600;color:var(--ds-primary,#0b6fb8)}
 .fd-help ol{margin:10px 0 8px;padding-left:18px;display:grid;gap:6px;list-style:decimal}.fd-help p{margin:0}
+.mm-shop>summary{display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;list-style:none}.mm-shop>summary::-webkit-details-marker{display:none}
+.mm-shop>summary>div{flex:1;min-width:0}.mm-shop>summary h2{margin:0;font-size:17px;font-weight:600;color:var(--ds-ink,#012441)}.mm-shop>summary p{margin:3px 0 0;font-size:13px;color:var(--ds-muted,#5b7186)}
+.mm-shop[open]>summary{border-bottom:1px solid var(--ds-line,#d6e6f0)}.mm-more svg{width:18px;height:18px;color:var(--ds-muted,#5b7186);transition:transform .15s}.mm-shop[open] .mm-more svg{transform:rotate(90deg)}
 .mm-steps{list-style:none;margin:0;padding:6px 20px 14px;display:grid;gap:2px}
 .mm-step{display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #e8f0f5}
 .mm-step:last-child{border-bottom:0}
@@ -84,6 +89,6 @@ input.addEventListener("change",function(){if(input.files[0])name.textContent=in
 .mm-link{font-size:13px;font-weight:600}
 .mm-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0;padding:14px 20px 18px;border-top:1px solid var(--ds-line,#d6e6f0);background:var(--ds-head,#f4f8fb)}
 .mm-sum dt{font-size:12px;color:var(--ds-muted,#5b7186)}.mm-sum dd{margin:2px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
-@media (max-width:640px){.mm-step{grid-template-columns:28px 1fr}.mm-step>a{grid-column:2}}
+@media (max-width:640px){.mm-step{grid-template-columns:28px 1fr}.mm-step>:is(a,button){grid-column:2;justify-self:start}}
 </style>
 {% endblock %}

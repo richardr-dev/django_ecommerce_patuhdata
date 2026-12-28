@@ -6,7 +6,7 @@
 <div class="tiles"><div class="tile accent"><small>Tagihan belum lunas</small><strong>{{ open_receivable|rp }}</strong><span>sisa yang harus dibayar mitra</span></div>
   <div class="tile"><small>Total ditagih (terbuka)</small><strong>{{ open_total|rp }}</strong><span>settlement yang belum lunas</span></div></div>
 {% include "merchant/_list_filter.html" with find="No. invoice, mitra" %}
-<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>No. invoice</th><th>Mitra</th><th>Periode</th><th>Status</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th></tr></thead><tbody>
+<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>No. invoice</th><th>Mitra</th><th>Periode</th><th>Status</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th></tr></thead><tbody>
   {% for s in page %}<tr><td><a class="rowlink" href="{% url 'settlement-detail' s.pk %}"><b>{{ s.invoice_number|default:"(Draft)" }}</b></a></td><td>{{ s.partner.name }}</td><td>{{ s.period_start|date:"d M Y" }} – {{ s.period_end|date:"d M Y" }}</td>
     <td><span class="pill pill-{{ s.status }}">{{ s.get_status_display }}</span></td><td class="num">{{ s.total_due|rp }}</td><td class="num">{{ s.amount_paid|rp }}</td><td class="num">{% if s.balance_due > 0 %}<b>{{ s.balance_due|rp }}</b>{% else %}{{ s.balance_due|rp }}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada settlement{% if lf.active %} dengan filter ini{% endif %}.</td></tr>{% endfor %}</tbody></table></div>

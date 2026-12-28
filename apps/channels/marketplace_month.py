@@ -79,7 +79,7 @@ def shop_month(store, channel, start, end, row, locked):
     ]
     done = sum(step["state"] == "ok" for step in steps)
     return {"channel": channel, "steps": steps, "done": done, "row": row,
-        "complete": done == len(steps)}
+        "next": next((step for step in steps if step["state"] != "ok"), None), "complete": done == len(steps)}
 
 
 def build(store, start, end):

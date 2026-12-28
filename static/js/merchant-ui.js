@@ -448,9 +448,86 @@
       show();
     });
   }
+  /* Scan or search goods into lines (templates/merchant/_stock_lines.html: Minta stok, Stok di mitra).
+     places() returns [sender, receiver] as {key, label}; key is where an item's stock is found in item.at. */
+  window.pdStockLines = function (opts) {
+    var $ = function (id) { return document.getElementById(id); }, items = JSON.parse($("sr-items").textContent), byCode = {};
+    var scan = $("sr-scan"), menu = $("sr-menu"), list = $("sr-lines"), last = $("sr-last"), shown = [], on = -1;
+    items.forEach(function (p) { [p.sku.toLowerCase()].concat(p.codes).forEach(function (c) { if (!byCode[c]) byCode[c] = p; }); });
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function name(p) { return [p.name, p["var"]].filter(Boolean).join(" · "); }
+    function at(p, place) { return p.at[place.key] || 0; }
+    function stock(p) { return p.sku + opts.places().map(function (w) { return " · " + w.label + " " + at(p, w); }).join(""); }
+    function units(li) { return parseInt(li.querySelector("[name='qty[]']").value.replace(/\D/g, "") || "0", 10); }
+    function refresh() {
+      var total = 0, blocked = opts.blocked ? opts.blocked() : false, sender = opts.places()[0], rows = list.children;
+      [].forEach.call(rows, function (li) {
+        var p = li.item, n = units(li), note = li.querySelector("small"); total += n;
+        if (!p) return;
+        var over = n > at(p, sender);
+        note.textContent = stock(p) + (over ? " · " + opts.over : "");
+        note.classList.toggle("is-over", over);
+      });
+      $("sr-none").hidden = !!rows.length; $("sr-total").textContent = total.toLocaleString("id-ID") + " unit";
+      $("sr-send").disabled = blocked || !total;
+    }
+    function add(p, qty, sku) {
+      var code = p ? p.sku : sku, li = [].filter.call(list.children, function (x) { return x.querySelector("[name='sku[]']").value === code; })[0];
+      if (li) li.querySelector("[name='qty[]']").value = units(li) + qty;
+      else {
+        li = el("li"); li.item = p;
+        var text = el("div"); text.appendChild(el("b", "", p ? name(p) : code)); text.appendChild(el("small", p ? "" : "is-over", p ? "" : "SKU ini tidak ada di katalog. Hapus, lalu cari barangnya."));
+        var hidden = el("input"); hidden.type = "hidden"; hidden.name = "sku[]"; hidden.value = code;
+        var box = el("input", "num"); box.name = "qty[]"; box.inputMode = "numeric"; box.value = qty; box.setAttribute("aria-label", "Jumlah " + (p ? name(p) : code)); box.addEventListener("input", refresh);
+        box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); scan.focus(); } });
+        var gone = el("button", "sr-del", "Hapus"); gone.type = "button"; gone.setAttribute("aria-label", "Hapus " + (p ? name(p) : code)); gone.addEventListener("click", function () { li.remove(); refresh(); scan.focus(); });
+        [text, hidden, box, gone].forEach(function (x) { li.appendChild(x); }); list.insertBefore(li, list.firstChild);
+      }
+      refresh(); return li;
+    }
+    function close() { menu.hidden = true; on = -1; scan.setAttribute("aria-expanded", "false"); }
+    function light(i) { on = (i + shown.length) % shown.length; [].forEach.call(menu.children, function (c, n) { c.classList.toggle("on", n === on); c.setAttribute("aria-selected", n === on); }); menu.children[on].scrollIntoView({block: "nearest"}); }
+    function say(text, bad) { last.textContent = text; last.classList.toggle("bad", bad); }
+    function pick(p) { add(p, 1); say(name(p) + " ditambahkan.", false); scan.value = ""; close(); scan.focus(); }
+    scan.addEventListener("input", function () {
+      var words = scan.value.toLowerCase().split(/\s+/).filter(Boolean); menu.innerHTML = ""; if (!words.length) return close();
+      shown = items.filter(function (p) { var hay = (p.name + " " + p["var"] + " " + p.sku).toLowerCase(); return words.every(function (w) { return hay.indexOf(w) > -1; }); }).slice(0, 30);
+      if (!shown.length) return close();
+      shown.forEach(function (p) { var o = el("div"); o.setAttribute("role", "option"); o.appendChild(el("b", "", name(p))); o.appendChild(el("small", "", stock(p))); o.addEventListener("mousedown", function (e) { e.preventDefault(); pick(p); }); menu.appendChild(o); });
+      menu.hidden = false; scan.setAttribute("aria-expanded", "true"); on = -1;
+    });
+    scan.addEventListener("blur", function () { setTimeout(close, 120); });
+    scan.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") return close();
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !menu.hidden) { e.preventDefault(); return light(on + (e.key === "ArrowDown" ? 1 : -1)); }
+      if (e.key !== "Enter") return;
+      e.preventDefault(); if (on > -1) return pick(shown[on]);
+      var text = scan.value.trim(), qty = 1, m = text.match(/^(\d{1,5})\s*[*x]\s*(.+)$/i), p = byCode[text.toLowerCase()]; if (!text) return;
+      if (!p && m) { qty = parseInt(m[1], 10); p = byCode[m[2].trim().toLowerCase()]; }
+      if (!p && !menu.hidden && shown.length === 1) p = shown[0];
+      if (!p) { say(!menu.hidden && shown.length > 1 ? shown.length + " barang cocok: pilih dari daftar." : "“" + text + "” tidak ada di katalog.", true); return scan.select(); }
+      var li = add(p, qty); scan.value = ""; close(); say(name(p) + ": " + units(li) + " unit", false);
+    });
+    JSON.parse($("sr-typed").textContent).forEach(function (t) { add(byCode[t.sku.toLowerCase()], parseInt(t.qty.replace(/\D/g, ""), 10) || 0, t.sku); });
+    refresh();
+    return {refresh: refresh};
+  };
+
   document.addEventListener("pd:page", wireFolds);
   document.addEventListener("htmx:afterSettle", wireFolds);
 
-  function ready() { wireFolds(); wireRupiah(document); wireToasts(); ensureDialog(); rememberVisit(); }
+  /* table.as-cards: on a phone every row is a card; each cell carries its column's name (merchant-shell.css). */
+  function labelCells() {
+    document.querySelectorAll("table.as-cards").forEach(function (table) {
+      var heads = [].map.call(table.querySelectorAll("thead th"), function (th) { return th.textContent.trim(); });
+      table.querySelectorAll("tbody tr").forEach(function (tr) {
+        if (tr.cells.length === heads.length) [].forEach.call(tr.cells, function (td, i) { td.dataset.label = heads[i]; });
+      });
+    });
+  }
+  document.addEventListener("pd:page", labelCells);
+  document.addEventListener("htmx:afterSettle", labelCells);
+
+  function ready() { wireFolds(); labelCells(); wireRupiah(document); wireToasts(); ensureDialog(); rememberVisit(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
 })();

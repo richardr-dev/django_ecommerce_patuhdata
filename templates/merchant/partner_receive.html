@@ -69,14 +69,19 @@
     diff.textContent = money(total - allocated);
     diff.style.color = total === allocated ? "" : "#c92a2a";
   }
-  document.getElementById("pr-auto").addEventListener("click", function () {
+  /* Until someone types a split of their own, the amount is spread over the oldest bills as it is typed. */
+  var byHand = [].some.call(pays, function (p) { return num(p) > 0; });
+  function spread() {
     var left = num(amount);
     pays.forEach(function (p) {
       var due = Math.round(parseFloat(p.closest("tr").dataset.due) || 0), part = Math.min(left, due);
       set(p, part > 0 ? part : 0); left -= Math.max(part, 0);
     });
     refresh();
-  });
+  }
+  document.getElementById("pr-auto").addEventListener("click", function () { byHand = false; spread(); });
+  amount.addEventListener("input", function () { if (!byHand) spread(); });
+  pays.forEach(function (p) { p.addEventListener("input", function () { byHand = true; }); });
   document.getElementById("pr-clear").addEventListener("click", function () { pays.forEach(function (p) { set(p, 0); }); refresh(); });
   form.addEventListener("input", refresh);
   // merchant-ui.js (pdMoney) is deferred: on a full page load it arrives after this script.

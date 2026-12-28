@@ -1,17 +1,19 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 
 from apps.accounting import idempotency
 from apps.catalog.views import paginate
 from apps.orders.models import Order
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import listing
-from apps.shops.dates import parse_date
+from apps.shops.dates import local_day, parse_date
 from apps.shops.permissions import roles
 
 from .models import ConsignmentPartner, PartnerProductPrice, Settlement, SettlementPayment
@@ -25,6 +27,7 @@ from .services import (
     SettlementError,
     add_sell_through_orders,
     create_settlement,
+    needs_payment,
     record_payment,
     transition,
     void_payment,
@@ -61,7 +64,7 @@ def settlement_partners(request):
         if not name:
             messages.error(request, "Nama mitra wajib diisi.")
         else:
-            _, created = ConsignmentPartner.objects.get_or_create(
+            partner, created = ConsignmentPartner.objects.get_or_create(
                 store=store, name=name,
                 defaults={
                     "kind": _kind(request.POST.get("kind")),
@@ -72,6 +75,7 @@ def settlement_partners(request):
             )
             if created:
                 messages.success(request, f"Mitra '{name}' ditambahkan.")
+                return redirect("settlement-partner-detail", pk=partner.pk)
             else:
                 messages.error(request, f"Mitra '{name}' sudah ada, datanya tidak diubah.")
             return redirect("settlement-partners")
@@ -180,16 +184,30 @@ def settlement_new(request):
         except (SettlementError, ValueError) as exc:
             messages.error(request, str(exc))
 
-    # Pre-fill unbilled mitra orders for context
+    chosen = request.POST.get("partner_id") or request.GET.get("partner", "")
+    partner = partners.filter(pk=chosen).first() if chosen.isdigit() else None
+    # What waits to be billed: of the chosen mitra (plus orders with no mitra recorded, as the POST takes them).
     unbilled_orders = Order.objects.filter(
         store=store,
         order_type__in=["reseller_sell_in", "reseller_sell_through"],
         abshop_billing_status="unbilled",
-    ).order_by("created_at")
+    ).select_related("consignment_partner").order_by("created_at")
+    if partner:
+        unbilled_orders = unbilled_orders.filter(
+            models.Q(consignment_partner=partner) | models.Q(consignment_partner__isnull=True))
+    today = timezone.localdate()
+    waiting = list(unbilled_orders[:200])
+    # The period starts at the oldest sale still waiting, never before the end of this mitra's last bill.
+    first = min([local_day(order.created_at) for order in waiting], default=today) if partner else today
+    last_bill = Settlement.objects.filter(store=store, partner=partner).exclude(
+        status=Settlement.STATUS_CLOSED).order_by("-period_end").first() if partner else None
+    if last_bill and first <= last_bill.period_end:
+        first = min(last_bill.period_end + timedelta(days=1), today)
 
     return render(request, "merchant/settlement_new.html", _merchant_context(
-        request, store, partners=partners, unbilled_orders=unbilled_orders,
-        today=date.today(),
+        request, store, partners=partners, unbilled_orders=waiting, partner=partner,
+        start=request.POST.get("period_start") or first.isoformat(),
+        end=request.POST.get("period_end") or today.isoformat(), notes=request.POST.get("notes", ""),
     ))
 
 
@@ -296,10 +314,10 @@ def settlement_detail(request, pk):
         candidate_orders=candidate_orders,
         allowed_transitions=[
             (s, label) for s, label in Settlement.STATUS_CHOICES
-            if settlement.can_transition_to(s)
+            if settlement.can_transition_to(s) and not needs_payment(settlement, s)
         ],
         payment_methods=SettlementPayment.METHODS, banks=bank_accounts_for(store),
-        today=date.today(), may_void=merchant_role_from_request(request, store) in SETTLEMENT_ROLES
+        today=timezone.localdate().isoformat(), may_void=merchant_role_from_request(request, store) in SETTLEMENT_ROLES
             and settlement.status != Settlement.STATUS_CLOSED,
     ))
 
@@ -443,6 +461,26 @@ def mitra_invoice_list(request, partner_id):
         ))
 
 
+def _mitra_catalog(store, partner):
+    """``[{"sku", "name", "price"}]`` of every sold item (each size on its own) at this mitra's price."""
+    from apps.catalog.models import Product
+
+    from .pricing import price_list
+    own, found = price_list(store, partner), []
+    for product in Product.objects.filter(store=store, is_active=True).order_by("name").prefetch_related("variants"):
+        sizes = [v for v in product.variants.all() if v.is_active]
+        for v in sizes or [None]:
+            if v is not None:
+                v.product = product
+            general = v.ab_shop_price if v is not None and v.ab_shop_price is not None else product.ab_shop_price
+            price = own.get(product.pk, general)
+            if price is None:
+                price = v.effective_price if v is not None else product.price
+            found.append({"sku": (v or product).sku, "name": f"{product.name} / {v.name}" if v else product.name,
+                "price": price})
+    return [row for row in found if row["sku"]]
+
+
 @login_required(login_url="/login/")
 def mitra_invoice_new(request, partner_id):
     """Record what a mitra reports it sold (a sell-through order). Nothing is booked here: the settlement
@@ -452,17 +490,14 @@ def mitra_invoice_new(request, partner_id):
     from django.db import transaction as db_transaction
 
     from apps.accounting import idempotency
-    from apps.catalog.models import Product
     from apps.orders.models import OrderItem, OrderStatusEvent
 
-    from .pricing import partner_price
+    from .services import MITRA_REPORT
 
     store = _staff_store(request)
     _require_roles(request, store, SETTLEMENT_ROLES)
     partner = get_object_or_404(ConsignmentPartner, id=partner_id, store=store)
-    products = list(Product.objects.filter(store=store, is_active=True).order_by("name"))
-    for product in products:
-        product.mitra_price = partner_price(partner, product) or product.price
+    products = _mitra_catalog(store, partner)
 
     def page(post=None, lines=()):
         return render(request, "merchant/mitra_invoice_new.html", _merchant_context(request, store,
@@ -481,15 +516,20 @@ def mitra_invoice_new(request, partner_id):
     lines, subtotal = [], Decimal(0)
     try:
         for row in typed:
-            qty, unit_price = int(row["qty"]), number(row["price"])
+            qty, unit_price = _whole(row["qty"]), number(row["price"])
             if qty <= 0 or unit_price < 0:
                 raise ValueError
-            product = (Product.objects.filter(store=store, sku=row["sku"]).first()
-                or Product.objects.filter(store=store, name__iexact=row["sku"]).first())
+            product, variant = _find_item(store, row["sku"])
+            if product is None:
+                same = {p["sku"] for p in products if p["name"].lower() == row["sku"].lower()}
+                product, variant = _find_item(store, same.pop()) if len(same) == 1 else (None, None)
             if product is None:
                 messages.error(request, f"Produk dengan SKU '{row['sku']}' tidak ditemukan.")
                 return page(post, typed)
-            lines.append({"product": product, "qty": qty, "unit_price": unit_price, "line_total": unit_price * qty})
+            if variant is None and product.variants.filter(is_active=True).exists():
+                messages.error(request, f"{product.name} punya ukuran atau varian: pilih SKU ukurannya.")
+                return page(post, typed)
+            lines.append({"product": product, "variant": variant, "qty": qty, "unit_price": unit_price, "line_total": unit_price * qty})
             subtotal += unit_price * qty
         discount = number(post.get("discount"))
         raw_date = (post.get("invoice_date") or "").strip()
@@ -514,15 +554,16 @@ def mitra_invoice_new(request, partner_id):
         order = Order.objects.create(store=store, channel="abshop", order_type="reseller_sell_through",
             consignment_partner=partner, customer_name=(post.get("buyer_name") or partner.name)[:120],
             phone=partner.contact_phone or "-", shipping_address="-", subtotal=subtotal, discount=discount,
-            shipping_cost=Decimal(0), total=subtotal - discount, payment_method="mitra",
+            shipping_cost=Decimal(0), total=subtotal - discount, payment_method=MITRA_REPORT,
             delivery_notes=post.get("notes", "")[:300], paid_to_store_account=False)
         Order.objects.filter(pk=order.pk).update(created_at=invoice_date)  # dated by the mitra's report
         order.refresh_from_db()
         order.save()  # assigns the invoice number
         for line in lines:
-            OrderItem.objects.create(order=order, product=line["product"], name=line["product"].name,
-                sku=line["product"].sku, unit_price=line["unit_price"], quantity=line["qty"],
-                line_total=line["line_total"])
+            product, variant = line["product"], line["variant"]
+            OrderItem.objects.create(order=order, product=product, variant=variant, sku=(variant or product).sku,
+                name=f"{product.name} / {variant.name}" if variant else product.name, unit_price=line["unit_price"],
+                ab_shop_price=line["unit_price"], quantity=line["qty"], line_total=line["line_total"])
         OrderStatusEvent.objects.create(order=order, status="paid", note=f"Penjualan mitra dicatat untuk {partner.name}")
         order.status = "paid"
         order.save(update_fields=["status"])
@@ -535,57 +576,104 @@ def mitra_invoice_new(request, partner_id):
 
 # ── Stok di mitra (konsinyasi) ───────────────────────────────────────────────
 
-def _find_item(store, sku):
-    """The product, and variant if the SKU is a variant's, for a SKU typed by the user."""
-    from apps.catalog.models import Product, ProductVariant
-    sku = (sku or "").strip()
-    variant = ProductVariant.objects.select_related("product").filter(product__store=store,
-        sku=sku).first() if sku else None
-    if variant:
-        return variant.product, variant
-    return Product.objects.filter(store=store, sku=sku).first(), None
+def _find_item(store, text):
+    """``(product, variant)`` for a SKU, barcode or SKU alias typed or scanned (any case), else ``(None, None)``."""
+    from apps.catalog.models import Product, ProductVariant, SkuAlias
+    from apps.tax.invoice_form_views import _by_code
+    product, variant = _by_code(store, text)
+    if product is None and " " in (text or "").strip():   # a SKU written with a space, which a barcode never has
+        variant = ProductVariant.objects.select_related("product").filter(product__store=store, sku__iexact=text.strip()).first()
+        product = variant.product if variant else Product.objects.filter(store=store, sku__iexact=text.strip()).first()
+    if product is None and (text or "").strip():
+        alias = SkuAlias.objects.filter(store=store, alias__iexact=text.strip()).select_related("product", "variant").first()
+        if alias is not None and (alias.variant_id or alias.product_id):
+            return (alias.product or alias.variant.product), alias.variant
+    return product, variant
+
+
+def _whole(text):
+    """A whole number of units as typed ("1.000" is a thousand); anything else raises ValueError."""
+    digits = (text or "").strip().replace(".", "")
+    if not digits.isdigit() or len(digits) > 7:
+        raise ValueError
+    return int(digits)
 
 
 @login_required(login_url="/login/")
 def partner_stock(request):
-    """Barang konsinyasi yang sedang dipegang mitra, plus kirim dan retur."""
-    from .consignment import (
-        ConsignmentError,
-        return_from_partner,
-        send_to_partner,
-        stock_at_partners,
-    )
+    """Barang konsinyasi yang sedang dipegang mitra, plus kirim dan retur (banyak barang sekali jalan)."""
+    from apps.accounting import idempotency
+
+    from .consignment import ConsignmentError, move_goods, stock_at_partners
     from .models import ConsignmentMovement
 
     store = _staff_store(request)
     _require_roles(request, store, VIEW_ROLES)
-    partners = ConsignmentPartner.objects.filter(store=store, is_active=True)
+    partners = list(ConsignmentPartner.objects.filter(store=store, is_active=True))
+    # Mitra titip jual first: they are who this page is for. The others stay in the list.
+    partners.sort(key=lambda p: (p.kind != ConsignmentPartner.KIND_CONSIGNMENT, p.name.lower()))
+    post = request.POST
     if request.method == "POST":
         _require_roles(request, store, SETTLEMENT_ROLES)
-        partner = get_object_or_404(partners, pk=request.POST.get("partner") or 0)
-        product, variant = _find_item(store, request.POST.get("sku"))
-        action = request.POST.get("action")
-        try:
-            quantity = int(request.POST.get("quantity") or 0)
-            if not product:
-                raise ConsignmentError("SKU tidak ditemukan di katalog.")
-            move = send_to_partner if action == "send" else return_from_partner
-            move(partner, product=product, variant=variant, quantity=quantity,
-                date=parse_date(request.POST.get("date", "")),
-                note=request.POST.get("note", ""), actor=request.user)
-            messages.success(request, f"{quantity} × {product.name} "
-                + ("dikirim ke " if action == "send" else "diretur dari ") + partner.name + ".")
-        except (ConsignmentError, ValueError) as error:
-            messages.error(request, f"Gagal: {error}")
-        return redirect("partner-stock")
+        with idempotency.once(store, "consignment_move", post.get("idem")) as run:
+            if run.repeat:
+                messages.info(request, "Pengiriman ini sudah dicatat.")
+                return redirect("partner-stock")
+            try:
+                partner = next((p for p in partners if str(p.pk) == post.get("partner")), None)
+                if partner is None:
+                    raise ConsignmentError("Pilih mitranya.")
+                raw_date = post.get("date", "").strip()
+                try:
+                    day = parse_date(raw_date)
+                except ValueError:
+                    day = None
+                if raw_date and day is None:
+                    raise ConsignmentError("Tanggal tidak terbaca.")
+                lines = []
+                for sku, qty in _typed_lines(post):
+                    product, variant = _find_item(store, sku)
+                    if product is None:
+                        raise ConsignmentError(f"SKU {sku} tidak ada di katalog.")
+                    try:
+                        lines.append((product, variant, _whole(qty)))
+                    except ValueError:
+                        raise ConsignmentError(f"Jumlah {sku} harus angka bulat.") from None
+                units = move_goods(partner, post.get("action"), lines, date=day, note=post.get("note", ""),
+                    actor=request.user)
+            except ConsignmentError as error:
+                messages.error(request, f"Belum dicatat. {error}")
+            else:
+                run.finish(partner.pk)
+                messages.success(request, f"{units} unit " + ("dikirim ke " if post.get("action") == "send"
+                    else "kembali dari ") + partner.name + ".")
+                return redirect(f"{reverse('partner-stock')}?mitra={partner.pk}")
 
     rows = stock_at_partners(store)
     recent = ConsignmentMovement.objects.filter(store=store).select_related(
         "stock__partner", "stock__product", "stock__variant")[:30]
+    can_edit = _can_edit(request, store)
     return render(request, "merchant/partner_stock.html", _merchant_context(request, store,
-        rows=rows, recent=recent, partners=partners, chosen=request.GET.get("mitra", ""), today=date.today().isoformat(),
-        total_value=sum((row["value"] for row in rows), Decimal(0)),
-        can_edit=_can_edit(request, store)))
+        rows=rows, recent=recent, partners=partners, today=post.get("date") or timezone.localdate().isoformat(),
+        chosen=post.get("partner") or request.GET.get("mitra", ""), action=post.get("action") or "send",
+        note=post.get("note", ""), items=_stock_items(store, rows) if can_edit and partners else [],
+        typed=[{"sku": sku, "qty": qty} for sku, qty in _typed_lines(post)][::-1],   # a refusal keeps what was typed
+        idem_key=idempotency.new_key(), total_value=sum((row["value"] for row in rows), Decimal(0)), can_edit=can_edit))
+
+
+def _typed_lines(post):
+    return [(sku.strip(), qty) for sku, qty in zip(post.getlist("sku[]"), post.getlist("qty[]"), strict=False)
+        if sku.strip()]
+
+
+def _stock_items(store, rows):
+    """Every sold item for the search box, with the units on the shelf ("rak") and at each mitra ("m<id>")."""
+    from apps.accounting.views_receipts import _receipt_catalog
+    held = {}
+    for row in rows:
+        held.setdefault(row["row"].sku, {})[f"m{row['row'].partner_id}"] = row["row"].quantity
+    return [{"sku": item["sku"], "name": item["name"], "var": item["var"], "codes": item["codes"],
+        "at": {"rak": item["stock"] or 0, **held.get(item["sku"], {})}} for item in _receipt_catalog(store)]
 
 
 def _can_edit(request, store):

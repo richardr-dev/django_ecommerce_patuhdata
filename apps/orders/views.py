@@ -1397,12 +1397,10 @@ def merchant_abshop(request):
         "total_amount": sell_in_qs.aggregate(s=Sum("total"))["s"] or 0,
     }
 
+    from apps.settlements.services import mitra_total
     page, page_range, page_query = paginate(request, orders, MERCHANT_PAGE_SIZE)
     for order in page.object_list:
-        order.abshop_total = sum(
-            (item.effective_ab_shop_price or item.unit_price) * item.quantity
-            for item in order.items.all()
-        )
+        order.abshop_total = mitra_total(order)
 
     return render(request, "merchant/abshop.html", _merchant_context(request, store,
         orders=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,

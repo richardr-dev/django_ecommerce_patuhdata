@@ -31,7 +31,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,089 passed on 2026-12-28, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,100 passed on 2026-12-28, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation

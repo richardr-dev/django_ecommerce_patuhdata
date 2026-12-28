@@ -106,6 +106,31 @@ def return_from_partner(partner, *, product, variant=None, quantity, date=None, 
     return movement
 
 
+@transaction.atomic
+def move_goods(partner, action, lines, *, date=None, note="", actor=None):
+    """One delivery to a mitra (``action`` "send") or one return from it ("return"): ``lines`` is
+    ``[(product, variant, quantity)]``. All of it or nothing, so a refused line never leaves half a delivery booked.
+    Returns the number of units moved."""
+    if action not in ("send", "return"):
+        raise ConsignmentError("Pilih kirim atau retur.")
+    if not lines:
+        raise ConsignmentError("Tambahkan minimal satu barang.")
+    merged = {}
+    for product, variant, quantity in lines:
+        if variant is None and product.variants.filter(is_active=True).exists():
+            raise ConsignmentError(f"{product.name} punya ukuran atau varian: pilih ukurannya.")
+        key = (product.pk, variant.pk if variant else 0)
+        merged[key] = (product, variant, quantity + (merged[key][2] if key in merged else 0))
+    move = send_to_partner if action == "send" else return_from_partner
+    for key in sorted(merged):   # always in the same order, so two deliveries at once cannot wait on each other
+        product, variant, quantity = merged[key]
+        try:
+            move(partner, product=product, variant=variant, quantity=quantity, date=date, note=note, actor=actor)
+        except ConsignmentError as error:
+            raise ConsignmentError(f"{product.name}{f' {variant.name}' if variant else ''}: {error}") from error
+    return sum(line[2] for line in merged.values())
+
+
 # ── Settlement: the mitra's sales become the store's sales ───────────────────────────────────
 
 def _settlement_items(settlement):

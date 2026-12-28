@@ -338,3 +338,5 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
 - **Sidebar cards** (2026-12-28): Analisis; Penjualan (Penjualan, Marketplace, Mitra, Toko online, Promosi, Pelanggan, Piutang &
   pembayaran); Pembelian & persediaan; Keuangan; Pengaturan. A page that is a tab of another gets `Link(inside=...)`: not drawn in
   the menu, but shown alone when the person may not open the parent.
+- **Tables on a phone** (2026-12-28): `<table class="tbl as-cards">` turns each row into a card under 640 px; the first cell is the title,
+  the others get their column's name from merchant-ui.js (`labelCells`). Tabs that must not run off the screen: `tabs tabs-fit`.

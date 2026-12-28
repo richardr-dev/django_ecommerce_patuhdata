@@ -1,0 +1,10 @@
+{% load icons %}{% comment %}Scan-or-search box and its lines (sku[], qty[]). Needs `items` ({sku, name, var, codes, at}) and `typed`; the page calls pdStockLines() (merchant-ui.js) and has #sr-total and #sr-send.{% endcomment %}
+      <div class="sc-scan sr-find">
+        <label for="sr-scan">{% icon "search" %} Pindai atau cari</label>
+        <input id="sr-scan" type="text" autocomplete="off" placeholder="Pindai barcode, atau ketik nama / SKU lalu Enter" role="combobox" aria-autocomplete="list" aria-controls="sr-menu" aria-expanded="false">
+        <div id="sr-menu" class="sr-menu" role="listbox" hidden></div>
+        <span id="sr-last" class="sc-scan-last" aria-live="polite">Setiap pindaian menambah 1. Ketik 12*SKU untuk menambah 12.</span>
+      </div>
+      <ul class="sr-lines" id="sr-lines"></ul>
+      <p class="sr-none" id="sr-none">Belum ada barang.</p>
+{{ items|json_script:"sr-items" }}{{ typed|json_script:"sr-typed" }}

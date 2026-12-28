@@ -32,6 +32,9 @@ class SettlementError(ValueError):
 
 # ── Settlement creation ───────────────────────────────────────────────────────
 
+MITRA_REPORT = "mitra"   # Order.payment_method of a sale typed on "Catat penjualan mitra"
+
+
 @transaction.atomic
 def create_settlement(store: Store, partner: ConsignmentPartner,
                       period_start: date_type, period_end: date_type,
@@ -61,6 +64,16 @@ def create_settlement(store: Store, partner: ConsignmentPartner,
     return settlement
 
 
+def mitra_total(order):
+    """What the mitra owes for the goods of one sell-through order. A sale typed on "Catat penjualan mitra" is billed
+    exactly as typed (its prices less its discount). Any other order is priced from the mitra's list, and its discount
+    is not taken off: that one was given to the end buyer, not to the mitra."""
+    items = order.items.all()
+    if order.payment_method == MITRA_REPORT:
+        return sum((item.line_total for item in items), Decimal(0)) - order.discount
+    return sum(((item.effective_ab_shop_price or item.unit_price) * item.quantity for item in items), Decimal(0))
+
+
 @transaction.atomic
 def add_sell_through_orders(settlement: Settlement, order_ids: list) -> int:
     """Add sell-through orders to a draft/revised settlement. Returns count added."""
@@ -80,10 +93,7 @@ def add_sell_through_orders(settlement: Settlement, order_ids: list) -> int:
                 continue
 
         # Compute the mitra total for this order
-        ab_total = sum(
-            (item.effective_ab_shop_price or item.unit_price) * item.quantity
-            for item in order.items.all()
-        )
+        ab_total = mitra_total(order)
         SettlementLine.objects.update_or_create(
             settlement=settlement, order=order,
             defaults={
@@ -107,15 +117,32 @@ def _refresh_totals(settlement: Settlement):
 
 # ── Status transitions ────────────────────────────────────────────────────────
 
+def needs_payment(settlement, new_status):
+    """Paid and partly paid come from recorded payments, never from the status box: the money would still be owed in
+    the books. The one exception is a bill of zero, which no payment can close."""
+    return new_status == Settlement.STATUS_PARTIAL or (
+        new_status == Settlement.STATUS_PAID and settlement.amount_paid < settlement.total_due)
+
+
+def _lock(settlement):
+    """Read status and paid amount again under a row lock, so two people (or two clicks) work one after the other."""
+    now = Settlement.objects.select_for_update().get(pk=settlement.pk)
+    settlement.status, settlement.amount_paid = now.status, now.amount_paid
+
+
 @transaction.atomic
 def transition(settlement: Settlement, new_status: str, actor=None,
                notes: str = "", dispute_reason: str = "") -> Settlement:
     """Move settlement to new_status, enforcing the transition rules."""
+    _lock(settlement)
     if not settlement.can_transition_to(new_status):
         raise SettlementError(
             f"Tidak bisa mengubah status dari '{settlement.get_status_display()}' "
             f"ke '{dict(Settlement.STATUS_CHOICES).get(new_status, new_status)}'."
         )
+
+    if needs_payment(settlement, new_status):
+        raise SettlementError("Status bayar mengikuti pembayaran: isi Catat pembayaran, statusnya berubah sendiri.")
 
     if new_status == Settlement.STATUS_DISPUTED and not dispute_reason:
         raise SettlementError("Alasan dispute wajib diisi.")
@@ -137,7 +164,7 @@ def transition(settlement: Settlement, new_status: str, actor=None,
         settlement.invoice_number = _next_invoice_number(settlement.store)
         settlement.invoiced_at = now
         from datetime import timedelta
-        settlement.due_date = now.date() + timedelta(days=settlement.partner.payment_term_days)
+        settlement.due_date = timezone.localdate() + timedelta(days=settlement.partner.payment_term_days)
         update_fields += ["invoice_number", "invoiced_at", "due_date"]
 
     if new_status == Settlement.STATUS_CLOSED:
@@ -190,6 +217,7 @@ def record_payment(settlement: Settlement, amount: Decimal, payment_date: date_t
                    method: str = "bank_transfer", reference: str = "",
                    notes: str = "", recorded_by=None, bank_account=None, receipt=None) -> SettlementPayment:
     """Record a payment from the partner. Updates settlement.amount_paid and status."""
+    _lock(settlement)
     if settlement.status not in (Settlement.STATUS_INVOICED, Settlement.STATUS_PARTIAL,
                                   Settlement.STATUS_PAID):
         raise SettlementError("Payment hanya bisa dicatat setelah settlement ditagih (invoiced).")

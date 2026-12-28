@@ -21,7 +21,7 @@
           <td><input name="qty[]" inputmode="numeric" class="num" value="{{ line.qty }}" aria-label="Jumlah" required></td>
           <td><input name="unit_price[]" data-rupiah class="num" value="{{ line.price }}" aria-label="Harga satuan" required></td>
           <td class="num"><span data-line>Rp0</span></td><td><button type="button" class="link-btn" style="font-size:18px;padding:4px 6px" data-remove aria-label="Hapus baris">&times;</button></td></tr>{% endfor %}</tbody></table></div>
-      <datalist id="mitra-products">{% for p in products %}<option value="{{ p.sku }}" data-price="{{ p.mitra_price|floatformat:0 }}">{{ p.name }}</option>{% endfor %}</datalist>
+      <datalist id="mitra-products">{% for p in products %}<option value="{{ p.sku }}" data-price="{{ p.price|floatformat:0 }}">{{ p.name }}</option>{% endfor %}</datalist>
     </section>
     <div class="field-row">
       <label class="field"><span>Diskon <em>(opsional)</em></span><input name="discount" id="discount" data-rupiah value="{{ post.discount|default:'0' }}"></label>
