@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load icons books order_text %}
 {% block title %}{{ customer.name }} · Pelanggan{% endblock %}
 {% block content %}
 
@@ -13,7 +13,7 @@
     </h1>
     <p class="dp-sub">
       {% if customer.company_name and customer.company_name != customer.name %}<b>{{ customer.company_name }}</b> · {% endif %}
-      {{ customer.phone|default:"" }}{% if customer.phone and customer.email %} · {% endif %}{{ customer.email|default:"" }}
+      {% contact customer.phone %}{% if customer.phone and customer.email %} · {% endif %}{% contact customer.email "email" %}
       {% if not customer.phone and not customer.email %}Tanpa kontak{% endif %}
       · {% if customer.accepts_marketing %}Setuju menerima promo{% else %}Belum setuju menerima promo{% endif %}
     </p>
@@ -53,7 +53,7 @@
     <dl class="dp-meta" style="grid-template-columns:1fr;margin:0;border:0;border-radius:0">
       {% if customer.company_name %}<div><dt>Perusahaan</dt><dd>{{ customer.company_name }}</dd></div>{% endif %}
       {% if customer.npwp %}<div><dt>NPWP</dt><dd>{{ customer.npwp }}</dd></div>{% endif %}
-      {% if customer.address %}<div><dt>Alamat</dt><dd style="white-space:pre-line">{{ customer.address }}</dd></div>{% endif %}
+      {% if customer.address %}<div><dt>Alamat</dt><dd style="white-space:pre-line">{% contact customer.address "address" %}</dd></div>{% endif %}
       {% if customer.channel_buyer %}<div><dt>Marketplace</dt><dd>{{ customer.channel_buyer.get_platform_display }}<br><small class="muted">{{ customer.channel_buyer.external_id }}</small></dd></div>
         {% if customer.channel_buyer.city %}<div><dt>Kota / provinsi</dt><dd>{{ customer.channel_buyer.city }}, {{ customer.channel_buyer.province }}</dd></div>{% endif %}{% endif %}
       <div><dt>Bergabung</dt><dd>{{ customer.created_at|date:"d M Y" }}</dd></div>
@@ -130,4 +130,7 @@
 })();
 </script>
 
+{% if may_erase_buyer and not customer_erased %}
+<section class="panel" id="hapus-data"><header><div><h2>Hapus data pribadi</h2><p>Untuk pembeli yang meminta datanya dihapus. Nama, kontak, NPWP, dan alamat hilang dari kartu ini, pesanan, penawaran, dan draf invoicenya. Invoice yang sudah terbit dan semua jumlah tidak berubah.</p></div>
+  <form method="post" action="{% url 'merchant-customer-erase' customer.id %}" data-confirm="Hapus data pribadi {{ customer.name }}? Tidak bisa dikembalikan." data-confirm-ok="Hapus data">{% csrf_token %}<button class="btn btn-danger">Hapus data pribadi</button></form></header></section>{% endif %}
 {% endblock %}

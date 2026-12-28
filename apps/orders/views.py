@@ -74,7 +74,7 @@ from apps.shops.models import (
     StorefrontSlide,
     StorePage,
 )
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 from apps.shops.shortlinks import attributed_campaign_id
 from apps.shops.storefront_templates import STOREFRONT_TEMPLATES, apply_storefront_template
 from apps.shops.tenancy import store_url
@@ -1041,6 +1041,8 @@ def _merchant_context(request, store, **context):
     return {"merchant_store": store, "merchant_stores": stores, "merchant_role": role,
         "trial": trial_state(store), "sales_contact": sales_contact(),
         "book_currency": _currency.for_store(store),
+        "may_see_contacts": real_role == "owner" or _permissions.holds(real_role, "customers.contacts"),
+        "may_erase_buyer": real_role in ("owner", "admin"),
         "merchant_role_label": role_label, "merchant_is_accountant": is_auditor, "merchant_real_role": real_role,
         "approvals_pending": _approvals_pending(store, request.user),
         "merchant_is_owner": store.owner_id == request.user.id,
@@ -1733,7 +1735,8 @@ def merchant_return_lookup(request):
     swap = request.GET.get("jenis") == "tukar"
     return render(request, "merchant/_return_lookup.html", {
         "invoices": list(invoices.order_by("-issued_on", "-created_at")[:8]), "query": query,
-        "suffix": "?tukar=1" if swap else "?retur=1"})
+        "suffix": "?tukar=1" if swap else "?retur=1",
+        "may_see_contacts": can(request.user, store, "customers.contacts")})
 
 
 @login_required(login_url="/login/")
@@ -2427,8 +2430,11 @@ def merchant_orders_csv(request):
     # The first eleven columns are the original ones; the rest are new, so an existing reader keeps working.
     writer.writerow(["order_id", "created_at", "customer", "phone", "status", "subtotal", "discount", "shipping", "tax", "total", "tracking",
         "channel", "marketplace_order_id", "marketplace_status", "courier"])
+    from apps.shops.buyer_privacy import mask_phone
+    full = can(request.user, store, "customers.contacts")
     for order in Order.objects.filter(store=store).order_by("-created_at"):
-        writer.writerow([order.id, order.created_at.isoformat(), order.customer_name, order.phone, order.status,
+        writer.writerow([order.id, order.created_at.isoformat(), order.customer_name,
+            order.phone if full else mask_phone(order.phone), order.status,
             order.subtotal, order.discount, order.shipping_cost, order.tax, order.total, order.tracking_number,
             order.channel, order.external_order_id, order.marketplace_status, order.shipping_service])
     return response
@@ -2504,6 +2510,8 @@ def merchant_entity_list(request, section):
         elif entity is ProductReview: rows = rows.filter(models.Q(product__name__icontains=query) | models.Q(body__icontains=query))
         elif hasattr(entity, "name"): rows = rows.filter(name__icontains=query)
     page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
+    # The same people merchant_entity_edit lets in, so nobody is offered a button that answers 404.
+    editor = can(request.user, store, "catalog.edit") or (section == "inventory" and can(request.user, store, "stock.fulfil"))
     table_rows = [{"object": row, "cells": [{"value": _list_cell(getattr(row, column), column),
             "num": column in NUMBER_COLUMNS, "status": column in STATUS_COLUMNS} for column in columns]}
         for row in page.object_list]
@@ -2512,7 +2520,7 @@ def merchant_entity_list(request, section):
             "num": column in NUMBER_COLUMNS} for column in columns], wording=setup_labels.page(section, title),
         table_rows=table_rows, page_obj=page, query=query,
         page_range=page_range, page_query=page_query,
-        can_create=section not in NO_CREATE_SECTIONS, can_edit=section not in READ_ONLY_SECTIONS))
+        can_create=editor and section not in NO_CREATE_SECTIONS, can_edit=editor and section not in READ_ONLY_SECTIONS))
 
 
 @login_required(login_url="/login/")
@@ -2792,9 +2800,9 @@ def merchant_entity_edit(request, section, object_id=None):
             + "#variants")
     if section not in BACKOFFICE:
         raise Http404
-    if section in {"inventory", "warehouses"}:
+    if section == "inventory":
         _require_roles(request, store, {"admin", "manager", "ops", "warehouse"})
-    else:
+    else:   # warehouse locations too: they are company setup, not the warehouse staff's stock work
         _require_editor(request, store)
     entity, form_class, title, _ = BACKOFFICE[section]
     if section in READ_ONLY_SECTIONS or (section in NO_CREATE_SECTIONS and not object_id):
@@ -3150,6 +3158,7 @@ def merchant_customer_detail(request, customer_id):
     names = dict(Order.CHANNELS)
     hist_channels = [(code, names.get(code, code)) for code in
         orders.order_by().values_list("channel", flat=True).distinct()]
+    from apps.shops.buyer_privacy import is_erased
     start, end, _label = date_range(request.GET, tz.localdate())
     spend = sold.aggregate(total=Sum("total"))["total"] or 0
     return render_partial(request, "merchant/customer_detail.html", "merchant/_customer_history.html",
@@ -3158,7 +3167,7 @@ def merchant_customer_detail(request, customer_id):
             credit_hold=__import__("apps.tax.credit_limit", fromlist=["overdue_hold"]).overdue_hold(customer),
             may_set_credit=__import__("apps.shops.permissions", fromlist=["can"]).can(request.user, store, "sales.credit"),
             salespeople=list(__import__("apps.tax.salespeople", fromlist=["active"]).active(store)),
-            order_link=_order_link(request, store, customer),
+            order_link=_order_link(request, store, customer), customer_erased=is_erased(customer),
         history=history, history_count=history.count(), history_spend=spend,
         history_units=sum(row["units"] or 0 for row in rows), purchased=rows,
         active_filters=active_filters, presets=PRESETS, range_preset=request.GET.get("range", ""),

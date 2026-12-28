@@ -1,8 +1,7 @@
 """The back-office sidebar, defined once.
 
-Sections follow an accounting product (Jurnal, Accurate, Xero): sales, purchasing, cash and bank,
-inventory, accounting (ledger, closing, reports, tax), then the sales channels (marketplaces, mitra and
-the online shop, which is one optional channel of the company), customers and settings.
+Three cards: sales with its channels, customers and what they owe; purchasing and stock; cash, reports, tax and the
+ledger. Settings stand alone.
 Each link knows which paths belong to it; the most specific match is the active page and its
 group opens by itself, so the sidebar always shows where you are."""
 from dataclasses import dataclass, field
@@ -25,6 +24,9 @@ class Link:
     roles: frozenset = frozenset()  # empty: everyone
     when: str = ""  # context flag that must be truthy
     badge: str = ""  # context key holding a count
+    inside: str = ""  # url name of the link in the same group whose page has this one as a tab: the sidebar shows (and
+    # lights) that one only. Still a link of its own for roles, plans, personal menus and the menu search, and still
+    # shown by itself to a person who may not open the other one.
 
 
 @dataclass
@@ -56,6 +58,8 @@ NAV = [
             Link("Analitik penjualan", "merchant-sales-analytics"),
         ]),
     ]),
+    # Three cards in the order of the work (user, 2026-12-28: "rearrange the sidebar so it looks neat"): what is sold and
+    # who owes for it, what is bought and kept, then the money and the books. The online shop is one channel among the rest.
     ("Penjualan", [
         Group("Penjualan", "receipt", [
             Link("Ringkasan penjualan", "merchant-sales", match=("=/books/sales/",
@@ -71,9 +75,53 @@ NAV = [
             Link("Daftar harga", "merchant-price-lists", match=("/books/sales/price-lists/",)),
             Link("Penjual & komisi", "merchant-salespeople"),
             Link("Retur & penukaran", "merchant-returns"),
-            Link("Rekonsiliasi penjualan", "merchant-sales-recon"),
             Link("Rekap produksi", "merchant-production-recap"),
             Link("Impor data", "merchant-import-hub"),
+        ]),
+        Group("Marketplace", "bag", [
+            # One entry (user, 2026-12-28: "combine these"): the upload box, then the money, as tabs of one page.
+            Link("Impor & rekonsiliasi", "merchant-marketplace-month"),
+            Link("Impor pesanan", "merchant-import", inside="merchant-marketplace-month"),
+            Link("Penghasilan & biaya", "merchant-income-import", inside="merchant-marketplace-month"),
+            Link("Rekonsiliasi marketplace", "merchant-marketplace-recon", inside="merchant-marketplace-month"),
+            Link("Rekonsiliasi penjualan", "merchant-sales-recon", inside="merchant-marketplace-month"),
+            Link("Laba per pesanan", "merchant-order-profit"),
+            Link("Toko marketplace", "merchant-channels"),
+            Link("Sinkron produk", "merchant-product-sync"),
+            Link("Kalkulator harga", "merchant-margin-calculator"),
+            Link("Flash sale & kampanye", "merchant-flash-sales"),
+            Link("Pemetaan SKU", "merchant-sku-map"),
+            Link("Stok per channel", "merchant-channel-stock"),
+            Link("Pembeli marketplace", "merchant-channel-buyers"),
+        ]),
+        Group("Mitra", "handshake", [
+            Link("Daftar mitra", "settlement-partners"),
+            Link("Stok di mitra", "partner-stock"),
+            Link("Pesanan mitra", "merchant-abshop"),
+            Link("Invoice mitra", "merchant-sales-invoices", query="channel=abshop"),
+            Link("Settlement", "settlement-list"),
+        ]),
+        Group("Toko online", "store", when="storefront", links=[
+            Link("Status & alamat toko", "merchant-online-store"),
+            Link("Tampilan toko", "merchant-settings"),
+            Link("Atur banner", "merchant-entity-list", ("slides",)),
+            Link("Halaman brand", "merchant-entity-list", ("pages",)),
+            Link("Jadwal & pre-order", "merchant-delivery"),
+            Link("Pelacakan & pixel", "merchant-tracking"),
+            Link("Keranjang tertinggal", "merchant-engagement"),
+            Link("Ulasan", "merchant-entity-list", ("reviews",)),
+        ]),
+        Group("Promosi", "megaphone", when="storefront", links=[
+            Link("Flash sale & popup", "merchant-entity-list", ("campaigns",)),
+            Link("Produk flash sale", "merchant-entity-list", ("flash-sales",)),
+            Link("Voucher", "merchant-entity-list", ("coupons",)),
+            Link("Gift card", "merchant-gift-cards"),
+            Link("Link kampanye", "merchant-campaign-links"),
+            Link("Feed & QR katalog", "merchant-feeds"),
+        ]),
+        Group("Pelanggan", "users", [
+            Link("Semua pelanggan", "merchant-customers", badge="pending_customers_count"),
+            Link("Broadcast", "merchant-broadcasts"),
         ]),
         Group("Piutang & pembayaran", "cash", [
             Link("Piutang pelanggan", "merchant-receivables"),
@@ -84,7 +132,7 @@ NAV = [
             Link("Invoice berulang", "merchant-recurring"),
         ]),
     ]),
-    ("Pembelian", [
+    ("Pembelian & persediaan", [
         Group("Pembelian", "truck", [
             Link("Ringkasan pembelian", "merchant-purchasing"),
             Link("Usulan pembelian", "merchant-reorder"),
@@ -101,21 +149,6 @@ NAV = [
             Link("Piutang & utang valas", "merchant-fx"),
             Link("Transfer antar brand", "merchant-intercompany", match=("/books/accounting/antar-brand/",)),
         ]),
-    ]),
-    ("Kas & bank", [
-        Group("Kas & bank", "bank", [
-            Link("Kas & bank", "merchant-bank-accounts", match=("/books/accounting/cash/",)),
-            Link("Pusat rekonsiliasi", "merchant-recon-center"),
-            Link("Posisi uang", "merchant-money-position"),
-            Link("Proyeksi kas", "merchant-cash-forecast"),
-            Link("Biaya operasional", "merchant-expenses"),
-            Link("Pencairan dana", "merchant-payouts"),
-            Link("Pinjaman", "merchant-loans", match=("/books/accounting/pinjaman/",)),
-            Link("Penggajian", "merchant-payroll", match=("/books/penggajian/",)),
-            Link("Saldo pembayaran Patuhdata", "merchant-platform-balance", when="uses_platform_gateway"),
-        ]),
-    ]),
-    ("Persediaan", [
         Group("Stok & Produk", "box", [
             Link("Semua produk", "merchant-entity-list", ("products",), match=("/books/products/",)),
             Link("Kategori", "merchant-entity-list", ("categories",)),
@@ -144,23 +177,17 @@ NAV = [
             Link("Penutupan persediaan", "merchant-inventory-close"),
         ]),
     ]),
-    ("Akuntansi", [
-        Group("Buku besar", "book", [
-            Link("Ringkasan", "merchant-accounting", match=("=/books/accounting/",)),
-            Link("Jurnal", "merchant-journal-list"),
-            Link("Jurnal umum", "merchant-journal-new"),
-            Link("Jurnal penyesuaian", "merchant-adjustments"),
-            Link("Bagan akun", "merchant-chart-of-accounts"),
-            Link("Saldo awal", "merchant-opening-balances"),
-            Link("Aset tetap", "merchant-assets"),
-            Link("Anggaran", "merchant-budget", match=("/books/accounting/budget/",)),
-            Link("Pusat biaya", "merchant-cost-centers"),
-        ]),
-        Group("Tutup buku & kontrol", "lock", [
-            Link("Tutup bulan", "merchant-month-close"),
-            Link("Pemeriksaan pembukuan", "merchant-books-checks"),
-            Link("Tutup buku", "merchant-year-close"),
-            Link("Persetujuan", "merchant-approvals", badge="approvals_pending"),
+    ("Keuangan", [
+        Group("Kas & bank", "bank", [
+            Link("Kas & bank", "merchant-bank-accounts", match=("/books/accounting/cash/",)),
+            Link("Pusat rekonsiliasi", "merchant-recon-center"),
+            Link("Posisi uang", "merchant-money-position"),
+            Link("Proyeksi kas", "merchant-cash-forecast"),
+            Link("Biaya operasional", "merchant-expenses"),
+            Link("Pencairan dana", "merchant-payouts"),
+            Link("Pinjaman", "merchant-loans", match=("/books/accounting/pinjaman/",)),
+            Link("Penggajian", "merchant-payroll", match=("/books/penggajian/",)),
+            Link("Saldo pembayaran Patuhdata", "merchant-platform-balance", when="uses_platform_gateway"),
         ]),
         Group("Laporan Keuangan", "bar-chart", [
             Link("Laba rugi", "merchant-profit-loss"),
@@ -184,6 +211,23 @@ NAV = [
             Link("SPT Tahunan badan", "merchant-spt-tahunan"),
             Link("PPh dipotong", "merchant-withholdings", match=("/books/tax/pph/",)),
         ]),
+        Group("Buku besar", "book", [
+            Link("Ringkasan", "merchant-accounting", match=("=/books/accounting/",)),
+            Link("Jurnal", "merchant-journal-list"),
+            Link("Jurnal umum", "merchant-journal-new"),
+            Link("Jurnal penyesuaian", "merchant-adjustments"),
+            Link("Bagan akun", "merchant-chart-of-accounts"),
+            Link("Saldo awal", "merchant-opening-balances"),
+            Link("Aset tetap", "merchant-assets"),
+            Link("Anggaran", "merchant-budget", match=("/books/accounting/budget/",)),
+            Link("Pusat biaya", "merchant-cost-centers"),
+        ]),
+        Group("Tutup buku & kontrol", "lock", [
+            Link("Tutup bulan", "merchant-month-close"),
+            Link("Pemeriksaan pembukuan", "merchant-books-checks"),
+            Link("Tutup buku", "merchant-year-close"),
+            Link("Persetujuan", "merchant-approvals", badge="approvals_pending"),
+        ]),
         # Several companies of one owner. The tax board also serves a consultant whose clients share no group.
         Group("Grup perusahaan", "building", [
             Link("Laporan konsolidasi", "merchant-consolidation", when="group"),
@@ -191,54 +235,6 @@ NAV = [
             Link("Struktur grup", "merchant-group-structure", when="group"),
             Link("Bagan akun grup", "merchant-group-accounts", when="group"),
             Link("Papan pajak grup", "merchant-group-tax", when="many_companies"),
-        ]),
-    ]),
-    # Where the company sells. The online shop is one channel among these, not the product itself.
-    ("Saluran penjualan", [
-        Group("Marketplace", "bag", [
-            Link("Bulan marketplace", "merchant-marketplace-month"),
-            Link("Toko marketplace", "merchant-channels"),
-            Link("Impor pesanan", "merchant-import"),
-            Link("Sinkron produk", "merchant-product-sync"),
-            Link("Penghasilan & biaya", "merchant-income-import"),
-            Link("Rekonsiliasi marketplace", "merchant-marketplace-recon"),
-            Link("Laba per pesanan", "merchant-order-profit"),
-            Link("Kalkulator harga", "merchant-margin-calculator"),
-            Link("Flash sale & kampanye", "merchant-flash-sales"),
-            Link("Pemetaan SKU", "merchant-sku-map"),
-            Link("Stok per channel", "merchant-channel-stock"),
-            Link("Pembeli marketplace", "merchant-channel-buyers"),
-        ]),
-        Group("Mitra konsinyasi", "handshake", [
-            Link("Daftar mitra", "settlement-partners"),
-            Link("Stok di mitra", "partner-stock"),
-            Link("Pesanan mitra", "merchant-abshop"),
-            Link("Invoice mitra", "merchant-sales-invoices", query="channel=abshop"),
-            Link("Settlement", "settlement-list"),
-        ]),
-        Group("Toko online", "store", when="storefront", links=[
-            Link("Status & alamat toko", "merchant-online-store"),
-            Link("Tampilan toko", "merchant-settings"),
-            Link("Atur banner", "merchant-entity-list", ("slides",)),
-            Link("Halaman brand", "merchant-entity-list", ("pages",)),
-            Link("Jadwal & pre-order", "merchant-delivery"),
-            Link("Pelacakan & pixel", "merchant-tracking"),
-            Link("Keranjang tertinggal", "merchant-engagement"),
-            Link("Ulasan", "merchant-entity-list", ("reviews",)),
-        ]),
-        Group("Promosi", "megaphone", when="storefront", links=[
-            Link("Flash sale & popup", "merchant-entity-list", ("campaigns",)),
-            Link("Produk flash sale", "merchant-entity-list", ("flash-sales",)),
-            Link("Voucher", "merchant-entity-list", ("coupons",)),
-            Link("Gift card", "merchant-gift-cards"),
-            Link("Link kampanye", "merchant-campaign-links"),
-            Link("Feed & QR katalog", "merchant-feeds"),
-        ]),
-    ]),
-    ("Pelanggan", [
-        Group("Pelanggan", "users", [
-            Link("Semua pelanggan", "merchant-customers", badge="pending_customers_count"),
-            Link("Broadcast", "merchant-broadcasts"),
         ]),
     ]),
     ("", [
@@ -257,6 +253,7 @@ NAV = [
             Link("API", "merchant-api-keys", roles=permission_roles("api.manage")),
             Link("Staf & akses", "merchant-staff", roles=ADMIN, match=("/books/staff/",)),
             Link("Hak akses", "merchant-access", roles=ADMIN),
+            Link("Privasi pembeli", "merchant-privacy", roles=permission_roles("privacy.manage")),
             Link("Log aktivitas", "merchant-activity", roles=ADMIN),
             Link("Paket langganan", "merchant-billing"),
         ]),
@@ -267,8 +264,7 @@ NAV = [
 # click away under "Menu lengkap", stays in the menu search, and shows anyway while it is the page you are on.
 CORE = {
     "Analisis": {"Analisis penjualan", "Ringkasan analisis", "Ukuran & varian terlaris", "Prakiraan & restock"},
-    "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Rekonsiliasi penjualan",
-        "Impor data"},
+    "Penjualan": {"Ringkasan penjualan", "Pesanan", "Invoice penjualan", "Retur & penukaran", "Impor data"},
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},
     "Kas & bank": {"Kas & bank", "Pusat rekonsiliasi", "Posisi uang", "Biaya operasional", "Pencairan dana"},
@@ -278,9 +274,9 @@ CORE = {
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
     "Pajak": {"PPN & PPh", "Pajak marketplace"},
     "Grup perusahaan": {"Laporan konsolidasi", "Transaksi antar perusahaan", "Papan pajak grup"},
-    "Marketplace": {"Bulan marketplace", "Toko marketplace", "Impor pesanan", "Penghasilan & biaya",
-        "Rekonsiliasi marketplace", "Laba per pesanan", "Flash sale & kampanye"},
-    "Mitra konsinyasi": {"Daftar mitra", "Settlement"},
+    "Marketplace": {"Impor & rekonsiliasi", "Impor pesanan", "Penghasilan & biaya", "Rekonsiliasi marketplace",
+        "Rekonsiliasi penjualan", "Laba per pesanan", "Toko marketplace", "Flash sale & kampanye"},
+    "Mitra": {"Daftar mitra", "Settlement"},
     "Pelanggan": {"Semua pelanggan"},
     "Pengaturan": {"Semua perusahaan", "Pembayaran", "Staf & akses", "Paket langganan"},
 }
@@ -417,12 +413,18 @@ def build_nav(context):
                     continue
                 badge = context.get(link.badge) if link.badge else None
                 item = {"label": link.label, "href": href + (f"?{link.query}" if link.query else ""),
-                    "badge": badge, "active": False,
+                    "badge": badge, "active": False, "url": link.url, "inside": link.inside, "tab": False,
                     "core": link.label in CORE.get(group.label, ()) or bool(badge)}
                 score = _score(link, path, href, query)
                 if score > best:
                     best, active = score, item
                 links.append(item)
+            for item in links:
+                page = next((other for other in links if other["url"] == item["inside"]), None) if item["inside"] else None
+                if page is not None:
+                    item["tab"] = True
+                    if active is item:
+                        active = page
             if links and group.single:
                 entry = {"label": group.label, "href": links[0]["href"], "badge": None, "active": False, "core": True}
                 if active is not None and any(item is active for item in links):

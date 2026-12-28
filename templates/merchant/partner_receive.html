@@ -1,8 +1,8 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Terima pembayaran {{ partner.name }}{% endblock %}
 {% block content %}
-<div class="dp-crumb"><a href="{% url 'settlement-partners' %}">Mitra konsinyasi</a> / <a href="{% url 'settlement-partner-detail' partner.pk %}">{{ partner.name }}</a> / Terima pembayaran</div>
-<div class="pg-head"><div><span class="pg-kicker">Mitra konsinyasi</span><h1>Terima pembayaran {{ partner.name }}</h1>
+<div class="dp-crumb"><a href="{% url 'settlement-partners' %}">Mitra</a> / <a href="{% url 'settlement-partner-detail' partner.pk %}">{{ partner.name }}</a> / Terima pembayaran</div>
+<div class="pg-head"><div><h1>Terima pembayaran {{ partner.name }}</h1>
   <p>Satu transfer dari mitra untuk banyak invoice dan settlement sekaligus. Isi jumlah yang diterima, lalu bagi ke tagihan (otomatis dari yang paling lama jatuh tempo, atau ketik per baris).</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'partner-statement' partner.pk %}" data-no-soft target="_blank">{% icon "file" %} Rekening mitra</a></div></div>
 

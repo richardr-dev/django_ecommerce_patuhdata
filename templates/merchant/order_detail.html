@@ -83,13 +83,14 @@
   <aside class="dp-stack">
     <section class="dp-card"><header><h2>Pembeli</h2></header><div class="dp-card-body">
       <b>{{ order.customer_name }}</b>
-      {% if order.phone and order.phone != "-" and not order.is_marketplace %}<br><span class="muted">{{ order.phone }}</span>{% endif %}
-      {% if order.email %}<br><span class="muted">{{ order.email }}</span>{% endif %}
+      {% if order.phone and order.phone != "-" and not order.is_marketplace %}<br><span class="muted">{% contact order.phone %}</span>{% endif %}
+      {% if order.email %}<br><span class="muted">{% contact order.email "email" %}</span>{% endif %}
       {% if crm_customer %}<p class="dp-help"><a href="{% url 'merchant-customer-detail' crm_customer.id %}">{% icon "user" %} Lihat profil pelanggan</a></p>{% endif %}
+      {% if order.contacts_cleared_at %}<p class="dp-help">Data pribadi pembeli dihapus {{ order.contacts_cleared_at|date:"d M Y" }}.</p>{% endif %}
     </div></section>
 
     <section class="dp-card"><header><h2>Pengiriman</h2></header><div class="dp-card-body">
-      {% if order.shipping_address and order.shipping_address != '-' %}<p style="overflow-wrap:anywhere;margin:0">{{ order.shipping_address|compact_mask }}</p>{% endif %}
+      {% if order.shipping_address and order.shipping_address != '-' %}<p style="overflow-wrap:anywhere;margin:0">{% contact order.shipping_address|compact_mask "address" %}</p>{% endif %}
       {% if order.shipping_service %}<p class="dp-help">Ekspedisi: <b>{{ order.shipping_service }}</b></p>{% endif %}
       {% if order.tracking_number %}<p class="dp-help" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">No. resi: <code class="pill pill-info">{{ order.tracking_number }}</code>
         <button type="button" class="btn" data-copy="{{ order.tracking_number }}" aria-label="Salin nomor resi" style="height:28px;padding:0 12px;font-size:12px">Salin</button></p>{% endif %}

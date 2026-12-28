@@ -1,0 +1,18 @@
+{% comment %}The printed sheet on a screen, 1:1: an A4 page (210 mm wide, 15/16/17 mm margins, 10.5 pt type, the numbers of the PDF's @page)
+whose type is a fixed share of its width: 10.5 pt / 210 mm = 1.7639%. It scales like a photograph of the page, so lines break where
+they break on paper. Use <div class="a4"><article class="ip">…. Below 640 px (a phone) that would be too small to read: there it folds.
+"a4 whole" never folds: the settings preview is a small picture of the whole page.{% endcomment %}
+  .a4 { container: a4 / inline-size; width: 100%; max-width: 210mm; }
+  .a4.whole { container-name: a4-whole; }
+  .a4 > .ip { width: 100%; min-height: 141.43cqw; margin: 0; padding: 4.05em 4.32em 4.59em; font-size: 1.7639cqw; box-shadow: 0 0 0 1px #b9c2ca, 0 8px 24px -16px rgba(1, 36, 65, .35); }
+  .a4 .ip img { max-width: 9em; height: auto; }
+  @container a4 (max-width: 639px) {
+    .a4 > .ip { min-height: 0; padding: 20px 16px 24px; font-size: 16px; }
+    .ip-head, .ip-info, .ip-sum { flex-direction: column; align-items: stretch; gap: 1em; } .ip-title { text-align: left; } .ip-to, .ip-rows, .ip-words, .ip-seller { flex: none; }
+    .ip-items .ip-wide { display: none; } .ip-short { display: block; } .ip-items .c-sum { width: 34%; } .ip-items td { overflow-wrap: anywhere; } .ip-items td.n { overflow-wrap: normal; } .ip-sum .ip-total { order: -1; width: 100%; }
+    .ip-sign div { width: 44%; }
+  }
+  @media print {
+    @page { size: A4; margin: 15mm 16mm 17mm; }
+    .a4 { container: none; max-width: none; } .a4 > .ip { min-height: 0; padding: 0; font-size: 10.5pt; box-shadow: none; }
+  }

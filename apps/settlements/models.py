@@ -35,11 +35,28 @@ class PartnerProductPrice(models.Model):
 
 
 class ConsignmentPartner(models.Model):
-    """An external partner (a reseller) who sells the store's products on consignment.
-    Partners sell through their own channels (Shopee, Tokopedia, TV) and are invoiced
-    periodically based on their actual sell-through."""
+    """A mitra: any outside partner who sells the store's products (the class name is older than that meaning).
+
+    One table for every kind. Sales point here through ``Order.consignment_partner``; the mitra's own prices, the
+    goods it holds and its settlements hang from this row. ``kind`` only describes the partnership: it changes what
+    the screens offer first, never a price, a posting or what a mitra may do.
+    """
+    KIND_RESELLER = "reseller"
+    KIND_CONSIGNMENT = "consignment"
+    KIND_DROPSHIP = "dropship"
+    KIND_DISTRIBUTOR = "distributor"
+    KIND_OTHER = "other"
+    KINDS = [
+        (KIND_RESELLER, "Reseller (beli putus)"),
+        (KIND_CONSIGNMENT, "Konsinyasi (titip jual)"),
+        (KIND_DROPSHIP, "Dropshipper"),
+        (KIND_DISTRIBUTOR, "Agen / distributor"),
+        (KIND_OTHER, "Mitra lain"),
+    ]
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="consignment_partners")
     name = models.CharField(max_length=160)
+    # Empty = nobody has said yet (every mitra from before 2026-12-28). Never guessed.
+    kind = models.CharField(max_length=20, choices=KINDS, blank=True, default="", db_default="")
     contact_name = models.CharField(max_length=120, blank=True)
     contact_phone = models.CharField(max_length=30, blank=True)
     contact_email = models.EmailField(blank=True)

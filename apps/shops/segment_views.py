@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from apps.shops.permissions import can, roles
 
 from . import import_templates
+from .buyer_privacy import mask_address, mask_email, mask_phone
 from .dates import local_day
 from .models import AuditLog, Customer, EmailBroadcast
 from .segments import (
@@ -87,7 +88,7 @@ def merchant_customers(request):
 
     from .segments import location_facets, places
     page, page_range, page_query = paginate(request, customers.select_related("channel_buyer"), 50)
-    where = places(store, list(page.object_list))
+    where = places(store, list(page.object_list), contacts=can(request.user, store, "customers.contacts"))
     for customer in page.object_list:
         customer.place = where.get(customer.pk, {"where": "", "channels": []})
     used = set(Order.objects.filter(store=store, customer__isnull=False).values_list("channel", flat=True))
@@ -320,6 +321,8 @@ def merchant_customer_search(request):
     from apps.tax.credit_limit import hold_days, hold_text, overdue_hold
     from apps.tax.credit_limit import position as credit_position
     holding = hold_days(store) is not None
+    full = can(request.user, store, "customers.contacts")
+    phone, email, address = (str, str, str) if full else (mask_phone, mask_email, mask_address)
     results = []
     for c in qs:
         last_order = Order.objects.filter(
@@ -337,12 +340,12 @@ def merchant_customer_search(request):
             "salesperson_id": str(c.salesperson_id) if c.salesperson_id else "",
             "payment_terms_days": c.payment_terms_days,
             "company_name": c.company_name,
-            "phone": c.phone,
-            "email": c.email,
+            "phone": phone(c.phone),
+            "email": email(c.email),
             "npwp": c.npwp,
-            "address": c.address or (last_order.shipping_address if last_order else ""),
+            "address": address(c.address or (last_order.shipping_address if last_order else "")),
             "label": f"{c.name}" + (f" ({c.company_name})" if c.company_name else "") +
-                     (f" · {c.phone}" if c.phone else ""),
+                     (f" · {phone(c.phone)}" if c.phone else ""),
         })
     return JsonResponse({"results": results})
 
@@ -392,13 +395,15 @@ def merchant_customers_export(request):
         [Customer.STATUS_PENDING] if include_pending else [])
     customers = list(customers_in(store, segment).filter(status__in=statuses)
         .select_related("channel_buyer").order_by("-created_at")[:20000])
+    full = can(request.user, store, "customers.contacts")
     where = places(store, customers)
     header = ["Nama", "Perusahaan", "Telepon", "Email", "Alamat", "Kota", "Provinsi", "Beli di", "Pesanan",
         "Total belanja", "Terakhir belanja", "Tag", "Setuju promo", "Status"]
     rows = []
     for c in customers:
         w = where.get(c.pk, {"city": "", "province": "", "channels": []})
-        rows.append([c.name, c.company_name, c.phone, c.email, c.address.replace("\n", " "), w["city"],
+        rows.append([c.name, c.company_name, *((c.phone, c.email, c.address.replace("\n", " ")) if full else
+                (mask_phone(c.phone), mask_email(c.email), mask_address(c.address))), w["city"],
             w["province"], ", ".join(label for _, label in w["channels"]), c.order_count,
             float(c.total_spent), local_day(c.last_order_at).isoformat() if c.last_order_at else "", c.tags,
             "Ya" if c.accepts_marketing else "Tidak", c.get_status_display()])

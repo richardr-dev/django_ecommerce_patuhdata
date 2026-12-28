@@ -1,4 +1,4 @@
-"""Bulan marketplace: one month of a marketplace shop as five steps a seller can follow without knowing the accounts.
+"""Impor & rekonsiliasi: one month of a marketplace shop as five steps a seller can follow without knowing the accounts.
 
 1. Pesanan     the month's order file is imported (orders exist for the month)
 2. Invoice     every order that should be a sale has its invoice (the books worker issues missing ones)

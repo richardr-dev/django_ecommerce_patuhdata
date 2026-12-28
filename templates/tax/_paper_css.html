@@ -1,0 +1,37 @@
+{% comment %}The classic invoice sheet (tax/_invoice_paper.html): black ink on white, ruled like a printed form, sizes in em so
+the PDF and the screen share it. Everything is in em, so the sheet scales as one piece. Black and white; colour is only the
+logo, the stamp (LUNAS blue, DIBATALKAN red) and a late status.{% endcomment %}
+  .ip { background: #fff; color: #000; font-family: Arial, 'Helvetica Neue', Helvetica, 'Liberation Sans', sans-serif; line-height: 1.45; position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ip * { box-sizing: border-box; } .ip p { margin: 0; }
+  .ip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5em; padding-bottom: .9em; border-bottom: 2px solid #000; }
+  .ip-seller { display: flex; align-items: flex-start; gap: .9em; flex: 1 1 60%; }
+  .ip-seller img { max-height: 4.4em; max-width: 9em; object-fit: contain; }
+  .ip-name { font-size: 1.35em; font-weight: 700; line-height: 1.25; }
+  .ip-lines { white-space: pre-line; overflow-wrap: anywhere; }
+  .ip-title { text-align: right; flex: 0 0 auto; }
+  .ip-title b { display: block; font-size: 1.8em; line-height: 1.15; letter-spacing: .04em; }
+  .ip-title span { font-size: 1.1em; font-weight: 700; }
+  .ip-info { display: flex; justify-content: space-between; align-items: flex-start; gap: 2em; margin: 1.1em 0; }
+  .ip-to { flex: 1 1 50%; } .ip-to b { font-size: 1.1em; }
+  .ip-rows { flex: 1 1 46%; } .ip-rows table { width: 100%; border-collapse: collapse; }
+  .ip-rows td { padding: .1em 0; vertical-align: top; } .ip-rows td:first-child { width: 8.2em; } .ip-rows td + td { width: .9em; } .ip-rows td + td + td { width: auto; font-weight: 700; overflow-wrap: anywhere; }
+  .ip-items { width: 100%; border-collapse: collapse; }
+  .ip-items th, .ip-items td { border: 1px solid #000; padding: .5em .6em; vertical-align: top; text-align: left; }
+  .ip-items th { background: #ececec; font-weight: 700; text-align: center; }
+  .ip-items .n { text-align: right; white-space: nowrap; } .ip-items .c { text-align: center; white-space: nowrap; }
+  .ip-items tr { break-inside: avoid; } .ip-items thead { display: table-header-group; }
+  .ip-items .c-no { width: 6%; } .ip-items .c-qty { width: 14%; } .ip-items .c-price { width: 18%; } .ip-items .c-off { width: 14%; } .ip-items .c-sum { width: 20%; }
+  .ip-more { display: block; } .ip-short { display: none; }
+  .ip-sum { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5em; margin-top: 1em; break-inside: avoid; }
+  .ip-words { flex: 1 1 52%; } .ip-words .say { border: 1px solid #000; padding: .6em .8em; } .ip-words b { display: block; }
+  .ip-total { width: 45%; flex: 0 0 45%; border-collapse: collapse; }
+  .ip-total td { padding: .3em .6em; border: 1px solid #000; } .ip-total td + td { text-align: right; white-space: nowrap; }
+  .ip-total .big td { font-size: 1.15em; font-weight: 700; border-top: 2px solid #000; }
+  .ip-total .due td { font-weight: 700; background: #ececec; }
+  .ip-total td + td { width: 44.5%; }
+  .ip .late { color: #b42318; }
+  .ip-stamp { display: inline-block; margin: 1.1em 0 0 .6em; padding: .15em .7em; border: 2.2pt solid; border-radius: 4pt; font-size: 1.5em; font-weight: 700; letter-spacing: .08em; color: #0b4ea2; transform: rotate(-4deg); } .ip-stamp.bad { color: #b42318; } .ip-stamp.plain { color: #000; }
+  .ip-note { margin-top: 1.1em; break-inside: avoid; } .ip-note b { display: block; }
+  .ip-sign { display: flex; justify-content: space-around; gap: 2em; margin-top: 1.8em; text-align: center; break-inside: avoid; }
+  .ip-sign div { width: 38%; } .ip-sign span { display: block; margin-top: 4.6em; padding-top: .3em; border-top: 1px solid #000; min-height: 1.8em; }
+  .ip .ip-void { margin: .9em 0 0; border: 2px solid #000; padding: .5em .8em; font-weight: 700; }

@@ -7,7 +7,7 @@ decimal comma and the bar would lose its width."""
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Case, Count, F, Sum, When
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 
@@ -46,7 +46,8 @@ def summary(store, params, *, detail=True):
         base = base.filter(channel=channel)
     orders = base.filter(created_at__date__gte=start, created_at__date__lte=end)
     totals = orders.aggregate(gross=Sum("total", default=ZERO), count=Count("id"),
-        customers=Count("phone", distinct=True), discount=Sum("discount", default=ZERO),
+        customers=Count(Case(When(contacts_cleared_at__isnull=False, then=F("customer_name")), default=F("phone")),
+            distinct=True), discount=Sum("discount", default=ZERO),
         shipping=Sum("shipping_cost", default=ZERO))
     refunds = Refund.objects.filter(order__store=store, status="succeeded",
         created_at__date__gte=start, created_at__date__lte=end)

@@ -350,3 +350,30 @@ Detailed notes: installing companies, plans, console, partners, staff, sites, tw
   `/books/`, buyers' existing orders (`/orders/<id>/`), invoice links (`/i/`), payment webhooks, password reset.
   The code is kept, not deleted; tests run with it on (`tests/conftest.py`), `tests/test_no_storefront.py`
   covers off. A new shopper-facing route must be added to `SHOPPING`.
+
+## Buyer privacy (2026-12-28)
+
+`shops/buyer_privacy.py`, page Pengaturan › Privasi pembeli (`/books/privasi/`), tests `tests/test_buyer_privacy.py`.
+
+- **Who sees contacts**: permission `customers.contacts`. Every phone, email and delivery address of a buyer in a staff
+  template goes through `{% contact value "phone|email|address" %}` (`order_text`), which shows the short form when
+  the context has no `may_see_contacts`. A view that does not use `_merchant_context` passes that flag itself. Exports and
+  JSON mask in Python (`mask_phone`, `mask_email`, `mask_address`). A new page or export that prints a contact belongs in
+  `HidingTests.pages`. Names, and the buyer's address on the invoice itself, stay visible to everyone who may open it.
+- **Clearing after a period** (`Store.buyer_retention_months`, empty = never, the default): `run_books` calls `run_all`.
+  Only buyers nobody saved: no customer card, or a card still waiting for approval. Left alone: unpaid invoices, parcels on
+  their way, open returns. Kept order files older than the period lose their contents; income files stay.
+- **Erasing one buyer** (`erase_customer`, button on the customer card, `privacy.manage`): refused with the reasons while
+  something is open. Kept order files that name the buyer are counted and reported, because a file cannot be edited.
+- **Never changed**: invoices, credit notes, receipts, ledger, amounts, city and province. The name becomes a code that is
+  the same for all of one buyer's orders, so buyer counts hold. `Order.contacts_cleared_at` marks a cleared order;
+  `crm.py` skips those, else "hubungkan pesanan" would make a new card from each.
+- **Not covered**: the activity log (append-only) may hold a name typed earlier, database backups hold old data until they
+  expire, and marketplace / payment webhook payloads are kept as received.
+- **Open question for a legal or tax adviser**: which period is right, and whether names on issued invoices may be kept.
+
+## Staf gudang (2026-12-28)
+
+The `warehouse` role enters warehouse work only: Buat baru offers Penerimaan barang, Stok opname, Penyesuaian stok and Permintaan
+stok, and every other form answers 404 (`WarehouseStaffTests` in `tests/test_create_menu.py`). Warehouse *locations* are company
+setup (`catalog.edit`). A setup list shows Tambah / Ubah only to people its form lets in.

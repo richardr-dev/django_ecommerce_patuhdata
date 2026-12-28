@@ -55,6 +55,7 @@ urlpatterns = [
         name="merchant-import-file-download"),
     path("books/marketplace/import/proses/", views.merchant_import_jobs, name="merchant-import-jobs"),
     path("books/marketplace/bulan/file/", file_drop_views.merchant_file_drop, name="merchant-file-drop"),
+    path("books/marketplace/bulan/template/", file_drop_views.merchant_order_template, name="merchant-order-template"),
     path("books/marketplace/bulan/", hub_views.merchant_marketplace_month, name="merchant-marketplace-month"),
     path("books/impor/", hub_views.merchant_import_hub, name="merchant-import-hub"),
     path("books/impor/template/<slug:key>/", hub_views.merchant_import_template, name="merchant-import-template"),

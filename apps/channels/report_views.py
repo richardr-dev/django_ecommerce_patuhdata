@@ -167,21 +167,21 @@ class _Echo:
         return value
 
 
-def _stream_csv(dataset, orders, filename):
+def _stream_csv(dataset, orders, filename, *, contacts):
     from django.http import StreamingHttpResponse
     writer = csv.writer(_Echo())
 
     def generate():
         yield "\ufeff"  # byte order mark, so Excel reads the accents
         yield writer.writerow(sales_export.DATASETS[dataset][1])
-        for row in sales_export.rows(dataset, orders):
+        for row in sales_export.rows(dataset, orders, contacts=contacts):
             yield writer.writerow(row)
     response = StreamingHttpResponse(generate(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
     return response
 
 
-def _workbook(orders, filename):
+def _workbook(orders, filename, *, contacts):
     import io
 
     from openpyxl import Workbook
@@ -197,7 +197,7 @@ def _workbook(orders, filename):
             cell.font = Font(bold=True)
             head.append(cell)
         sheet.append(head)
-        for row in sales_export.rows(dataset, orders):
+        for row in sales_export.rows(dataset, orders, contacts=contacts):
             sheet.append(row)
     buffer = io.BytesIO()
     book.save(buffer)
@@ -231,10 +231,11 @@ def merchant_sales_export(request):
     orders = sales_export.orders_in(store, start, end, channel=channel, only_sold=only_sold)
     name = f"penjualan-{store.slug}-{start}-{end}"
     dataset, fmt = request.GET.get("dataset"), request.GET.get("format")
+    contacts = can(request.user, store, "customers.contacts")
     if fmt == "xlsx":
-        return _workbook(orders, name)
+        return _workbook(orders, name, contacts=contacts)
     if fmt == "csv" and dataset in sales_export.DATASETS:
-        return _stream_csv(dataset, orders, f"{name}-{dataset}")
+        return _stream_csv(dataset, orders, f"{name}-{dataset}", contacts=contacts)
     totals = orders.aggregate(total=Sum("total"), tax=Sum("tax"), shipping=Sum("shipping_cost"))
     return render(request, "merchant/sales_export.html", _merchant_context(request, store,
         counts=sales_export.counts(orders), totals=totals, start=start, end=end, label=label,
@@ -519,6 +520,14 @@ def _size_runs_csv(runs):
     return response
 
 
+def _hide_phones(customers):
+    """Shorten the phone numbers in ``insights.customers`` data before any screen or file reads them."""
+    from apps.shops.buyer_privacy import mask_phone
+    rows = [*customers["listed"], *(b for s in customers["segments"] for b in s["buyers"])]
+    for buyer in {id(b): b for b in rows}.values():
+        buyer["phone"] = mask_phone(buyer["phone"])
+
+
 def _analysis_csv(page, data):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="analisis-{page}-{data["start"]:%Y%m%d}-{data["end"]:%Y%m%d}.csv"'
@@ -601,6 +610,8 @@ def _analysis_pack(request, store, kind):
 
     today = timezone.localdate()
     data = analysis_export.collect(store, request.GET, today)
+    if not can(request.user, store, "customers.contacts"):
+        _hide_phones(data["customers"])
     o = data["overview"]
     name = f'paket-analisis-{store.slug}-{o["start"]:%Y%m%d}-{o["end"]:%Y%m%d}'
     audit.log(store, request.user, "analysis.pack_exported", store, format=kind,
@@ -668,6 +679,8 @@ def merchant_analysis(request, page):
     if page == "dashboard" and request.GET.get("format") == "csv" and request.GET.get("view") == "ukuran":
         return _size_runs_csv(size_runs.build(store, request.GET, timezone.localdate()))
     data = getattr(insights, service)(store, request.GET, timezone.localdate())
+    if page == "customers" and not can(request.user, store, "customers.contacts"):
+        _hide_phones(data)
     if request.GET.get("format") == "csv":
         return _analysis_csv(page, data)
     if page == "overview" and request.GET.get("format") in ("xlsx", "pdf"):

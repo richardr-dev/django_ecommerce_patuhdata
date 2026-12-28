@@ -15,7 +15,7 @@ from apps.shops import listing
 from apps.shops.audit import log as audit_log
 from apps.shops.audit import trail as audit_trail
 from apps.shops.dates import parse_date
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 
 from . import sales_orders
 from .models import Delivery, DeliveryReturn, Quote, SalesOrder
@@ -310,4 +310,5 @@ def merchant_delivery_print(request, delivery_id):
     _require_roles(request, store, VIEW_ROLES | roles("stock.fulfil"))
     delivery = get_object_or_404(Delivery.objects.select_related("sales_order"), pk=delivery_id, store=store)
     return render(request, "tax/delivery_order_note.html", {"delivery": delivery, "order": delivery.sales_order,
-        "lines": delivery.lines.select_related("product", "order_line"), "store": store, "today": timezone.localdate()})
+        "lines": delivery.lines.select_related("product", "order_line"), "store": store, "today": timezone.localdate(),
+        "may_see_contacts": can(request.user, store, "customers.contacts")})

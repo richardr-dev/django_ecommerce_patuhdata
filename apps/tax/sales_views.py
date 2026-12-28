@@ -260,7 +260,8 @@ def merchant_credit_note_detail(request, note_id):
     return render(request, "merchant/credit_note_detail.html", _merchant_context(request, store,
         note=note, items=note.items.all(), journal=journal, ledger_tie=ledger_tie, can_edit=_can_edit(request, store),
         audit=audit_trail(store, note), returns=returns, promo=any(r.condition == "promo" for r in returns),
-        whatsapp=sharing.whatsapp_link(note.invoice.order.phone or "", _credit_note_text(note, returns))))
+        whatsapp=sharing.whatsapp_link(
+            note.invoice.order.phone if can(request.user, store, "customers.contacts") else "", _credit_note_text(note, returns))))
 
 
 def _credit_note_text(note, returns):
@@ -525,11 +526,13 @@ def merchant_quote_detail(request, quote_id):
     from . import sharing
     from .share_views import _whatsapp_account
     share_url = sharing.quote_public_url(request, quote)
+    contacts = can(request.user, store, "customers.contacts")
     return render(request, "merchant/quote_detail.html", _merchant_context(request, store,
         quote=quote, items=quote.items.select_related("product"), audit=audit_trail(store, quote),
         expired=quotes.is_expired(quote), can_edit=_can_edit(request, store), share_url=share_url,
-        wa_link=sharing.whatsapp_link(quote.phone, sharing.quote_message_text(quote, share_url)),
-        wa_account=_whatsapp_account(store) is not None, buyer_email=quote.customer.email if quote.customer_id else ""))
+        wa_link=sharing.whatsapp_link(quote.phone if contacts else "", sharing.quote_message_text(quote, share_url)),
+        wa_account=_whatsapp_account(store) is not None,
+        buyer_email=quote.customer.email if quote.customer_id and contacts else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -606,6 +609,7 @@ def merchant_delivery_note(request, invoice_id):
     order = invoice.order
     return render(request, "tax/delivery_note.html", {"invoice": invoice, "order": order,
         "items": invoice.items.all(), "store": store, "today": timezone.localdate(),
+        "may_see_contacts": can(request.user, store, "customers.contacts"),
         "address": (order.full_address if order.shipping_address not in {"", "-"} else
             invoice.buyer_address)})
 
@@ -616,7 +620,7 @@ STYLE_ROLES = roles("invoice.style")
 
 @login_required(login_url=LOGIN)
 def merchant_invoice_style(request):
-    """Tampilan invoice: the logo, colour and footer on every document sent to a buyer."""
+    """Tampilan invoice: the address, logo and footer on every document sent to a buyer."""
     from django import forms
     from django.core.files.uploadedfile import UploadedFile
 
@@ -630,7 +634,7 @@ def merchant_invoice_style(request):
     class StyleForm(forms.ModelForm):
         class Meta:
             model = TaxProfile
-            fields = ["address", "invoice_logo", "invoice_show_name", "invoice_accent", "invoice_footer"]
+            fields = ["address", "invoice_logo", "invoice_show_name", "invoice_footer"]
             widgets = {"invoice_footer": forms.Textarea(attrs={"rows": 4, "maxlength": 600}),
                 "address": forms.Textarea(attrs={"rows": 3, "maxlength": 400})}
 

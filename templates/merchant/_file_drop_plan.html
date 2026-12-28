@@ -1,6 +1,20 @@
 {# What one uploaded Seller Center file is and what it will do. Its fields and buttons post the same form (and file) to the ordinary import page. #}
 {% load icons books %}<div id="fd-plan" class="fd-plan" aria-live="polite">
-{% if error %}<div class="notice warn" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>
+{% if error %}<div class="notice warn" role="alert">{% icon "alert" %}<div>{{ error }}{% if problems %}<ul class="fd-problems">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}</div></div>
+{% elif kind == "template" %}
+  <p class="fd-what">{% icon "check-circle" %} <b>Template pesanan marketplace</b> · {{ plan.first|date:"d M Y" }} – {{ plan.last|date:"d M Y" }} · {{ plan.orders }} pesanan, {{ plan.buyers }} dengan data pembeli</p>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Toko</th><th class="num">Penjualan baru</th><th class="num">Nilai</th><th class="num">Sudah ada</th><th class="num">Batal / retur</th></tr></thead><tbody>
+  {% for g in plan.groups %}<tr><td><b>{{ g.name }}</b><small>{{ g.label }}{% if not g.channel %} · toko baru, dibuat otomatis{% endif %}</small></td><td class="num">{{ g.report.counts.new }}</td><td class="num">{{ g.report.value|rp }}</td><td class="num">{{ g.report.counts.update }}</td><td class="num">{{ g.report.counts.cancelled }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if plan.from_sheet %}<div class="notice">{% icon "alert" %}<span><b>{{ plan.from_sheet }} pesanan sudah dicatat dari template penjualan</b> dan tidak akan dimasukkan lagi.</span></div>{% endif %}
+  {% for g in plan.groups %}{% if g.report.unknown %}<div class="notice warn">{% icon "alert" %}<span><b>{{ g.name }}: {{ g.report.unknown|length }} SKU belum ada di katalog</b> ({% for u in g.report.unknown|slice:":8" %}{{ u.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if g.report.unknown|length > 8 %}, …{% endif %}). Perbaiki di file atau tambah produknya dulu. Bila dilanjutkan, penjualannya dicatat tanpa mengurangi stok.</span></div>{% endif %}
+  {% if g.report.has_sizes %}<div class="notice warn">{% icon "alert" %}<span><b>{{ g.name }}: SKU ini punya ukuran</b> ({% for u in g.report.has_sizes|slice:":8" %}{{ u.code }}{% if not forloop.last %}, {% endif %}{% endfor %}). Tulis SKU ukurannya.</span></div>{% endif %}
+  {% if g.report.short %}<div class="notice warn">{% icon "alert" %}<span><b>{{ g.name }}: stok kurang</b> untuk {% for u in g.report.short|slice:":8" %}{{ u.sku }} (perlu {{ u.wanted }}, ada {{ u.available }}){% if not forloop.last %}, {% endif %}{% endfor %}{% if g.report.short|length > 8 %}, …{% endif %}.</span></div>{% endif %}{% endfor %}
+  <div class="fd-go"><button class="btn-primary" formaction="{% url 'merchant-order-template' %}">{% icon "check" %} Masukkan {{ plan.todo }} pesanan</button></div>
+{% elif kind == "sheet" %}
+  <p class="fd-what">{% icon "check-circle" %} <b>Penjualan dari semua saluran</b> · {{ file_name }}</p>
+  <p class="dp-help">File ini berisi penjualan sendiri. Pemeriksaannya di halaman Impor penjualan dari Excel: pilih saluran yang diimpor, cocokkan SKU, lalu buat invoicenya.</p>
+  <div class="fd-go"><button class="btn-primary" name="action" value="upload" formaction="{% url 'merchant-invoice-batch' %}">{% icon "check" %} Lanjut ke pemeriksaan</button></div>
 {% elif kind %}
   {% if kind != "wallet" and plan.channel is None and not checked or kind == "wallet" and not channel %}
     {# which shop? (or none yet) #}

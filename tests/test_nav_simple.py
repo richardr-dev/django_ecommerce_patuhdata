@@ -38,7 +38,9 @@ class SimpleMenuTests(TestCase):
         nav = nav_html(self.client.get(reverse("merchant-dashboard")))
         shown = visible_labels(nav)
         self.assertIn("Invoice penjualan", shown)
-        self.assertIn("Impor pesanan", shown)
+        self.assertIn("Impor &amp; rekonsiliasi", shown)
+        self.assertNotIn("Impor pesanan", shown)                  # a tab of that page, still in the menu search
+        self.assertIn("Impor pesanan", nav)
         self.assertNotIn("Jurnal penyesuaian", shown)
         self.assertIn("Jurnal penyesuaian", nav)                  # still there for the menu search
         self.assertLess(len(shown), 44)   # Riwayat + Posisi stok (12-08), Analisis x3 (12-11), Tutup bulan (12-23)

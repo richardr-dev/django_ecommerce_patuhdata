@@ -41,6 +41,7 @@ EXPECTED = {
     "stock.adjust_void": {"admin", "manager", "finance"},
     "purchase.order": {"admin", "manager", "finance", "ops", "bookkeeper", "ap_staff"},
     "customers.view": {"admin", "manager", "ops", "customer_service", "viewer", "ar_staff"},
+    "customers.contacts": {"admin", "manager", "finance", "bookkeeper", "ar_staff", "ops", "warehouse", "customer_service"}, "privacy.manage": {"admin"},
     "customers.edit": {"admin", "manager", "customer_service"}, "customers.broadcast": {"admin", "manager"},
     "channels.manage": {"admin", "manager", "ops"}, "channels.mapping": {"admin", "manager", "ops"},
     "channels.income": {"admin", "finance", "bookkeeper"}, "reports.view": {"admin", "manager", "finance", "ops", "viewer", "bookkeeper", "ar_staff", "ap_staff", "tax_staff"},

@@ -445,7 +445,7 @@ class SecondPersonTests(Base):
         invoice_rules.void_by_person(invoice, reason="Salah pelanggan", actor=self.owner)
         self.client.force_login(self.owner)
         pdf = self.client.get(reverse("merchant-invoice-pdf", args=[invoice.pk]))
-        text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf.content)).pages)
+        text = " ".join(" ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf.content)).pages).split())
         self.assertIn("DIBATALKAN", text)
         self.assertIn("Salah pelanggan", text)
         self.assertIn("Tidak berlaku sebagai tagihan", text)

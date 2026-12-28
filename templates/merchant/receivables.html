@@ -18,9 +18,9 @@
 {% if customer %}
 {% brand merchant_store as b %}
 <section class="panel" id="surat-tagihan">
-  <div class="flex flex-wrap items-center justify-between gap-4 px-5 pt-5" style="border-bottom:3px solid {{ b.accent }};padding-bottom:14px">
-    <div class="flex items-center gap-3">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:52px;max-width:150px;object-fit:contain">{% endif %}<div>{% if b.show_name or not b.logo_url %}<b class="block text-base" style="color:{{ b.accent }}">{{ b.name }}</b>{% endif %}{% if b.address %}<small class="block whitespace-pre-line text-slate-500">{{ b.address }}</small>{% endif %}</div></div>
-    <div class="text-right"><b class="block text-lg tracking-widest" style="color:{{ b.accent }}">SURAT TAGIHAN</b><small class="text-slate-500">{{ as_of|date:"d F Y" }} · kepada {{ customer.name }}</small></div>
+  <div class="flex flex-wrap items-center justify-between gap-4 px-5 pt-5" style="border-bottom:2px solid #000;padding-bottom:14px">
+    <div class="flex items-center gap-3">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:52px;max-width:150px;object-fit:contain">{% endif %}<div>{% if b.show_name or not b.logo_url %}<b class="block text-base" style="color:#000">{{ b.name }}</b>{% endif %}{% if b.address %}<small class="block whitespace-pre-line text-black">{{ b.address }}</small>{% endif %}</div></div>
+    <div class="text-right"><b class="block text-lg tracking-widest" style="color:#000">SURAT TAGIHAN</b><small class="text-black">{{ as_of|date:"j F Y" }} · kepada {{ customer.name }}</small></div>
   </div>
   <header><div><h2>Tagihan {{ customer.name }}</h2><p>Surat tagihan: invoice yang belum dibayar per {{ as_of|date:"d M Y" }}.</p></div>
     <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak surat tagihan</button><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">← Semua pelanggan</a></div></header>

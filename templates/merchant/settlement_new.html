@@ -2,7 +2,7 @@
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'settlement-list' %}">Settlement mitra</a></span><h1>Buat settlement baru</h1><p>Pesanan mitra dalam periode yang dipilih otomatis ditambahkan ke settlement.</p></div></div>
 <form method="post" data-unsaved class="dp-grid">{% csrf_token %}
   <div class="space-y-5"><section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><h2>Detail settlement</h2></div></header><div class="dp-card-body">
-    <label class="field"><span>Mitra konsinyasi</span><select name="partner_id" required><option value="">Pilih mitra…</option>{% for p in partners %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Mitra</span><select name="partner_id" required><option value="">Pilih mitra…</option>{% for p in partners %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label>
     <div class="field-row"><label class="field"><span>Periode mulai</span><input type="date" name="period_start" value="{{ today }}" required></label><label class="field"><span>Periode selesai</span><input type="date" name="period_end" value="{{ today }}" required></label></div>
     <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="2" placeholder="Catatan untuk mitra…"></textarea></label></div></section>
   {% if unbilled_orders %}<section class="panel"><header><div><h2>Pesanan belum ditagih ({{ unbilled_orders|length }})</h2><p>Yang masuk periode di atas akan ditagihkan.</p></div></header><div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Pembeli</th><th>Channel</th><th>Tanggal</th><th class="num">Total</th></tr></thead><tbody>

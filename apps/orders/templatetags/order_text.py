@@ -12,6 +12,14 @@ def compact_mask(value):
     return re.sub(r"\*{3,}", "•••", str(value or ""))
 
 
+@register.simple_tag(takes_context=True)
+def contact(context, value, kind="phone"):
+    """A buyer's phone, email or address, shortened for a role without ``customers.contacts``. A page that does not
+    say who is looking shows the short form."""
+    from apps.shops.buyer_privacy import MASKS
+    return (value or "") if context.get("may_see_contacts") else MASKS[kind](value)
+
+
 ARCHIVE_SUFFIX = "~dibersihkan"
 
 

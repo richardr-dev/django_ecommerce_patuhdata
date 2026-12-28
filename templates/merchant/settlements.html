@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Settlement mitra{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Mitra konsinyasi</span><h1>Settlement mitra</h1><p>Tagihan penjualan mitra konsinyasi dan lainnya, dari draft sampai lunas.</p></div>
+<div class="pg-head"><div><h1>Settlement mitra</h1><p>Tagihan penjualan semua mitra, dari draft sampai lunas.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'settlement-partners' %}">{% icon "users" %} Kelola mitra</a><a class="btn-primary" href="{% url 'settlement-new' %}">{% icon "plus" %} Buat settlement</a></div></div>
 <div class="tiles"><div class="tile accent"><small>Tagihan belum lunas</small><strong>{{ open_receivable|rp }}</strong><span>sisa yang harus dibayar mitra</span></div>
   <div class="tile"><small>Total ditagih (terbuka)</small><strong>{{ open_total|rp }}</strong><span>settlement yang belum lunas</span></div></div>

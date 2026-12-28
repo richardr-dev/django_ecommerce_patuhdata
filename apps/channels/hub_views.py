@@ -1,4 +1,4 @@
-"""Impor data (every import on one page) and Bulan marketplace (a shop's month as five steps)."""
+"""Impor data (every import on one page) and Impor & rekonsiliasi (a shop's month as five steps)."""
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
@@ -62,4 +62,5 @@ def merchant_marketplace_month(request):
         month=f"{year}-{month:02d}", start=start, end=end,
         latest=None if any(shop["row"]["invoices"] for shop in data["shops"]) else order_recon.latest_month(
             [shop["channel"] for shop in data["shops"]], start), everything=full_books(store),
+        may_orders=can(request.user, store, "channels.manage"), may_sales=can(request.user, store, "sales.edit"),
         can_upload=can(request.user, store, "channels.manage") or can(request.user, store, "channels.income"), **data))

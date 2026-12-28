@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Slip gaji {{ line.employee.name }} · {{ run.period|date:"F Y" }}</title>
 <style>
-  :root{--accent:{{ b.accent|default:"#0b6fb8" }};--ink:#012441;--muted:#5b7186;--line:#d6e6f0}
+  :root{--accent:#000;--ink:#012441;--muted:#5b7186;--line:#d6e6f0}
   *{box-sizing:border-box}body{margin:0;background:#eaf7fe;color:var(--ink);font:14px/1.5 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;font-variant-numeric:tabular-nums}
   .paper{max-width:720px;margin:24px auto;background:#fff;border-radius:24px;padding:32px;box-shadow:0 8px 24px -4px rgba(1,36,65,.06)}
   header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:2px solid var(--accent);padding-bottom:16px}
@@ -12,7 +12,7 @@
   table{width:100%;border-collapse:collapse}td{padding:6px 0;border-bottom:1px solid var(--line)}td.num{text-align:right}
   tr.total td{font-weight:700;border-bottom:none}.net{margin-top:20px;background:#eaf7fe;border-radius:16px;padding:14px 18px;display:flex;justify-content:space-between;font-size:18px;font-weight:700}
   .net span:last-child{color:var(--accent)}footer{margin-top:20px;font-size:12px;color:var(--muted)}
-  .print{display:block;margin:0 auto 24px;border:0;border-radius:999px;background:var(--accent);color:#fff;padding:10px 22px;font:inherit;font-weight:600;cursor:pointer}
+  .print{display:block;margin:0 auto 24px;border:0;border-radius:999px;background:#0b6fb8;color:#fff;padding:10px 22px;font:inherit;font-weight:600;cursor:pointer}
   @media print{body{background:#fff}.paper{box-shadow:none;margin:0;max-width:none}.print{display:none}}
   @media (max-width:640px){.paper{margin:0;border-radius:0;padding:20px 16px}.who{grid-template-columns:1fr}}
 </style></head>

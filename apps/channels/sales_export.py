@@ -181,8 +181,20 @@ def payment_rows(orders):
 ROWS = {"lines": goods_and_services, "orders": orders_rows, "payments": payment_rows}
 
 
-def rows(dataset, orders):
-    return ROWS[dataset](orders)
+def rows(dataset, orders, *, contacts=True):
+    """The dataset's rows; without ``contacts`` the phone number and address are shortened."""
+    if contacts:
+        return ROWS[dataset](orders)
+    from apps.shops.buyer_privacy import mask_address, mask_phone
+    masks = {"No. HP": mask_phone, "Alamat": mask_address}
+    hide = [(i, masks[name]) for i, name in enumerate(DATASETS[dataset][1]) if name in masks]
+    return (_hidden(row, hide) for row in ROWS[dataset](orders))
+
+
+def _hidden(row, hide):
+    for index, mask in hide:
+        row[index] = mask(row[index])
+    return row
 
 
 def counts(orders):

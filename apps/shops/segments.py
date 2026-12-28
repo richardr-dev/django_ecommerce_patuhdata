@@ -180,7 +180,7 @@ def by_location(word):
         | Q(channel_buyer__province__icontains=word) | Q(Exists(near)))
 
 
-def places(store, customers):
+def places(store, customers, *, contacts=True):
     """For a page of customers: where they are and where they bought, keyed by customer id.
     ``where`` is the readable place; ``city`` and ``province`` are kept apart for exports."""
     from apps.orders.models import Order
@@ -204,7 +204,7 @@ def places(store, customers):
     for customer in customers:
         city, province = found.get(customer.pk, ("", ""))
         where = ", ".join(x for x in (city, province) if x)
-        if not where and customer.address.strip():
+        if not where and contacts and customer.address.strip():   # the street only for who may see it
             where = customer.address.strip().replace("\n", " ")[:60]
         if customer.channel_buyer_id and customer.channel_buyer.platform not in channels[customer.pk]:
             channels[customer.pk].append(customer.channel_buyer.platform)

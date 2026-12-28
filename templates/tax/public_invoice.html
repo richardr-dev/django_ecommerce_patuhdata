@@ -1,77 +1,29 @@
-{% load icons books branding %}<!doctype html>
+{% load books branding %}{% brand invoice.store invoice as b %}<!doctype html>
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-{% brand invoice.store invoice as b %}<title>Invoice {{ invoice.number }} · {{ invoice.seller_name }}</title>
+<title>Invoice {{ invoice.number }} · {{ invoice.seller_name }}</title>
 <style>
-  :root { --accent:{{ b.accent }}; --blue:{{ b.accent }}; --ink:#0f1f38; --muted:#6a7a92; --line:#e3e9f3; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:#f5f8fd; color:var(--ink); font:14px/1.55 Inter,system-ui,sans-serif; }
-  .wrap { max-width:760px; margin:0 auto; padding:20px 16px 48px; }
-  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
-  .btn { display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 18px; border:0; border-radius:99px; cursor:pointer;
-    background:var(--accent,#0b6fb8); color:#fff; font:650 13px Inter,system-ui,sans-serif; text-decoration:none; }
-  .card { background:#fff; border-radius:24px; box-shadow:0 10px 30px -18px rgba(26,102,217,.35),0 0 0 1px rgba(15,23,42,.05); overflow:hidden; }
-  .head { background:var(--accent); color:#fff; padding:24px 28px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; }
-  .head h1 { margin:0; font-size:22px; letter-spacing:.06em; } .head p { margin:2px 0 0; opacity:.85; font-size:13px; white-space:pre-line; }
-  .meta { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); margin:20px 28px 0; border-radius:14px; overflow:hidden; }
-  .meta div { background:#f9fbfe; padding:10px 14px; } .meta dt { color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
-  .meta dd { margin:3px 0 0; font-weight:650; }
-  .pad { padding:20px 28px; } h2 { margin:0 0 6px; color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
-  table { width:100%; border-collapse:collapse; } th { background:#eef4fe; color:var(--accent,#1a66d9); font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:9px 10px; text-align:left; }
-  td { padding:11px 10px; border-bottom:1px solid #eef2f8; vertical-align:top; } .n { text-align:right; white-space:nowrap; } small { display:block; color:var(--muted); font-size:12px; }
-  .tot { margin-left:auto; width:min(100%,320px); } .tot div { display:flex; justify-content:space-between; padding:4px 0; color:var(--muted); }
-  .tot .grand { border-top:1px solid var(--line); margin-top:6px; padding-top:10px; color:var(--ink); font-weight:750; font-size:16px; }
-  .tot .due { color:var(--accent); }
-  .tot .due.ok { color:#095f9e; }
-  .due { margin-top:10px; padding:12px 18px; border-radius:99px; background:#eef4fe; color:var(--blue); font-weight:750; }
-  .due.ok { background:#eaf7fe; color:#095f9e; }
-  .bank { display:flex; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:14px; background:#f4f8ff; margin-top:8px; }
-  .bank b { font-size:15px; letter-spacing:.02em; } .copy { border:0; background:#fff; border-radius:99px; padding:6px 12px; font:600 12px Inter,system-ui,sans-serif; color:var(--blue); box-shadow:inset 0 0 0 1px #bcd3fb; cursor:pointer; }
-  .note { color:var(--muted); font-size:13px; white-space:pre-line; } .stamp-ink { display:block; height:62px; overflow:visible; color:var(--accent); } .stamp-ink text { font:800 21px Inter,system-ui,sans-serif; } .stamp-ink.is-void,.stamp-ink.is-returned,.stamp-ink.is-swapped { color:#5b7186; }
-  @media (max-width:600px){ .meta{grid-template-columns:1fr 1fr;margin:16px;} .pad,.head{padding:18px;} .head{padding:20px;} }
-  @media print { body{background:#fff;} .top .btn,.copy{display:none;} .card{box-shadow:none;} }
+{% include "tax/_paper_css.html" %}
+{% include "tax/_paper_screen_css.html" %}
 </style>
 </head>
 <body><div class="wrap">
-  <div class="top"><b>{{ b.name }}</b><button class="btn" onclick="window.print()">Cetak / simpan PDF</button></div>
-  <article class="card">
-    <div class="head" style="background:{{ b.accent }}"><div style="display:flex;align-items:center;gap:14px">{% if b.logo_url %}<span style="background:#fff;border-radius:14px;padding:6px 8px;display:grid;place-items:center"><img src="{{ b.logo_url }}" alt="" style="max-height:48px;max-width:120px;object-fit:contain"></span>{% endif %}<div><h1>{% if invoice.seller_is_pkp and invoice.tax %}INVOICE PAJAK{% else %}INVOICE{% endif %}</h1><p>{{ invoice.number }}</p></div></div>
-      <div style="text-align:right">{% if b.show_name or not b.logo_url %}<b>{{ invoice.seller_name }}</b>{% endif %}<p>{{ invoice.seller_address_shown }}{% if invoice.seller_npwp %}
-NPWP {{ invoice.seller_npwp }}{% endif %}</p></div></div>
-    <dl class="meta"><div><dt>Tanggal</dt><dd>{{ invoice.issued_on|date:"d M Y" }}</dd></div><div><dt>Jatuh tempo</dt><dd>{{ invoice.due_date|date:"d M Y"|default:"Saat diterima" }}</dd></div>{% if invoice.early_pay_label %}<div><dt>Syarat pembayaran</dt><dd>{{ invoice.early_pay_label }} (diskon {{ invoice.early_pay_percent_shown }}% jika lunas s.d. {{ invoice.early_pay_until|date:"d M Y" }})</dd></div>{% endif %}{% if invoice.order_number %}<div><dt>No. pesanan</dt><dd>{{ invoice.order_number }}</dd></div>{% endif %}<div><dt>Status</dt><dd>{% if settled %}Lunas{% elif invoice.status == 'void' %}Dibatalkan{% else %}Belum lunas{% endif %}</dd></div>{% if invoice.order.courier_code or invoice.order.tracking_number %}<div style="grid-column:1/-1"><dt>Pengiriman</dt><dd>{{ invoice.order.courier_code|upper }}{% if invoice.order.tracking_number %} · Resi {{ invoice.order.tracking_number }}{% endif %}</dd></div>{% endif %}</dl>
-    <div class="pad"><h2>Ditagihkan kepada</h2><b>{{ invoice.buyer_name }}</b>{% if invoice.buyer_address_shown %}<small>{{ invoice.buyer_address_shown }}</small>{% endif %}{% if invoice.buyer_npwp %}<small>NPWP {{ invoice.buyer_npwp }}</small>{% endif %}</div>
-    <div style="overflow-x:auto"><table><thead><tr><th>Barang / jasa</th><th class="n">Qty</th><th class="n">Harga</th>{% if invoice.has_line_discount %}<th class="n">Diskon</th>{% endif %}<th class="n">Jumlah</th></tr></thead><tbody>
-      {% for item in items %}<tr><td><b>{{ item.description }}</b>{% if item.sku %}<small>{{ item.sku }}</small>{% endif %}{% if item.lot_label %}<small>{{ item.lot_label }}</small>{% endif %}{% if item.note %}<small>{{ item.note }}</small>{% endif %}</td><td class="n">{{ item.quantity|floatformat:"-2" }}{% if item.unit %} {{ item.unit }}{% endif %}</td><td class="n">{{ item.unit_price|rp }}{% if invoice.currency and item.foreign_unit_price != None %}<br><small class="muted">{{ invoice.currency }} {{ item.foreign_unit_price|floatformat:2 }}</small>{% endif %}</td>{% if invoice.has_line_discount %}<td class="n">{% if item.discount %}−{{ item.discount|rp }}{% else %}—{% endif %}</td>{% endif %}<td class="n"><b>{{ item.line_total|rp }}</b></td></tr>{% for x in item.exchanges.all %}<tr><td colspan="{% if invoice.has_line_discount %}5{% else %}4{% endif %}" style="padding-top:0;border-top:0;font-size:12px;color:var(--muted)">↳ Ditukar {{ x.quantity|floatformat:"-2" }} dengan {{ x.replacement_sku }} · {{ x.replacement_invoice.number }}</td></tr>{% endfor %}{% endfor %}
-    </tbody></table></div>
-    <div class="pad"><div class="tot">
-      <div><span>Subtotal</span><span>{{ invoice.subtotal|rp }}</span></div>
-      {% if invoice.discount %}<div><span>Diskon</span><span>−{{ invoice.discount|rp }}</span></div>{% endif %}
-      {% if invoice.tax %}<div><span>PPN {{ invoice.tax_rate|floatformat:"-2" }}%</span><span>{{ invoice.tax|rp }}</span></div>{% endif %}{% if invoice.is_export %}<div><span>PPN 0% (ekspor)</span><span>{{ 0|rp }}</span></div>{% endif %}
-      {% if invoice.shipping %}<div><span>Ongkos kirim</span><span>{{ invoice.shipping|rp }}</span></div>{% endif %}
-      <div class="grand"><span>Total</span><span>{{ invoice.total|rp }}</span></div>{% if invoice.currency %}<div class="grand"><span>Total ({{ invoice.currency }})</span><span>{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }}</span></div><div><span>Kurs</span><span>1 {{ invoice.currency }} = {{ invoice.fx_rate|floatformat:"-2" }}</span></div>{% endif %}
-      {% if paid %}<div><span>Sudah dibayar</span><span>−{{ paid|rp }}</span></div>{% endif %}
-      {% if credited %}<div><span>Nota kredit</span><span>−{{ credited|rp }}</span></div>{% endif %}
-      {% if invoice.status != 'void' %}<div class="due{% if settled %} ok{% endif %}" style="display:flex;justify-content:space-between"><span>{% if settled %}Lunas{% else %}Sisa tagihan{% endif %}</span><span>{{ due|rp }}</span></div>{% endif %}
-    </div></div>
-    {% if online.state == "paid" or settled and request.GET.bayar == "1" %}<div class="pad" style="padding-top:0"><p class="note" style="margin:0;padding:10px 14px;border-radius:12px;background:#eaf7fe;color:#095f9e;font-weight:600">Terima kasih, pembayaran online Anda sudah diterima.</p></div>
-    {% elif online.state == "pending" %}<div class="pad" style="padding-top:0"><p class="note" style="margin:0;padding:10px 14px;border-radius:12px;background:#eef4fe;color:#0b6fb8;font-weight:600">Pembayaran Anda sedang dikonfirmasi. Muat ulang halaman ini beberapa saat lagi.</p></div>{% endif %}
-    {% if online.offered and online_amount and not settled and invoice.status != 'void' %}
-    <div class="pad" style="padding-top:0"><h2>Bayar online</h2>{% if online.error %}<p class="note" style="margin:0 0 8px;color:#c92a2a">Halaman pembayaran belum bisa dibuka. Coba lagi sebentar lagi, atau bayar dengan transfer.</p>{% endif %}
-      <form method="post" action="{{ request.path }}bayar/"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
-        <button style="width:100%;height:46px;border:0;border-radius:99px;background:var(--accent,#0b6fb8);color:#fff;font:700 15px Inter,system-ui,sans-serif;cursor:pointer">Bayar {{ online_amount|rp }} sekarang</button></form>
-      <p class="note" style="margin:6px 0 0">QRIS, virtual account, atau e-wallet. Invoice otomatis tercatat lunas setelah pembayaran berhasil.</p></div>{% endif %}
-    {% if not settled and invoice.status != 'void' and banks %}
-    <div class="pad" style="padding-top:0"><h2>{% if online.offered and online_amount %}Atau transfer bank{% else %}Cara membayar{% endif %}</h2><p class="note" style="margin:0 0 4px">Transfer ke salah satu rekening berikut, lalu kirim bukti transfer ke penjual dengan menyebut nomor invoice.</p>
-      {% for b in banks %}<div class="bank"><div>{{ b.bank_name|default:b.name }}<br><b>{{ b.account_number }}</b><small>a.n. {{ b.name }}</small></div><button type="button" class="copy" data-copy="{{ b.account_number }}">Salin</button></div>{% endfor %}</div>{% endif %}
-    {% if not settled and invoice.status != 'void' %}<div class="pad" style="padding-top:0">{% if request.GET.ok == 'transfer' or invoice.transfer_claimed_at %}<p class="note" style="margin:0;padding:10px 14px;border-radius:12px;background:#eaf7fe;color:#095f9e;font-weight:600">Terima kasih, konfirmasi transfer Anda sudah diterima. Penjual akan mengecek dan menandai invoice ini lunas.</p>{% else %}<h2>Sudah transfer?</h2>
-      <form method="post" action="{{ request.path }}konfirmasi/" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
-        <input name="bank" maxlength="80" placeholder="Dari bank" style="padding:9px 12px;border:1px solid #d6e6f0;border-radius:10px;font:inherit"><input name="date" type="date" style="padding:9px 12px;border:1px solid #d6e6f0;border-radius:10px;font:inherit"><input name="amount" inputmode="numeric" maxlength="30" placeholder="Jumlah" style="padding:9px 12px;border:1px solid #d6e6f0;border-radius:10px;font:inherit">
-        <button class="btn" style="grid-column:1/-1;height:40px;border:0;border-radius:99px;background:var(--accent,#0b6fb8);color:#fff;font:700 14px Inter,system-ui,sans-serif;cursor:pointer">Saya sudah transfer</button></form>{% endif %}</div>{% endif %}
-    {% if b.footer %}<div class="pad" style="padding-top:0"><h2>Info pembayaran &amp; syarat</h2><p class="note" style="margin:0">{{ b.footer }}</p></div>{% endif %}
-    {% if invoice.notes %}<div class="pad" style="padding-top:0"><h2>Catatan</h2><p class="note" style="margin:0">{{ invoice.notes }}</p></div>{% endif %}
-    {% if invoice.status == 'void' %}<div class="pad" style="padding-top:0">{% stamp "void" %}</div>{% elif invoice.exchange_state == "Ditukar" %}<div class="pad" style="padding-top:0">{% stamp "swapped" %}</div>{% elif invoice.fully_returned %}<div class="pad" style="padding-top:0">{% stamp "returned" %}</div>{% elif settled %}<div class="pad" style="padding-top:0">{% stamp "paid" %}</div>{% endif %}
-  </article>
+  <div class="bar no-print"><b>{{ b.name }}</b><button type="button" class="btn" onclick="window.print()">Cetak / simpan PDF</button></div>
+  {% if online.state == "paid" or settled and request.GET.bayar == "1" %}<div class="box no-print" style="margin:0 0 14px"><p><b>Terima kasih, pembayaran online Anda sudah diterima.</b></p></div>
+  {% elif online.state == "pending" %}<div class="box no-print" style="margin:0 0 14px"><p><b>Pembayaran Anda sedang dikonfirmasi.</b> Muat ulang halaman ini beberapa saat lagi.</p></div>{% endif %}
+  <main class="a4"><article class="ip">{% with logo=b.logo_url %}{% include "tax/_invoice_paper.html" %}{% endwith %}</article></main>
+  {% if not settled and invoice.status != 'void' %}<aside class="side">
+  {% if online.offered and online_amount %}<section class="box no-print"><h2>Bayar online</h2>{% if online.error %}<p><b>Halaman pembayaran belum bisa dibuka.</b> Coba lagi sebentar lagi, atau bayar dengan transfer.</p>{% endif %}
+    <p>QRIS, virtual account, atau e-wallet. Invoice otomatis tercatat lunas setelah pembayaran berhasil.</p>
+    <form method="post" action="{{ request.path }}bayar/"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}"><button class="btn" style="width:100%">Bayar {{ online_amount|rp }} sekarang</button></form></section>{% endif %}
+  {% if banks %}<section class="box"><h2>{% if online.offered and online_amount %}Atau transfer bank{% else %}Cara membayar{% endif %}</h2><p>Transfer ke salah satu rekening berikut, lalu kirim bukti transfer ke penjual dengan menyebut nomor invoice.</p>
+    {% for bank in banks %}<div class="bank"><div>{{ bank.bank_name|default:bank.name }}<b>{{ bank.account_number }}</b>{% if bank.holder %}a.n. {{ bank.holder }}{% endif %}</div><button type="button" class="btn line no-print" data-copy="{{ bank.account_number }}">Salin nomor</button></div>{% endfor %}</section>{% endif %}
+  <section class="box no-print">{% if request.GET.ok == 'transfer' or invoice.transfer_claimed_at %}<p><b>Terima kasih, konfirmasi transfer Anda sudah diterima.</b> Penjual akan mengecek dan menandai invoice ini lunas.</p>{% else %}<h2>Sudah transfer?</h2>
+    <form method="post" action="{{ request.path }}konfirmasi/" class="fields"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+      <label>Dari bank<input name="bank" maxlength="80"></label><label>Tanggal transfer<input name="date" type="date"></label><label>Jumlah<input name="amount" inputmode="numeric" maxlength="30"></label>
+      <button class="btn">Saya sudah transfer</button></form>{% endif %}</section>
+  </aside>{% endif %}
 </div>
-<script>document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);b.textContent="Tersalin ✓";});});</script>
+<script>document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);b.textContent="Tersalin";});});</script>
 </body></html>

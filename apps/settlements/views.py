@@ -44,6 +44,12 @@ def _term_days(raw):
     digits = "".join(ch for ch in str(raw or "") if ch.isdigit())[:4]
     return int(digits) if digits else 30
 
+
+def _kind(raw):
+    """Jenis mitra from a form: a known kind, or empty ("belum ditentukan")."""
+    return raw if raw in dict(ConsignmentPartner.KINDS) else ""
+
+
 @login_required(login_url="/login/")
 def settlement_partners(request):
     store = _staff_store(request)
@@ -55,18 +61,32 @@ def settlement_partners(request):
         if not name:
             messages.error(request, "Nama mitra wajib diisi.")
         else:
-            ConsignmentPartner.objects.get_or_create(
+            _, created = ConsignmentPartner.objects.get_or_create(
                 store=store, name=name,
                 defaults={
+                    "kind": _kind(request.POST.get("kind")),
                     "contact_name": request.POST.get("contact_name", ""),
                     "contact_phone": request.POST.get("contact_phone", ""),
                     "payment_term_days": _term_days(request.POST.get("payment_term_days")),
                 },
             )
-            messages.success(request, f"Mitra '{name}' ditambahkan.")
+            if created:
+                messages.success(request, f"Mitra '{name}' ditambahkan.")
+            else:
+                messages.error(request, f"Mitra '{name}' sudah ada, datanya tidak diubah.")
             return redirect("settlement-partners")
 
-    partners = ConsignmentPartner.objects.filter(store=store).annotate(
+    everyone = ConsignmentPartner.objects.filter(store=store)
+    counts = dict(everyone.order_by().values_list("kind").annotate(n=models.Count("id")))
+    chosen = request.GET.get("jenis", "")
+    # "belum" lists the ones nobody has described yet; an unknown value shows everyone.
+    wanted = {"belum": ""}.get(chosen, chosen)
+    shown = everyone.filter(kind=wanted) if chosen == "belum" or _kind(chosen) else everyone
+    kind_tabs = [("", "Semua", sum(counts.values()))] + [
+        (key, label, counts[key]) for key, label in ConsignmentPartner.KINDS if counts.get(key)]
+    if counts.get(""):
+        kind_tabs.append(("belum", "Belum ditentukan", counts[""]))
+    partners = shown.annotate(
         total_settlements=models.Count("settlements"),
         open_total_due=models.Sum(
             "settlements__total_due",
@@ -82,7 +102,8 @@ def settlement_partners(request):
         ),
     )
     return render(request, "merchant/settlement_partners.html", _merchant_context(
-        request, store, partners=partners,
+        request, store, partners=partners, kinds=ConsignmentPartner.KINDS, kind_tabs=kind_tabs, chosen=chosen,
+        may_add=merchant_role_from_request(request, store) in SETTLEMENT_ROLES,
     ))
 
 
@@ -297,7 +318,10 @@ def settlement_partner_detail(request, pk):
             partner.contact_name = request.POST.get("contact_name", partner.contact_name).strip()
             partner.contact_phone = request.POST.get("contact_phone", partner.contact_phone).strip()
             partner.contact_email = request.POST.get("contact_email", partner.contact_email).strip()
-            partner.payment_term_days = int(request.POST.get("payment_term_days") or partner.payment_term_days)
+            if request.POST.get("payment_term_days"):
+                partner.payment_term_days = _term_days(request.POST["payment_term_days"])
+            if "kind" in request.POST:
+                partner.kind = _kind(request.POST["kind"])
             partner.notes = request.POST.get("notes", partner.notes).strip()
             partner.is_active = request.POST.get("is_active") == "1"
             partner.save()
@@ -330,7 +354,8 @@ def settlement_partner_detail(request, pk):
         total_invoiced=total_invoiced,
         total_paid=total_paid,
         balance_due=total_invoiced - total_paid,
-        status_choices=Settlement.STATUS_CHOICES,
+        status_choices=Settlement.STATUS_CHOICES, kinds=ConsignmentPartner.KINDS,
+        on_consignment=partner.kind == ConsignmentPartner.KIND_CONSIGNMENT,
     ))
 
 
@@ -558,7 +583,7 @@ def partner_stock(request):
     recent = ConsignmentMovement.objects.filter(store=store).select_related(
         "stock__partner", "stock__product", "stock__variant")[:30]
     return render(request, "merchant/partner_stock.html", _merchant_context(request, store,
-        rows=rows, recent=recent, partners=partners, today=date.today().isoformat(),
+        rows=rows, recent=recent, partners=partners, chosen=request.GET.get("mitra", ""), today=date.today().isoformat(),
         total_value=sum((row["value"] for row in rows), Decimal(0)),
         can_edit=_can_edit(request, store)))
 
@@ -589,7 +614,7 @@ def partner_statement(request, pk):
     banks = BankAccount.objects.filter(store=store, is_active=True).exclude(account_number="").order_by("created_at")
     party = {"name": partner.name, "phone": partner.contact_phone,
         "address": partner.contact_name and f"u.p. {partner.contact_name}" or ""}
-    return render(request, "tax/customer_statement.html", {"store": store, "customer": party,
+    return render(request, "tax/customer_statement.html", {"may_see_contacts": True, "store": store, "customer": party,
         "s": partner_account.statement(store, partner, start, end), "banks": banks, "today": today,
         "doc_title": "LAPORAN REKENING MITRA"})
 

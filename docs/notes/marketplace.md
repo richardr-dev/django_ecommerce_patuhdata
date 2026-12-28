@@ -2,6 +2,15 @@
 
 Detailed notes: order and income files, reconciliation, settlements, fees, flash sales, API connectors, mitra prices. The short rules are in `CLAUDE.md`. When a feature here changes, change its note.
 
+- **One place for import and reconciliation** (2026-12-28, `merchant-marketplace-month`, menu "Impor & rekonsiliasi"): three ways in,
+  a Seller Center file, our order template, or the sales sheet, all through the one file box (`channels/file_drop.py`). Impor
+  pesanan, Penghasilan & biaya and both reconciliations are tabs of it (`templatetags/marketplace_tabs.py`, `Link.inside` in
+  `merchant_nav.py`: hidden in the sidebar, still found by search and still a link for access rules).
+- **Order template** (`channels/order_template.py`, reader `parsers/order_template.py`): one row per item, for Shopee, TikTok
+  Shop / Tokopedia and Lazada orders typed by hand, with buyer name, HP and address. Any wrong row refuses the file and every
+  wrong row is named. Orders go through the ordinary `import_orders`, so an order number already booked is not booked twice.
+  The buyer becomes a customer (`services._typed_customer`: matched by HP, else name and address; only empty boxes are filled; no
+  name and no HP = no customer). It carries no fees: those still need the income report. Tests: `tests/test_order_template.py`.
 - **Rekonsiliasi penjualan** (2026-12-19, user: "how do I reconcile … marketplace … mitra … manual sales. The mitra
   have special price", then "add this to the financial and also the sales dashboard"; `channels/sales_recon.py`,
   `report_views.merchant_sales_recon`, `/books/sales/rekonsiliasi/` `merchant-sales-recon` (`?bulan=YYYY-MM`, CSV),
@@ -203,7 +212,7 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   order's own day, never today's; None = nobody said, never guess. Names are typed (compare with `casefold`). `tax_id_of` =
   the shop's own NPWP/NIK else the company's; shown and logged masked. Books nothing; the fee rulebook (M4) will read it.
 - **One upload box for Seller Center files** (2026-12-25, user: "make sure this is simple for umkm can use"; `channels/file_drop.py`,
-  `file_drop_views.py`, `merchant-file-drop` `/books/marketplace/bulan/file/`, `_file_drop_plan.html`, on top of Bulan marketplace;
+  `file_drop_views.py`, `merchant-file-drop` `/books/marketplace/bulan/file/`, `_file_drop_plan.html`, on top of Impor & rekonsiliasi (then called Bulan marketplace);
   tests `tests/test_file_drop.py`). `recognise` reads the first 15 rows of each sheet: orders (Shopee, Tokopedia/TikTok, Lazada),
   income report or balance history; a person's own sales sheet (SKU titles) is sent to Impor penjualan dari Excel. The shop is
   found by the order numbers in the file (`owner_of`), asked only when several fit; the first order file makes the shop. The
@@ -324,14 +333,14 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   books; a switch shows them. New lists of "orders to fulfil" must use `website_orders(store)`.
   `manage.py clean_orders` reports empty import batches, duplicate imports and look-alike orders
   (`--apply` removes only the empty batches, never orders).
-- **Impor data and Bulan marketplace** (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
+- **Impor data and Impor & rekonsiliasi** (called Bulan marketplace until 2026-12-28) (2026-11-26; `channels/import_hub.py`, `channels/marketplace_month.py`,
   `channels/hub_views.py`, pages `/books/impor/` and `/books/marketplace/bulan/`; tests `tests/test_marketplace_month.py`).
   Each card has its own line icon (`import_hub.ICONS`, drawn for Patuhdata, 24 × 24 stroke) and source badges
   (`SOURCES`, `source_badges`): a badge shows the official logo only when the file is put in
   `static/img/marketplaces/<name>.svg|png|webp` (e.g. shopee.svg, tiktok-shop.svg; see the README there), else the name.
   Impor data lists every import as a card (what it does, files accepted incl. Accurate, template, last run from
   `AuditLog` / `ImportBatch.imported_at`), only those the person may use and the plan opens; a new import gets a card in
-  `import_hub.CARDS`. Bulan marketplace shows per active shop five steps (pesanan, invoice, penghasilan, cek selisih,
+  `import_hub.CARDS`. Impor & rekonsiliasi shows per active shop five steps (pesanan, invoice, penghasilan, cek selisih,
   tutup bulan) with ok/warn/todo and the button that fixes each, figures from `marketplace_tax.build`. Reads only.
   **Shopee API connector** (`channels/shopee_api.py`, built 2026-12-02, tests `tests/test_shopee_api.py`; **not yet run
   against Shopee**: needs the platform's partner app keys, sandbox first). **Partner keys live on the dashboard**
@@ -380,6 +389,13 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   stock: `products/{id}/inventory/update`; "Ambil produk TikTok Shop" (`match_items`). `adapter_for` gives
   `TikTokAdapter` to tiktok_shop and tokopedia shops; the channel page's API card and actions (`api_*`, old `shopee_*`
   still accepted) serve both through `connectors.for_channel`.
+- **Mitra is any partner** (2026-12-28, user: "the mitra is anything for partner, mitra consignment and many others").
+  One table, `settlements.ConsignmentPartner` (old name, not renamed), menu group "Mitra". `kind`: reseller, consignment, dropship,
+  distributor, other, or empty = "Belum ditentukan" (every older mitra; never guessed). `kind` describes only: it never changes a
+  price, a posting or what is allowed (a Konsinyasi mitra gets the "Titip barang" button; Stok di mitra still lists everyone).
+  What hangs from the row: `Order.consignment_partner` (invoices through their order), `PartnerProductPrice`, `ConsignmentStock`
+  (1450), `Settlement`. Not linked to `shops.Customer`; `shops.ResellerPartner` is something else (it sells this software).
+  A commission partner is not built. Tests: `tests/test_mitra_kind.py`.
 - **A reseller is a mitra** (a `ConsignmentPartner`, added by the person in Mitra; no partner is built in), not a sales channel. Its prices live in
   `PartnerProductPrice` ("Harga mitra" on a product) and are read through
   `settlements/pricing.py:partner_price` (own list, then the general `ab_shop_price` field, shown as "Harga mitra", then retail);
@@ -456,7 +472,7 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
 
 - Income upload: orders of the report that were never imported are one message (`income_views._missing`, `summary["missing"]`)
   with the shops that do have them; the only shop is preselected, `?toko=` chooses one.
-- An empty month on Bulan marketplace, Rekonsiliasi per pesanan and Hasil pemeriksaan offers the last month with orders
+- An empty month on Impor & rekonsiliasi, Rekonsiliasi per pesanan and Hasil pemeriksaan offers the last month with orders
   (`order_recon.latest_month`).
 - Toko marketplace lists the shops first. Shopee, TikTok Shop, Tokopedia and Lazada files are uploaded as downloaded; the CSV
   template is only for other channels.

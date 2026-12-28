@@ -57,6 +57,9 @@ class ProformaAndQuoteLinkTests(Base):
         buyer = Client()
         page = buyer.get(url)
         self.assertContains(page, "Setujui penawaran")
+        for copy in (page, self.client.get(reverse("merchant-quote-detail", args=[quote.id]))):
+            self.assertContains(copy, "Disetujui oleh,")        # both sides can sign a printed quote
+            self.assertContains(copy, "Hormat kami,")
         quote.refresh_from_db()
         self.assertIsNotNone(quote.viewed_at)
         reply = buyer.post(url + "respond/", {"action": "accept", "note": "Kirim minggu depan"})

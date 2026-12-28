@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 
-from apps.shops import currency
+from apps.shops import currency, terbilang
 
 register = template.Library()
 
@@ -31,6 +31,12 @@ def rp(value, blank_zero=""):
     if not number and blank_zero:
         return "–"
     return currency.current().format(number)
+
+
+@register.filter(name="terbilang")
+def in_words(value):
+    """The amount in words under an invoice total; empty when the books are not in rupiah."""
+    return terbilang.rupiah(value) if currency.current().code == "IDR" else ""
 
 
 @register.filter

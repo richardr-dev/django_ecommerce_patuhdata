@@ -1,0 +1,20 @@
+{% comment %}The page around the sheet for a buyer: large type and plain square buttons.{% endcomment %}
+{% include "tax/_sheet_css.html" %}
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceff2; color: #000; font: 16px/1.5 Arial, 'Helvetica Neue', Helvetica, sans-serif; }
+  .wrap { max-width: 932px; margin: 0 auto; padding: 20px 16px 48px; } .a4 { max-width: 900px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 6px; background: #0b6fb8; color: #fff; font: 700 16px Arial, Helvetica, sans-serif; text-decoration: none; cursor: pointer; }
+  .btn.line { min-height: 44px; background: #fff; color: #000; border: 1px solid #000; }
+  .box { margin-top: 14px; padding: 22px 26px; border: 1px solid #b9c2ca; background: #fff; } .box h2 { margin: 0 0 6px; font-size: 19px; } .box p { margin: 0 0 12px; } .box p:last-child { margin: 0; }
+  .bank { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #000; } .bank b { display: block; font-size: 20px; letter-spacing: .02em; }
+  label { display: grid; gap: 4px; font-weight: 700; } input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid #000; border-radius: 6px; background: #fff; color: #000; font: 16px Arial, Helvetica, sans-serif; }
+  .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .fields .btn { grid-column: 1 / -1; }
+  :is(.btn, input):focus-visible { outline: 3px solid #0b6fb8; outline-offset: 2px; }
+  /* What still has to be paid or answered sits beside the sheet when there is room. */
+  @media screen and (min-width: 1200px) {
+    .wrap:has(> .side) { max-width: 1282px; display: grid; grid-template-columns: minmax(0, 900px) minmax(300px, 1fr); gap: 0 20px; align-items: start; } .wrap > .bar, .wrap > .box, .wrap > .state { grid-column: 1 / -1; }
+    .side .box:first-child { margin-top: 0; } .side .box { padding: 22px; } .side .fields { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) { .wrap { padding: 12px 8px 32px; } .bar > .btn { width: 100%; } .box { padding: 18px 16px; } .fields { grid-template-columns: 1fr; } }
+  @media print { body { background: #fff; } .wrap { max-width: none; padding: 0; } .no-print, .side { display: none !important; } }

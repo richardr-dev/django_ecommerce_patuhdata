@@ -50,6 +50,9 @@ class Command(BaseCommand):
         self.stdout.write(f"{overdue} invoice lewat jatuh tempo.")
         reminded = reminders.run_all(today)
         self.stdout.write(f"{reminded} pengingat pembayaran otomatis dikirim.")
+        from apps.shops import buyer_privacy
+        cleared = buyer_privacy.run_all(today)
+        self.stdout.write(f"Kontak pembeli dihapus dari {cleared} pesanan lama.")
         from django.conf import settings
 
         from apps.channels import digest

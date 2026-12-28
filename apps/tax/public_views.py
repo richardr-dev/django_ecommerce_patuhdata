@@ -4,7 +4,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.accounting.models import BankAccount
-from apps.tax.models import CreditNote, Invoice, InvoicePayment
+from apps.tax.models import Invoice
 
 from . import online_pay, sharing
 
@@ -29,15 +29,10 @@ def public_invoice(request, token):
     # The seller opening their own link while logged in does not count as the buyer viewing it.
     if not request.user.is_authenticated:
         sharing.record_view(invoice)
-    paid = sum(p.amount for p in InvoicePayment.objects.filter(invoice=invoice))
-    credited = sum(n.applied for n in CreditNote.objects.filter(invoice=invoice).exclude(
-        status=CreditNote.STATUS_VOID))
-    due = max(invoice.total - paid - credited, 0) if invoice.status != Invoice.STATUS_VOID else 0
     banks = BankAccount.objects.filter(store=invoice.store, is_active=True).exclude(
         account_number="").order_by("created_at")
-    response = render(request, "tax/public_invoice.html", {"invoice": invoice, "items": invoice.items.all(),
-        "paid": paid, "credited": credited, "due": due, "banks": banks,
-        "settled": due <= 0 and invoice.status != Invoice.STATUS_VOID, "online": online,
+    response = render(request, "tax/public_invoice.html", {"invoice": invoice, "banks": banks,
+        "settled": invoice.is_settled, "online": online,
         "online_amount": online_pay.payable(invoice) if online["offered"] else 0})
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

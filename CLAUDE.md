@@ -31,7 +31,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,037 passed on 2026-12-28, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,089 passed on 2026-12-28, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation
@@ -135,6 +135,8 @@ reads more than one company.
 - **Access**: a new page is closed to site-limited staff until it is in `SITE_LINKS` / `SITE_PAGES` with its list scoped.
   A new sidebar group is locked for Starter unless it is in `STARTER_GROUPS`. After adding a role or sidebar link run
   `WRITE_NAV_ACCESS=1 pytest tests/test_nav_access.py`.
+- **A buyer's phone, email or address** is printed only with `{% contact %}`, and exported only through the masks in
+  `shops/buyer_privacy.py` (`customers.contacts`).
 - **A service that locks rows opens its own transaction** (`select_for_update` inside `atomic`).
 - **Migrations never drop or rename a column or table**; stop using it instead. `RunPython` / `RunSQL` need a reverse.
 - **Parsers in `apps/channels/parsers/` are pure**: no models, services or database.
@@ -174,7 +176,8 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
 
 ## What is still open (2026-12-27)
 
-1. Buyer privacy: mask buyer names, phone numbers and addresses, retention periods, full export and deletion on request.
+1. Buyer privacy is built (`docs/notes/platform.md`); still open: an export of one buyer's data, and the adviser's answer on the
+   right period and on names in issued invoices.
 2. Official marketplace fee rates by date, with versions and approval (needs the official fee pages).
 3. PPh 22 check (needs the tax consultant's confirmation).
 4. Marketplace, Brick, DOKU, Xendit and Textract connections have never run against the real services.

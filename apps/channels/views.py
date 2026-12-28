@@ -17,6 +17,7 @@ from apps.billing.plans import channel_limit_error
 from apps.catalog.views import paginate
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops import sites
+from apps.shops.buyer_privacy import mask_phone
 from apps.shops.dates import local_day
 from apps.shops.models import AuditLog
 from apps.shops.permissions import can, roles
@@ -1077,12 +1078,14 @@ def merchant_invoice_detail(request, invoice_id):
     if invoice.status not in (Invoice.STATUS_VOID, Invoice.STATUS_DRAFT):
         share_url = sharing.public_url(request, invoice)
         text = sharing.message_text(invoice, share_url, amount_due)
+    contacts = can(request.user, store, "customers.contacts")
     return render(request, "merchant/invoice_detail.html", _merchant_context(request, store,
-        early=early, fx=fx, share_url=share_url, wa_link=sharing.whatsapp_link(order.phone, text) if text else "",
+        early=early, fx=fx, share_url=share_url,
+        wa_link=sharing.whatsapp_link(order.phone if contacts else "", text) if text else "",
         wa_account=__import__("apps.tax.share_views", fromlist=["_whatsapp_account"])._whatsapp_account(store) is not None,
         reminder_rows=__import__("apps.tax.share_views", fromlist=["reminder_rows"]).reminder_rows(invoice),
         reminder=bool(invoice.due_date and invoice.due_date < _date.today() and amount_due > 0),
-        buyer_email=(order.customer.email if order.customer_id else ""),
+        buyer_email=(order.customer.email if order.customer_id and contacts else ""),
         marketplace=marketplace_summary(store, order), audit=audit_trail(store, invoice),
         attachments=attachment_list(store, "invoice", invoice.pk), attach_kind="invoice", attach_id=invoice.pk,
         invoice=invoice, items=items, mitra_gap=mitra_gap,
@@ -1260,6 +1263,7 @@ def merchant_invoices_csv(request):
                      "Subtotal", "Diskon", "Ongkir", "Total", "Status Pesanan",
                      "No. Invoice", "Status Invoice", "Dijual di", "Penjual", "Jatuh Tempo", "Dibayar", "Sisa Tagihan"])
     channel_map = dict(Order.CHANNELS)
+    phone = str if can(request.user, store, "customers.contacts") else mask_phone
     qs = qs.prefetch_related("invoice__payments", "invoice__credit_notes", "invoice__exchanges_out")
     for order in qs:
         inv = getattr(order, "invoice", None)  # a missing reverse one-to-one raises an AttributeError subclass
@@ -1268,7 +1272,7 @@ def merchant_invoices_csv(request):
             order.invoice_number or str(order.id)[:8],
             channel_map.get(order.channel, order.channel),
             order.customer_name,
-            order.phone or "",
+            phone(order.phone or ""),
             order.subtotal, order.discount, order.shipping_cost, order.total,
             order.get_status_display(),
             inv.number if inv else "",
@@ -1532,18 +1536,15 @@ def merchant_invoice_pdf(request, invoice_id):
     """Single-invoice PDF download."""
     import uuid as _uuid
 
-    from django.template.loader import render_to_string
-    from weasyprint import HTML
-
     from apps.tax.models import Invoice
+    from apps.tax.paper import invoice_pdf
 
     store = _staff_store(request)
     _require_roles(request, store, INVOICE_READ_ROLES)
     invoice = get_object_or_404(Invoice, id=_uuid.UUID(str(invoice_id)), store=store)
     invoice.items_list = list(invoice.items.all())
 
-    html_str = render_to_string("merchant/invoice_pdf.html", {"invoices": [invoice]}, request=request)
-    pdf_bytes = HTML(string=html_str, base_url=request.build_absolute_uri("/")).write_pdf()
+    pdf_bytes = invoice_pdf(invoice, base_url=request.build_absolute_uri("/"), request=request)
 
     fname = f"invoice-{invoice.number}.pdf"
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
@@ -1556,9 +1557,9 @@ def merchant_invoices_pdf(request):
     """Bulk PDF export — all selected invoices merged into one file, one invoice per page."""
     import io
 
-    from django.template.loader import render_to_string
     from pypdf import PdfReader, PdfWriter
-    from weasyprint import HTML
+
+    from apps.tax.paper import invoice_pdf
 
     store = _staff_store(request)
     _require_roles(request, store, INVOICE_READ_ROLES)
@@ -1572,8 +1573,7 @@ def merchant_invoices_pdf(request):
     # Render each invoice separately so page numbers reset cleanly, then merge
     writer = PdfWriter()
     for inv in invoices:
-        html_str = render_to_string("merchant/invoice_pdf.html", {"invoices": [inv]}, request=request)
-        pdf_bytes = HTML(string=html_str, base_url=request.build_absolute_uri("/")).write_pdf()
+        pdf_bytes = invoice_pdf(inv, base_url=request.build_absolute_uri("/"), request=request)
         reader = PdfReader(io.BytesIO(pdf_bytes))
         for page in reader.pages:
             writer.add_page(page)
@@ -1694,6 +1694,7 @@ def merchant_invoices_xlsx(request):
     ]
     _header_row(ws1, summary_cols)
 
+    phone = str if can(request.user, store, "customers.contacts") else mask_phone
     for inv in invoices:
         paid = inv.amount_paid
         ws1.append([
@@ -1701,7 +1702,7 @@ def merchant_invoices_xlsx(request):
             inv.number,
             inv.get_status_display(),
             inv.buyer_name,
-            inv.order.phone or "",
+            phone(inv.order.phone or ""),
             inv.order.get_channel_display(),
             inv.order.invoice_number or "",
             inv.order.external_order_id or "",

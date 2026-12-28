@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load icons books order_text %}
 {% block title %}Gabungkan pelanggan ganda{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-customers' %}">Pelanggan</a> › <span>Pelanggan ganda</span></nav>
@@ -15,7 +15,7 @@
         <td><input type="radio" name="primary" value="{{ c.pk }}" {% if forloop.first %}checked{% endif %} aria-label="Jadikan {{ c.name }} utama"></td>
         <td><input type="checkbox" name="merge" value="{{ c.pk }}" {% if not forloop.first %}checked{% endif %} aria-label="Gabungkan {{ c.name }}"></td>
         <td><a class="rowlink" href="{% url 'merchant-customer-detail' c.pk %}" data-no-soft>{{ c.name }}</a>{% if c.company_name %}<small>{{ c.company_name }}</small>{% endif %}</td>
-        <td>{{ c.phone|default:"—" }}<small>{{ c.email|default:"" }}</small></td>
+        <td>{% if c.phone %}{% contact c.phone %}{% else %}—{% endif %}<small>{% contact c.email "email" %}</small></td>
         <td class="num">{{ c.orders.count }}</td>
         <td>{% if c.channel_buyer_id %}<span class="pill pill-issued">Marketplace</span>{% else %}<span class="pill pill-draft">Manual</span>{% endif %}</td>
       </tr>{% endfor %}

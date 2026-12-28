@@ -370,6 +370,16 @@ class BankAccount(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def holder(self):
+        """Whose account it is, for a document a buyer pays from: known only when Pengaturan > Pembayaran has the same
+        number with its holder. ``name`` is the store's own label ("BCA Operasional") and is never printed as "a.n."."""
+        def digits(text):
+            return "".join(c for c in text or "" if c.isdigit())
+        settings = getattr(self.store, "payment_settings", None)
+        same = settings and digits(self.account_number) and digits(settings.bank_account_number) == digits(self.account_number)
+        return settings.bank_account_holder if same else ""
+
 
 class CashTransaction(models.Model):
     """Terima uang, kirim uang, or a transfer between the store's own accounts: money that moves

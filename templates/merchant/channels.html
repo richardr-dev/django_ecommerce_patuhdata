@@ -8,4 +8,4 @@
 {% if merchant_role != "viewer" %}<form method="post" class="panel" data-unsaved>{% csrf_token %}<header><div><h2>Tambah toko</h2><p>Punya beberapa akun? Tambahkan satu per satu, supaya uang tiap toko bisa dicek sendiri. Koneksi langsung (tanpa file) menyusul setelah {{ platform_name }} disetujui marketplace.</p></div></header>
   <div class="dp-card-body">{% for error in form.non_field_errors %}<div class="notice">{{ error }}</div>{% endfor %}<div class="field-row">{% include "merchant/_ds_field.html" with field=form.platform %}{% include "merchant/_ds_field.html" with field=form.name %}</div></div>
   <footer><button class="btn-primary">{% icon "plus" %} Tambah toko</button></footer></form>{% endif %}
-<p class="dp-help">Berjualan di channel lain? Isi <a href="{% url 'merchant-channel-template' %}" data-no-soft>template CSV</a>, lalu unggah di halaman tokonya.</p>{% endblock %}
+<p class="dp-help">Tidak punya file Seller Center? Isi <a href="{% url 'merchant-order-template' %}" data-no-soft>template pesanan marketplace</a>, lalu unggah di <a href="{% url 'merchant-marketplace-month' %}">Impor &amp; rekonsiliasi</a>.</p>{% endblock %}

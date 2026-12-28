@@ -21,7 +21,7 @@ class SellerAddressTests(Base):
 
     def test_saved_address_shows_on_an_invoice_issued_without_one(self):
         response = self.client.post(reverse("merchant-invoice-style"), {"address": "Jl. Melati 7, Bandung",
-            "invoice_show_name": "on", "invoice_accent": "#1a66d9", "invoice_footer": ""})
+            "invoice_show_name": "on", "invoice_footer": ""})
         self.assertRedirects(response, reverse("merchant-invoice-style"))
         self.assertEqual(TaxProfile.objects.get(store=self.store).address, "Jl. Melati 7, Bandung")
         for name, args in (("merchant-invoice-detail", [self.inv.pk]), ("merchant-invoice-pdf", [self.inv.pk])):

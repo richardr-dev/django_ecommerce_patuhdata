@@ -1,9 +1,9 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Hasil pemeriksaan marketplace{% endblock %}{% block content %}
-<nav class="dp-crumb"><a href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi marketplace</a> › <span>Hasil pemeriksaan</span></nav>
+{% extends "merchant/base.html" %}{% load marketplace_tabs icons books %}{% block title %}Hasil pemeriksaan marketplace{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Hasil pemeriksaan</h1>
   <p>Satu halaman per bulan: berapa yang terjual, dipotong dan cair, pesanan mana yang perlu dicek, dan apa tindak lanjutnya.</p></div>
   <div class="dp-actions">{% if can_edit %}<button type="button" class="btn" data-open="oc-limits">Batas pemeriksaan</button>{% endif %}<a class="btn" data-no-soft href="?{{ base }}&format=xlsx">Unduh Excel</a><a class="btn-primary" data-no-soft href="?{{ base }}&format=pdf">Unduh PDF</a></div></div>
 
+{% marketplace_tabs "cek" %}
 <form class="bb-filter" method="get"><div class="bb-filter-top">
   <label class="field" style="margin:0"><span>Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></label>
   <label class="field" style="margin:0"><span>Toko</span><select name="toko" onchange="this.form.submit()"><option value="">Semua toko</option>{% for c in all_shops %}<option value="{{ c.pk }}"{% if chosen.pk == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>

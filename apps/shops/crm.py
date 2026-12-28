@@ -20,6 +20,8 @@ def sync_customer_from_order(order):
 
     if order.customer_id:
         return order.customer
+    if order.contacts_cleared_at:   # its buyer was taken out (buyer_privacy.py): never make a card from it again
+        return None
 
     store = order.store
     customer = None
@@ -78,7 +80,7 @@ def backfill_customers(store, limit=2000):
     """Link all unlinked orders for a store. Returns count linked."""
     from apps.orders.models import Order
     unlinked = list(
-        Order.objects.filter(store=store, customer__isnull=True)
+        Order.objects.filter(store=store, customer__isnull=True, contacts_cleared_at__isnull=True)
         .select_related("store")[:limit]
     )
     count = 0

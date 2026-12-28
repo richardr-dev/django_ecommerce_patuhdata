@@ -217,7 +217,7 @@ class TaxPageTests(TaxTestCase):
         self.assertEqual(buyer.get(f"/orders/{order.id}/invoice/").status_code, 404)
         page = buyer.get(f"/orders/{order.id}/invoice/?token={order.access_token}")
         self.assertContains(page, invoice.number)
-        self.assertContains(page, "NPWP 0123456789012345")
+        self.assertContains(page, "NPWP: 0123456789012345")
 
     def test_other_sellers_cannot_open_the_invoice(self):
         invoice, _ = issue_invoice(_order(self.store))

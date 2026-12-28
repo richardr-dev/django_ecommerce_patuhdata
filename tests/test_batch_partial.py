@@ -190,7 +190,7 @@ class PartialImportTests(Base):
         self.assertEqual(invoice.order.consignment_partner, partner)
         self.assertEqual(invoice.subtotal, D(140_000))
         page = self.client.get(reverse("merchant-invoice-detail", args=[invoice.pk]))
-        self.assertContains(page, "<dt>Mitra</dt>", html=False)
+        self.assertContains(page, "<span>Mitra</span>", html=False)
         self.assertContains(page, reverse("partner-statement", args=[partner.pk]))
         self.assertContains(self.client.get(reverse("merchant-sales-invoices")), "Mitra ABShop")
         mitra_rows = [row for row, why in sales_template.examples(self.store) if row[9] == "Shopee ABShop"]

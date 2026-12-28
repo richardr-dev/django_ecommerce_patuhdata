@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}{{ order.number }}{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons books order_text %}{% block title %}{{ order.number }}{% endblock %}{% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-sales-orders' %}">Pesanan penjualan</a> › <span>{{ order.number }}</span></nav>
 <div class="dp-head"><div><h1 class="dp-title">{{ order.number }} <span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span></h1>
   <p class="dp-sub">Untuk <b>{{ order.buyer_name }}</b>{% if order.company_name %} · {{ order.company_name }}{% endif %} · {{ order.issued_on|date:"d M Y" }}{% if order.expected_on %} · rencana kirim {{ order.expected_on|date:"d M Y" }}{% endif %} · <b>{{ order.total|rp }}</b>{% if order.quote %} · dari penawaran <a href="{% url 'merchant-quote-detail' order.quote.pk %}">{{ order.quote.number }}</a>{% endif %}</p></div>
@@ -31,8 +31,8 @@
 <section class="panel !mb-0"><header><h2>Invoice</h2></header><div class="grid gap-1 p-3">{% for inv in invoices %}<a class="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-blue-50/60" href="{% url 'merchant-invoice-detail' inv.pk %}"><span class="bb-bubble {% if inv.status == 'paid' %}ok{% elif inv.status == 'void' %}bad{% endif %}">{% icon "file" %}</span><span class="min-w-0 flex-1 text-sm"><b>{{ inv.number }}</b><small style="display:block;color:var(--ds-muted)">{{ inv.issued_on|date:"d M Y" }} · {{ inv.get_status_display }}</small></span><b>{{ inv.total|rp }}</b></a>{% empty %}<p class="px-3 py-6 text-center text-sm" style="color:var(--ds-muted)">Belum ada invoice. Invoice dibuat dari surat jalan yang sudah terkirim.</p>{% endfor %}</div></section>
 <section class="panel !mb-0"><header><h2>Pengiriman ke</h2></header><div class="dp-card-body" style="white-space:pre-line">{{ order.buyer_name }}{% if order.company_name %}
 {{ order.company_name }}{% endif %}{% if order.address %}
-{{ order.address }}{% endif %}{% if order.phone %}
-Telp. {{ order.phone }}{% endif %}{% if order.notes %}
+{% contact order.address "address" %}{% endif %}{% if order.phone %}
+Telp. {% contact order.phone %}{% endif %}{% if order.notes %}
 
 Catatan: {{ order.notes }}{% endif %}</div></section>
 {% include "merchant/_audit_card.html" %}

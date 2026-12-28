@@ -66,7 +66,8 @@ class FileDropTests(Base):
 
     def test_other_files_are_refused_in_plain_words(self):
         own = b"tanggal,no_pesanan,sku,jumlah,nama_pelanggan,penjualan,saldo\n"
-        for name, content, words in (("x.csv", own, "Impor penjualan dari Excel"), ("x.csv", b"nama,alamat\na,b\n",
+        self.assertContains(self.drop(own, "x.csv"), "Impor penjualan dari Excel")      # our sales sheet: sent to its own check
+        for name, content, words in (("x.csv", b"nama,alamat\na,b\n",
                 "belum dikenali"), ("x.xlsx", b"rusak", "tidak dapat dibuka"), ("x.pdf", b"%PDF", ".xlsx atau .csv")):
             with self.assertRaisesMessage(ChannelImportError, words):
                 file_drop.recognise(SimpleUploadedFile(name, content))

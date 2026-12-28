@@ -1,4 +1,4 @@
-{% load icons %}
+{% load icons order_text %}
 <section class="panel">
   <div class="scroll-x"><table class="tbl rt-tbl" data-rows-link>
     <thead><tr><th>Retur</th><th>Channel</th><th>Pesanan</th><th>Pembeli</th><th>Barang</th><th>Tipe &amp; alasan</th><th>Foto</th><th>Status</th><th>Tanggal</th></tr></thead>
@@ -7,7 +7,7 @@
       <td><a class="rowlink" href="{% url 'merchant-invoice-detail' x.original_invoice_id %}">Tukar</a><small>{{ x.credit_note.number }}</small></td>
       <td><span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{{ x.original_invoice.order.get_channel_display }}</span></td>
       <td>{{ x.original_invoice.number }}{% if x.original_invoice.order_number %}<small>{{ x.original_invoice.order_number }}</small>{% endif %}</td>
-      <td><b>{{ x.original_invoice.buyer_name }}</b>{% if x.original_invoice.order.phone and x.original_invoice.order.phone != "-" %}<small>{{ x.original_invoice.order.phone }}</small>{% endif %}</td>
+      <td><b>{{ x.original_invoice.buyer_name }}</b>{% if x.original_invoice.order.phone and x.original_invoice.order.phone != "-" %}<small>{% contact x.original_invoice.order.phone %}</small>{% endif %}</td>
       <td>{{ x.original_item.description }}<small>{{ x.original_item.sku }} → <b>{{ x.replacement_sku }}</b> · {{ x.quantity|floatformat:"-2" }} unit · pengganti {{ x.replacement_invoice.number }}</small></td>
       <td>Tukar barang<small>{{ x.reason|default:"di invoice" }}{% if x.condition == "damaged" %} · barang rusak{% endif %}</small></td>
       <td>—</td>
@@ -17,7 +17,7 @@
       <td><a class="rowlink" href="{% url 'merchant-return-detail' ret.pk %}">#{{ ret.pk }}</a></td>
       <td><span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{{ ret.order.get_channel_display }}</span></td>
       <td>{% if ret.order.invoice.number %}{{ ret.order.invoice.number }}{% else %}{{ ret.order.invoice_number|default:ret.order.id|stringformat:"s"|slice:":12" }}{% endif %}{% if ret.credit_note %}<small>{{ ret.credit_note.number }}</small>{% endif %}{% if ret.order.external_order_id %}<small>{{ ret.order.external_order_id }}</small>{% endif %}</td>
-      <td><b>{{ ret.order.customer_name }}</b><small>{{ ret.order.phone }}</small></td>
+      <td><b>{{ ret.order.customer_name }}</b><small>{% contact ret.order.phone %}</small></td>
       <td>{% if ret.order_item %}{{ ret.order_item.name }}{% if ret.order_item.variant_name %}<small>{{ ret.order_item.variant_name }}{% if ret.replacement_variant %} → {{ ret.replacement_variant.name }}{% endif %} · {% if ret.quantity %}{{ ret.quantity }}{% else %}{{ ret.order_item.quantity }}{% endif %} unit</small>{% endif %}{% else %}—{% endif %}</td>
       <td>{% if ret.request_type == "exchange" %}Tukar ukuran{% else %}Retur{% endif %}<small>{{ ret.get_reason_display }}</small></td>
       <td>{% if ret.photo %}<span class="text-blue-700 [&>svg]:h-4 [&>svg]:w-4" title="Ada foto">{% icon "check-circle" %}</span>{% elif ret.status == "requested" or ret.status == "approved" %}<span class="text-slate-900 [&>svg]:h-4 [&>svg]:w-4" title="Belum ada foto: perlu sebelum disetujui">{% icon "alert" %}</span>{% else %}<span class="text-slate-400">—</span>{% endif %}</td>

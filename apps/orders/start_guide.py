@@ -203,7 +203,7 @@ FAQ = [
      "kondisinya. Nota kredit, stok dan pembukuan dibuat sekaligus.")),
     ("Saya jual lewat mitra dengan harga khusus.", ("Buat mitranya di Mitra, isi Harga mitra di produk, lalu di "
      "Buat invoice pilih Jual ke mitra. Rekonsiliasi penjualan menunjukkan baris yang di atas harga mitra.")),
-    ("Dari mana saya tahu semuanya cocok?", ("Penjualan › Rekonsiliasi penjualan untuk penjualan dan uangnya; "
+    ("Dari mana saya tahu semuanya cocok?", ("Marketplace › Impor & rekonsiliasi › Semua penjualan untuk penjualan dan uangnya; "
      "Akuntansi › Tutup buku & kontrol untuk seluruh pembukuan.")),
     ("Perlu bantuan?", ("Hubungi partner yang memasang sistem ini untuk Anda. Mereka bisa membuka perusahaan Anda "
      "untuk membantu; setiap perubahan tercatat atas nama mereka.")),
@@ -365,6 +365,11 @@ FIRST_USE = {
 
 _FIRST_USE_MODELS = {"invoices": ("tax", "Invoice"), "products": ("catalog", "Product"),
                      "customers": ("shops", "Customer"), "suppliers": ("accounting", "Supplier")}
+# Who may do each first step; a person without the permission is not offered the button.
+_FIRST_USE_NEEDS = {"merchant-invoice-new": "sales.edit", "merchant-invoice-batch": "sales.edit",
+    "merchant-import": "channels.manage", "merchant-product-import": "catalog.edit", "merchant-entity-new": "catalog.edit",
+    "merchant-customer-import": "customers.edit", "merchant-customer-new": "customers.edit",
+    "merchant-supplier-import": "books.edit", "merchant-bill-new": "books.edit"}
 
 
 def first_use(request, store, key):
@@ -372,6 +377,7 @@ def first_use(request, store, key):
     from django.apps import apps
 
     from apps.billing.modules import allows
+    from apps.shops.permissions import can
     from apps.shops.staff_menus import page_visible
     if store is None or key not in FIRST_USE:
         return None
@@ -381,7 +387,8 @@ def first_use(request, store, key):
     ways = []
     for label, route in actions:
         url = _url(route)
-        if allows(store, url) and page_visible(request, store, url):
+        needs = _FIRST_USE_NEEDS[route if isinstance(route, str) else route[0]]
+        if can(request.user, store, needs) and allows(store, url) and page_visible(request, store, url):
             ways.append({"label": label, "url": url})
     return {"icon": icon, "title": title, "text": text, "ways": ways, "tour": tour if tour in TOURS else "",
             "guide": reverse("merchant-start-guide")}

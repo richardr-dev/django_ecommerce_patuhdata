@@ -7,7 +7,9 @@ from django.urls import reverse
 
 from apps.accounting.models import Bill, JournalEntry, Supplier
 from apps.catalog.models import Product
+from apps.shops.buyer_privacy import mask_phone
 from apps.shops.models import Customer
+from apps.shops.permissions import can
 from apps.tax.models import CreditNote, Invoice, Quote
 
 from .models import Order
@@ -20,7 +22,7 @@ def _group(title, rows):
     return {"title": title, "rows": rows} if rows else None
 
 
-def search(store, query):
+def search(store, query, *, contacts=True):
     """Groups of ``{"label", "hint", "url"}`` for ``query`` (at least two characters)."""
     if len(query) < 2:
         return []
@@ -46,7 +48,7 @@ def search(store, query):
     customers = Customer.objects.filter(store=store).filter(Q(name__icontains=query)
         | Q(phone__icontains=query) | Q(email__icontains=query)
         | Q(company_name__icontains=query))[:LIMIT]
-    groups.append(_group("Pelanggan", [{"label": c.name, "hint": c.company_name or c.phone,
+    groups.append(_group("Pelanggan", [{"label": c.name, "hint": c.company_name or (c.phone if contacts else mask_phone(c.phone)),
         "url": reverse("merchant-customer-detail", args=[c.id])} for c in customers]))
     products = Product.objects.filter(store=store).filter(Q(name__icontains=query)
         | Q(sku__icontains=query))[:LIMIT]
@@ -72,7 +74,7 @@ def merchant_search(request):
     query = request.GET.get("q", "").strip()[:80]
     from apps.shops.staff_menus import page_visible
     groups = []
-    for group in search(store, query):     # never list what the page would refuse this person
+    for group in search(store, query, contacts=can(request.user, store, "customers.contacts")):     # never list what the page would refuse this person
         rows = [row for row in group["rows"] if page_visible(request, store, row["url"])]
         if rows:
             groups.append({**group, "rows": rows})

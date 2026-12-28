@@ -411,6 +411,9 @@ def _resolve_sku_soft(store, line: "OrderLine"):
 def _upsert_buyer(channel: "SalesChannel", data: MarketplaceOrder, order):
     """Create or update the ChannelBuyer record for this marketplace order."""
     raw = data.raw or {}
+    if raw.get("typed"):
+        _typed_customer(channel, data, order)
+        return
     external_id = (raw.get("buyer_username") or raw.get("shopee_username")
                    or raw.get("tokopedia_username")
                    or data.phone or data.external_id)
@@ -461,6 +464,42 @@ def _upsert_buyer(channel: "SalesChannel", data: MarketplaceOrder, order):
 
     # Auto-create a pending Customer for merchant review (skipped if one already linked)
     _ensure_pending_customer(channel.store, buyer)
+
+
+def _typed_customer(channel, data, order):
+    """The buyer of an order typed into our template (``order_template``): their real name, phone and address, so they
+    are a customer at once, matched like every other import (``customer_match``: phone in any spelling, else name and
+    address together). An existing customer keeps what is already filled; only empty boxes are completed. The buyer
+    profile's key is a digest, so no phone number sits in a code."""
+    import hashlib
+
+    from apps.shops.customer_match import Matcher, by_phone, phone_key, text_key
+    from apps.shops.models import Customer
+    if not data.buyer_name and not phone_key(data.phone):
+        return
+    store = channel.store
+    seed = phone_key(data.phone) or f"{text_key(data.buyer_name)}|{text_key(data.address)}"
+    buyer, _made = ChannelBuyer.objects.get_or_create(store=store, platform=channel.platform,
+        external_id="t-" + hashlib.sha256(seed.encode()).hexdigest()[:20], defaults={"name": data.buyer_name[:160],
+            "phone": data.phone[:40], "city": data.raw.get("city", "")[:100], "province": data.raw.get("province", "")[:100],
+            "last_address": data.address})
+    buyer.order_count += 1
+    buyer.total_spent = (buyer.total_spent or 0) + order.total
+    buyer.save(update_fields=["order_count", "total_spent", "last_seen"])
+    ChannelOrder.objects.filter(channel=channel, order=order).update(buyer=buyer)
+    customer = Customer.objects.filter(channel_buyer=buyer).first() or by_phone(store, data.phone)
+    if customer is None and data.buyer_name and data.address:
+        customer = Matcher(store).find(data.buyer_name, "", data.address, by_name=False)
+    phone = data.phone if phone_key(data.phone) else ""
+    if customer is None:
+        customer = Customer.objects.create(store=store, name=(data.buyer_name or phone)[:120], phone=phone, address=data.address,
+            channel_buyer=buyer, status=Customer.STATUS_ACTIVE, tags=channel.platform)
+    else:
+        filled = {name: value for name, value in (("phone", phone), ("address", data.address)) if value and not getattr(customer, name)}
+        if filled:
+            Customer.objects.filter(pk=customer.pk).update(**filled)
+    Order.objects.filter(pk=order.pk).update(customer=customer)
+    order.customer = customer
 
 
 def _ensure_pending_customer(store, buyer):

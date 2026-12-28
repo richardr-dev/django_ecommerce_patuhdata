@@ -1,0 +1,34 @@
+{% extends "merchant/base.html" %}{% load icons %}{% block title %}Privasi pembeli{% endblock %}{% block content %}
+<div class="pg-head"><div><h1>Privasi pembeli</h1><p>Siapa yang melihat kontak pembeli, dan berapa lama kontak itu disimpan.</p></div></div>
+
+<form method="post" class="panel" data-unsaved data-confirm="Simpan jangka waktu ini? Kontak yang sudah dihapus tidak bisa dikembalikan." data-confirm-ok="Simpan">{% csrf_token %}
+  <header><div><h2>Hapus kontak otomatis</h2><p>Nomor HP, email, alamat, dan nama pembeli pada pesanan lama diganti kode.</p></div></header>
+  <div class="dp-card-body" style="display:grid;gap:16px">
+    <label class="field" style="max-width:420px"><span>Hapus kontak pembeli</span>
+      <select name="months"><option value="">Jangan hapus otomatis</option>
+        {% for c in choices %}<option value="{{ c.months }}"{% if merchant_store.buyer_retention_months == c.months %} selected{% endif %}>{{ c.label }} ({{ c.orders }} pesanan saat ini)</option>{% endfor %}</select></label>
+    <p class="dp-help" style="margin:0">Jangka waktu yang tepat bergantung pada kebijakan perusahaan Anda. Tanyakan kepada penasihat hukum atau pajak bila ragu.</p>
+    <div class="field-row">
+      <div><h3 style="margin:0 0 6px;font-weight:600">Yang dihapus</h3><ul style="margin:0;padding-left:18px;list-style:disc">
+        <li>Kontak pada pesanan marketplace dan pembeli yang tidak Anda simpan sebagai pelanggan</li>
+        <li>Profil pembeli marketplace yang semua pesanannya sudah lewat jangka waktu</li>
+        <li>Isi file pesanan marketplace yang tersimpan</li></ul></div>
+      <div><h3 style="margin:0 0 6px;font-weight:600">Yang tetap</h3><ul style="margin:0;padding-left:18px;list-style:disc">
+        <li>Invoice, nota kredit, penerimaan, jurnal, dan semua jumlah, termasuk nama dan alamat di invoice</li>
+        <li>Pelanggan yang Anda simpan atau setujui di halaman Pelanggan, beserta pesanannya</li>
+        <li>Pesanan yang belum lunas, masih berjalan, atau returnya belum selesai</li>
+        <li>Kota dan provinsi, untuk analisis penjualan</li>
+        <li>File penghasilan marketplace</li></ul></div>
+    </div>
+    {% if last %}<p class="dp-help" style="margin:0">Terakhir dijalankan {{ last.created_at|date:"d M Y H:i" }}: {{ last.details.orders }} pesanan, {{ last.details.buyers }} profil pembeli, {{ last.details.files }} file.</p>{% endif %}
+    <div><button class="btn-primary">{% icon "check" %} Simpan</button></div>
+  </div>
+</form>
+
+<section class="panel"><header><div><h2>Siapa yang melihat kontak lengkap</h2><p>Peran lain melihat nomor HP dan email yang disamarkan, tanpa alamat kirim. Nama, dan alamat di dokumen invoice, tetap terlihat.</p></div>
+  <a class="btn" href="{% url 'merchant-access' %}">Hak akses</a></header>
+  <dl class="dp-meta" style="margin:0;border:0;border-radius:0;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))"><div><dt>Kontak lengkap</dt><dd>{{ sees|join:", " }}</dd></div><div><dt>Disamarkan</dt><dd>{{ hidden|join:", " }}</dd></div></dl></section>
+
+<section class="panel"><header><div><h2>Permintaan hapus dari satu pembeli</h2><p>Buka kartu pelanggannya, lalu tekan Hapus data pribadi di bagian bawah halaman.</p></div>
+  <a class="btn" href="{% url 'merchant-customers' %}">Semua pelanggan</a></header></section>
+{% endblock %}

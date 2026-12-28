@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Pesanan mitra{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons books order_text %}{% block title %}Pesanan mitra{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Mitra</span><h1>Pesanan mitra</h1><p>Barang yang dijual ke mitra atau lewat mitra, dan mana yang belum ditagih.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'settlement-new' %}">Buat settlement</a><a class="btn-primary" href="{% url 'merchant-order-new' %}?channel=abshop">{% icon "plus" %} Tambah pesanan mitra</a></div></div>
 <div class="tiles">
@@ -17,7 +17,7 @@
 </form>
 <section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>No. invoice</th><th>Pembeli / mitra</th><th>Tanggal</th><th>Sub-channel</th><th>Tipe</th><th class="num">Total harga mitra</th><th class="num">Ongkir</th><th>Tagihan</th></tr></thead><tbody>
   {% for order in orders %}<tr><td><a href="{% url 'merchant-orders' %}?q={{ order.invoice_number|default:order.id|urlencode }}">{% if order.invoice_number %}{{ order.invoice_number }}{% else %}{{ order.id|stringformat:"s"|slice:":8" }}{% endif %}</a></td>
-    <td><b>{{ order.customer_name }}</b>{% if order.phone %}<br><small>{{ order.phone }}</small>{% endif %}</td><td>{{ order.created_at|date:"d M Y" }}</td>
+    <td><b>{{ order.customer_name }}</b>{% if order.phone %}<br><small>{% contact order.phone %}</small>{% endif %}</td><td>{{ order.created_at|date:"d M Y" }}</td>
     <td>{% if order.ab_shop_source %}{{ order.get_ab_shop_source_display }}{% else %}<span class="es-no">–</span>{% endif %}</td><td>{{ order.get_order_type_display }}</td>
     <td class="num">{{ order.abshop_total|rp }}</td><td class="num">{{ order.shipping_cost|rp }}</td>
     <td><span class="pill {% if order.abshop_billing_status == 'unbilled' %}pill-warn{% elif order.abshop_billing_status == 'billed' %}pill-info{% elif order.abshop_billing_status == 'paid' %}pill-paid{% else %}pill-draft{% endif %}">{{ order.get_abshop_billing_status_display }}</span></td></tr>

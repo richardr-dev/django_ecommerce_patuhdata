@@ -132,6 +132,8 @@ class Store(models.Model):
     listed_in_directory = models.BooleanField(default=True,
         help_text="Tampilkan toko ini di direktori toko platform.")
     is_active = models.BooleanField(default=True)
+    # Months after which buyers' contacts on old orders are cleared (``buyer_privacy.py``); empty: never.
+    buyer_retention_months = models.PositiveSmallIntegerField(null=True, blank=True)
     is_open = models.BooleanField(default=True,
         help_text="Toko aktif buka. Matikan untuk menampilkan halaman 'toko sedang tutup' di storefront.")
     verified_at = models.DateTimeField(null=True, blank=True,

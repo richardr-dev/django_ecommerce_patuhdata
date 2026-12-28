@@ -54,4 +54,5 @@ def merchant_customer_statement(request, customer_id):
         start, end = end, start
     banks = BankAccount.objects.filter(store=store, is_active=True).exclude(account_number="").order_by("created_at")
     return render(request, "tax/customer_statement.html", {"store": store, "customer": customer,
-        "s": build(store, customer, start, end), "banks": banks, "today": today})
+        "s": build(store, customer, start, end), "banks": banks, "today": today,
+        "may_see_contacts": can(request.user, store, "customers.contacts")})

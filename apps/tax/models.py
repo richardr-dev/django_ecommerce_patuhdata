@@ -250,6 +250,60 @@ class Invoice(models.Model):
         return exchange_state(self)
 
     @property
+    def is_settled(self):
+        """Nothing left to ask the buyer for. An invoice issued for an order already paid (the gateway, a marketplace)
+        is ``paid`` without payment rows of its own, so its status counts before the arithmetic."""
+        return self.status == self.STATUS_PAID or (self.status != self.STATUS_VOID and self.amount_due <= 0)
+
+    @property
+    def written_off(self):
+        """The part given up as a bad debt (tax/writeoff.py): it closes the balance but no money came in."""
+        return sum((p.amount for p in self.payments.all() if p.method == "writeoff"), Decimal(0))
+
+    @property
+    def paid_shown(self):
+        """"Sudah dibayar" on the sheet: money only. An order paid through the gateway or a marketplace has no payment
+        rows (posting.status_for), so what its status says was paid is shown and the rows still add up."""
+        if self.status == self.STATUS_PAID and not self.payments.all():
+            return max(self.total - self.credited, Decimal(0))
+        return self.amount_paid - self.written_off
+
+    @property
+    def is_late(self):
+        """Past its due date today, whether or not the daily run has marked it yet."""
+        from django.utils import timezone
+        return bool(self.due_date and self.due_date < timezone.localdate() and not self.is_settled
+            and self.status not in (self.STATUS_VOID, self.STATUS_DRAFT))
+
+    @property
+    def paper_stamp(self):
+        """The ink stamp on the sheet, or "" while the invoice is open. LUNAS only when money was received."""
+        if self.status == self.STATUS_VOID:
+            return "DIBATALKAN"
+        if self.status == self.STATUS_DRAFT:
+            return ""
+        if self.exchange_state == "Ditukar":
+            return "DITUKAR"
+        if self.fully_returned:
+            return "DIRETUR"
+        return "LUNAS" if self.is_settled and (self.paid_shown or not self.written_off) else ""
+
+    @property
+    def paper_status(self):
+        """The one word for the buyer on every copy of the invoice (staff page, PDF, link, print page)."""
+        if self.status in (self.STATUS_VOID, self.STATUS_DRAFT):
+            return self.get_status_display()
+        stamp, state = self.paper_stamp, self.exchange_state
+        if stamp in ("DITUKAR", "DIRETUR"):
+            return stamp.capitalize()
+        if self.is_settled:
+            word = "Lunas" if stamp else "Dihapuskan"
+        else:
+            word = "Dibayar sebagian" if self.paid_shown else "Belum lunas"
+            word += " (lewat jatuh tempo)" if self.is_late else ""
+        return f"{word} · {state}" if state else word
+
+    @property
     def has_line_discount(self):
         """True when any line carries its own discount: documents then show a Diskon column."""
         return any(item.discount for item in self.items.all())

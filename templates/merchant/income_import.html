@@ -1,9 +1,10 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load marketplace_tabs icons books %}
 {% block title %}Penghasilan marketplace{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Penghasilan marketplace</h1>
   <p>Unggah laporan penghasilan dari Shopee, TikTok Shop, atau Lazada. Potongan dan dana cair tiap pesanan langsung tercatat di pembukuan.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
 
+{% marketplace_tabs "file" %}
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}
   <header><div><h2>Impor laporan penghasilan</h2><p>Pesanan harus sudah diimpor lebih dulu. Laporan yang sama aman diunggah ulang: pesanan yang sudah dicairkan dilewati.</p></div></header>
   <div class="dp-card-body">

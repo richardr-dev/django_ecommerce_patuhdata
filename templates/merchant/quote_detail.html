@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books branding %}
+{% extends "merchant/base.html" %}{% load icons books branding order_text %}
 {% block title %}{{ quote.number }}{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-quotes' %}">Penawaran</a> › <span>{{ quote.number }}</span></nav>
@@ -27,15 +27,11 @@
     </div></details>{% endif %}
   </div></div>
 {% if quote.responded_at %}<div class="notice" style="margin-bottom:16px"><b>Jawaban pembeli lewat tautan</b> ({{ quote.responded_at|date:"d M Y H:i" }}): {% if quote.status == 'accepted' or quote.status == 'invoiced' %}disetujui{% else %}ditolak{% endif %}{% if quote.response_note %} · “{{ quote.response_note }}”{% endif %}</div>{% elif quote.viewed_at %}<p class="dp-help" style="margin:0 0 12px">Dibuka pembeli {{ quote.viewed_at|date:"d M Y H:i" }}{% if quote.sent_at %} · dikirim {{ quote.sent_at|date:"d M Y H:i" }}{% endif %}.</p>{% elif quote.sent_at %}<p class="dp-help" style="margin:0 0 12px">Dikirim {{ quote.sent_at|date:"d M Y H:i" }}, belum dibuka pembeli.</p>{% endif %}
-<article class="dp-paper" style="max-width:900px">
-  {% brand quote.store as b %}<div class="dp-paper-head" style="background:{{ b.accent }}"><div class="dp-seller">{% if b.logo_url %}<span style="background:#fff;border-radius:12px;padding:6px 8px;display:grid;place-items:center"><img src="{{ b.logo_url }}" alt="" style="max-height:44px;width:auto;border-radius:0"></span>{% else %}<span class="mark">{{ b.initial }}</span>{% endif %}<div>{% if b.show_name or not b.logo_url %}<strong>{{ b.name }}</strong>{% endif %}</div></div><div class="dp-doc-type"><span>PENAWARAN</span><small>{{ quote.number }}</small></div></div>
-  <dl class="dp-meta"><div><dt>Tanggal</dt><dd>{{ quote.issued_on|date:"d M Y" }}</dd></div><div><dt>Berlaku sampai</dt><dd>{{ quote.valid_until|date:"d M Y"|default:"—" }}</dd></div><div><dt>Telepon</dt><dd>{{ quote.phone|default:"—" }}</dd></div><div><dt>Dibuat oleh</dt><dd>{{ quote.created_by|person|default:"—" }}</dd></div></dl>
-  <div class="dp-parties" style="grid-template-columns:1fr"><div><h4>Ditujukan kepada</h4><strong>{% if quote.company_name and quote.company_name != quote.buyer_name %}{{ quote.company_name }} ({{ quote.buyer_name }}){% elif quote.company_name %}{{ quote.company_name }}{% else %}{{ quote.buyer_name }}{% endif %}</strong>{% if quote.address %}<p>{{ quote.address }}</p>{% endif %}{% if quote.buyer_npwp %}<p>NPWP {{ quote.buyer_npwp }}</p>{% endif %}</div></div>
-  <div class="scroll-x"><table class="dp-items"><thead><tr><th>Produk</th><th class="num">Qty</th><th class="num">Harga satuan</th><th class="num">Jumlah</th></tr></thead><tbody>
-    {% for i in items %}<tr><td><strong>{{ i.description }}</strong><small>{{ i.sku }}</small></td><td class="num">{{ i.quantity }}</td><td class="num">{{ i.unit_price|rp }}</td><td class="num"><strong>{{ i.line_total|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
-  <div class="dp-foot"><div class="dp-notes">{% if quote.notes %}<h4>Catatan</h4><p>{{ quote.notes }}</p>{% endif %}</div>
-    <div class="dp-totals"><div><span>Subtotal</span><span>{{ quote.subtotal|rp }}</span></div>{% if quote.discount %}<div><span>Diskon</span><span>−{{ quote.discount|rp }}</span></div>{% endif %}{% if quote.tax %}<div><span>PPN</span><span>{{ quote.tax|rp }}</span></div>{% endif %}{% if quote.shipping %}<div><span>Ongkos kirim</span><span>{{ quote.shipping|rp }}</span></div>{% endif %}<div class="grand"><span>Total</span><span>{{ quote.total|rp }}</span></div></div></div>
-</article>
+<style>
+{% include "tax/_paper_css.html" %}
+{% include "tax/_sheet_css.html" %}
+</style>{% brand quote.store as b %}<div class="a4"><article class="ip">{% include "tax/_quote_paper.html" %}</article></div>
+<p class="dp-help" style="margin-top:12px">Telepon: {% if quote.phone %}{% contact quote.phone %}{% else %}—{% endif %} · Dibuat oleh: {{ quote.created_by|person|default:"—" }}</p>
 {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' %}
 <dialog id="inv-dialog" class="pd-dialog"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="convert">
   <header><h2>Jadikan invoice</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>

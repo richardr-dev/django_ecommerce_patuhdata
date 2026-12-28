@@ -1,4 +1,5 @@
-"""How a store's documents look: the logo, accent colour and footer on its invoices.
+"""How a store's documents look: the logo, name and footer on its invoices. The documents
+themselves are black and white (docs/notes/ui.md, "Invoice paper"); ``TaxProfile.invoice_accent`` is no longer used.
 
 One place answers it for every document (screen, print, PDF, buyer link, surat tagihan, surat
 jalan, quote, credit note): the invoice logo from Tampilan invoice, else the shop's logo, else the
@@ -9,7 +10,6 @@ from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
 
-DEFAULT_ACCENT = "#1a66d9"
 MAX_LOGO_BYTES = 2 * 1024 * 1024
 MAX_LOGO_PIXELS = 4000
 
@@ -18,7 +18,6 @@ MAX_LOGO_PIXELS = 4000
 class Brand:
     name: str
     logo: object  # a FieldFile, or None
-    accent: str
     show_name: bool
     footer: str
     address: str = ""
@@ -33,10 +32,6 @@ class Brand:
             return self.logo.url if self.logo else ""
         except ValueError:
             return ""
-
-    @property
-    def gradient(self):
-        return f"linear-gradient(135deg, {self.accent} 0%, {self.accent}cc 100%)"
 
     def data_uri(self):
         """The logo inlined for the PDF; empty when there is none or it cannot be read."""
@@ -65,7 +60,6 @@ def brand(store, invoice=None):
         name=(getattr(invoice, "seller_name", "") or getattr(profile, "legal_name", "")
             or store.name),
         logo=own if own else (store.logo or None),
-        accent=getattr(profile, "invoice_accent", "") or DEFAULT_ACCENT,
         show_name=getattr(profile, "invoice_show_name", True),
         footer=getattr(profile, "invoice_footer", ""),
         address=getattr(profile, "address", ""))

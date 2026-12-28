@@ -45,6 +45,8 @@ class Order(models.Model):
     phone = models.CharField(max_length=30)
     shipping_address = models.TextField()
     address_label = models.CharField(max_length=40, blank=True)
+    # When the buyer's name, phone, email and street were taken out (``shops/buyer_privacy.py``).
+    contacts_cleared_at = models.DateTimeField(null=True, blank=True)
     province = models.CharField(max_length=100, blank=True)
     city = models.CharField(max_length=100, blank=True)
     district = models.CharField(max_length=100, blank=True)

@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load icons books order_text %}
 {% block title %}Ringkasan penjualan{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Ringkasan penjualan</h1>
@@ -43,7 +43,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Pesanan</th><th>Pembeli</th><th>Channel</th><th>Tanggal</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>
   {% for o in recent_orders %}<tr>
     <td><a href="{% url 'merchant-order-detail' o.id %}"><b>{% if o.invoice_number %}{{ o.invoice_number }}{% else %}{{ o.id|stringformat:"s"|slice:":8" }}{% endif %}</b></a></td>
-    <td>{{ o.customer_name }}{% if o.phone %}<small>{{ o.phone }}</small>{% endif %}</td>
+    <td>{{ o.customer_name }}{% if o.phone %}<small>{% contact o.phone %}</small>{% endif %}</td>
     <td><span class="pill pill-info">{{ o.get_channel_display }}</span></td>
     <td>{{ o.created_at|date:"d M Y H:i" }}</td>
     <td class="num"><b>{{ o.total|rp }}</b></td>

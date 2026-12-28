@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from apps.accounting.models import BankAccount
 from apps.orders.views import _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
-from apps.shops.permissions import roles
+from apps.shops.permissions import can, roles
 
 from . import quotes, reminders, sharing
 from .models import Invoice, Quote, ReminderLog, ReminderPolicy
@@ -95,7 +95,8 @@ def merchant_quote_proforma(request, quote_id):
     quote = _quote(store, quote_id)
     banks = BankAccount.objects.filter(store=store, is_active=True).exclude(account_number="").order_by("created_at")
     return render(request, "tax/proforma.html", {"quote": quote, "store": store, "items": quote.items.all(),
-        "banks": banks, "today": timezone.localdate(), "number": f"PRO-{quote.number}"})
+        "banks": banks, "today": timezone.localdate(), "number": f"PRO-{quote.number}",
+        "may_see_contacts": can(request.user, store, "customers.contacts")})
 
 
 @login_required(login_url=LOGIN)

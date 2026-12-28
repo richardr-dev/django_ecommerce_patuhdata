@@ -1,4 +1,4 @@
-"""A store's own logo, colour and footer on everything it sends to a buyer."""
+"""A store's own logo and footer on everything it sends to a buyer."""
 import io
 import shutil
 import tempfile
@@ -36,8 +36,7 @@ class BrandingTests(Base):
         self.inv = self.invoice(kabel=1, credit=True)
 
     def save_style(self, **extra):
-        data = {"invoice_show_name": "on", "invoice_accent": "#be123c",
-            "invoice_footer": "Transfer ke BCA 123-456-7890. Terima kasih!", **extra}
+        data = {"invoice_show_name": "on", "invoice_footer": "Transfer ke BCA 123-456-7890. Terima kasih!", **extra}
         return self.client.post(self.url, data)
 
     def test_upload_a_logo_and_see_it_on_every_document(self):
@@ -57,14 +56,13 @@ class BrandingTests(Base):
         for label, url in pages.items():
             html = self.client.get(url).content.decode()
             self.assertIn(logo_url, html, label)
-            self.assertIn("#be123c", html, label)
+            self.assertNotIn("#1a66d9", html, label)     # black and white: no colour theme on a document
         self.assertIn("Transfer ke BCA 123-456-7890", self.client.get(pages["buyer link"]).content.decode())
 
     def test_pdf_embeds_the_logo_because_it_cannot_fetch_files(self):
         self.save_style(invoice_logo=png())
         html = render_to_string("merchant/invoice_pdf.html", {"invoices": [self.inv]})
         self.assertIn("data:image/png;base64,", html)
-        self.assertIn("#be123c", html)
         self.assertIn("Transfer ke BCA", html)
 
     def test_print_page_uses_the_logo_too(self):
@@ -97,10 +95,8 @@ class BrandingTests(Base):
         big = png(size=(branding.MAX_LOGO_PIXELS + 1, 10))
         self.assertContains(self.save_style(invoice_logo=big), "terlalu besar")
 
-    def test_bad_colour_is_refused_and_logo_can_be_removed(self):
+    def test_the_logo_can_be_removed(self):
         self.save_style(invoice_logo=png())
-        self.assertEqual(self.save_style(invoice_accent="red").status_code, 200)
-        self.assertEqual(TaxProfile.objects.get(store=self.store).invoice_accent, "#be123c")
         self.save_style(**{"invoice_logo-clear": "on"})
         self.assertFalse(TaxProfile.objects.get(store=self.store).invoice_logo)
 

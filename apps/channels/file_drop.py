@@ -3,26 +3,25 @@
 A small seller downloads three files (orders, income report, balance history) and should not have to know which page each
 goes to. ``recognise`` looks at the first rows of every sheet only, so a large file is read in full once, by the one
 parser that fits. ``describe`` turns it into a plan in plain words. Nothing is written here and nothing is booked here:
-the page hands the file to the ordinary import (Impor pesanan, Penghasilan & biaya, Riwayat saldo)."""
+the page hands the file to the ordinary import (Impor pesanan, Penghasilan & biaya, Riwayat saldo, our order template, or
+the sales sheet)."""
 from decimal import Decimal
 
 import openpyxl
 
 from . import later_settlements, wallet
 from .models import ChannelOrder, ChannelOrderIncome, SalesChannel
-from .parsers import income, lazada, parse_order_file, shopee, tokopedia
+from .parsers import income, lazada, order_template, parse_order_file, shopee, tokopedia
 from .parsers._sheet import rows_of
 from .parsing import ChannelImportError
 
 ORDERS, INCOME, WALLET = "orders", "income", "wallet"
+TEMPLATE, SHEET = "template", "sheet"     # our own: marketplace orders typed by hand, and the sales sheet of every channel
 HEAD = 15                       # rows looked at per sheet
 MAX_BYTES = 10 * 1024 * 1024
 MARKETPLACES = ("shopee", "tokopedia", "tiktok_shop", "lazada")
 UNKNOWN = ("File ini belum dikenali. Unggah file asli dari Seller Center, jangan diubah dulu di Excel: laporan pesanan, "
-    "laporan penghasilan, atau riwayat saldo.")
-
-OWN_SHEET = ("Ini tampak seperti catatan penjualan Anda sendiri, bukan file dari Seller Center. Pakai menu Penjualan › "
-    "Impor penjualan dari Excel.")
+    "laporan penghasilan, atau riwayat saldo. Mengetik sendiri? Pakai template di halaman ini.")
 
 
 def _heads(upload):
@@ -63,6 +62,8 @@ def recognise(upload):
     if not (upload.name or "").lower().endswith((".xlsx", ".csv")):
         raise ChannelImportError("Gunakan file .xlsx atau .csv dari Seller Center.")
     heads = [rows for rows in _heads(upload) if rows]
+    if any(order_template.is_header(rows[0]) for rows in heads):
+        return TEMPLATE, ""
     for rows in heads:
         for platform, check in (("shopee", shopee._build_col_index), ("tokopedia", tokopedia._build_col_index)):
             if _fits(check, rows[0]):
@@ -73,7 +74,7 @@ def recognise(upload):
         return ORDERS, "lazada"
     titles = [str(cell or "").lower() for rows in heads for row in rows[:3] for cell in row]
     if any("sku" in title for title in titles):     # a balance history never names an item
-        raise ChannelImportError(OWN_SHEET)
+        return SHEET, ""
     if heads and wallet.header_at(heads[0]) is not None:
         return WALLET, ""
     raise ChannelImportError(UNKNOWN)

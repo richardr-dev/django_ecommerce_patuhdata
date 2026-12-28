@@ -1,0 +1,18 @@
+{% load books order_text %}{% comment %}The quote as the buyer sees it: staff page, buyer link (to_buyer=1) and, with title and number, the proforma.
+Needs ``quote``, ``items`` and ``b`` (the brand).{% endcomment %}
+  <div class="ip-head"><div class="ip-seller">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="">{% endif %}<div>{% if b.show_name or not b.logo_url %}<p class="ip-name">{{ b.name }}</p>{% endif %}<p class="ip-lines">{{ b.address }}</p></div></div>
+    <div class="ip-title"><b>{{ title|default:"PENAWARAN" }}</b><span>{{ number|default:quote.number }}</span></div></div>
+  {% if title %}<p class="ip-void">Bukan faktur pajak dan bukan bukti pembayaran. Invoice resmi diterbitkan setelah pembayaran atau persetujuan.</p>{% endif %}
+  <div class="ip-info">
+    <div class="ip-to"><p>Kepada Yth.</p><p><b>{% if quote.company_name and quote.company_name != quote.buyer_name %}{{ quote.company_name }} ({{ quote.buyer_name }}){% else %}{{ quote.buyer_name }}{% endif %}</b></p>{% if quote.address %}<p class="ip-lines">{% if to_buyer %}{{ quote.address }}{% else %}{% contact quote.address "address" %}{% endif %}</p>{% endif %}{% if quote.buyer_npwp %}<p>NPWP: {{ quote.buyer_npwp }}</p>{% endif %}</div>
+    <div class="ip-rows"><table><tr><td>Tanggal</td><td>:</td><td>{{ today|default:quote.issued_on|date:"j F Y" }}</td></tr>{% if title %}<tr><td>Penawaran</td><td>:</td><td>{{ quote.number }}</td></tr>{% endif %}{% if quote.valid_until %}<tr><td>Berlaku sampai</td><td>:</td><td>{{ quote.valid_until|date:"j F Y" }}</td></tr>{% endif %}</table></div>
+  </div>
+  <table class="ip-items"><thead><tr><th class="ip-wide c-no">No.</th><th>Nama barang</th><th class="ip-wide c-qty">Banyaknya</th><th class="ip-wide c-price">Harga satuan</th><th class="c-sum">Jumlah</th></tr></thead><tbody>
+    {% for i in items %}<tr><td class="c ip-wide">{{ forloop.counter }}</td><td><b>{{ i.description }}</b>{% if i.sku %}<span class="ip-more">Kode: {{ i.sku }}</span>{% endif %}<span class="ip-short">{{ i.quantity|floatformat:"-2" }} × {{ i.unit_price|rp }}</span></td><td class="c ip-wide">{{ i.quantity|floatformat:"-2" }}</td><td class="n ip-wide">{{ i.unit_price|rp }}</td><td class="n">{{ i.line_total|rp }}</td></tr>{% endfor %}
+  </tbody></table>
+  <div class="ip-sum"><div class="ip-words">{% with text=quote.total|terbilang %}{% if text %}<p class="say"><b>Terbilang:</b> {{ text }}</p>{% endif %}{% endwith %}</div>
+    <table class="ip-total"><tr><td>Subtotal</td><td>{{ quote.subtotal|rp }}</td></tr>{% if quote.discount %}<tr><td>Diskon</td><td>−{{ quote.discount|rp }}</td></tr>{% endif %}{% if quote.tax %}<tr><td>PPN</td><td>{{ quote.tax|rp }}</td></tr>{% endif %}{% if quote.shipping %}<tr><td>Ongkos kirim</td><td>{{ quote.shipping|rp }}</td></tr>{% endif %}<tr class="big"><td>Total</td><td>{{ quote.total|rp }}</td></tr></table></div>
+  {% if banks %}<div class="ip-note"><b>Pembayaran ke rekening:</b>{% for bank in banks %}<p>{{ bank.bank_name|default:bank.name }} {{ bank.account_number }}{% if bank.holder %} a.n. {{ bank.holder }}{% endif %}</p>{% endfor %}</div>{% endif %}
+  {% if quote.notes %}<div class="ip-note"><b>Catatan:</b><p class="ip-lines">{{ quote.notes }}</p></div>{% endif %}
+  {% if b.footer %}<div class="ip-note"><b>Info pembayaran &amp; syarat:</b><p class="ip-lines">{{ b.footer }}</p></div>{% endif %}
+  {% if not title %}<div class="ip-sign"><div>Disetujui oleh,<span>{{ quote.company_name|default:quote.buyer_name }}</span></div><div>Hormat kami,<span>{{ b.name }}</span></div></div>{% endif %}

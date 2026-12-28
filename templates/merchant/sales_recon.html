@@ -1,8 +1,8 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load marketplace_tabs icons books %}
 {% block title %}Rekonsiliasi penjualan{% endblock %}
 {% block content %}
 <div class="pg-head">
-  <div><span class="pg-kicker">Penjualan</span><h1>Rekonsiliasi penjualan</h1>
+  <div><span class="pg-kicker">Marketplace</span><h1>Rekonsiliasi penjualan</h1>
     <p>Penjualan {{ month|date:"F Y" }} per marketplace, mitra dan penjualan langsung, sampai ke uangnya.</p></div>
   <div class="dp-actions">
     <form method="get" class="no-print"><label class="sr-only" for="sr-month">Bulan</label>
@@ -11,6 +11,7 @@
   </div>
 </div>
 
+{% marketplace_tabs "semua" %}
 <div class="tiles">
   <div class="tile accent"><span>Penjualan bersih</span><b>{{ data.totals.net|rp }}</b><small>{{ data.totals.count }} invoice{% if data.totals.returned %}, retur {{ data.totals.returned|rp }}{% endif %}</small></div>
   {% for g in data.groups %}<a class="tile" href="#sr-{{ g.key }}"><span>{{ g.label }}</span><b>{{ g.total.net|rp }}</b><small>{% if g.key == "marketplace" %}masih di marketplace {{ g.total.at_marketplace|rp }}{% else %}belum dibayar {{ g.total.outstanding|rp }}{% endif %}</small></a>{% endfor %}

@@ -203,8 +203,8 @@ on white** with a bottom line (no blue banner, no circles); three button kinds: 
 (one per page), secondary white with a 1px blue outline (`.btn`), danger white with a red outline; buttons 8px radius;
 tabs are an underline, never a filled pill; tables have a light grey header row `#f4f8fb` and straight rows; inputs
 white with a visible `#9fbfd6` outline. New pages: use the shell classes and never hand-build a gradient header
-(`sales_invoices.html` and `invoice_form.html` were rebuilt for this). The blue band on the invoice paper is the
-company's own invoice colour (Tampilan invoice) and stays. Where the bubble rules below conflict (ice canvas, blue
+(`sales_invoices.html` and `invoice_form.html` were rebuilt for this). The invoice paper is a printed form
+(see "Invoice paper" below), black and white. Where the bubble rules below conflict (ice canvas, blue
 header, pill buttons, floating shadows), this layer wins.
 
 ### Bubble style (the look every back-office page must share)
@@ -311,3 +311,30 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
 - **iPhone corners** (2026-12-28): sizes are the `--r-*` values at the end of `merchant-shell.css`; an inner corner is the outer
   one minus the gap. Browsers with `corner-shape` (Chrome, Edge) draw the continuous curve, Safari and Firefox a plain arc of a
   matching size. Pills, avatars and switches stay fully round.
+
+## Invoice paper (2026-12-28, user: "more traditional", then "exactly 1:1 before and after it being printed")
+
+- **One sheet, everywhere the same**: `tax/_invoice_paper.html` is the staff page, the buyer link, the print page and the PDF
+  (`apps/tax/paper.py`). Nothing on it may depend on who is looking. What only staff need (HP, mitra, harga jual, photos, history)
+  is under it in "Catatan untuk tim", which never prints. Penawaran and proforma share `tax/_quote_paper.html`.
+- **1:1**: A4, margins 15/16/17 mm, 10.5 pt. `tax/_paper_css.html` is the form, all in em; `tax/_sheet_css.html` makes the type a
+  fixed share of the sheet's width (`1.7639cqw`), so on any screen it is a photograph of the page and lines break where they
+  break on paper. Arial on screen and Liberation Sans in the PDF have the same letter widths. Never use px inside the sheet.
+- Below 640 px (a phone) the sheet folds: name and amount, "6 × Rp75.000" under the name. The preview in Tampilan invoice
+  (`a4 whole`) never folds.
+- **No colour theme**: black on white. Colour is only the logo, the LUNAS stamp (blue ink), DIBATALKAN and a late status (red).
+  `TaxProfile.invoice_accent` stays in the table, unused.
+- **Status comes from the figures**, never typed: `Invoice.paper_status`, `paper_stamp`, `is_settled`, `is_late`, `paid_shown`.
+  Belum lunas, Dibayar sebagian (both with "lewat jatuh tempo"), Lunas, Dihapuskan (written off: no LUNAS stamp, no money came),
+  Ditukar, Diretur, Dibatalkan. The print page said "LUNAS" on every invoice until this day. Every row between Subtotal and
+  Sisa tagihan is printed, so they add up.
+- An unpaid invoice prints the store's bank accounts (`{% pay_banks %}`), except a number already typed in the footer. "a.n."
+  comes from `BankAccount.holder` (Pengaturan > Pembayaran, same number); the account's own label is never printed as its holder.
+- Terbilang: `apps/shops/terbilang.py`, `|terbilang` (rupiah only). Page numbers only when there is more than one page.
+- Signatures: the invoice has none (user, 2026-12-28: "does not need the sign from the owner or the PT"); penawaran "Disetujui oleh" and "Hormat kami"; surat jalan three; nota kredit,
+  proforma and invoice gabungan none.
+- Surat jalan, laporan rekening and bukti potong use `tax/_doc_css.html`, the same A4 scaling.
+
+- **Sidebar cards** (2026-12-28): Analisis; Penjualan (Penjualan, Marketplace, Mitra, Toko online, Promosi, Pelanggan, Piutang &
+  pembayaran); Pembelian & persediaan; Keuangan; Pengaturan. A page that is a tab of another gets `Link(inside=...)`: not drawn in
+  the menu, but shown alone when the person may not open the parent.

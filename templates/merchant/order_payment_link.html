@@ -1,6 +1,6 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Link pembayaran{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons books order_text %}{% block title %}Link pembayaran{% endblock %}{% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-orders' %}">Pesanan</a> › <a href="{% url 'merchant-order-detail' order.id %}">#{{ order.id|stringformat:"s"|slice:":8"|upper }}</a> › <span>Link pembayaran</span></nav>
-<div class="pg-head"><div><span class="pg-kicker">Pesanan #{{ order.id|stringformat:"s"|slice:":8"|upper }}</span><h1>Kirim link pembayaran</h1><p>{{ order.customer_name }}{% if order.phone %} · {{ order.phone }}{% endif %}</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Pesanan #{{ order.id|stringformat:"s"|slice:":8"|upper }}</span><h1>Kirim link pembayaran</h1><p>{{ order.customer_name }}{% if order.phone %} · {% contact order.phone %}{% endif %}</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-order-detail' order.id %}">Buka pesanan</a></div></div>
 <div class="dp-grid">
   <div class="space-y-5">

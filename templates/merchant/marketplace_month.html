@@ -1,17 +1,24 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Bulan marketplace{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Bulan marketplace</h1><p>Unggah file dari Seller Center, lalu lihat apa yang sudah beres dan apa yang belum untuk tiap toko.</p></div>
+{% extends "merchant/base.html" %}{% load marketplace_tabs icons books %}{% block title %}Impor &amp; rekonsiliasi{% endblock %}{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Impor &amp; rekonsiliasi</h1><p>Masukkan penjualan marketplace, lalu lihat apa yang sudah cocok dan apa yang belum untuk tiap toko.</p></div>
   <div class="dp-actions"><form method="get"><label class="field" style="margin:0"><span class="sr-only">Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Bulan"></label></form>
-    <a class="btn" href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi</a>
     {% if everything %}<a class="btn" href="{% url 'merchant-marketplace-tax' %}?month={{ month }}">{% icon "percent" %} Pajak marketplace</a>{% endif %}</div></div>
 
+{% marketplace_tabs "file" %}
 {% if can_upload %}
 <form method="post" enctype="multipart/form-data" class="panel" id="fd-form">{% csrf_token %}
-  <header><div><h2>Unggah file dari Seller Center</h2><p>Satu tempat untuk semua file. Sistem mengenali jenisnya dan menunjukkan hasilnya dulu; belum ada yang dicatat sebelum Anda menekan tombolnya.</p></div></header>
+  <header><div><h2>Unggah file</h2><p>Satu kotak untuk semua file. Sistem mengenali jenisnya dan menunjukkan hasilnya dulu; belum ada yang dicatat sebelum Anda menekan tombolnya.</p></div></header>
   <div class="dp-card-body">
     <label class="fd-box"><input type="file" name="file" accept=".xlsx,.csv" class="sr-only" hx-post="{% url 'merchant-file-drop' %}" hx-encoding="multipart/form-data" hx-target="#fd-plan" hx-swap="outerHTML" hx-params="file,csrfmiddlewaretoken" hx-trigger="change" hx-indicator="#fd-form">
-      {% icon "upload" %}<b data-fd-name>Pilih file atau tarik ke sini</b><small>.xlsx atau .csv, langsung dari Seller Center tanpa diubah</small></label>
+      {% icon "upload" %}<b data-fd-name>Pilih file atau tarik ke sini</b><small>File Shopee, TikTok Shop, Tokopedia, Lazada, atau template yang sudah diisi (.xlsx / .csv)</small></label>
     <div id="fd-plan"></div>
-    <details class="fd-help"{% if not shops %} open{% endif %}><summary>File apa saja, dan di mana mengunduhnya?</summary>
+    <div class="fd-ways">
+      <div><b>Punya file dari Seller Center?</b><p>Unggah apa adanya: laporan pesanan, laporan penghasilan, atau riwayat saldo. Harga, potongan dan dana cair ikut terbaca.</p></div>
+      {% if may_orders %}<div><b>Ketik sendiri</b><p>Isi template pesanan marketplace: barang, harga, nama, nomor HP dan alamat pembeli. Pembelinya tersimpan di Pelanggan.</p>
+        <a class="btn" href="{% url 'merchant-order-template' %}" data-no-soft>{% icon "download" %} Template pesanan marketplace</a></div>{% endif %}
+      {% if may_sales %}<div><b>Penjualan dari semua saluran</b><p>Mitra, WhatsApp, toko dan marketplace dalam satu file: pakai template penjualan.</p>
+        <a class="btn" href="{% url 'merchant-invoice-batch-template' %}" data-no-soft>{% icon "download" %} Template penjualan</a></div>{% endif %}
+    </div>
+    <details class="fd-help"{% if not shops %} open{% endif %}><summary>Di mana mengunduh file Seller Center?</summary>
       <ol><li><b>Laporan pesanan</b> (seminggu sekali): apa yang terjual. Shopee: Pesanan Saya → Ekspor. TikTok Shop / Tokopedia: Pesanan → Kelola pesanan → Ekspor.</li>
         <li><b>Laporan penghasilan</b> (seminggu atau sebulan sekali): uang yang cair dan potongannya. Shopee: Keuangan → Penghasilan Saya → Unduh. TikTok Shop / Tokopedia: Keuangan → Penghasilan / Settlement → Ekspor.</li>
         <li><b>Riwayat saldo</b> (sebulan sekali): penarikan ke bank dan iklan. Shopee: Keuangan → Saldo Penjual → Unduh.</li></ol>
@@ -60,6 +67,9 @@ input.addEventListener("change",function(){if(input.files[0])name.textContent=in
 .fd-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}.fd-plan:empty{display:none}.fd-plan .tiles,.fd-plan .notice{margin:0}
 .fd-plan .dp-card-body{padding:0}.fd-what{margin:0;font-size:14px;line-height:1.5}.fd-what svg{display:inline-block;vertical-align:-4px;width:18px;height:18px;color:var(--ds-ok,#095f9e)}
 .fd-go{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:13px}
+.fd-ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.fd-ways>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px;border:1px solid var(--ds-line,#d6e6f0);border-radius:var(--r-in,12px)}
+.fd-ways b{font-size:14px}.fd-ways p{margin:0;font-size:13px;line-height:1.45;color:var(--ds-muted,#5b7186)}.fd-ways .btn{margin-top:auto}
+.fd-problems{margin:8px 0 0;padding-left:18px;list-style:disc;display:grid;gap:3px;max-height:260px;overflow:auto}
 .fd-help{margin-top:14px;font-size:13px;color:var(--ds-muted,#5b7186)}.fd-help summary{cursor:pointer;font-weight:600;color:var(--ds-primary,#0b6fb8)}
 .fd-help ol{margin:10px 0 8px;padding-left:18px;display:grid;gap:6px;list-style:decimal}.fd-help p{margin:0}
 .mm-steps{list-style:none;margin:0;padding:6px 20px 14px;display:grid;gap:2px}

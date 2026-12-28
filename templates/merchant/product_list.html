@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books merchant_nav %}{% block title %}{{ title }}{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Produk</h1><p>Semua barang yang dijual, dengan varian (warna &amp; ukuran) di bawah produknya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">Atur stok</a><a class="btn" href="{% url 'merchant-product-import' %}">Impor CSV</a>
-    {% if merchant_role != 'viewer' %}<a class="btn-primary" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Tambah produk</a>{% endif %}</div></div>
+    {% if can_edit %}<a class="btn-primary" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Tambah produk</a>{% endif %}</div></div>
 
 <div class="tiles pl-tiles">
   <a class="tile accent" href="?status=aktif"><small>Produk aktif</small><strong>{{ counts.active }}</strong><span>{{ counts.inactive }} nonaktif</span></a>
@@ -56,10 +56,10 @@
       <tr class="pl-row{% if row.open %} is-open{% endif %}">
         {% if can_edit %}<td class="pl-col-check" data-no-row><input type="checkbox" name="ids" value="{{ p.pk }}" form="pl-bulk" data-pl-check aria-label="Tandai {{ p.name }}"></td>{% endif %}
         <td class="pl-col-x" data-no-row>{% if row.groups %}<button type="button" class="pl-toggle" data-pl-toggle="{{ p.pk }}" aria-expanded="{% if row.open %}true{% else %}false{% endif %}" aria-controls="pl-v{{ p.pk }}" aria-label="Lihat varian {{ p.name }}"><span aria-hidden="true">›</span></button>{% endif %}</td>
-        <td class="pl-c-name"><a class="pl-name" href="{% url 'merchant-entity-edit' 'products' p.pk %}">
+        <td class="pl-c-name">{% if can_edit %}<a class="pl-name" href="{% url 'merchant-entity-edit' 'products' p.pk %}">{% else %}<span class="pl-name">{% endif %}
           <span class="pl-pic">{% if row.photo %}<img src="{{ row.photo }}" alt="" loading="lazy">{% else %}{{ p.name|slice:":1"|upper }}{% endif %}</span>
           <span><b>{{ p.name }}</b>
-            <small>{% if row.groups %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} varian{% else %}SKU {{ p.sku }}{% endif %}{% if p.sold %} · terjual {{ p.sold }} / 30 hari{% endif %}</small></span></a></td>
+            <small>{% if row.groups %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} varian{% else %}SKU {{ p.sku }}{% endif %}{% if p.sold %} · terjual {{ p.sold }} / 30 hari{% endif %}</small></span>{% if can_edit %}</a>{% else %}</span>{% endif %}</td>
         <td class="pl-col-cat">{{ row.category|default:"—" }}</td>
         <td class="num pl-c-price">{% if row.low != row.high %}{{ row.low|rp }} – {{ row.high|rp }}{% else %}{{ row.low|rp }}{% endif %}</td>
         <td class="num pl-c-stock">{% if p.is_digital %}<span class="pl-muted">Digital</span>{% elif row.stock < 0 %}<b class="stock-minus">{{ row.stock }}</b>{% elif row.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ row.stock }}{% endif %}</td>
@@ -83,10 +83,10 @@
             </tbody></table></div>
           </section>{% endfor %}</div>
         {% if row.off %}<p class="pl-muted">{{ row.off }} varian nonaktif disembunyikan. <a href="?varian=semua">Tampilkan</a></p>{% elif show_off %}<p class="pl-muted"><a href="?">Sembunyikan varian nonaktif</a></p>{% endif %}
-        <a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }}</a>
+        {% if can_edit %}<a class="pl-edit-variants" href="{% url 'merchant-entity-edit' 'products' p.pk %}#variants">Ubah varian {{ p.name }}</a>{% endif %}
       </td></tr>{% endif %}
     {% endwith %}{% empty %}
-      <tr><td colspan="{% if can_edit %}8{% else %}7{% endif %}" class="pl-empty">{% first_use "products" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% elif filtered %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if merchant_role != 'viewer' %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
+      <tr><td colspan="{% if can_edit %}8{% else %}7{% endif %}" class="pl-empty">{% first_use "products" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% elif filtered %}Tidak ada produk yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada produk. {% if can_edit %}<a href="{% url 'merchant-entity-new' 'products' %}">Tambah produk pertama</a> atau <a href="{% url 'merchant-product-import' %}">impor dari CSV</a>.{% endif %}{% endif %}</td></tr>
     {% endfor %}
     </tbody></table></div>
 </section>

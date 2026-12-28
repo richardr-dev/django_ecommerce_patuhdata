@@ -1,0 +1,1 @@
+{% if tabs|length > 1 %}<nav class="tabs" aria-label="Impor dan rekonsiliasi">{% for t in tabs %}<a href="{{ t.href }}"{% if t.active %} class="on" aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}</nav>{% endif %}

@@ -22,7 +22,7 @@ GROUPS = {"order": "Pesanan", "refund": "Refund", "payment": "Pembayaran", "prod
     "compliance": "Pajak", "invoice": "Penjualan", "invoice_rules": "Penjualan",
     "credit_note": "Penjualan", "sales_order": "Penjualan", "quote": "Penjualan", "return": "Penjualan", "receipts": "Penjualan",
     "price_list": "Penjualan", "salesperson": "Penjualan", "credit_hold": "Penjualan", "customer": "Pelanggan",
-    "customers": "Pelanggan", "bill": "Pembelian", "bills": "Pembelian", "suppliers": "Pembelian",
+    "customers": "Pelanggan", "privacy": "Pelanggan", "bill": "Pembelian", "bills": "Pembelian", "suppliers": "Pembelian",
     "supplier_advance": "Pembelian", "debit_note": "Pembelian", "document": "Pembelian", "payroll": "Penggajian",
     "employee": "Penggajian", "pos": "Kasir", "settlement": "Mitra", "api_key": "API", "api_access": "API",
     "integration": "Integrasi", "print_layout": "Label & struk", "platform_payout": "Pencairan dana", "reseller": "Partner", "system": "Sistem"}
@@ -35,7 +35,8 @@ VERBS = {"created": "membuat", "updated": "mengubah", "invited": "mengundang", "
     "role_changed": "mengubah peran", "sites_changed": "mengubah lokasi", "menu_changed": "mengatur menu",
     "password_set": "mengatur kata sandi", "password_link": "membuat tautan kata sandi",
     "two_factor_reset": "mereset verifikasi dua langkah", "two_factor_required": "mewajibkan verifikasi dua langkah",
-    "two_factor_optional": "melepas kewajiban verifikasi dua langkah", "added_to_company": "menambahkan ke perusahaan",
+    "erased": "menghapus data pribadi", "period_changed": "mengubah jangka simpan kontak pembeli",
+    "cleared": "menghapus kontak pembeli lama", "two_factor_optional": "melepas kewajiban verifikasi dua langkah", "added_to_company": "menambahkan ke perusahaan",
     "removed_from_company": "mengeluarkan dari perusahaan", "status_updated": "mengubah status", "shipped": "mengirim",
     "shipment_booked": "memesan kurir", "tracking_updated": "mengisi resi", "adjusted": "menyesuaikan",
     "moved": "memindahkan antar gudang", "manual_created": "membuat pesanan manual", "requested": "mengajukan",

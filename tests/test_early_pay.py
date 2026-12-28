@@ -71,12 +71,12 @@ class EarlyPayTests(Base):
         self.assertEqual((invoice.early_pay_label, invoice.early_pay_percent_shown), ("2.5/10 n/30", "2,5"))
         self.assertEqual(invoice.early_pay_until, self.today + timedelta(days=10))
         self.client.force_login(self.owner)
-        until = (self.today + timedelta(days=10)).strftime("%d")
+        until = f"{(self.today + timedelta(days=10)).day} "
         pdf = render_to_string("merchant/invoice_pdf.html", {"invoices": [invoice]})
         page = self.client.get(reverse("merchant-invoice-detail", kwargs={"invoice_id": invoice.id})).content.decode()
         for html in (pdf, page):
             self.assertIn("2.5/10 n/30", html)
             self.assertIn("diskon 2,5% bila lunas s.d. " + until, html)
         plain = self.make()
-        self.assertNotIn("Syarat Bayar", render_to_string("merchant/invoice_pdf.html", {"invoices": [plain]}))
+        self.assertNotIn("Syarat bayar", render_to_string("merchant/invoice_pdf.html", {"invoices": [plain]}))
         self.assertIsNone(plain.early_pay_until)
