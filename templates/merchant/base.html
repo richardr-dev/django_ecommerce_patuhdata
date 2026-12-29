@@ -188,12 +188,13 @@ window.pdMoney = function (value) {
   });
 
   // Keep the current page in view in a long sidebar.
-  // The sidebar stays as you left it: scroll position and the groups you opened survive a
+  // The sidebar stays as you left it: scroll position and the group you opened survive a
   // page change (a full reload would otherwise snap it back to the top and fold the groups).
   var nav = document.getElementById("pd-nav"), NAVKEY = "pd-nav-state", saved = {};
   try { saved = JSON.parse(window.sessionStorage.getItem(NAVKEY)) || {}; } catch (e) { saved = {}; }
   var groups = Array.prototype.slice.call(document.querySelectorAll(".nav-group"));
-  (saved.open || []).forEach(function (i) { if (groups[i]) groups[i].open = true; });
+  // One group is open at a time (name="pd-nav"); the group of the page you are on wins over the one left open.
+  if (!groups.some(function (g) { return g.open; }) && groups[(saved.open || [])[0]]) groups[saved.open[0]].open = true;
   if (nav && typeof saved.top === "number") nav.scrollTop = saved.top;
   function saveNav() {
     try {

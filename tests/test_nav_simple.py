@@ -50,7 +50,7 @@ class SimpleMenuTests(TestCase):
     def test_the_page_you_are_on_is_never_hidden(self):
         nav = nav_html(self.client.get(reverse("merchant-adjustments")))
         self.assertIn("Jurnal penyesuaian", visible_labels(nav))
-        group = re.search(r'<details class="nav-group([^"]*)" open>\s*<summary>.*?Buku besar', nav, re.DOTALL)
+        group = re.search(r'<details class="nav-group([^"]*)" name="pd-nav" open>\s*<summary>.*?Buku besar', nav, re.DOTALL)
         self.assertIsNotNone(group)
         self.assertNotIn("nav-extra", group.group(1))
 
@@ -81,7 +81,7 @@ class ClusterTests(TestCase):
 
 
 class NavLookTests(TestCase):
-    def test_every_group_has_its_own_icon_and_a_tone_for_it(self):
+    def test_every_group_has_its_own_icon_in_one_colour(self):
         from pathlib import Path
 
         from apps.orders.templatetags.icons import ICONS
@@ -91,4 +91,14 @@ class NavLookTests(TestCase):
         css = Path("static/css/merchant-shell.css").read_text()
         for name in icons:
             self.assertIn(name, ICONS)
-            self.assertIn(f".nav-ico[data-tone={name}]", css)
+        self.assertNotIn("data-tone", css)          # one colour for all: shape and name tell them apart
+
+    def test_one_group_is_open_at_a_time(self):
+        owner = User.objects.create_user("nav-one")
+        Store.objects.create(owner=owner, name="Toko", slug="toko-one")
+        self.client.force_login(owner)
+        nav = nav_html(self.client.get(reverse("merchant-sales-invoices")))
+        groups = re.findall(r"<details[^>]*>", nav)
+        self.assertGreater(len(groups), 8)
+        self.assertTrue(all('name="pd-nav"' in group for group in groups))
+        self.assertEqual(sum(" open" in group for group in groups), 1)

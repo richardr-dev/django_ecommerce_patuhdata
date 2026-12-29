@@ -48,41 +48,36 @@
 
 .pd-nav { flex: 1; overflow-y: auto; padding: 12px 10px 28px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); scrollbar-width: thin;
   scrollbar-color: var(--pd-line-strong) transparent; }
-/* Every part of the menu is a white card on grey; every group has its own filled icon, so it is found by colour and shape
-   (2026-12-28, user: "make it more visible and can be differentiated"). The tones are cool on purpose: green, amber and red
-   keep their meaning (good, warning, problem). */
-.nav-card { margin: 0 0 10px; padding: 4px; background: #fff; border: 1px solid var(--ds-card-line); border-radius: 14px; box-shadow: var(--ds-shadow); }
+/* One plain white column (2026-12-29, user: simple like other accounting software): line icons in one colour, a hairline
+   between the parts, one group open at a time, and only the open page in blue. No boxes, no coloured tiles. */
+.pd-nav .nav-card { padding: 6px 0; border-radius: 0; }
+.nav-card ~ .nav-card { border-top: 1px solid var(--ds-line); }
 .nav-card:not(:has(a, details)) { display: none; }
-.nav-home, .pd-nav .nav-single, .nav-group > summary { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 5px 10px 5px 7px;
-  border-radius: 10px; color: var(--ds-ink); font-size: 14px; font-weight: 600; letter-spacing: -.005em; cursor: pointer; user-select: none; transition: background .15s; }
+.nav-home, .pd-nav .nav-single, .nav-group > summary { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 5px 12px;
+  border-radius: 8px; color: var(--ds-ink); font-size: 14px; font-weight: 500; cursor: pointer; user-select: none; transition: background .15s; }
 .nav-home:hover, .nav-group > summary:hover, .nav-link:hover { background: #f0f4f8; color: var(--ds-ink); }
-.nav-ico { --tone: #0b6fb8; display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: #fff;
-  background: linear-gradient(rgba(255,255,255,.16), rgba(255,255,255,0)) var(--tone); box-shadow: inset 0 0 0 .5px rgba(1,36,65,.12); }
-.nav-ico .ico { width: 17px !important; height: 17px !important; stroke-width: 2; }
-.nav-ico[data-tone=home] { --tone: #12395c; } .nav-ico[data-tone=pie] { --tone: #5a55c9; }
-.nav-ico[data-tone=receipt] { --tone: #0b6fb8; } .nav-ico[data-tone=cash] { --tone: #2a8fd8; }
-.nav-ico[data-tone=truck] { --tone: #4a62c6; } .nav-ico[data-tone=bank] { --tone: #0a7e8c; }
-.nav-ico[data-tone=box] { --tone: #7852c0; } .nav-ico[data-tone=layers] { --tone: #9168cd; }
-.nav-ico[data-tone=book] { --tone: #1f4a70; } .nav-ico[data-tone=lock] { --tone: #6a58b8; }
-.nav-ico[data-tone=bar-chart] { --tone: #3b6fd4; } .nav-ico[data-tone=percent] { --tone: #54708a; }
-.nav-ico[data-tone=building] { --tone: #33475b; } .nav-ico[data-tone=bag] { --tone: #0c89a8; }
-.nav-ico[data-tone=handshake] { --tone: #5b63c9; } .nav-ico[data-tone=megaphone] { --tone: #8a4fb0; }
-.nav-ico[data-tone=users] { --tone: #a1519a; } .nav-ico[data-tone=sliders] { --tone: #6b7c8f; }
-.nav-ico[data-tone=store] { --tone: #0e7fae; }
-.nav-section { margin: 16px 12px 6px; font-size: 12px; font-weight: 600; color: var(--ds-muted); }
+.nav-group[open] > summary { font-weight: 600; }
+.nav-ico { display: grid; place-items: center; width: 20px; height: 20px; flex: none; color: var(--ds-muted); }
+.nav-ico .ico { width: 19px !important; height: 19px !important; stroke-width: 1.7; }
+.nav-group[open] > summary > .nav-ico { color: var(--ds-primary); }
+.nav-section { margin: 0; padding: 12px 12px 2px; border-top: 1px solid var(--ds-line); font-size: 12px; font-weight: 500; color: var(--ds-muted); }
+.pd-nav .nav-section + .nav-card { border-top: 0; padding-top: 0; }
+/* The short menu needs no part names: the line between the parts is enough. */
+.pd-nav.is-simple .nav-section { padding: 0; height: 0; overflow: hidden; }
+.pd-nav.is-simple .nav-section + .nav-card { padding-top: 6px; }
 .nav-group > summary { list-style: none; }
 .nav-group > summary::-webkit-details-marker { display: none; }
 .nav-group > summary::after { content: ""; margin-left: auto; width: 6px; height: 6px; border-right: 1.8px solid #5b7186; border-bottom: 1.8px solid #5b7186;
   transform: rotate(-45deg); transition: transform .2s; }
 .nav-group[open] > summary::after { transform: rotate(45deg); }
 .nav-links { display: grid; gap: 1px; padding: 2px 0 6px; }
-.nav-link { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 10px 5px 46px; border-radius: 10px; color: #3d556c; font-size: 13.5px;
+.nav-link { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 10px 5px 44px; border-radius: 8px; color: #3d556c; font-size: 13.5px;
   font-weight: 500; transition: background .15s; }
 /* A long group is cut in clusters by a thin line, in the full menu only: the short one is short enough. */
 .pd-nav:not(.is-simple) .nav-gap { margin-top: 13px; position: relative; }
-.pd-nav:not(.is-simple) .nav-gap::before { content: ""; position: absolute; top: -7px; left: 46px; right: 10px; border-top: 1px solid var(--ds-line); }
+.pd-nav:not(.is-simple) .nav-gap::before { content: ""; position: absolute; top: -7px; left: 44px; right: 10px; border-top: 1px solid var(--ds-line); }
 .pd-nav .is-active, .pd-nav .is-active:hover { background: var(--ds-primary); color: #fff; font-weight: 600; }
-.is-active > .nav-ico { background: rgba(255,255,255,.2); box-shadow: none; }
+.pd-nav .is-active > .nav-ico { color: #fff; }
 .pd-nav :is(a, summary, button):focus-visible { outline: 2px solid var(--ds-primary); outline-offset: 2px; }
 .nav-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: #012441; color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
 @media (pointer: coarse) { .nav-link { min-height: 42px; } .nav-home, .pd-nav .nav-single, .nav-group > summary { min-height: 46px; } }
@@ -1374,7 +1369,7 @@ a.tile:hover { transform: translateY(-1px); box-shadow: var(--ds-shadow-lift); }
 html, body, .pd-body, .pd-shell, .pd-main { background: #ffffff; }
 
 /* sidebar and top bar: white, separated by a line */
-.pd-sidebar { background: var(--ds-canvas); border-right: 1px solid var(--ds-card-line); box-shadow: none; }
+.pd-sidebar { background: #fff; border-right: 1px solid var(--ds-card-line); box-shadow: none; }
 .pd-brand, .pd-sidebar-foot { border-color: transparent; }
 .pd-topbar { background: rgba(255, 255, 255, .96); border-bottom: 1px solid var(--ds-line); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .pd-topbar .pd-search input { background: #fff; box-shadow: inset 0 0 0 1px var(--ds-line-strong); border-radius: 8px; }
@@ -1456,12 +1451,12 @@ html, body, .pd-body, .pd-shell, .pd-main { background: #ffffff; }
 /* Menu ringkas (default) / lengkap: the short sidebar hides what is marked .nav-extra; the page you are on is
    never marked, and the menu search still finds every page (the links stay in the page). */
 .pd-nav.is-simple .nav-extra:not(.is-active, :has(.is-active)) { display: none !important; }
-.nav-mode { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin: 4px 0 14px; padding: 8px 12px; gap: 8px;
-  border: 0; border-radius: 12px; background: rgba(1,36,65,.05); color: var(--ds-primary, #0b6fb8); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.nav-mode:hover { background: rgba(1,36,65,.09); }
-.nav-mode .ico, .nav-mode svg { width: 16px; height: 16px; }
-.nav-mode .nav-mode-full { display: none; align-items: center; gap: 8px; }
-.nav-mode .nav-mode-simple { display: inline-flex; align-items: center; gap: 8px; }
+.nav-mode { display: flex; align-items: center; justify-content: flex-start; width: 100%; min-height: 38px; margin: 0; padding: 5px 13px;
+  border: 0; border-radius: 8px; background: none; color: var(--ds-primary, #0b6fb8); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.nav-mode:hover { background: #f0f4f8; }
+.nav-mode .ico, .nav-mode svg { width: 18px !important; height: 18px !important; }
+.nav-mode .nav-mode-full { display: none; align-items: center; gap: 13px; }
+.nav-mode .nav-mode-simple { display: inline-flex; align-items: center; gap: 13px; }
 .pd-nav:not(.is-simple) .nav-mode .nav-mode-full { display: inline-flex; }
 .pd-nav:not(.is-simple) .nav-mode .nav-mode-simple { display: none; }
 
@@ -2991,11 +2986,10 @@ summary.btn { list-style: none; } summary.btn::-webkit-details-marker { display:
 @supports (corner-shape: squircle) { :root { --r-card: 34px; --r-tile: 30px; --r-ctl: 18px; --r-nav: 28px; --r-sheet: 42px; } }
 .pd-main :is(.panel, .bb-filter, .bb-card, .dp-card, .if-rail, .rounded-3xl.bg-white, .rounded-2xl.bg-white), .pd-main > .toolbar:has(input:not([type=hidden]), select) { border-radius: var(--r-card); corner-shape: squircle; }
 .pd-main :is(.tile, .tiles.slim .tile, .notice), .vp { border-radius: var(--r-tile); corner-shape: squircle; } .vp a { border-radius: calc(var(--r-tile) - 4px); corner-shape: squircle; }
-.nav-card { border-radius: var(--r-nav); corner-shape: squircle; } .nav-card :is(summary, .nav-link, .nav-single, .nav-home) { border-radius: calc(var(--r-nav) - 4px); corner-shape: squircle; }
+.nav-card :is(summary, .nav-link, .nav-single, .nav-home) { border-radius: calc(var(--r-nav) - 4px); corner-shape: squircle; }
 .pd-main :is(.btn, .btn-primary, .btn-danger, .sa-seg, .si-chip), .pd-main .fx-toggle { border-radius: var(--r-ctl) !important; corner-shape: squircle; } .pd-main .sa-seg span { border-radius: calc(var(--r-ctl) - 3px); corner-shape: squircle; }
 .pd-main :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range], [type=color], [type=submit], .sr-only), select, textarea):not(.cell *, td *) { border-radius: var(--r-ctl) !important; corner-shape: squircle; }
 .pd-dialog, .pd-main dialog:not(.dash-drawer) { border-radius: var(--r-sheet); corner-shape: squircle; }
-.nav-ico { corner-shape: squircle; } @supports (corner-shape: squircle) { .nav-ico { border-radius: 13px; } }
 .pd-main .bb-hero { border-radius: 0; }
 .pd-topbar :is(.btn-primary, .pd-search input) { border-radius: var(--r-ctl); corner-shape: squircle; }
 /* One corner family (2026-12-28, second pass): every box that stood alone with an older 9-16px corner takes the card, tile or inner size.

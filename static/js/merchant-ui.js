@@ -220,7 +220,7 @@
     } else if (home) target = navBox.querySelector(".nav-home");
     if (target) {
       target.classList.add("is-active"); target.setAttribute("aria-current", "page");
-      var group = target.closest("details"); if (group) group.open = true;   // open the group, never close the others
+      var group = target.closest("details"); if (group) group.open = true;   // the browser folds the other one (name="pd-nav")
       target.scrollIntoView({block: "nearest"});
     }
   }

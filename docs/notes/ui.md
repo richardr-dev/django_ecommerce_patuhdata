@@ -18,10 +18,11 @@ every page"); never set them on a page. `tests/test_ui_standard.py` refuses a pa
 | Buttons | written with `{% action %}` (see **Actions**): `btn-primary` solid blue, the main action; `btn-main` solid blue, the likely choice in a row; `btn` white with a 1.5px `#0b6fb8` edge and blue text (`--btn-*` in the shell; pale ice blended in and a deeper ice fill was refused, 2026-12-29); `btn-quiet` white with a pale edge; `btn-danger` red on pale red | 36px, 32px in a table row |
 
 **Boxes and sidebar (2026-12-28, user: "apple grade", "each of the sidebar more visible and can be differentiated").** Every box is
-white with a hairline (`--ds-card-line`), 18px corners and one soft shadow (`--ds-shadow`). The sidebar is grey with one white
-`nav-card` per section; each group has a filled icon tile whose tone follows the icon (`.nav-ico[data-tone=…]`), so two groups
-never share an icon (`tests/test_nav_simple.py`). No green, amber or red there: those are statuses. The open page is a solid blue row.
-A section title shows only over two or more groups.
+white with a hairline (`--ds-card-line`), 18px corners and one soft shadow (`--ds-shadow`). The sidebar is one plain
+white column (2026-12-29, user: other accounting software "looks so simple"; it replaced the white boxes and coloured icon tiles):
+line icons in one colour, a hairline between the parts (`nav-card`), and the open page as a solid blue row. Two groups never share
+an icon (`tests/test_nav_simple.py`). One group is open at a time (`<details name="pd-nav">`). Part names show in the full menu
+only, over two or more groups. The short menu fits a 900px high screen without scrolling while no group is open.
 
 **Invoice penjualan's filter is one slim row** (2026-12-28, user: "take too much space while the content is much more important"):
 status tabs, search, period, and "Toko, mitra & filter lain" with the number set inside; the panel (`#fx-panel`) opens on the
@@ -88,7 +89,7 @@ It reads the same on a black and white print and for someone who cannot tell gre
 - `{% stamp "paid" %}` puts the ink stamp on a document: LUNAS, DIBATALKAN, DIRETUR, DITUKAR have a full frame; BELUM DIBAYAR, DIBAYAR SEBAGIAN and
   LEWAT JATUH TEMPO a broken one, and those three are not printed. The buyer's page (`/i/<token>/`) shows only the final ones.
 - **No green, orange or yellow** in the back office apart from those two icon colours (`tests/test_success_art.py` checks the stylesheets). Blue and ink do that work;
-  red is only for errors, late money and loss. The sidebar's icon tiles keep their own tones.
+  red is only for errors, late money and loss. The sidebar's icons have one colour.
 
 ## UI conventions
 
@@ -101,10 +102,10 @@ It reads the same on a black and white print and for someone who cannot tell gre
   `apps/orders/templatetags/merchant_nav.py` (also the "Buat baru" menu). Every sub page must
   light up its sidebar item: when you add a URL outside an existing link's prefix, add it to
   that link's `match=` (`SidebarStaysOnTheRightItemTests` pins this). The sidebar keeps its
-  scroll position and opened groups across page loads (`pd-nav-state` in sessionStorage).
+  scroll position and the opened group across page loads (`pd-nav-state` in sessionStorage).
   Sidebar, topbar-menu and in-page links navigate softly (`merchant-ui.js`, "Soft navigation"):
-  the response's `<main>` replaces the current one, so the sidebar never re-renders or folds a
-  group. Keep `#pd-nav` and `<main class="pd-main">` in `base.html`; scripts inside `<main>` re-run
+  the response's `<main>` replaces the current one, so the sidebar never re-renders; opening a group
+  folds the other one. Keep `#pd-nav` and `<main class="pd-main">` in `base.html`; scripts inside `<main>` re-run
   on every visit, so never add `document`/`window` listeners there (bind to elements). Opt a
   link out with `data-no-soft`. Links with `hx-*`, `data-confirm`, `onclick`, pdf/csv/print stay
   normal.
@@ -362,10 +363,10 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
   proforma and invoice gabungan none.
 - Surat jalan, laporan rekening and bukti potong use `tax/_doc_css.html`, the same A4 scaling.
 
-- **Sidebar cards** (2026-12-28): Analisis; Penjualan (Penjualan, Marketplace, Mitra, Toko online, Promosi, Pelanggan, Piutang &
+- **Sidebar parts** (2026-12-28): Analisis; Penjualan (Penjualan, Marketplace, Mitra, Toko online, Promosi, Pelanggan, Piutang &
   pembayaran); Pembelian & persediaan; Keuangan; Pengaturan. A page that is a tab of another gets `Link(inside=...)`: not drawn in
   the menu, but shown alone when the person may not open the parent.
-  **Icons** (2026-12-29, "each menu need icon or not?"): only the main entries and groups have one, each its own shape and tone; the
+  **Icons** (2026-12-29, "each menu need icon or not?"): only the main entries and groups have one, each its own shape, all in one colour; the
   100-odd pages under them are plain text, because an icon on every row makes none of them findable. A long group is cut in
   clusters with `Link(gap=True)` (a thin line, full menu only). Names are in sentence case and fit one line.
 - **Tables on a phone** (2026-12-28): `<table class="tbl as-cards">` turns each row into a card under 640 px; the first cell is the title,

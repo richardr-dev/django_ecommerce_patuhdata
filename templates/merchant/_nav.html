@@ -1,8 +1,8 @@
 {% load icons %}
 <div class="nav-card">
-{% if show_home %}<a href="{{ home_href }}" class="nav-home{% if home_active %} is-active{% endif %}"><i class="nav-ico" data-tone="home">{% icon "home" %}</i><span>Beranda</span></a>{% endif %}
+{% if show_home %}<a href="{{ home_href }}" class="nav-home{% if home_active %} is-active{% endif %}"><i class="nav-ico">{% icon "home" %}</i><span>Beranda</span></a>{% endif %}
 {% for section in sections %}{% if section.single %}{% for group in section.groups %}{% with entry=group.links.0 %}
-  <a href="{{ entry.href }}" class="nav-home nav-link nav-single{% if entry.active %} is-active{% endif %}" data-group="{{ group.label }}"{% if entry.active %} aria-current="page"{% endif %}><i class="nav-ico" data-tone="{{ group.icon }}">{% icon group.icon %}</i><span>{{ group.label }}</span></a>
+  <a href="{{ entry.href }}" class="nav-home nav-link nav-single{% if entry.active %} is-active{% endif %}" data-group="{{ group.label }}"{% if entry.active %} aria-current="page"{% endif %}><i class="nav-ico">{% icon group.icon %}</i><span>{{ group.label }}</span></a>
   {% for item in group.tabs|slice:"1:" %}<a href="{{ item.href }}" class="nav-find" data-group="{{ group.label }}" hidden>{{ item.label }}</a>{% endfor %}
 {% endwith %}{% endfor %}{% endif %}{% endfor %}
 </div>
@@ -10,8 +10,8 @@
 {% if section.titled %}<p class="nav-section{% if not section.core and not section.active %} nav-extra{% endif %}">{{ section.title }}</p>{% endif %}
 <div class="nav-card{% if not section.core and not section.active %} nav-extra{% endif %}">
   {% for group in section.groups %}
-  <details class="nav-group{% if not group.core and not group.active %} nav-extra{% endif %}"{% if group.open %} open{% endif %}>
-    <summary><i class="nav-ico" data-tone="{{ group.icon }}">{% icon group.icon %}</i><span>{{ group.label }}</span></summary>
+  <details class="nav-group{% if not group.core and not group.active %} nav-extra{% endif %}" name="pd-nav"{% if group.open %} open{% endif %}>
+    <summary><i class="nav-ico">{% icon group.icon %}</i><span>{{ group.label }}</span></summary>
     <div class="nav-links">
       {% for item in group.links %}{% if item.tab %}<a href="{{ item.href }}" class="nav-find" data-group="{{ group.label }}" hidden>{{ item.label }}</a>{% else %}
       <a href="{{ item.href }}" class="nav-link{% if item.active %} is-active{% endif %}{% if not item.core and not item.active %} nav-extra{% endif %}{% if item.gap %} nav-gap{% endif %}" data-group="{{ group.label }}"{% if item.active %} aria-current="page"{% endif %}>

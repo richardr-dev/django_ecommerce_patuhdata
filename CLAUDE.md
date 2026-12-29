@@ -32,7 +32,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,275 passed on 2026-12-29, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,276 passed on 2026-12-29, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation
@@ -158,7 +158,7 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
 
 - Glacier tokens are the `--ds-*` values in `merchant-shell.css`: primary `#0b6fb8`, hover `#095f9e`, ink `#012441`, ice
   `#bfe8fb`, frost `#eaf7fe`, muted `#4f6579`, line `#d6e6f0`. The page behind the cards is `#f2f4f7`; cards are white. One
-  hue: blue. Status colours only for meaning. Only the sidebar's icon tiles have their own cool tones (`.nav-ico[data-tone]`). No dark mode. Logo and icons: `logo/glacier-disc/`, copied to
+  hue: blue. Status colours only for meaning. The sidebar is one plain white column with line icons in one colour. No dark mode. Logo and icons: `logo/glacier-disc/`, copied to
   `static/img/brand/`. Change the look there, never per page.
 - Build from the shell classes (`pg-head`, `panel`, `tile`, `tbl`, `btn`, `btn-primary`, `pill`, `pd-dialog`, `notice`,
   `bb-*`). One primary button per page. Every input has a label. Test at 390 px and 1440 px.
