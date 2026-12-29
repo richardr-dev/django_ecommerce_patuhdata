@@ -1,0 +1,17 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Bahan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><h1>Bahan</h1><p>Stok dan harga setiap bahan. Keduanya terisi dari pembelian dan berkurang sendiri saat menu terjual.</p></div>
+  <div class="dp-actions">{% if can_buy %}<a class="btn" href="{% url 'merchant-cash-purchase' %}">Belanja bahan</a>{% endif %}<button type="button" class="btn-primary" data-open="bahan-dialog">{% icon "plus" %} Tambah bahan</button></div></div>
+{% include "merchant/_recipe_tabs.html" %}
+{% if empty %}<div class="notice">{{ empty }} bahan habis. Menu yang memakainya tidak bisa dijual sampai bahannya dibeli.</div>{% endif %}
+<section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Bahan</th><th class="num">Stok</th><th class="num">Harga per satuan</th><th class="num">Harga per kemasan</th><th>Dipakai di</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td><b>{{ r.name }}</b><small>{{ r.sku }}</small></td>
+    <td class="num">{% if r.held > 0 %}{{ r.held|floatformat:"0g" }} {{ r.base }}{% if r.packs %}<small>{{ r.packs|floatformat:"-1g" }} {{ r.pack.name }}</small>{% endif %}{% else %}<b>Habis</b>{% endif %}</td>
+    <td class="num">{% if r.each %}{{ r.each }} per {{ r.base }}{% else %}Belum pernah dibeli{% endif %}</td>
+    <td class="num">{% if r.pack and r.pack_cost is not None %}{{ r.pack_cost|rp }} per {{ r.pack.name }}{% else %}–{% endif %}</td>
+    <td>{{ r.dishes|join:", "|default:"Belum dipakai resep" }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">Belum ada bahan. Tekan Tambah bahan, misalnya Beras yang dihitung per gram dan dibeli per sak.</td></tr>{% endfor %}</tbody></table></div></section>
+{% include "merchant/_ingredient_dialog.html" %}{% include "merchant/_dialog_js.html" %}
+{% if typed %}<script>document.getElementById("bahan-dialog").showModal();</script>{% endif %}
+{% endblock %}

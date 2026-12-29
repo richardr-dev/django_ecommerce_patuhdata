@@ -147,12 +147,34 @@ def receive_bill(bill, *, warehouse=None, actor=None, lots=None):
     return received
 
 
+def _per_base_unit(line):
+    """Turn a line typed in a larger unit into base units; ``amount`` stays exactly what was typed."""
+    from apps.catalog.units import factor, known, per_base
+    line["amount"] = line["qty"] * line["unit_price"]
+    unit, product = (line.get("unit") or "").strip()[:20], line["product"]
+    if not unit or product is None or line["variant"] is not None:
+        return
+    if not known(product, unit):
+        raise PayableError(f"Satuan {unit} belum terdaftar untuk {product.name}. Tambahkan di Satuan barang dulu.")
+    times = factor(product, unit)
+    if times == 1:
+        return
+    if line["qty"] * times != int(line["qty"] * times):
+        raise PayableError(f"Jumlah {product.name} harus menjadi {product.base_unit or 'pcs'} yang bulat.")
+    line["description"] = f"{line['description'][:160]} ({line['qty'].normalize():f} {unit})"
+    line["qty"], line["unit_price"] = line["qty"] * times, per_base(line["unit_price"], times)
+    if line.get("foreign_unit_price") is not None:
+        line["foreign_unit_price"] = (line["foreign_unit_price"] / times).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
 @transaction.atomic
 def create_bill(store, *, supplier, lines, bill_date, due_date=None, number="", tax=Decimal(0),
         category="1400", notes="", actor=None, cost_center=None, receipt=None, opening=False, currency="",
         rate=None):
     """``lines`` is a list of dicts with description, qty, unit_price. ``receipt`` is the goods
     receipt this bill invoices: its stock is already on the shelf, so the lines count as received.
+    A line may carry ``unit`` ("sak"): qty and price are then per that Satuan barang, the bill keeps the exact amount
+    and the goods are counted and priced per base unit (2 sak × 312.500 = 50.000 gram).
     ``currency`` + ``rate``: the prices and ``tax`` are in that foreign currency and are converted at ``rate``
     (``fx.py``); the bill keeps both."""
     from . import fx
@@ -181,7 +203,8 @@ def create_bill(store, *, supplier, lines, bill_date, due_date=None, number="", 
         line["product"], line["variant"] = _find_goods(store, line.get("sku", ""))
         if line.get("sku") and not line["product"]:
             raise PayableError(f"SKU {line['sku']} tidak ada di katalog.")
-    subtotal = sum((line["qty"] * line["unit_price"] for line in lines), Decimal(0))
+        _per_base_unit(line)
+    subtotal = sum((line["amount"] for line in lines), Decimal(0))
     if subtotal <= 0:
         raise PayableError("Total tagihan harus lebih dari nol.")
     bill = Bill.objects.create(store=store, supplier=supplier, number=number, category=category,
@@ -191,7 +214,7 @@ def create_bill(store, *, supplier, lines, bill_date, due_date=None, number="", 
     BillItem.objects.bulk_create(BillItem(bill=bill, description=line["description"],
         quantity=line["qty"], unit_price=line["unit_price"], product=line["product"],
         foreign_unit_price=line.get("foreign_unit_price"),
-        variant=line["variant"], line_total=line["qty"] * line["unit_price"],
+        variant=line["variant"], line_total=line["amount"],
         received_quantity=int(line["qty"]) if receipt and line["product"] else 0) for line in lines)
     if receipt:
         receipt.bill = bill

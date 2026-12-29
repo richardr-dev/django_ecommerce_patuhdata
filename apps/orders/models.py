@@ -443,7 +443,8 @@ class InventoryMovement(models.Model):
         ("deficit_cover", "Tutup stok minus"), ("issue", "Barang keluar (surat jalan)"),
         ("deficit_release", "Stok minus dibatalkan"),
         # A return whose goods stay off the shelf (rusak / dipakai promosi): logged, nothing in or out.
-        ("return_kept", "Retur tidak masuk stok")]
+        ("return_kept", "Retur tidak masuk stok"),
+        ("cook_out", "Bahan dimasak"), ("cook_in", "Hasil masak")]
     # What a person reads: the labels above stay as they are (changing choices needs a migration).
     SHOWN_KINDS = {"reserve": "Dicadangkan", "release": "Cadangan dilepas", "commit": "Terjual", "return": "Retur masuk"}
     SHOWN_REASONS = {"order_packed": "Terjual", "checkout": "Checkout", "manual_invoice": "Invoice",

@@ -248,6 +248,8 @@ def void_invoice(invoice, *, actor=None):
     else:
         # The goods did not leave after all: return what the sale took off the shelf.
         return_order_inventory(invoice.order, actor=actor, reason=memo)
+        from apps.kitchen.services import undo_for
+        undo_for(invoice.order, actor=actor)
     reverse_source(invoice.store, "invoice", invoice.pk, actor=actor, memo=memo)
     from .marketplace_costs import reverse_for
     reverse_for(invoice, actor=actor, memo=memo)   # what a marketplace kept from a sale typed in from a sheet

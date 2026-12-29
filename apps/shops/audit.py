@@ -42,6 +42,8 @@ LABELS = {
     "pos.shift_variance_approved": "Selisih kas shift disetujui",
     "products.created": "Produk dibuat", "products.updated": "Produk diubah",
     "product.bulk_changed": "Diubah sekaligus dari daftar produk",
+    "recipe.created": "Resep dibuat", "recipe.updated": "Resep diubah", "recipe.enabled": "Resep dipakai lagi",
+    "recipe.disabled": "Resep tidak dipakai", "cooking.created": "Masakan dicatat", "cooking.voided": "Masakan dibatalkan",
     "settlement.price_changed": "Harga khusus mitra diubah",
     "flash_sale.created": "Kampanye dibuat", "flash_sale.changed": "Kampanye diubah",
     "flash_sale.items_set": "Barang kampanye disimpan", "flash_sale.cancelled": "Kampanye dibatalkan",

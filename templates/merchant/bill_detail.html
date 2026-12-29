@@ -91,8 +91,8 @@
       {% for item in items %}
         <tr>
           <td><strong>{{ item.description }}</strong>{% if item.product_id %}<small>Stok · SKU {% if item.variant_id %}{{ item.variant.sku }}{% else %}{{ item.product.sku }}{% endif %}</small>{% endif %}</td>
-          {% if has_goods %}<td class="num">{% if item.product_id %}{{ item.received_quantity }}{% else %}—{% endif %}</td>{% endif %}
-          <td class="num">{{ item.quantity|floatformat:"-2" }}</td>
+          {% if has_goods %}<td class="num">{% if item.product_id %}{{ item.received_quantity|floatformat:"0g" }}{% else %}—{% endif %}</td>{% endif %}
+          <td class="num">{{ item.quantity|floatformat:"-2g" }}</td>
           <td class="num">{{ item.unit_price|rp }}{% if item.foreign_unit_price is not None %}<small>{{ bill.currency }} {{ item.foreign_unit_price|floatformat:"-4" }}</small>{% endif %}</td>
           <td class="num"><strong>{{ item.line_total|rp }}</strong></td>
         </tr>

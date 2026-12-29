@@ -55,6 +55,8 @@ MATRIX = {
     "purchase.order": ("Stok", "Membuat dan menutup pesanan pembelian ke supplier", {"admin", "manager", "finance", "ops", "bookkeeper", "ap_staff"}),
     "stock.count": ("Stok", "Membuat dan mengisi hasil stok opname", {"admin", "manager", "ops", "warehouse"}),
     "stock.count_approve": ("Stok", "Menyetujui stok opname dan mencatat selisihnya", {"admin", "manager", "finance"}),
+    "stock.recipe": ("Stok", "Membuat dan mengubah resep menu, melihat biaya bahan dan pemakaiannya", {"admin", "manager", "ops"}),
+    "stock.cook": ("Stok", "Mencatat masakan yang dibuat dari resep", {"admin", "manager", "ops", "warehouse"}),
     "stock.adjust": ("Stok", "Membuat penyesuaian stok (rusak, hilang, sampel, koreksi) yang dibukukan", {"admin", "manager", "ops", "warehouse"}),
     "stock.adjust_void": ("Stok", "Membatalkan penyesuaian stok", {"admin", "manager", "finance"}),
     "stock.request": ("Stok", "Meminta stok dari gudang lain dan menerima kiriman", {"admin", "manager", "ops", "warehouse"}),

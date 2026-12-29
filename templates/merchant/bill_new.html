@@ -30,8 +30,8 @@
         <p class="dp-help" id="bill-fx-help"{% if not post.currency %} hidden{% endif %}>Isi harga dan PPN dalam mata uang supplier. Tagihan dicatat di buku dalam {{ book_code }} dengan kurs ini; selisih kurs saat dibayar dibukukan ke Laba/Rugi selisih kurs.</p>
       </div></section>
 
-    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Item tagihan</h2><p>Isi SKU bila barang dagang, agar stok dan harga pokok ikut berubah.</p></div></div></header>
-      <div class="scroll-x"><table class="tbl editor" id="items-table"><thead><tr><th style="width:140px">SKU</th><th>Deskripsi</th><th class="num" style="width:90px">Jumlah</th><th class="num" style="width:150px">Harga satuan</th><th class="num" style="width:140px">Total</th><th style="width:44px"></th></tr></thead>
+    <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><div><h2>Item tagihan</h2><p>Isi SKU bila barang dagang, agar stok dan harga pokok ikut berubah. Isi Satuan (mis. dus atau sak) bila harganya per satuan besar yang terdaftar di Satuan barang.</p></div></div></header>
+      <div class="scroll-x"><table class="tbl editor" id="items-table"><thead><tr><th style="width:104px">SKU</th><th style="min-width:150px">Deskripsi</th><th class="num" style="width:72px">Jumlah</th><th style="width:72px">Satuan</th><th class="num" style="width:122px">Harga satuan</th><th class="num" style="width:104px">Total</th><th style="width:44px"></th></tr></thead>
         <tbody id="items-body">
         {% for r in rows %}{% include "merchant/_bill_row.html" with r=r %}{% empty %}{% include "merchant/_bill_row.html" with r=blank %}{% endfor %}
         </tbody></table></div>

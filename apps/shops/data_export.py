@@ -48,6 +48,8 @@ TABLES = [
     ("mutasi_stok", "orders.InventoryMovement"),
     ("penyesuaian_stok", "accounting.StockAdjustment"),
     ("penyesuaian_stok_baris", "accounting.StockAdjustmentLine"),
+    ("resep", "kitchen.Recipe"), ("resep_bahan", "kitchen.RecipeLine"), ("masakan", "kitchen.Cooking"),
+    ("masakan_bahan", "kitchen.CookingLine"),
     ("toko_marketplace", "channels.SalesChannel"),
     ("toko_marketplace_profil", "channels.ShopTerm"),
     ("penghasilan_marketplace", "channels.ChannelOrderIncome"),

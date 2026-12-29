@@ -398,6 +398,7 @@ MUTATION_COLUMNS = [
     ("supplier_returns", "Retur ke supplier", ("purchase_return",)),
     ("mitra", "Mitra (konsinyasi)", ("consign_out", "consign_in")),
     ("transfers", "Pindah gudang", ("transfer_in", "transfer_out")),
+    ("cooking", "Dimasak (resep)", ("cook_out", "cook_in")),
     ("adjustments", "Penyesuaian & opname", ("adjust", "opname")),
 ]
 _COLUMN_OF = {kind: key for key, _label, kinds in MUTATION_COLUMNS for kind in kinds}

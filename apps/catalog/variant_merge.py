@@ -340,6 +340,9 @@ def _repoint(source, parent, variant):
             item.save(update_fields=["product", "variant"])
     ReorderRule.objects.filter(product=source, variant__isnull=True).update(product=parent, variant=variant)
     BundleItem.objects.filter(product=source, variant__isnull=True).update(product=parent, variant=variant)
+    from apps.kitchen.models import Recipe, RecipeLine
+    Recipe.objects.filter(product=source, variant__isnull=True).update(product=parent, variant=variant)
+    RecipeLine.objects.filter(product=source, variant__isnull=True).update(product=parent, variant=variant)
 
 
 def _merged_sku(sku, pk):

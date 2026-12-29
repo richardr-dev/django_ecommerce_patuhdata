@@ -1,0 +1,9 @@
+<dialog id="bahan-dialog" class="pd-dialog" style="max-width:520px"><form method="post" action="{% url 'merchant-ingredients' %}">{% csrf_token %}
+  <header><h2>Tambah bahan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+  <div><div class="field-row"><label class="field"><span>Nama bahan</span><input name="name" maxlength="160" value="{{ typed.name }}" placeholder="mis. Beras" required></label>
+      <label class="field"><span>SKU</span><input name="sku" maxlength="80" value="{{ typed.sku }}" placeholder="mis. BRS" required></label></div>
+    <label class="field"><span>Dihitung per</span><select name="base">{% for unit in units|default:"" %}<option{% if typed.base == unit %} selected{% endif %}>{{ unit }}</option>{% endfor %}</select><small class="dp-help">Satuan yang dipakai di resep. Pilih yang kecil: resep memakai angka bulat.</small></label>
+    <div class="field-row"><label class="field"><span>Dibeli per <em>(opsional)</em></span><input name="pack" maxlength="20" value="{{ typed.pack }}" placeholder="mis. sak"></label>
+      <label class="field"><span>Isi satu kemasan</span><input name="pack_size" inputmode="numeric" value="{{ typed.pack_size }}" placeholder="mis. 25.000"></label></div>
+    <p class="dp-help" style="margin:0">Sak 25 kg yang dihitung per gram berisi 25.000. Bahan yang sudah dipakai di resep tidak tampil di kasir.</p><p class="notice" role="alert" data-problem hidden style="margin:0"></p></div>
+  <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan bahan</button></footer></form></dialog>

@@ -13,6 +13,7 @@ Service and view for each area.
 | Opening balances (saldo awal) | `accounting/opening.py` | `accounting/views_books.py` |
 | Reconciliation checks (does everything tie?) | `accounting/controls.py` | `accounting/views_books.py` |
 | Full sales data export (lines, orders, payments) | `channels/sales_export.py` | `channels/report_views.py` |
+| Recipes, cooking, ingredient use | `kitchen/services.py` | `kitchen/views.py`, `templates/merchant/recipe*.html`, `cooking.html`, `ingredient_usage.html` |
 | Stock value vs Persediaan | `accounting/inventory.py` | `accounting/views_books.py` |
 | Install a client's store or add a brand (partner only) | `shops/provisioning.py`, `manage.py install_store` | `shops/install_views.py`, `templates/platform/install.html` |
 | Reports (P&L, cash flow, neraca, account ledger) | `accounting/reports.py` | both |

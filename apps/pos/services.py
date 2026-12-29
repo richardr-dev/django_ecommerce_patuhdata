@@ -572,6 +572,12 @@ def catalog(store, outlet):
         "price": float(product.price), "category": product.category.name if product.category_id else "",
         "pid": product.id, "tiers": form_tiers(product),
         "stock": here.get(product.id, 0) if product.id in tracked else None} for product in products]
+    from apps.kitchen.services import can_make, ingredient_only
+    makes, hidden = can_make(store, outlet), ingredient_only(store)   # dishes from what the shelf allows; no bare ingredients
+    items = [item for item in items if item["id"] not in hidden]
+    for item in items:
+        if (item["id"], None) in makes:
+            item["stock"] = (item["stock"] or 0) + makes[(item["id"], None)]
     at_outlet = dict(VariantStock.objects.filter(warehouse=outlet).values_list("variant_id", "on_hand"))
     variants = ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True
         ).select_related("product__category").prefetch_related("product__wholesale_prices")
@@ -581,7 +587,8 @@ def catalog(store, outlet):
             "codes": [code for code in [variant.barcode, *aliases.get(("v", variant.id), [])] if code],
             "price": float(variant.effective_price), "category": product.category.name if product.category_id else "",
             "pid": product.id, "tiers": form_tiers(product, variant),
-            "stock": max(0, min(variant.available_stock, at_outlet.get(variant.id, 0)))})
+            "stock": max(0, min(variant.available_stock, at_outlet.get(variant.id, 0)))
+                + makes.get((product.id, variant.id), 0)})
     return sorted(items, key=lambda item: (item["name"].lower(), item["variant"].lower()))
 
 

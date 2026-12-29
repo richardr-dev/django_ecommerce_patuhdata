@@ -70,6 +70,10 @@
     document.getElementById("cp-subtotal").textContent = fmt(sub);
     document.getElementById("cp-total").textContent = fmt(sub + num(document.getElementById("cp-tax").value));
   }
+  function suggest(row, item) {
+    var option = row.querySelector(".cp-unit").selectedOptions[0], times = option && Number(option.dataset.factor) || 1;
+    row.querySelector(".price-input").value = Math.round(num(item.cost) * times).toLocaleString("id-ID");
+  }
   function pick(input) {
     var key = input.value.trim(), row = input.closest("tr");
     var item = bySku[key.toLowerCase()] || byCode[key] || byName[key.toLowerCase()];
@@ -77,11 +81,19 @@
     row.querySelector(".cp-name").classList.toggle("cp-missing", !item && !!key);
     var lot = row.querySelector(".cp-lot");
     if (lot) lot.hidden = !(item && item.lots);   // lot and expiry only for an item that tracks lots
+    var unit = row.querySelector(".cp-unit"), chosen = unit.value || unit.dataset.chosen;
+    unit.innerHTML = ""; unit.hidden = !(item && item.units && (item.units.length || item.base !== "pcs"));   // "1" of rice must say 1 gram
+    if (!unit.hidden) {   // the largest unit first: rice is bought per sak, used per gram
+      item.units.slice().sort(function (a, b) { return b[1] - a[1]; }).concat([[item.base, 1]]).forEach(function (u) {
+        var o = new Option(u[0], u[0]); o.dataset.factor = u[1]; unit.add(o);
+      });
+      if (chosen && [].some.call(unit.options, function (o) { return o.value === chosen; })) unit.value = chosen;
+    } else unit.add(new Option("", ""));
     if (!item) return;
     input.value = item.sku;
     row.querySelector(".cp-desc").value = item.name;
     var price = row.querySelector(".price-input");
-    if (!num(price.value) && num(item.cost)) { price.value = Math.round(num(item.cost)).toLocaleString("id-ID"); }
+    if (!num(price.value) && num(item.cost)) suggest(row, item);
     recalc();
   }
   function addRow() {
@@ -90,7 +102,14 @@
     var last = body.lastElementChild.querySelector(".cp-sku"); if (last) last.focus();
   }
   body.addEventListener("input", recalc);
-  body.addEventListener("change", function (e) { if (e.target.classList.contains("cp-sku")) pick(e.target); });
+  body.addEventListener("change", function (e) {
+    if (e.target.classList.contains("cp-sku")) pick(e.target);
+    if (e.target.classList.contains("cp-unit")) {
+      var row = e.target.closest("tr"), item = bySku[row.querySelector(".cp-sku").value.toLowerCase()];
+      if (item && num(item.cost)) suggest(row, item);
+      recalc();
+    }
+  });
   body.addEventListener("keydown", function (e) {
     // A barcode scanner ends with Enter: resolve the item and go to the next row instead of submitting.
     if (e.key === "Enter" && e.target.classList.contains("cp-sku")) { e.preventDefault(); pick(e.target); addRow(); }
@@ -117,12 +136,12 @@
 <style>
 .cp-name{display:block;margin-top:4px;font-size:12px;color:var(--ds-muted)}.cp-name.cp-missing{color:#C92A2A}
 .cp-lot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-size:12px;color:var(--ds-muted)}.cp-lot input[type=text]{max-width:170px}.cp-lot label{display:inline-flex;gap:6px;align-items:center}
-#cp-form .dp-card-body .field-row + .field-row,#cp-form .dp-card-body .field + .field{margin-top:14px}
+#cp-form .dp-card-body .field-row + .field-row,#cp-form .dp-card-body > .field + .field{margin-top:14px}
 .cp-items{table-layout:fixed;width:100%}.cp-items input{width:100%;min-width:0}
-.cp-items .cp-qty{width:84px}.cp-items .cp-price{width:140px}.cp-items .cp-total{width:128px}.cp-items .cp-x{width:40px}
+.cp-unit{width:100%;margin-top:6px}.cp-items .cp-qty{width:96px}.cp-items .cp-price{width:140px}.cp-items .cp-total{width:128px}.cp-items .cp-x{width:40px}
 @media (max-width:640px){
   .cp-items,.cp-items tbody{display:block}.cp-items thead{display:none}
-  .cp-items tbody tr{display:grid;grid-template-columns:72px minmax(0,1fr) 32px;gap:8px 10px;padding:12px 18px;border-bottom:1px solid #eef2f8}
+  .cp-items tbody tr{display:grid;grid-template-columns:92px minmax(0,1fr) 32px;gap:8px 10px;padding:12px 18px;border-bottom:1px solid #eef2f8}
   .cp-items tbody td,.cp-items tbody td:first-child,.cp-items tbody td:last-child{padding:0;border:0;min-width:0}
   .cp-items tbody td:first-child{grid-column:1 / -1}
   .cp-items tbody td.cp-line{grid-column:1 / 3;text-align:right;font-size:13px}

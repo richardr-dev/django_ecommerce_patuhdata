@@ -8,7 +8,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from apps.catalog.models import Product, ProductVariant, Warehouse
+from apps.catalog.models import Product, ProductUnit, ProductVariant, Warehouse
+from apps.catalog.units import base_name
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.permissions import roles
@@ -24,9 +25,14 @@ SCOPE = "cash_purchase"
 def _catalog(store):
     """What can be bought: every active product and variant with its SKU, last cost and barcode,
     for the picker (a scanned barcode resolves to its SKU in the browser)."""
-    items = [{"sku": p.sku, "name": p.name, "cost": str(p.cost_price or 0), "barcode": "", "lots": p.tracks_lots}
+    units = {}
+    for product_id, name, factor in ProductUnit.objects.filter(product__store=store, is_active=True).values_list(
+            "product_id", "name", "factor"):
+        units.setdefault(product_id, []).append([name, factor])
+    items = [{"sku": p.sku, "name": p.name, "cost": str(p.cost_price or 0), "barcode": "", "lots": p.tracks_lots,
+        "base": base_name(p), "units": units.get(p.pk, [])}
         for p in Product.objects.filter(store=store, is_active=True, is_digital=False).exclude(sku="")
-            .only("sku", "name", "cost_price", "tracks_lots").order_by("name")]
+            .only("sku", "name", "cost_price", "tracks_lots", "base_unit").order_by("name")]
     items += [{"sku": v.sku, "name": f"{v.product.name} · {v.name}",
         "cost": str(v.cost_price or v.product.cost_price or 0), "barcode": v.barcode, "lots": v.product.tracks_lots}
         for v in ProductVariant.objects.filter(product__store=store, product__is_active=True, is_active=True)
@@ -36,10 +42,10 @@ def _catalog(store):
 
 def _rows(post):
     rows = [{"sku": sku.strip(), "desc": desc.strip(), "qty": qty, "price": price, "lot": lot.strip()[:60],
-             "expiry": expiry}
-        for sku, desc, qty, price, lot, expiry in zip_longest(post.getlist("sku[]"), post.getlist("description[]"),
+             "expiry": expiry, "unit": unit.strip()[:20]}
+        for sku, desc, qty, price, lot, expiry, unit in zip_longest(post.getlist("sku[]"), post.getlist("description[]"),
             post.getlist("qty[]"), post.getlist("unit_price[]"), post.getlist("lot[]"), post.getlist("expiry[]"),
-            fillvalue="")]
+            post.getlist("unit[]"), fillvalue="")]
     return [row for row in rows if row["sku"] or row["desc"] or row["price"]]
 
 
@@ -59,7 +65,7 @@ def _lines(rows):
         except ValueError:
             raise CashPurchaseError(f"Tanggal kedaluwarsa {row['desc'] or row['sku']} tidak terbaca.") from None
         lines.append({"sku": row["sku"], "description": row["desc"], "qty": qty, "unit_price": price,
-            "lot": row["lot"], "expiry": expiry})
+            "lot": row["lot"], "expiry": expiry, "unit": row["unit"]})
     return lines
 
 

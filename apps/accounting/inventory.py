@@ -68,7 +68,7 @@ def goods_in_transit(store):
             bill__status="void").select_related("bill"):
         waiting = item.quantity - item.received_quantity
         if waiting > 0:
-            total += waiting * item.unit_price
+            total += waiting * item.line_total / item.quantity   # exact even when a sak was split into grams
     return total
 
 

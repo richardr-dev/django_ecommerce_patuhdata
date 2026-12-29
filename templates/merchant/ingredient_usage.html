@@ -1,0 +1,15 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Pemakaian bahan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><h1>Pemakaian bahan</h1><p>Bahan yang seharusnya terpakai menurut resep, dibandingkan dengan yang dibuang dan selisih saat stok opname.</p></div></div>
+{% include "merchant/_recipe_tabs.html" %}
+<form method="get" class="panel dp-card-body grid grid-cols-1 items-end gap-3 md:grid-cols-4">
+  <label class="field"><span>Dari</span><input type="date" name="dari" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input type="date" name="sampai" value="{{ end|date:'Y-m-d' }}"></label>
+  <label class="field"><span>Lokasi</span><select name="gudang"><option value="">Semua lokasi</option>{% for w in warehouses %}<option value="{{ w.pk }}"{% if chosen.pk == w.pk %} selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></label><div><button class="btn">Tampilkan</button></div></form>
+<div class="tiles"><div class="tile"><small>Terpakai menurut resep</small><strong>{{ totals.used_value|rp }}</strong></div><div class="tile"><small>Dibuang / disesuaikan</small><strong>{{ totals.waste_value|rp }}</strong></div><div class="tile"><small>Selisih stok opname</small><strong>{{ totals.count_value|rp }}</strong><span>Minus: bahan hilang atau porsi lebih besar dari resep</span></div></div>
+<section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Bahan</th><th class="num">Terpakai resep</th><th class="num">Dibuang / disesuaikan</th><th class="num">Selisih opname</th><th class="num">Nilai selisih</th><th class="num">Dari pemakaian</th><th class="num">Sisa stok</th></tr></thead><tbody>
+  {% for r in rows %}{% with base=r.product.base_unit|default:"pcs" %}<tr><td><b>{{ r.name }}</b><small>{{ r.sku }}</small></td><td class="num">{% if r.used %}{{ r.used|floatformat:"0g" }} {{ base }}{% else %}–{% endif %}</td><td class="num">{% if r.waste %}{{ r.waste|floatformat:"0g" }} {{ base }}{% else %}–{% endif %}</td><td class="num">{% if r.count %}{{ r.count|floatformat:"0g" }} {{ base }}{% else %}–{% endif %}</td>
+    <td class="num">{% if r.count_value < 0 %}<b style="color:var(--ds-bad)">{{ r.count_value|rp }}</b>{% else %}{{ r.count_value|rp:"-" }}{% endif %}</td><td class="num">{% if not r.share %}–{% else %}{{ r.share|floatformat:"-1" }}%{% endif %}</td><td class="num">{{ r.left|floatformat:"0g" }} {{ base }}</td></tr>{% endwith %}
+  {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada bahan yang dipakai resep.</td></tr>{% endfor %}</tbody></table></div></section>
+<p class="dp-help">Hitung bahan dengan <a href="{% url 'merchant-stock-counts' %}">Stok opname</a>. Bahan basi atau tumpah dicatat di <a href="{% url 'merchant-stock-adjustments' %}">Penyesuaian stok</a>.</p>
+{% endblock %}

@@ -37,6 +37,12 @@ def factor(product, unit_name):
     return found or 1
 
 
+def known(product, unit_name):
+    """Whether a typed unit is one of the product's. On a purchase an unknown "karung" may not silently mean 1 gram."""
+    name = (unit_name or "").strip().lower()
+    return not name or name in {unit.lower() for unit, _factor in units_for(product)}
+
+
 def by_barcode(store, code):
     """The ``ProductUnit`` a scanned barcode names, else None."""
     code = (code or "").strip()

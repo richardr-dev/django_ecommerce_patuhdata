@@ -421,9 +421,9 @@ def _posted_bill_rows(request):
     """The item rows the person had typed, so a failed save does not make them start over."""
     from itertools import zip_longest
     post = request.POST
-    rows = [{"sku": sku, "desc": desc, "qty": qty, "price": price} for sku, desc, qty, price in zip_longest(
+    rows = [{"sku": sku, "desc": desc, "qty": qty, "price": price, "unit": unit} for sku, desc, qty, price, unit in zip_longest(
         post.getlist("sku[]"), post.getlist("description[]"), post.getlist("qty[]"), post.getlist("unit_price[]"),
-        fillvalue="")]
+        post.getlist("unit[]"), fillvalue="")]
     return [row for row in rows if row["desc"] or row["sku"] or row["price"]]
 
 
@@ -473,8 +473,10 @@ def merchant_bill_new(request):
             prices = request.POST.getlist("unit_price[]")
             skus = request.POST.getlist("sku[]")
             skus += [""] * (len(descs) - len(skus))
+            units = request.POST.getlist("unit[]")
+            units += [""] * (len(descs) - len(units))
             lines, subtotal = [], Decimal(0)
-            for desc, qty_str, price_str, sku in zip(descs, qtys, prices, skus):
+            for desc, qty_str, price_str, sku, unit in zip(descs, qtys, prices, skus, units):
                 desc = desc.strip()
                 if not desc:
                     continue
@@ -489,7 +491,7 @@ def merchant_bill_new(request):
                 lt = qty * unit_price
                 subtotal += lt
                 lines.append({"description": desc, "qty": qty, "unit_price": unit_price, "line_total": lt,
-                              "sku": sku})
+                              "sku": sku, "unit": unit})
 
             try:
                 tax = ((_amount(request.POST.get("tax") or "0") or Decimal(0)) if foreign

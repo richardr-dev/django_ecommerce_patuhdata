@@ -15,7 +15,8 @@ def _products(store):
     tiles = product_list.counts(store)
     no_category = Product.objects.filter(store=store, is_active=True, category__isnull=True).count()
     sizes = ProductVariant.objects.filter(product__store=store, is_active=True)
-    no_price = (Product.objects.filter(store=store, is_active=True, price__lte=0).count()
+    from apps.kitchen.services import ingredient_only
+    no_price = (Product.objects.filter(store=store, is_active=True, price__lte=0).exclude(pk__in=ingredient_only(store)).count()
         + sizes.filter(price__isnull=False, price__lte=0).count())
     units = (Product.objects.filter(store=store, is_digital=False, variants__isnull=True).aggregate(
         n=Sum("inventory_levels__on_hand"))["n"] or 0) + (sizes.aggregate(n=Sum("stock"))["n"] or 0)

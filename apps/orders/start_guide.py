@@ -30,6 +30,7 @@ class GuideStep:
 WAYS = [
     ("marketplace", "Marketplace", "Shopee, TikTok Shop, Tokopedia, Lazada"),
     ("toko", "Toko fisik / outlet", "pembeli datang, bayar di kasir"),
+    ("kuliner", "Rumah makan / kafe / katering", "menu dimasak dari bahan, dengan resep"),
     ("grosir", "Grosir / B2B", "pelanggan langganan, bayar tempo"),
     ("mitra", "Lewat mitra / reseller", "dengan harga mitra khusus"),
     ("langsung", "Langsung", "WhatsApp, Instagram, telepon, website"),
@@ -37,9 +38,11 @@ WAYS = [
 
 
 def set_ways(store, actor, chosen):
-    """Save the ways chosen (unknown keys dropped, page order kept) and log it."""
+    """Save the ways chosen (unknown keys dropped, page order kept) and log it. A company with recipes keeps "kuliner"."""
+    from apps.kitchen.models import Recipe
     from apps.shops.audit import log
-    ways = [key for key, *_ in WAYS if key in set(chosen)]
+    chosen = set(chosen) | ({"kuliner"} if Recipe.objects.filter(store=store).exists() else set())
+    ways = [key for key, *_ in WAYS if key in chosen]
     before = list(store.selling_ways or [])
     store.selling_ways = ways
     store.save(update_fields=["selling_ways"])

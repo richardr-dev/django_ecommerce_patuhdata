@@ -1,0 +1,114 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}{% if recipe %}Resep {{ recipe.name }}{% else %}Buat resep{% endif %}{% endblock %}
+{% block content %}
+<nav class="dp-crumb" aria-label="Breadcrumb"><a href="{% url 'merchant-recipes' %}">Resep & bahan</a> › <span>{% if recipe %}{{ recipe.name }}{% else %}Baru{% endif %}</span></nav>
+<div class="pg-head"><div><h1>{% if recipe %}Resep {{ recipe.name }}{% else %}Buat resep{% endif %}</h1><p>Pilih menunya, lalu tulis bahan dan takarannya. Biaya dan sisa per porsi langsung terhitung.</p></div>
+  {% if recipe %}<div class="dp-actions"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><button class="btn">{% if recipe.is_active %}Berhenti memakai resep ini{% else %}Pakai lagi{% endif %}</button></form></div>{% endif %}</div>
+<form method="post" class="dp-grid" id="rc-form" data-unsaved data-price="{{ price|stringformat:'s' }}" data-unit="{{ recipe.product.base_unit|default:'porsi' }}">{% csrf_token %}
+  <div class="space-y-5">
+    <section class="panel"><header><h2>Menu</h2></header><div class="dp-card-body rc-menu">
+      {% if not recipe %}<div class="rc-pick" role="radiogroup" aria-label="Menu">
+        <label><input type="radio" name="dish" value="old"{% if post.dish != "new" %} checked{% endif %}> Menu yang sudah ada</label>
+        <label><input type="radio" name="dish" value="new"{% if post.dish == "new" %} checked{% endif %}> Menu baru</label></div>
+      <label class="field" data-dish="old"><span>Nama menu</span><input name="menu" id="rc-dish" list="rc-items" value="{{ menu }}" autocomplete="off" placeholder="Ketik nama atau SKU"></label>
+      <div data-dish="new" hidden><div class="field-row"><label class="field"><span>Nama menu</span><input name="dish_name" maxlength="160" value="{{ post.dish_name }}" placeholder="mis. Nasi goreng"></label>
+          <label class="field"><span>SKU</span><input name="dish_sku" maxlength="80" value="{{ post.dish_sku }}" placeholder="mis. NSG"></label></div>
+        <div class="field-row"><label class="field"><span>Harga jual <em>(kosong bila hanya bahan)</em></span><input name="dish_price" id="rc-price" data-rupiah inputmode="numeric" value="{{ post.dish_price }}" placeholder="0"></label>
+          <label class="field"><span>Dihitung per</span><select name="dish_base">{% for unit in units %}<option{% if post.dish_base|default:"porsi" == unit %} selected{% endif %}>{{ unit }}</option>{% endfor %}</select></label></div></div>{% endif %}
+      <fieldset class="rc-when"><legend>Kapan dimasak?</legend>
+        <label><input type="radio" name="when" value="sale"{% if not batch %} checked{% endif %}><span><b>Saat dijual</b><small>Nasi goreng, es teh, kopi. Takaran untuk 1 porsi; bahan berkurang setiap terjual.</small></span></label>
+        <label><input type="radio" name="when" value="batch"{% if batch %} checked{% endif %}><span><b>Lebih dulu, sekali masak banyak</b><small>Sambal, rendang, kaldu. Dicatat di Masak setiap kali dibuat.</small></span></label></fieldset>
+      <label class="field" id="rc-portions"{% if not batch %} hidden{% endif %}><span>Hasil sekali masak</span><div class="rc-amount"><input name="portions" inputmode="numeric" value="{{ portions }}" placeholder="mis. 20"><span class="rc-made"></span></div></label>
+    </div></section>
+    <section class="panel"><header><h2>Bahan</h2></header>
+      <table class="editor rc-lines"><thead><tr><th>Bahan</th><th>Takaran</th><th class="num">Biaya</th><th></th></tr></thead><tbody id="rc-body">
+        {% for line in typed %}{% include "merchant/_recipe_line.html" %}{% empty %}{% include "merchant/_recipe_line.html" with line=blank %}{% include "merchant/_recipe_line.html" with line=blank %}{% include "merchant/_recipe_line.html" with line=blank %}{% endfor %}</tbody></table>
+      <footer style="padding:12px 18px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="rc-add">{% icon "plus" %} Tambah baris</button><button type="button" class="btn" data-open="bahan-dialog">Bahan belum ada di daftar</button></footer></section>
+    {% if audit %}{% include "merchant/_audit_card.html" %}{% endif %}
+  </div>
+  <aside class="dp-rail"><div class="bb-summary">
+    <small>Biaya bahan <span id="rc-per">per porsi</span></small><strong id="rc-cost" style="display:block;font-size:30px">{{ 0|rp }}</strong>
+    <dl class="rc-sum" id="rc-sum" hidden><div><dt>Harga jual</dt><dd id="rc-sell"></dd></div><div><dt>Bahan dari harga</dt><dd id="rc-share"></dd></div><div><dt>Sisa untuk usaha</dt><dd id="rc-left"></dd></div></dl>
+    <p class="dp-help" id="rc-note" role="status" style="margin:8px 0 14px"></p>
+    <button class="btn-primary btn-block">{% icon "check" %} Simpan resep</button></div></aside>
+</form>
+<template id="rc-row">{% include "merchant/_recipe_line.html" with line=blank %}</template>
+<datalist id="rc-items">{% for item in items %}<option value="{{ item.label }}"></option>{% endfor %}</datalist>
+{{ items|json_script:"rc-data" }}
+{% include "merchant/_ingredient_dialog.html" %}{% include "merchant/_dialog_js.html" %}
+<script>
+(function () {
+  var form = document.getElementById("rc-form"), body = document.getElementById("rc-body"), find = {};
+  function $(id) { return document.getElementById(id); }
+  function learn(item) { [item.label, item.sku].concat(item.codes).forEach(function (k) { find[k.toLowerCase()] = item; }); }
+  var items = JSON.parse($("rc-data").textContent), names = {};
+  items.forEach(function (i) { names[i.name.toLowerCase()] = (names[i.name.toLowerCase()] || 0) + 1; });
+  items.forEach(function (i) { var n = i.name.toLowerCase(); if (names[n] === 1) find[n] = i; }); items.forEach(learn);
+  function look(input) { return input ? find[input.value.trim().toLowerCase()] : null; }
+  function whole(input) { return parseInt((input && input.value || "").replace(/\D/g, ""), 10) || 0; }
+  function radio(name) { return form.elements[name] ? form.elements[name].value : ""; }
+  function nice(n) { return n.toLocaleString("id-ID"); }
+  function small(n) { return n > 0 && n < 100 && n % 1 ? pdMoney(0).replace("0", n.toLocaleString("id-ID", {minimumFractionDigits: 2, maximumFractionDigits: 2})) : pdMoney(n); }   // one gram needs its cents
+  function count() {
+    var batch = radio("when") === "batch", fresh = radio("dish") === "new", total = 0, blank = [], dish = look($("rc-dish"));
+    [].forEach.call(body.rows, function (row) {
+      var input = row.querySelector(".rc-item"), item = look(input), qty = whole(row.querySelector(".rc-qty")), hint = row.querySelector(".rc-hint");
+      row.querySelector(".rc-unit").textContent = item ? item.base : "";
+      row.querySelector(".rc-line").textContent = item && item.cost !== null && qty ? pdMoney(item.cost * qty) : "–";
+      hint.textContent = item ? (item.held > 0 ? "Stok " + nice(item.held) + " " + item.base : "Stok habis") : input.value.trim() && input !== document.activeElement ? "Tidak ada di daftar" : "";
+      if (item && item.cost !== null) total += item.cost * qty; else if (item) blank.push(item.name);
+    });
+    var made = batch ? whole(form.elements.portions) || 1 : 1, cost = total / made;
+    var price = fresh ? whole($("rc-price")) : dish ? dish.price : Number(form.dataset.price), unit = fresh ? form.elements.dish_base.value : dish ? dish.base : form.dataset.unit;
+    $("rc-cost").textContent = blank.length ? "Belum lengkap" : small(cost); $("rc-per").textContent = "per " + unit; form.querySelector(".rc-made").textContent = unit;
+    $("rc-sum").hidden = !(price && cost) || blank.length > 0;
+    $("rc-sell").textContent = pdMoney(price); $("rc-share").textContent = price ? (cost / price * 100).toLocaleString("id-ID", {maximumFractionDigits: 1}) + "%" : ""; $("rc-left").textContent = pdMoney(price - cost);
+    $("rc-note").textContent = blank.length ? "Belum punya harga karena belum pernah dibeli: " + blank.join(", ") + "." : "";
+  }
+  function mode() {
+    var batch = radio("when") === "batch", dish = radio("dish"); $("rc-portions").hidden = !batch; form.elements.portions.required = batch;
+    form.querySelectorAll("[data-dish]").forEach(function (box) {
+      box.hidden = box.dataset.dish !== dish;
+      box.querySelectorAll("[name=menu],[name=dish_name],[name=dish_sku]").forEach(function (i) { i.required = !box.hidden; });
+    });
+    count();
+  }
+  function add(value) {
+    var free = value && [].find.call(body.rows, function (r) { return !r.querySelector(".rc-item").value.trim(); });
+    var row = free || body.appendChild($("rc-row").content.firstElementChild.cloneNode(true)), input = row.querySelector(".rc-item");
+    if (value) { input.value = value; row.querySelector(".rc-qty").focus(); } else input.focus();
+    count();
+  }
+  form.addEventListener("input", count); form.addEventListener("focusout", function () { setTimeout(count, 0); });
+  form.addEventListener("change", mode); $("rc-add").addEventListener("click", function () { add(""); });
+  body.addEventListener("click", function (e) { var b = e.target.closest(".remove-row"); if (b) { b.closest("tr").remove(); if (!body.rows.length) add(""); count(); } });
+  body.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return; e.preventDefault(); var row = e.target.closest("tr");
+    if (e.target.classList.contains("rc-item")) row.querySelector(".rc-qty").focus(); else if (row.nextElementSibling) row.nextElementSibling.querySelector(".rc-item").focus(); else add("");
+  });
+  [].forEach.call(body.rows, function (row) { var i = row.querySelector(".rc-item"), item = look(i); if (item) i.value = item.label; });
+  var box = $("bahan-dialog"), inner = box.querySelector("form"), problem = box.querySelector("[data-problem]");
+  inner.addEventListener("submit", function (e) {   // the recipe typed so far stays on the page
+    e.preventDefault(); problem.hidden = true;
+    fetch(inner.action, {method: "POST", body: new FormData(inner), headers: {Accept: "application/json"}}).then(function (r) { return r.json(); }).then(function (data) {
+      if (data.error) { problem.textContent = data.error; problem.hidden = false; return; }
+      learn(data.item); $("rc-items").appendChild(new Option("", data.item.label)); box.close(); inner.reset(); add(data.item.label);
+    }).catch(function () { problem.textContent = "Belum tersimpan. Periksa koneksi lalu coba lagi."; problem.hidden = false; });
+  });
+  if (window.pdMoney) mode(); else document.addEventListener("DOMContentLoaded", mode, {once: true});
+})();
+</script>
+<style>
+.rc-menu{display:grid;gap:16px}.rc-pick{display:flex;flex-wrap:wrap;gap:8px 22px}.rc-pick label,.rc-when label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.rc-menu input[type=radio]{width:18px;height:18px;margin:1px 0 0;flex:none}
+.rc-when{border:0;padding:0;margin:0;display:grid;gap:12px}.rc-when legend{padding:0 0 10px;font-size:12.5px;font-weight:600;color:var(--ds-muted)}.rc-when small{display:block;margin-top:2px;color:var(--ds-muted)}
+.rc-amount{display:flex;align-items:center;gap:8px}.rc-amount input{min-width:0;flex:1}.rc-amount span{min-width:44px;color:var(--ds-muted);font-size:13px}
+.rc-lines{table-layout:fixed}.rc-lines th:nth-child(2){width:170px}.rc-lines th:nth-child(3){width:110px}.rc-lines th:last-child{width:52px}.rc-lines td{vertical-align:top}.rc-lines .rc-line{padding-top:15px}
+.rc-hint{display:block;margin-top:3px;font-size:12px;color:var(--ds-muted)}.rc-hint:empty{display:none}
+.rc-lines .remove-row{border:0;background:none;color:var(--ds-faint);font-size:20px;line-height:36px;cursor:pointer}
+.rc-sum{margin:12px 0 0;display:grid;gap:7px;font-size:13px}.rc-sum div{display:flex;justify-content:space-between}.rc-sum dd{margin:0;font-weight:600}
+@media (max-width:640px){.rc-lines,.rc-lines tbody{display:block}.rc-lines thead{display:none}
+  .rc-lines tr{display:grid;grid-template-columns:minmax(0,1fr) 96px 32px;gap:6px 10px;padding:12px 18px;border-bottom:1px solid #eef2f8;align-items:center}
+  .rc-lines td,.rc-lines td:first-child,.rc-lines td:last-child{padding:0;border:0}.rc-lines td:first-child{grid-column:1/-1}.rc-lines .rc-line{padding-top:0}}
+</style>
+{% endblock %}

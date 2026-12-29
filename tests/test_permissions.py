@@ -38,6 +38,7 @@ EXPECTED = {
     "sales.pack_check": {"admin", "manager", "ops", "warehouse"},   # Cek kemas (2026-12-17)
     "stock.count": {"admin", "manager", "ops", "warehouse"},
     "stock.count_approve": {"admin", "manager", "finance"},
+    "stock.recipe": {"admin", "manager", "ops"}, "stock.cook": {"admin", "manager", "ops", "warehouse"},
     "stock.adjust": {"admin", "manager", "ops", "warehouse"},
     "stock.adjust_void": {"admin", "manager", "finance"},
     "purchase.order": {"admin", "manager", "finance", "ops", "bookkeeper", "ap_staff"},

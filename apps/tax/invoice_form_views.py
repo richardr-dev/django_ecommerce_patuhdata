@@ -357,6 +357,12 @@ def _catalog(store):
                 "img": (v.group.image.url if v.group_id and v.group.image else photo),
                 "var": " · ".join(x for x in ((v.group.name if v.group_id else v.name), v.size if v.group_id else "") if x),
                 "base_name": p.name})
+    from apps.kitchen.services import can_make
+    makes = can_make(store)   # a dish with a recipe sells from its ingredients
+    for item in found if makes else ():
+        size = int(item["id"][1:]) if item["id"].startswith("v") else None
+        if (item["pid"], size) in makes:
+            item["stock"] = (item["stock"] or 0) + makes[(item["pid"], size)]
     return found
 
 

@@ -286,6 +286,12 @@ def inventory_value(store, today, ledger):
         off="Persediaan di buku berbeda dari nilai stok (stok awal belum dicatat, atau HPP "
             "tanpa pergerakan stok).")
     check.book, check.other = data["book"], expected
+    if check.status == WARN:
+        from .inventory_rounding import bound
+        if abs(check.book - check.other) <= bound(store):   # goods counted per gram: half a cent on each adds up
+            check.status, check.action = OK, ""
+            check.summary = ("Selisihnya hanya pembulatan harga pokok per satuan; dibukukan otomatis setelah bulan "
+                "berakhir.")
     if data["missing_cost"] and check.status == OK:
         check.status, check.summary = INFO, (f"{data['missing_cost']} barang belum punya harga "
             "pokok, jadi dinilai Rp0 dan HPP penjualannya belum tercatat.")

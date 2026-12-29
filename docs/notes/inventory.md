@@ -166,8 +166,8 @@ Detailed notes: movements, stock per warehouse, minus stock, adjustments, lots, 
     order line moves 24 pcs at price / 12 (`sales._units`, `per_base`); edit compares the factor too. A credit note counts
     in the line's unit and restocks quantity × factor (refused when not whole pcs); a customer return (pcs) maps to a dus
     line only in whole dus. A PO line may be typed per dus: stored in pcs at cost / 12 with `unit_name`/`unit_factor` for
-    display. A unit's factor never changes once made (old lines read it again on edit); removing a unit only hides it.
-    Not for products with variants; batch invoices, POS and Beli tunai take base units only.
+    display. A bill or Beli tunai line too (`payables._per_base_unit`, amount kept exact). A unit's factor never changes once made (old lines read it again on edit); removing a unit only hides it.
+    Not for products with variants; batch invoices and POS take base units only.
   - **Biaya perolehan / landed cost** (`accounting/landed_costs.py`, `LandedCost`/`LandedCostLine`, account 1460, bill
     category "1460", pages Pembelian › Biaya perolehan at `/books/accounting/biaya-perolehan/`, permission
     `purchase.landed_cost`; tests `tests/test_landed_costs.py` with the worked example). The freight/duty bill is an

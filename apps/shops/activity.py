@@ -8,7 +8,7 @@ from .audit import LABELS
 from .models import AuditLog
 
 GROUPS = {"order": "Pesanan", "refund": "Refund", "payment": "Pembayaran", "products": "Produk", "product": "Produk",
-    "variants": "Produk", "sku_alias": "Produk", "inventory": "Stok", "stock_adjustment": "Stok", "opening": "Saldo awal",
+    "variants": "Produk", "sku_alias": "Produk", "recipe": "Produk", "cooking": "Stok", "inventory": "Stok", "stock_adjustment": "Stok", "opening": "Saldo awal",
     "staff": "Staf", "user": "Staf", "security": "Keamanan", "store": "Perusahaan", "company": "Perusahaan",
     "settings": "Perusahaan", "delivery": "Perusahaan", "tax_profile": "Pajak", "tax": "Pajak", "partner": "Akses partner",
     "billing": "Langganan", "subscription": "Langganan", "plan": "Langganan", "renewals": "Langganan",

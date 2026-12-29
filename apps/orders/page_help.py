@@ -143,6 +143,8 @@ PAGE_HELP = {
         "Kategori dipakai di laporan penjualan dan biaya admin marketplace."),
     "Paket (bundle)": ("Beberapa barang yang dijual sebagai satu paket.",
         "Isi barang dan jumlahnya; stok setiap barang berkurang saat paket terjual."),
+    "Resep & bahan": ("Bahan setiap menu, biayanya, dan pemakaiannya.",
+        "Isi bahan untuk satu porsi. Saat menu terjual, stok bahannya berkurang sendiri."),
     "Satuan barang": ("Satuan besar seperti dus atau lusin untuk barang yang stoknya dihitung per pcs.",
         "Isi jumlah pcs per satuan. Jumlah itu tidak bisa diubah setelah dibuat."),
     "Gabung jadi varian": ("Menggabungkan produk terpisah per ukuran menjadi satu produk dengan varian.",

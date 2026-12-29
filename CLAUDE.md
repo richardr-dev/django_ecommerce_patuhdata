@@ -16,6 +16,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 | Any import or template | `docs/notes/imports.md` |
 | Marketplace orders, income, reconciliation, fees, API connectors, mitra | `docs/notes/marketplace.md` |
 | Stock, warehouses, minus stock, adjustments, lots, units | `docs/notes/inventory.md` |
+| Recipes, ingredients, cooking (rumah makan) | `docs/notes/kitchen.md` |
 | Products, sizes, SKU, categories | `docs/notes/products.md` |
 | Cash register, outlets, shifts | `docs/notes/pos.md` (design: `docs/pos-architecture.md`) |
 | Purchase orders, bills, supplier advances, OCR | `docs/notes/purchasing.md` |
@@ -31,7 +32,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,125 passed on 2026-12-28, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,178 passed on 2026-12-29, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation

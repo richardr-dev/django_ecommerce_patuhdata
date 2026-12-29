@@ -1,0 +1,17 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Resep & bahan{% endblock %}
+{% block content %}
+<div class="pg-head"><div><h1>Resep & bahan</h1><p>Isi bahan setiap menu. Saat menu terjual di kasir atau invoice, stok bahannya berkurang sendiri dan biayanya menjadi HPP.</p></div>
+  <div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-recipe-new' %}">{% icon "plus" %} Buat resep</a></div></div>
+{% include "merchant/_recipe_tabs.html" %}
+<section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Menu</th><th class="num">Harga jual</th><th class="num">Biaya bahan</th><th class="num">Bahan dari harga</th><th class="num">Sisa untuk usaha</th><th class="num">Bisa dibuat</th></tr></thead><tbody>
+  {% for row in rows %}{% with r=row.recipe %}<tr>
+    <td><a class="rowlink" href="{% url 'merchant-recipe' r.pk %}"><b>{{ r.name }}</b></a><small>{{ r.lines.all|length }} bahan · {% if not r.is_active %}tidak dipakai{% elif r.on_sale %}dimasak saat dijual{% else %}dimasak lebih dulu, {{ r.portions }} {{ r.product.base_unit|default:"porsi" }} sekali masak{% endif %}</small></td>
+    <td class="num">{% if row.price %}{{ row.price|rp }}{% else %}—{% endif %}</td>
+    <td class="num">{% if row.cost is None %}<small>Harga pokok belum ada: {{ row.unknown|join:", " }}</small>{% else %}{{ row.cost|rp }}{% endif %}</td>
+    <td class="num">{% if row.share is None %}—{% else %}{{ row.share|floatformat:"-1" }}%{% endif %}</td>
+    <td class="num">{% if row.margin is None %}—{% else %}{% if row.margin < 0 %}<b style="color:var(--ds-bad)">{{ row.margin|rp }}</b>{% else %}{{ row.margin|rp }}{% endif %}{% endif %}</td>
+    <td class="num">{% if r.on_sale %}{{ row.makes|add:row.ready }}{% else %}{{ row.ready }} siap{% endif %}</td></tr>{% endwith %}
+  {% empty %}<tr><td colspan="6" class="!py-10 text-center text-slate-400">Belum ada resep. Mulai dari Buat resep: menu dan bahan baru bisa ditambah langsung di sana.</td></tr>{% endfor %}</tbody></table></div></section>
+{% if rows %}<p class="dp-help">Biaya bahan memakai harga pokok rata-rata hari ini. Sisa untuk usaha belum dikurangi gaji, sewa, gas, dan pajak.</p>{% endif %}
+{% endblock %}

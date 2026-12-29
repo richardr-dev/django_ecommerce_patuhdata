@@ -153,6 +153,7 @@ NAV = [
             Link("Semua produk", "merchant-entity-list", ("products",), match=("/books/products/",)),
             Link("Kategori", "merchant-entity-list", ("categories",)),
             Link("Paket (bundle)", "merchant-bundles"),
+            Link("Resep & bahan", "merchant-recipes", match=("/books/resep/",), when="recipes"),
             Link("Satuan barang", "merchant-units"),
             Link("Gabung jadi varian", "merchant-variant-merge"),
             Link("Lot & kedaluwarsa", "merchant-lots", match=("/books/stock/lot/",)),
@@ -268,7 +269,7 @@ CORE = {
     "Piutang & pembayaran": {"Piutang pelanggan", "Terima pembayaran"},
     "Pembelian": {"Tagihan supplier", "Beli tunai", "Supplier"},
     "Kas & bank": {"Kas & bank", "Pusat rekonsiliasi", "Posisi uang", "Biaya operasional", "Pencairan dana"},
-    "Stok & Produk": {"Semua produk", "Kategori", "Stok gudang", "Impor produk"},
+    "Stok & Produk": {"Semua produk", "Resep & bahan", "Kategori", "Stok gudang", "Impor produk"},
     "Laporan persediaan": {"Riwayat stok (masuk / keluar)", "Kartu stok", "Posisi stok per tanggal"},
     "Tutup buku & kontrol": {"Tutup bulan"},
     "Laporan Keuangan": {"Laba rugi", "Neraca", "Arus kas", "Laporan keuangan lengkap"},
@@ -373,7 +374,8 @@ def build_nav(context):
     from django.conf import settings
     mine = list(context.get("merchant_stores") or ())
     organization = getattr(store, "organization_id", None)
-    flags = {"storefront": settings.STOREFRONT_ENABLED, "many_companies": len(mine) > 1,
+    from apps.kitchen.services import in_use
+    flags = {"storefront": settings.STOREFRONT_ENABLED, "recipes": bool(store) and in_use(store), "many_companies": len(mine) > 1,
         "group": bool(organization) and sum(s.organization_id == organization for s in mine) > 1, "uses_platform_gateway": bool(store and getattr(getattr(
         store, "payment_settings", None), "use_platform_gateway", False))}
     from apps.orders.nav_access import REFUSED

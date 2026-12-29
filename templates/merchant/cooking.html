@@ -1,0 +1,38 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Masak{% endblock %}
+{% block content %}
+<div class="pg-head"><div><h1>Masak</h1><p>Untuk sambal, rendang, atau kaldu yang dibuat lebih dulu. Menu yang dimasak saat dijual tercatat sendiri.</p></div></div>
+{% include "merchant/_recipe_tabs.html" %}
+{% if recipes %}<section class="panel"><header><h2>Catat masakan</h2></header>
+  <form method="post" class="dp-card-body grid grid-cols-1 items-end gap-3 md:grid-cols-4">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
+    <label class="field"><span>Resep</span><select name="recipe" id="ck-recipe" required><option value="">Pilih resep</option>{% for r in recipes %}<option value="{{ r.pk }}">{{ r.name }}{% if not r.on_sale %} (sekali masak {{ r.portions }}){% endif %}</option>{% endfor %}</select></label>
+    <label class="field"><span>Jumlah hasil<span id="ck-unit"></span></span><input name="quantity" id="ck-qty" inputmode="numeric" required></label>
+    <label class="field"><span>Lokasi dapur</span><select name="warehouse" id="ck-place">{% for w in warehouses %}<option value="{{ w.pk }}">{{ w.name }}</option>{% endfor %}</select></label>
+    <div><button class="btn-primary">{% icon "check" %} Catat masakan</button></div>
+    <div id="ck-needs" class="md:col-span-4" role="status" hidden></div></form></section>
+{{ guide|json_script:"ck-data" }}
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById("ck-data").textContent), pick = document.getElementById("ck-recipe"), qty = document.getElementById("ck-qty"), place = document.getElementById("ck-place"), out = document.getElementById("ck-needs");
+  function show(e) {
+    var r = data[pick.value]; out.hidden = !r; document.getElementById("ck-unit").textContent = r ? " (" + r.unit + ")" : ""; if (!r) return;
+    if (e && e.target === pick) qty.value = r.portions.toLocaleString("id-ID");
+    var n = parseInt(qty.value.replace(/\D/g, ""), 10) || 0; out.innerHTML = "<small>Bahan yang akan dipakai</small>";
+    r.lines.forEach(function (l) {   // same rounding as services._scaled: half up, never below one
+      var need = n ? Math.max(Math.floor(l.qty * n / r.portions + 0.5), 1) : 0, held = l.held[place.value] || 0, p = document.createElement("p"), b = document.createElement("b");
+      p.append(l.name + " "); b.textContent = need.toLocaleString("id-ID") + " " + l.unit; p.append(b, need > held ? " · kurang, stok " + held.toLocaleString("id-ID") : " · stok " + held.toLocaleString("id-ID")); if (need > held) p.className = "short"; out.append(p);
+    });
+  }
+  [pick, qty, place].forEach(function (el) { el.addEventListener("input", show); });
+})();
+</script>
+<style>#ck-needs{border-top:1px solid var(--ds-line);padding-top:12px;font-size:13.5px}#ck-needs small{color:var(--ds-muted)}#ck-needs p{margin:5px 0 0}#ck-needs p.short{color:var(--ds-bad)}</style>
+{% else %}<div class="notice">Belum ada resep yang dipakai. Buat resepnya dulu.</div>{% endif %}
+<div class="tabs"><a href="?show=all" class="{% if show == 'all' %}on{% endif %}">Semua</a><a href="?show=batch" class="{% if show == 'batch' %}on{% endif %}">Dimasak lebih dulu</a></div>
+<section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Catatan</th><th>Menu</th><th class="num">Jumlah</th><th class="num">Biaya per satuan</th><th>Bahan</th><th>Untuk</th><th></th></tr></thead><tbody>
+  {% for c in rows %}<tr><td><b>{{ c.number }}</b><small>{{ c.created_at|date:"d M Y H:i" }} · {{ c.created_by|person|default:"Sistem" }}</small></td><td>{{ c.name }}<small>{{ c.warehouse.name }}</small></td><td class="num">{{ c.quantity|floatformat:"0g" }}</td><td class="num">{{ c.unit_cost|rp }}</td>
+    <td>{% for line in c.lines.all %}<small>{{ line.quantity|floatformat:"0g" }} {{ line.product.base_unit|default:"pcs" }} {{ line.name }}</small>{% endfor %}</td>
+    <td>{% if c.status == "void" %}<span class="pill pill-void">Dibatalkan</span>{% elif c.order.invoice %}{{ c.order.invoice.number }}{% else %}Persediaan{% endif %}</td>
+    <td class="num">{% if can_write and c.status == "posted" and not c.order_id %}<form method="post" data-confirm="Batalkan {{ c.number }}? Bahannya kembali ke stok.">{% csrf_token %}<input type="hidden" name="action" value="void"><input type="hidden" name="cooking" value="{{ c.pk }}"><button class="btn btn-sm">Batalkan</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada yang dimasak.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

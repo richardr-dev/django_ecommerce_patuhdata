@@ -57,6 +57,11 @@ def post_debit_note(note, *, strict=False, actor=None):
             bill.category: -(note.total - vat), INPUT_VAT: -vat})
 
 
+def _amount(item, qty):
+    """What ``qty`` of a bill line cost: its share of the amount billed (a sak split into grams has a rounded price)."""
+    return money(item.line_total * qty / item.quantity)
+
+
 @transaction.atomic
 def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
     """``quantities`` maps a BillItem id to the quantity sent back."""
@@ -85,7 +90,7 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
         picks.append((item, qty))
     if not picks:
         raise NoteError("Isi jumlah retur untuk minimal satu baris.")
-    subtotal = sum((qty * item.unit_price for item, qty in picks), Decimal(0))
+    subtotal = sum((_amount(item, qty) for item, qty in picks), Decimal(0))
     tax = money(subtotal * bill.tax / bill.subtotal) if bill.subtotal and bill.tax else Decimal(0)
     tax = Decimal(tax).quantize(Decimal(1), ROUND_HALF_UP)
     total = subtotal + tax
@@ -97,7 +102,7 @@ def create_debit_note(bill, *, quantities, reason, note_date, actor=None):
         from .supplier_advances import credit_from_note
         credit_from_note(note, actor=actor)
     DebitNoteItem.objects.bulk_create(DebitNoteItem(note=note, bill_item=item, description=item.description, quantity=qty,
-        unit_price=item.unit_price, line_total=qty * item.unit_price) for item, qty in picks)
+        unit_price=item.unit_price, line_total=_amount(item, qty)) for item, qty in picks)
     try:
         for item, qty in picks:
             if item.product_id:

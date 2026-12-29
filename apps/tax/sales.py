@@ -174,6 +174,20 @@ def _check_stock(store, lines, actor=None, warehouse=None):
     return True
 
 
+def _cook(store, lines, actor=None, warehouse=None):
+    """Dishes with a recipe are cooked from their ingredients first (``kitchen/services.py``); a company without
+    recipes pays one query. Short of ingredients: refused by name, or sold as stok minus where that is allowed."""
+    from apps.kitchen.services import RecipeError, cook_for_sale, provisional_costs
+    from apps.orders.deficits import may_sell_short
+    try:
+        return cook_for_sale(store, lines, warehouse=warehouse, actor=actor)
+    except RecipeError as error:
+        if store.allow_negative_stock and may_sell_short(store, actor):
+            provisional_costs(store, lines)
+            return []
+        raise StockShortage(str(error)) from error
+
+
 def _build_order(store, *, lines, buyer_name, issued_on, channel, customer, phone, address, notes,
         external_order_id, discount, shipping, status, subtotal, tax, total, order_type="direct",
         courier="", tracking_number="", partner=None):
@@ -318,6 +332,7 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         raise InvoiceError(str(exc)) from exc
     issued_on = issued_on or timezone.localdate()
     check_amounts(lines, discount, shipping, issued_on, due_date if on_credit else None)
+    cooked = _cook(store, lines, actor, warehouse) if delivered_costs is None else []
     short = False if delivered_costs is not None else _check_stock(store, lines, actor, warehouse)
     discount, shipping = Decimal(discount or 0), Decimal(shipping or 0)
     subtotal, tax, total = price_lines(lines, discount, shipping, store=store, is_pkp=False if is_export else None)
@@ -333,6 +348,9 @@ def create_sales_invoice(store, *, lines, buyer_name, issued_on=None, channel="m
         external_order_id=external_order_id, discount=discount, shipping=shipping,
         status="pending" if on_credit else "paid", subtotal=subtotal, tax=tax, total=total,
         courier=courier, tracking_number=tracking_number, partner=partner)
+    if cooked:
+        from apps.kitchen.services import tie
+        tie(cooked, order)
     if delivered_costs is None:
         _deduct_with_lots(order, lines, allow_negative=short, actor=actor, warehouse=warehouse)
     else:
@@ -503,7 +521,10 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
     if amounts_changed:
         memo = f"Edit invoice {invoice.number}"
         return_order_inventory(order, actor=actor, reason=memo)  # the old goods come back first
+        from apps.kitchen.services import tie, undo_for
+        undo_for(order, actor=actor)   # and a dish cooked for it turns back into its ingredients
         warehouse = invoice.warehouse  # sold from one location: the edit takes the new goods from there too
+        cooked = _cook(invoice.store, lines, actor, warehouse)
         short = _check_stock(invoice.store, lines, actor, warehouse)  # sees what the edit can use
         subtotal, tax, total = price_lines(lines, discount, shipping, store=invoice.store,
             is_pkp=invoice.seller_is_pkp)
@@ -520,6 +541,7 @@ def update_sales_invoice(invoice, *, buyer_name, issued_on, due_date, notes, com
             external_order_id=external_order_id or order.external_order_id, discount=discount,
             shipping=shipping, status=order.status if order.status in {"pending", "paid"} else "paid",
             subtotal=subtotal, tax=tax, total=total, partner=order.consignment_partner)
+        tie(cooked, new_order)
         _deduct_with_lots(new_order, lines, allow_negative=short, actor=actor, warehouse=warehouse,
             kept_lots={item.lot_id for item in invoice.items.all() if item.lot_id})
         Order.objects.filter(pk=order.pk).update(status="cancelled")  # no signals for a swap
