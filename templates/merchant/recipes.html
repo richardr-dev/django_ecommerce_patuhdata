@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Resep & bahan{% endblock %}
 {% block content %}
-<div class="pg-head"><div><h1>Resep & bahan</h1><p>Isi bahan setiap menu. Saat menu terjual di kasir atau invoice, stok bahannya berkurang sendiri dan biayanya menjadi HPP.</p></div>
+<div class="pg-head"><div><h1>Resep & bahan</h1><p>Bahan setiap menu. Stok bahan berkurang sendiri saat menunya terjual.</p></div>
   <div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-recipe-new' %}">{% icon "plus" %} Buat resep</a></div></div>
 {% include "merchant/_recipe_tabs.html" %}
 <section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Menu</th><th class="num">Harga jual</th><th class="num">Biaya bahan</th><th class="num">Bahan dari harga</th><th class="num">Sisa untuk usaha</th><th class="num">Bisa dibuat</th></tr></thead><tbody>

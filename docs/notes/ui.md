@@ -15,7 +15,7 @@ every page"); never set them on a page. `tests/test_ui_standard.py` refuses a pa
 | Filter | `bb-filter`, or `toolbar` for one or two boxes | white card |
 | Table | `panel` > `scroll-x` > `table.tbl` | titles 12px, rows 13.5px |
 | Form | `panel` > `header` with `bb-bubble step`, `field` | boxes 40px (36px in a table row), 10px corners |
-| Buttons | `btn-primary` (solid blue, one per page), `btn` (soft blue fill, no outline: only boxes to type in have an outline) | 36px |
+| Buttons | written with `{% action %}` (see **Actions**): `btn-primary` solid blue, the main action; `btn-main` solid blue, the likely choice in a row; `btn` white with a 1.5px `#0b6fb8` edge and blue text (`--btn-*` in the shell; pale ice blended in and a deeper ice fill was refused, 2026-12-29); `btn-quiet` white with a pale edge; `btn-danger` red on pale red | 36px, 32px in a table row |
 
 **Boxes and sidebar (2026-12-28, user: "apple grade", "each of the sidebar more visible and can be differentiated").** Every box is
 white with a hairline (`--ds-card-line`), 18px corners and one soft shadow (`--ds-shadow`). The sidebar is grey with one white
@@ -49,9 +49,36 @@ Glacier blues, 96 x 96, no outlines, no faces, no confetti. `{% art "calm" %}` w
 - **Not used**: emoji, "→" after a link or button, small capitals above a title, dots in status labels, tinted rows, gradient buttons.
   "→" stays where it means from–to ("Gudang → Toko"). Movement stops under `prefers-reduced-motion`.
 
+## Actions (2026-12-29, user: "seems like blended in", "have the template action button for all")
+
+Write actions with `{% load actions %}` (`apps/orders/templatetags/actions.py`; its docstring shows every form):
+
+- `{% actions %}` … `{% endactions %}` around the buttons of a page or card, `{% actions row=True %}` at the end of a table row.
+- `{% action "Hapus" post="delete" id=x.id kind="danger" confirm="…" ok="Hapus" %}`: a link (url), a dialog (`open=`) or a small form
+  with its CSRF token (`post=`). A button with many `data-` attributes or an `idem` key may stay plain HTML with the same class.
+- `{% more %}` … `{% endmore %}`: rare actions behind "Lainnya". At most three buttons beside it in a page header.
+- In a row: quiet and danger first, the likely choice (`kind="main"`) last, at the edge.
+- The look is in one place, "The five kinds of button" in `merchant-shell.css`. No size or colour on a single button; symbols are drawn icons,
+  not typed `+ ← ▾ ✓`. `tests/test_actions.py` checks both.
+- **The order page shows the order's way** (Dibayar, Dikemas, Dikirim, Diterima, Selesai) with one next step (`order_steps`, `next_order_step`
+  in `orders/services.py`). `NOT_BY_HAND`: refund and return statuses come only from their documents. Marketplace orders follow the marketplace.
+
 ## Status marks and stamps (2026-12-28, user: "for lunas, belum dibayar maybe avoid the colouring")
 
-The **shape** says the status, in one ink: full disc with a check = lunas / selesai, empty ring = belum dibayar / terbuka, half ring = sebagian,
+**Icon colours (2026-12-29, user: "dibayar to green tick", "pending orange", "selesai can be blue tick")**: only the icon is
+coloured, the word stays ink. No other green or orange.
+
+| Colour | Means | Class |
+|---|---|---|
+| Green tick `--st-paid` | money is in or paid: dibayar, lunas, disetor, cair | `pill-paid`, nothing else |
+| Blue tick `--st-done` | done or in order: selesai, diterima, disetujui, cocok, aktif, siap | `pill-ok`, `pill-completed`, `pill-delivered`… |
+| Orange `--st-wait` | still waited for (belum dibayar, sebagian, sudah ditagih, menunggu) or to be checked | `pill-open`, `pill-partial`, `pill-pending`, `pill-warn`… |
+| Ink | on its way (dikemas, dikirim), late or failed (solid ink) | `pill-shipped`…, `pill-overdue` |
+
+Print the document's own code (`pill-{{ order.status }}`) instead of an `{% if %}` list per page: those lists had drifted apart.
+"Sudah ditagih" is not paid. `tests/test_success_art.py` checks that every document status has a mark.
+
+The **shape** says the status: full disc with a check = lunas (green) / selesai (blue), empty ring = belum dibayar / terbuka, half ring = sebagian,
 clock = menunggu, ring with a dot = sedang jalan, slashed ring = dibatalkan, arrow back = diretur. Only what is late or failed is solid ink.
 It reads the same on a black and white print and for someone who cannot tell green from red.
 
@@ -60,7 +87,7 @@ It reads the same on a black and white print and for someone who cannot tell gre
   `{% mark "paid" %}` writes the mark alone (invoice tabs).
 - `{% stamp "paid" %}` puts the ink stamp on a document: LUNAS, DIBATALKAN, DIRETUR, DITUKAR have a full frame; BELUM DIBAYAR, DIBAYAR SEBAGIAN and
   LEWAT JATUH TEMPO a broken one, and those three are not printed. The buyer's page (`/i/<token>/`) shows only the final ones.
-- **No green, orange or yellow** in the back office (`tests/test_success_art.py` checks the stylesheets). Blue and ink do that work;
+- **No green, orange or yellow** in the back office apart from those two icon colours (`tests/test_success_art.py` checks the stylesheets). Blue and ink do that work;
   red is only for errors, late money and loss. The sidebar's icon tiles keep their own tones.
 
 ## UI conventions
@@ -338,5 +365,21 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
 - **Sidebar cards** (2026-12-28): Analisis; Penjualan (Penjualan, Marketplace, Mitra, Toko online, Promosi, Pelanggan, Piutang &
   pembayaran); Pembelian & persediaan; Keuangan; Pengaturan. A page that is a tab of another gets `Link(inside=...)`: not drawn in
   the menu, but shown alone when the person may not open the parent.
+  **Icons** (2026-12-29, "each menu need icon or not?"): only the main entries and groups have one, each its own shape and tone; the
+  100-odd pages under them are plain text, because an icon on every row makes none of them findable. A long group is cut in
+  clusters with `Link(gap=True)` (a thin line, full menu only). Names are in sentence case and fit one line.
 - **Tables on a phone** (2026-12-28): `<table class="tbl as-cards">` turns each row into a card under 640 px; the first cell is the title,
   the others get their column's name from merchant-ui.js (`labelCells`). Tabs that must not run off the screen: `tabs tabs-fit`.
+
+## Calm pages (2026-12-29)
+
+`tests/test_calm_pages.py` and `tests/test_actions.py` hold these rules.
+
+- **Subtitle under the title: one short sentence** (at most 125 characters). What the page holds, not how it works. Longer
+  explanation goes to `PAGE_HELP` or next to the field it is about.
+- **Header:** title left, actions right, the solid blue action last. Filters use `btn` for Terapkan, never solid blue.
+- **Tiles are equal.** `tile accent` no longer looks different; a figure is ink, and red only for a loss or a late amount.
+- **Text:** muted `#4f6579`, faint `#5b7186` (both at least 4.5:1); nothing on screen below 12 px except chart ticks (11 px).
+- **No small-caps labels, typed bullets, arrows or tinted boxes inside a card.** A list inside a card is rows with a line.
+- **Impor data** is a list grouped by area (`channels/import_hub.py`): name, what, last run, Template, Impor.
+- **Serif type** is only on the statement paper (`.cr-paper`); `.ipo` cards use the normal type in black.

@@ -17,7 +17,7 @@
         <h3 style="font-size:clamp(20px,6.2vw,28px);margin-top:6px;letter-spacing:.03em;font-variant-numeric:tabular-nums;user-select:all;word-break:break-all" data-number>{{ code.pay_code }}</h3></div></div>
         <button type="button" class="btn" data-copy="{{ code.pay_code }}">Salin nomor</button></div>
       <div class="bp-line"><span>Jumlah yang ditransfer</span><b style="font-size:18px">{{ invoice.amount|rp }}</b></div>
-      <div class="bp-line"><span>Bayar sebelum</span><b style="text-align:right">{{ code.expires_at|date:"d F Y, H:i" }} WIB<br><span data-countdown style="font-weight:500;color:var(--ds-muted,#5b7186)"></span></b></div>
+      <div class="bp-line"><span>Bayar sebelum</span><b style="text-align:right">{{ code.expires_at|date:"d F Y, H:i" }} WIB<br><span data-countdown style="font-weight:500;color:var(--ds-muted,#4f6579)"></span></b></div>
       <div class="notice" data-waiting>Menunggu pembayaran… halaman ini diperbarui sendiri begitu uang masuk.</div>
       <div>
         <h3 style="font-size:15px;margin-bottom:8px">Cara bayar</h3>
@@ -63,7 +63,7 @@
 .pay-tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px;border-radius:16px;border:1px solid var(--ds-line,#d6e6f0);background:#fff;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .pay-tile:hover,.pay-tile:focus-visible{border-color:var(--ds-primary,#0b6fb8);box-shadow:0 0 0 3px rgba(11,111,184,.15);outline:none}
 .pay-name{font-weight:600;color:var(--ds-ink,#012441);font-size:14px}
-.pay-tile small{color:var(--ds-muted,#5b7186);font-size:12px}
+.pay-tile small{color:var(--ds-muted,#4f6579);font-size:12px}
 .pay-logo{display:flex;align-items:center;justify-content:center;min-width:64px;max-width:100%;height:36px;border-radius:10px;overflow:hidden;flex:none}
 .pay-logo img{max-width:100%;max-height:100%;object-fit:contain}
 .pay-badge{background:var(--brand);color:#fff;font-weight:800;font-size:12px;letter-spacing:.02em;padding:0 10px;text-align:center;line-height:1.1;white-space:nowrap}
@@ -73,7 +73,7 @@
   var box=document.getElementById("pay-code"); if(!box) return;
   var copy=box.querySelector("[data-copy]"), number=box.querySelector("[data-number]");
   function copied(){if(window.pdToast)pdToast("Nomor virtual account disalin","success");
-    if(copy){copy.textContent="Tersalin ✓";setTimeout(function(){copy.textContent="Salin nomor";},2000);}}
+    if(copy){copy.textContent="Tersalin";setTimeout(function(){copy.textContent="Salin nomor";},2000);}}
   function fallback(text){   // older browsers and plain-http pages have no clipboard API
     var area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");
     area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();

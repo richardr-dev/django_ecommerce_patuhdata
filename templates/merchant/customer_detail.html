@@ -8,7 +8,7 @@
 <div class="dp-head">
   <div>
     <h1 class="dp-title">{{ customer.name }}
-      <span class="pill {% if customer.status == 'active' %}pill-paid{% elif customer.status == 'pending' %}pill-pending{% else %}pill-cancelled{% endif %}">{{ customer.get_status_display }}</span>
+      <span class="pill {% if customer.status == 'active' %}pill-ok{% elif customer.status == 'pending' %}pill-pending{% else %}pill-cancelled{% endif %}">{{ customer.get_status_display }}</span>
       {% if customer.customer_code %}<span class="pill pill-void">{{ customer.customer_code }}</span>{% endif %}
     </h1>
     <p class="dp-sub">
@@ -19,6 +19,7 @@
     </p>
   </div>
   <div class="dp-actions">
+    {% if may_edit_customer and not customer_erased %}<button type="button" class="btn" data-open="customer-edit">{% icon "note" %} Ubah data</button>{% endif %}
     <a class="btn" href="{% url 'merchant-customer-statement' customer.id %}" target="_blank" rel="noopener">{% icon "file" %} Laporan rekening</a>
     {% if customer.status == 'pending' %}
     <form method="post" action="{% url 'merchant-customers' %}">{% csrf_token %}
@@ -40,7 +41,7 @@
     {% if open_invoice_count %}<span><a href="{% url 'merchant-receivables' %}?customer={{ customer.id }}">{{ open_invoice_count }} invoice terbuka{% if overdue_receivable %} · {{ overdue_receivable|rp }} terlambat{% endif %}</a></span>{% else %}<span>Tidak ada tagihan terbuka</span>{% endif %}</div>
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
   <section class="panel"><header><h2>Channel pembelian</h2></header>
     {% if channel_breakdown %}<table class="tbl"><tbody>{% for row in channel_breakdown %}<tr><td><span class="pill pill-info">{{ row.label }}</span></td><td class="num"><b>{{ row.revenue|rp }}</b><br><small class="muted">{{ row.orders }} pesanan</small></td></tr>{% endfor %}</tbody></table>
     {% else %}<p class="dp-empty">Belum ada data.</p>{% endif %}</section>
@@ -51,12 +52,16 @@
 
   <section class="panel"><header><h2>Info pelanggan</h2></header>
     <dl class="dp-meta" style="grid-template-columns:1fr;margin:0;border:0;border-radius:0">
-      {% if customer.company_name %}<div><dt>Perusahaan</dt><dd>{{ customer.company_name }}</dd></div>{% endif %}
-      {% if customer.npwp %}<div><dt>NPWP</dt><dd>{{ customer.npwp }}</dd></div>{% endif %}
-      {% if customer.address %}<div><dt>Alamat</dt><dd style="white-space:pre-line">{% contact customer.address "address" %}</dd></div>{% endif %}
+      <div><dt>Nama</dt><dd>{{ customer.name }}</dd></div>
+      <div><dt>Nomor pelanggan</dt><dd>{{ customer.customer_code|default:"Belum diisi" }}</dd></div>
+      <div><dt>Perusahaan</dt><dd>{{ customer.company_name|default:"Belum diisi" }}</dd></div>
+      <div><dt>Telepon</dt><dd>{% if customer.phone %}{% contact customer.phone %}{% else %}Belum diisi{% endif %}</dd></div>
+      <div><dt>Email</dt><dd>{% if customer.email %}{% contact customer.email "email" %}{% else %}Belum diisi{% endif %}</dd></div>
+      <div><dt>Alamat</dt><dd style="white-space:pre-line">{% if customer.address %}{% contact customer.address "address" %}{% else %}Belum diisi{% endif %}</dd></div>
+      <div><dt>NPWP</dt><dd>{{ customer.npwp|default:"Belum diisi" }}</dd></div>
+      <div id="sumber"><dt>Sumber</dt><dd>{{ customer_origin.label }}{% if customer_origin.note %} · {{ customer_origin.note }}{% endif %}<br><small class="muted">{% if customer_origin.code == "unknown" %}Ditambahkan {{ customer.created_at|date:"d M Y" }}, sebelum sumber dicatat.{% else %}Ditambahkan {{ customer.created_at|date:"d M Y" }}{% endif %}</small></dd></div>
       {% if customer.channel_buyer %}<div><dt>Marketplace</dt><dd>{{ customer.channel_buyer.get_platform_display }}<br><small class="muted">{{ customer.channel_buyer.external_id }}</small></dd></div>
         {% if customer.channel_buyer.city %}<div><dt>Kota / provinsi</dt><dd>{{ customer.channel_buyer.city }}, {{ customer.channel_buyer.province }}</dd></div>{% endif %}{% endif %}
-      <div><dt>Bergabung</dt><dd>{{ customer.created_at|date:"d M Y" }}</dd></div>
       <div><dt>Batas kredit</dt><dd>{% if credit.limit == None %}Tanpa batas{% if credit.owed %} · piutang berjalan {{ credit.owed|rp }}{% endif %}{% elif credit.limit == 0 %}Hanya tunai{% else %}{{ credit.limit|rp }} · terpakai {{ credit.owed|rp }}, sisa <b>{{ credit.available|rp }}</b>
         <span class="bb-bar" style="display:block;margin-top:8px" data-tip="{{ credit.used_pct }}% terpakai"><i style="width:{{ credit.used_pct|stringformat:'s' }}%"></i></span>{% endif %}
         {% if credit_hold %}<span style="display:block;margin-top:8px"><span class="pill pill-overdue">Kredit ditahan</span> <a href="{% url 'merchant-invoice-detail' credit_hold.0.pk %}" style="color:var(--ds-primary);font-weight:600">{{ credit_hold.0.number }}</a> terlambat {{ credit_hold.1 }} hari</span>{% endif %}</dd></div>
@@ -133,4 +138,35 @@
 {% if may_erase_buyer and not customer_erased %}
 <section class="panel" id="hapus-data"><header><div><h2>Hapus data pribadi</h2><p>Untuk pembeli yang meminta datanya dihapus. Nama, kontak, NPWP, dan alamat hilang dari kartu ini, pesanan, penawaran, dan draf invoicenya. Invoice yang sudah terbit dan semua jumlah tidak berubah.</p></div>
   <form method="post" action="{% url 'merchant-customer-erase' customer.id %}" data-confirm="Hapus data pribadi {{ customer.name }}? Tidak bisa dikembalikan." data-confirm-ok="Hapus data">{% csrf_token %}<button class="btn btn-danger">Hapus data pribadi</button></form></header></section>{% endif %}
+
+{% if may_edit_customer and not customer_erased %}<dialog id="customer-edit" class="pd-dialog" aria-labelledby="customer-edit-title" style="max-width:640px;width:calc(100vw - 32px)">
+  <form method="post" action="{% url 'merchant-customer-update' customer.id %}">{% csrf_token %}
+    <header><h2 id="customer-edit-title">Ubah data pelanggan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <p class="notice warn" role="alert" data-edit-error hidden></p>
+      <label class="field"><span>Nama pelanggan</span><input name="name" maxlength="120" required value="{{ customer.name }}"></label>
+      <div class="field-row"><label class="field"><span>Nomor HP / WhatsApp</span><input name="phone" maxlength="30" inputmode="tel" value="{{ customer.phone }}"></label><label class="field"><span>Email</span><input name="email" type="email" maxlength="254" value="{{ customer.email }}"></label></div>
+      <div class="field-row"><label class="field"><span>Perusahaan</span><input name="company_name" maxlength="160" value="{{ customer.company_name }}"></label><label class="field"><span>NPWP</span><input name="npwp" maxlength="30" value="{{ customer.npwp }}"></label></div>
+      <label class="field"><span>Alamat</span><textarea name="address" rows="3">{{ customer.address }}</textarea></label>
+      <label class="field"><span>Nomor pelanggan</span><input name="customer_code" maxlength="80" value="{{ customer.customer_code }}"></label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" name="accepts_marketing" value="1" style="width:16px;height:16px;accent-color:var(--ds-primary)"{% if customer.accepts_marketing %} checked{% endif %}> Boleh menerima promo</label>
+      <p class="dp-help" style="margin:0">Dipakai untuk invoice berikutnya. Invoice yang sudah terbit tidak berubah. Sumber: {{ customer_origin.label }}{% if customer_origin.note %} · {{ customer_origin.note }}{% endif %}.</p>
+    </div>
+    <footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan perubahan</button></footer>
+  </form>
+</dialog>
+<script>
+(function () {
+  var box = document.getElementById("customer-edit"), form = box.querySelector("form"), note = box.querySelector("[data-edit-error]"), button = form.querySelector(".btn-primary");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault(); note.hidden = true; button.disabled = true;
+    function fail(text) { note.textContent = text; note.hidden = false; button.disabled = false; box.scrollTop = 0; }
+    fetch(form.action, {method: "POST", body: new FormData(form), credentials: "same-origin", headers: {"X-Requested-With": "fetch"}})
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d.url) window.location.assign(d.url); else fail(d.error || "Belum tersimpan. Coba lagi."); })
+      .catch(function () { fail("Belum tersimpan. Periksa koneksi, lalu coba lagi."); });
+  });
+})();
+</script>
+{% include "merchant/_dialog_js.html" %}{% endif %}
 {% endblock %}

@@ -31,6 +31,8 @@ TABLES = [
     ("nota_kredit_baris", "tax.CreditNoteItem"),
     ("penerimaan_pelanggan", "tax.CustomerReceipt"),
     ("kredit_pelanggan", "tax.CustomerCredit"),
+    ("giro", "tax.Giro"),
+    ("giro_pembagian", "tax.GiroLine"),
     ("pesanan", "orders.Order"),
     ("pesanan_baris", "orders.OrderItem"),
     ("supplier", "accounting.Supplier"),

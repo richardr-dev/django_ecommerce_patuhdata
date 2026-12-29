@@ -14,7 +14,7 @@
     <summary><i class="nav-ico" data-tone="{{ group.icon }}">{% icon group.icon %}</i><span>{{ group.label }}</span></summary>
     <div class="nav-links">
       {% for item in group.links %}{% if item.tab %}<a href="{{ item.href }}" class="nav-find" data-group="{{ group.label }}" hidden>{{ item.label }}</a>{% else %}
-      <a href="{{ item.href }}" class="nav-link{% if item.active %} is-active{% endif %}{% if not item.core and not item.active %} nav-extra{% endif %}" data-group="{{ group.label }}"{% if item.active %} aria-current="page"{% endif %}>
+      <a href="{{ item.href }}" class="nav-link{% if item.active %} is-active{% endif %}{% if not item.core and not item.active %} nav-extra{% endif %}{% if item.gap %} nav-gap{% endif %}" data-group="{{ group.label }}"{% if item.active %} aria-current="page"{% endif %}>
         <span>{{ item.label }}</span>{% if item.badge %}<b class="nav-badge">{{ item.badge }}</b>{% endif %}
       </a>{% endif %}
       {% endfor %}
@@ -24,6 +24,6 @@
 </div>
 {% endif %}{% endfor %}
 <button type="button" class="nav-mode" id="pd-nav-mode"{% if picked_menu %} hidden{% endif %} data-default="{{ default_mode }}" aria-pressed="false" data-no-loading>
-  <span class="nav-mode-simple">{% icon "layers" %}Tampilkan menu lengkap</span>
-  <span class="nav-mode-full">{% icon "layers" %}Tampilkan menu ringkas</span>
+  <span class="nav-mode-simple">{% icon "menu" %}Tampilkan menu lengkap</span>
+  <span class="nav-mode-full">{% icon "menu" %}Tampilkan menu ringkas</span>
 </button>

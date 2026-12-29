@@ -1,0 +1,17 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Giro & cek{% endblock %}
+{% block content %}
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Giro &amp; cek</h1><p>Giro dan cek mundur. Invoice dan tagihannya tetap terbuka sampai giro cair.</p></div>
+  {% if edits %}<div class="dp-actions">{% if "out" in edits %}<a class="btn" href="{% url 'merchant-giro-new' %}?arah=out">Giro ke supplier</a>{% endif %}{% if "in" in edits %}<a class="btn-primary" href="{% url 'merchant-giro-new' %}">{% icon "plus" %} Giro dari pelanggan</a>{% endif %}</div>{% endif %}</div>
+<div class="tiles">
+  {% if "in" in seen %}<div class="tile accent"><small>Diterima, belum cair</small><strong>{{ figures.money_in|rp }}</strong><span>{{ figures.count_in }} giro dari pelanggan</span></div>{% endif %}
+  {% if "out" in seen %}<div class="tile"><small>Diberikan, belum cair</small><strong>{{ figures.money_out|rp }}</strong><span>{{ figures.count_out }} giro ke supplier</span></div>{% endif %}
+  <div class="tile"><small>Sudah jatuh tempo</small><strong>{{ figures.ready|rp }}</strong><span>{{ figures.ready_count }} giro perlu ditindak</span></div>
+</div>
+{% include "merchant/_list_filter.html" with find="Nomor giro, bank, nama" %}
+<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl">
+  <thead><tr><th>Giro</th><th>Dari / untuk</th><th>Jatuh tempo</th><th>Status</th><th class="num">Nilai</th></tr></thead>
+  <tbody>{% for g in page %}<tr class="{% if g.status == 'void' %}void{% endif %}"><td><a class="rowlink" href="{% url 'merchant-giro' g.pk %}"><b>{{ g.bank_name }} {{ g.number }}</b></a><small>{{ g.get_kind_display }}</small></td><td>{{ g.party_name }}<small>{{ g.get_direction_display }}</small></td><td class="nowrap">{{ g.due_date|date:"d M Y" }}</td><td>{% include "merchant/_giro_status.html" %}</td><td class="num"><strong>{{ g.amount|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
+  {% include "merchant/_list_pager.html" with what="giro" %}
+  {% else %}<div class="empty-box"><strong>{% if lf.active %}Tidak ada giro yang cocok{% else %}Belum ada giro{% endif %}</strong>Catat giro saat kertasnya diterima, supaya tanggal cairnya tidak terlewat.</div>{% endif %}</section></div>
+{% endblock %}

@@ -493,7 +493,8 @@ def _typed_customer(channel, data, order):
     phone = data.phone if phone_key(data.phone) else ""
     if customer is None:
         customer = Customer.objects.create(store=store, name=(data.buyer_name or phone)[:120], phone=phone, address=data.address,
-            channel_buyer=buyer, status=Customer.STATUS_ACTIVE, tags=channel.platform)
+            channel_buyer=buyer, status=Customer.STATUS_ACTIVE, tags=channel.platform,
+            source=Customer.SOURCE_MARKETPLACE, source_note=str(channel.name)[:160])
     else:
         filled = {name: value for name, value in (("phone", phone), ("address", data.address)) if value and not getattr(customer, name)}
         if filled:
@@ -524,6 +525,7 @@ def _ensure_pending_customer(store, buyer):
             "phone": "",
             "status": Customer.STATUS_PENDING,
             "tags": buyer.platform,
+            "source": Customer.SOURCE_MARKETPLACE,
         },
     )
 

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Panduan</span><h1>Mulai di sini</h1>
-    <p>Langkah demi langkah menyiapkan {{ merchant_store.name }}. Setiap langkah tercentang sendiri begitu datanya ada.</p></div>
+    <p>Menyiapkan {{ merchant_store.name }}. Setiap langkah tercentang sendiri begitu datanya ada.</p></div>
 </div>
 
 {% if may_set_ways or chosen %}<section class="panel ms-ways{% if not chosen %} is-ask{% endif %}">
@@ -31,9 +31,9 @@
   <li class="panel ms-step{% if s.done %} is-done{% endif %}{% if s == upcoming %} is-next{% endif %}">
     <details{% if s == upcoming %} open{% endif %}>
       <summary>
-        <span class="ms-num" aria-hidden="true">{% if s.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+        <span class="ms-num" aria-hidden="true">{% if s.done %}{% icon "check" %}{% else %}{{ forloop.counter }}{% endif %}</span>
         <span class="ms-title"><b>{{ s.title }}</b>{% if s.optional %} <span class="pill">pilihan</span>{% endif %}<small>{{ s.why }}</small></span>
-        <span class="pill {% if s.done %}pill-paid{% elif s == upcoming %}pill-info{% else %}pill-draft{% endif %}">{% if s.done %}Selesai{% elif s == upcoming %}Berikutnya{% else %}Belum{% endif %}</span>
+        <span class="pill {% if s.done %}pill-ok{% elif s == upcoming %}pill-info{% else %}pill-draft{% endif %}">{% if s.done %}Selesai{% elif s == upcoming %}Berikutnya{% else %}Belum{% endif %}</span>
       </summary>
       <div class="ms-body">
         <p class="ms-label">Caranya:</p>

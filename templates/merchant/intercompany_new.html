@@ -2,7 +2,7 @@
 {% block title %}Transfer baru{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-intercompany' %}">Transfer antar brand</a></span><h1>Transfer baru</h1>
-  <p>Dari {{ merchant_store.name }}. Barang keluar dari stok brand ini dan masuk ke stok brand tujuan pada harga transfer. SKU harus sudah ada di katalog brand tujuan.</p></div></div>
+  <p>Dari {{ merchant_store.name }}. SKU harus sudah ada di katalog brand tujuan.</p></div></div>
 <form method="post" data-unsaved class="dp-grid">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
     <section class="panel"><header><h2>1. Ke brand mana</h2></header><div class="dp-card-body"><div class="field-row">
@@ -17,6 +17,6 @@
   </div>
   <aside class="dp-rail"><div class="bb-summary"><small>Yang akan tercatat</small>
     <p style="margin:8px 0 14px;opacity:.9">Di brand ini: piutang, penjualan antar perusahaan, HPP, stok berkurang.<br>Di brand tujuan: stok bertambah dan utang antar perusahaan.</p>
-    <button class="btn-primary btn-block" style="background:#fff;color:var(--ds-primary)">{% icon "check" %} Kirim barang</button></div></aside>
+    <button class="btn-primary btn-block">{% icon "check" %} Kirim barang</button></div></aside>
 </form>
 {% endblock %}

@@ -17,9 +17,9 @@
 </form>
 <section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>No. invoice</th><th>Pembeli / mitra</th><th>Tanggal</th><th>Sub-channel</th><th>Tipe</th><th class="num">Total harga mitra</th><th class="num">Ongkir</th><th>Tagihan</th></tr></thead><tbody>
   {% for order in orders %}<tr><td><a href="{% url 'merchant-orders' %}?q={{ order.invoice_number|default:order.id|urlencode }}">{% if order.invoice_number %}{{ order.invoice_number }}{% else %}{{ order.id|stringformat:"s"|slice:":8" }}{% endif %}</a></td>
-    <td><b>{{ order.customer_name }}</b>{% if order.phone %}<br><small>{% contact order.phone %}</small>{% endif %}</td><td>{{ order.created_at|date:"d M Y" }}</td>
+    <td><b>{{ order.customer_name }}</b>{% if order.phone %}<br><small>{% contact order.phone %}</small>{% endif %}</td><td class="nowrap">{{ order.created_at|date:"d M Y" }}</td>
     <td>{% if order.ab_shop_source %}{{ order.get_ab_shop_source_display }}{% else %}<span class="es-no">–</span>{% endif %}</td><td>{{ order.get_order_type_display }}</td>
     <td class="num">{{ order.abshop_total|rp }}</td><td class="num">{{ order.shipping_cost|rp }}</td>
-    <td><span class="pill {% if order.abshop_billing_status == 'unbilled' %}pill-warn{% elif order.abshop_billing_status == 'billed' %}pill-info{% elif order.abshop_billing_status == 'paid' %}pill-paid{% else %}pill-draft{% endif %}">{{ order.get_abshop_billing_status_display }}</span></td></tr>
+    <td><span class="pill pill-{{ order.abshop_billing_status }}">{{ order.get_abshop_billing_status_display }}</span></td></tr>
   {% empty %}<tr><td colspan="8" class="pl-empty">{% if query or source_filter or billing_filter or order_type_filter or date_from or date_to %}Tidak ada pesanan mitra yang cocok. <a href="?">Tampilkan semua</a>{% else %}Belum ada pesanan mitra. <a href="{% url 'merchant-order-new' %}?channel=abshop">Tambah yang pertama</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
 {% include "storefront/pagination.html" %}{% endblock %}

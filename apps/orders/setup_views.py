@@ -400,7 +400,7 @@ def _parent_problem(product):
         held = sum(level.on_hand for level in product.inventory_levels.all())
         if held:
             return (f"produk {product.sku} masih punya stok {held} tanpa ukuran. Pindahkan dulu ke ukurannya lewat "
-                "Stok & Produk › Gabung jadi varian, atau nolkan lewat Penyesuaian stok")
+                "Stok & produk › Gabung jadi varian, atau nolkan lewat Penyesuaian stok")
     return ""
 
 

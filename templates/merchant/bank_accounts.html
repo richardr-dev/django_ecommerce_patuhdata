@@ -6,7 +6,7 @@
   <div>
     <span class="pg-kicker">Akuntansi</span>
     <h1>Kas & Bank</h1>
-    <p>Saldo setiap rekening menurut pembukuan. Impor mutasi rekening dari internet banking untuk mencocokkannya dengan catatan bank.</p>
+    <p>Saldo setiap rekening menurut pembukuan, dan mutasi bank yang belum cocok.</p>
   </div>
   {% if can_edit %}
   <div class="dp-actions">
@@ -40,7 +40,7 @@
       {% if account.summary.unmatched_count %}
       <span class="warn">{{ account.summary.unmatched_count }} mutasi perlu dicocokkan</span>
       {% elif account.summary.matched_count %}
-      <span class="ok">✓ Semua mutasi cocok</span>
+      <span class="ok">{% icon "check" %} Semua mutasi cocok</span>
       {% else %}
       <span>Belum ada mutasi diimpor</span>
       {% endif %}
@@ -62,7 +62,7 @@
     <tbody>
     {% for txn in recent %}
       <tr class="{% if txn.voided %}void{% endif %}">
-        <td>{{ txn.date|date:"d M Y" }}</td>
+        <td class="nowrap">{{ txn.date|date:"d M Y" }}</td>
         <td><a class="rowlink" href="{% url 'merchant-cash-detail' txn.id %}">{{ txn.get_kind_display }}</a></td>
         <td>{{ txn.bank_account.name }}{% if txn.to_bank_account %} → {{ txn.to_bank_account.name }}{% endif %}</td>
         <td>{{ txn.contact|default:"" }}{% if txn.contact and txn.description %} · {% endif %}{{ txn.description|truncatechars:60 }}</td>

@@ -35,9 +35,9 @@ def by_phone(store, phone):
 class Matcher:
     """The company's customers indexed once; ``add`` keeps the index current as an import makes new ones."""
 
-    def __init__(self, store):
+    def __init__(self, store, customers=None):
         self.by_phone, self.by_name_address, self.by_name = {}, {}, {}
-        for customer in Customer.objects.filter(store=store).order_by("pk"):
+        for customer in Customer.objects.filter(store=store).order_by("pk") if customers is None else customers:
             self.add(customer)
 
     def add(self, customer):

@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Gift card{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Promosi</span><h1>Gift card</h1><p>Saldo belanja dengan kode, untuk hadiah giveaway, kompensasi pelanggan, atau dijual langsung di toko fisik. Dipakai di checkout dan otomatis kembali bila pesanan dibatalkan.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Promosi</span><h1>Gift card</h1><p>Saldo belanja dengan kode, untuk hadiah, kompensasi, atau dijual.</p></div></div>
 <div class="tiles"><div class="tile accent"><small>Saldo aktif belum dipakai</small><strong>{{ totals.outstanding|default:0|rp }}</strong><span>kewajiban ke pelanggan</span></div><div class="tile"><small>Total diterbitkan</small><strong>{{ totals.issued|default:0|rp }}</strong><span>sepanjang waktu</span></div></div>
 <form method="post" class="panel" data-unsaved>{% csrf_token %}<header><h2>Buat gift card</h2></header><div class="dp-card-body">
   <div class="field-row">{% include "merchant/_ds_field.html" with field=form.value %}{% include "merchant/_ds_field.html" with field=form.expires_on %}</div>

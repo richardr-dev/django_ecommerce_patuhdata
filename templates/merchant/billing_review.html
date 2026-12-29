@@ -48,7 +48,7 @@
     {% if changing %}<div class="bp-note warn">Anda sedang berlangganan {{ current.plan.name }} sampai {{ current.current_period_end|date:"d F Y" }}. Paket {{ plan.name }} mulai berlaku hari ini dan sisa masa {{ current.plan.name }} tidak dikembalikan.</div>{% endif %}
     <form method="post" action="{% url 'merchant-billing-checkout' %}" style="display:grid;gap:8px">{% csrf_token %}
       <input type="hidden" name="plan" value="{{ plan.code }}"><input type="hidden" name="months" value="{{ months }}">
-      <button class="btn-primary" style="justify-content:center;height:48px;font-size:15px">Bayar {{ amount|rp }}</button>
+      <button class="btn-primary btn-lg">Bayar {{ amount|rp }}</button>
       <a class="btn" href="{% url 'merchant-billing' %}" style="justify-content:center">Kembali ke daftar paket</a>
     </form>
     <p class="bp-muted" style="margin:0;font-size:12px;text-align:center">Pembayaran diproses aman oleh penyelenggara jasa pembayaran berizin Bank Indonesia. {{ platform_name }} tidak menyimpan data kartu Anda.</p>

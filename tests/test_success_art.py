@@ -96,7 +96,7 @@ class QuietChromeTests(SimpleTestCase):
 
 
 class StatusMarkTests(SimpleTestCase):
-    """The shape says the status, not a colour (docs/notes/ui.md, "Status marks and stamps")."""
+    """The shape says the status; the icon's colour only helps (docs/notes/ui.md, "Status marks and stamps")."""
     CSS = Path("static/css/merchant-shell.css").read_text()
 
     def test_every_status_with_a_mark_finds_its_shape(self):
@@ -113,9 +113,40 @@ class StatusMarkTests(SimpleTestCase):
         self.assertEqual([shape(n) for n in ("paid", "issued", "partial", "overdue", "pending", "cancelled", "returned")],
             ["paid", "open", "partial", "late", "wait", "stop", "back"])
 
-    def test_no_green_or_orange_in_the_merchant_stylesheets(self):
+    def ink(self, name):
+        for names, token in re.findall(r"^([^{}\n]*)::before \{ background: var\(--st-(\w+)\)", self.CSS, re.MULTILINE):
+            if re.search(rf"\.pill-{name}(?![\w-])", names):
+                return token
+        return ""
+
+    def test_paid_is_green_done_is_blue_and_waiting_is_orange(self):
+        """User, 2026-12-29: "dibayar to green tick", "pending also needs orange", "selesai can be blue tick"."""
+        self.assertEqual([self.ink(n) for n in ("paid", "completed", "ok", "delivered", "pending", "issued", "partial", "warn")],
+            ["paid", "done", "done", "done", "wait", "wait", "wait", "wait"])
+        self.assertEqual([self.ink(n) for n in ("billed", "invoiced", "unbilled", "partially_paid")], ["wait"] * 4)  # not paid yet
+        self.assertEqual(re.findall(r"([^{}\n]*)::before \{ background: var\(--st-paid", self.CSS), [".pill-paid"])
+
+    def test_every_status_a_document_can_have_has_its_mark(self):
+        from apps.accounting.models import Bill
+        from apps.orders.models import Order, ReturnRequest
+        from apps.settlements.models import Settlement
+        from apps.tax.models import Invoice, SalesOrder
+        marked = set(re.findall(r"\.pill-(\w+)", re.search(r"\.st-mark, :is\((.*?)\)::before", self.CSS)[1]))
+        fields = [(m, "status") for m in (Order, ReturnRequest, Settlement, Invoice, SalesOrder, Bill)]
+        for model, field in [*fields, (Order, "abshop_billing_status")]:
+            codes = {code for code, _label in model._meta.get_field(field).choices if code}
+            self.assertEqual(codes - marked - {"draft", "void", "none", "not_applicable"}, set(), model.__name__)
+
+    def test_the_green_tick_is_only_for_money(self):
+        """`pill-paid` typed beside a word: the word is about money. Active, matched or received is `pill-ok`."""
+        for path in Path("templates/merchant").glob("*.html"):
+            for word in re.findall(r'pill-paid"[^>]*>\s*([^<]{1,30})', path.read_text()):
+                self.assertRegex(word, r"^(Dibayar|Lunas|Disetor|Sudah cair|Masuk saldo|\{\{ s\.ntpn)", path.name)
+
+    def test_no_other_green_or_orange_in_the_merchant_stylesheets(self):
         for path in ("merchant-shell", "orders", "print-pages", "login", "pos", "platform-admin"):
-            for r, g, b in re.findall(r"#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})\b", Path(f"static/css/{path}.css").read_text()):
+            for r, g, b in re.findall(r"#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})\b", 
+                    re.sub(r"--st-(?:paid|wait): #\w{6};", "", Path(f"static/css/{path}.css").read_text())):
                 hue, _light, _full = colorsys.rgb_to_hls(*(int(x, 16) / 255 for x in (r, g, b)))
                 spread = max(int(x, 16) for x in (r, g, b)) - min(int(x, 16) for x in (r, g, b))
                 self.assertFalse(spread > 10 and 15 <= hue * 360 <= 172, f"{path}: #{r}{g}{b}")

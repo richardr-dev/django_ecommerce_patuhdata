@@ -2,7 +2,7 @@
 {% block title %}Gabungkan pelanggan ganda{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-customers' %}">Pelanggan</a> › <span>Pelanggan ganda</span></nav>
-<div class="pg-head"><div><h1>Pelanggan ganda</h1><p>Pembeli yang sama sering tercatat dua kali: diketik manual, lalu diimpor dari Shopee atau Tokopedia. Gabungkan jadi satu: pesanan, invoice, piutang, dan kredit ikut pindah.</p></div></div>
+<div class="pg-head"><div><h1>Pelanggan ganda</h1><p>Pembeli yang tercatat dua kali. Pesanan, invoice, dan piutangnya ikut digabung.</p></div></div>
 
 {% for group in groups %}
 <form method="post" class="panel" data-confirm="Gabungkan pelanggan terpilih? Duplikatnya dihapus dan datanya dipindahkan; ini tidak bisa dibatalkan." data-confirm-tone="neutral" data-confirm-ok="Gabungkan">
@@ -17,7 +17,7 @@
         <td><a class="rowlink" href="{% url 'merchant-customer-detail' c.pk %}" data-no-soft>{{ c.name }}</a>{% if c.company_name %}<small>{{ c.company_name }}</small>{% endif %}</td>
         <td>{% if c.phone %}{% contact c.phone %}{% else %}—{% endif %}<small>{% contact c.email "email" %}</small></td>
         <td class="num">{{ c.orders.count }}</td>
-        <td>{% if c.channel_buyer_id %}<span class="pill pill-issued">Marketplace</span>{% else %}<span class="pill pill-draft">Manual</span>{% endif %}</td>
+        <td>{{ c.origin.label }}{% if c.origin.note %}<small>{{ c.origin.note }}</small>{% endif %}</td>
       </tr>{% endfor %}
     </tbody>
   </table></div>

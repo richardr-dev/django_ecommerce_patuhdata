@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Pembelian</span><h1>Ringkasan pembelian</h1>
-    <p>Alur pembelian dari usulan sampai pembayaran, dengan apa yang menunggu di tiap langkah. Klik langkahnya untuk membuka daftarnya.</p></div>
+    <p>Dari usulan sampai pembayaran, dengan apa yang menunggu di tiap langkah.</p></div>
   <div class="dp-actions">{% if can.purchase_order %}<a class="btn-primary" href="{% url 'merchant-purchase-order-new' %}">{% icon "plus" %} Pesanan pembelian baru</a>{% endif %}</div>
 </div>
 
@@ -84,7 +84,7 @@
   <section class="panel">
     <header><h2>Jatuh tempo 7 hari ke depan</h2><a class="btn" href="{% url 'merchant-payables' %}">Umur utang</a></header>
     <div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Jatuh tempo</th><th class="num">Sisa</th><th></th></tr></thead><tbody>
-      {% for b in due_soon %}<tr><td><a href="{% url 'merchant-bill-detail' b.pk %}">{{ b.number|default:"Tanpa nomor" }}</a><small style="display:block;color:var(--ds-muted)">{{ b.supplier.name }}</small></td><td>{{ b.due_date|date:"d M Y" }}</td><td class="num">{{ b.amount_due|rp }}</td>
+      {% for b in due_soon %}<tr><td><a href="{% url 'merchant-bill-detail' b.pk %}">{{ b.number|default:"Tanpa nomor" }}</a><small style="display:block;color:var(--ds-muted)">{{ b.supplier.name }}</small></td><td class="nowrap">{{ b.due_date|date:"d M Y" }}</td><td class="num">{{ b.amount_due|rp }}</td>
         <td class="num" data-no-row>{% if can.books_edit %}<a class="btn" href="{% url 'merchant-supplier-pay' b.supplier_id %}">Bayar</a>{% endif %}</td></tr>
       {% empty %}<tr><td colspan="4" class="flow-empty">Tidak ada tagihan yang jatuh tempo minggu ini.</td></tr>{% endfor %}
     </tbody></table></div>

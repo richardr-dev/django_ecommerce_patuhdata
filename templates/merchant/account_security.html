@@ -2,7 +2,7 @@
 {% block title %}Keamanan akun{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Akun Anda</span><h1>Keamanan akun</h1>
-  <p>Verifikasi dua langkah: setelah kata sandi, masuk juga butuh kode 6 angka dari aplikasi di ponsel Anda. Kata sandi yang bocor saja tidak cukup untuk membuka pembukuan.</p></div></div>
+  <p>Setelah kata sandi, masuk juga butuh kode 6 angka dari aplikasi di ponsel Anda.</p></div></div>
 
 {% if must %}<div class="notice warn"><span><b>Perusahaan Anda mewajibkan verifikasi dua langkah.</b> Aktifkan sekarang untuk melanjutkan ke pembukuan.</span></div>{% endif %}
 
@@ -12,7 +12,7 @@
 </section>{% endif %}
 
 <section class="panel"><header class="panel-head"><div><h2>Verifikasi dua langkah</h2></div>
-  <span class="pill {% if active %}pill-paid{% else %}pill-draft{% endif %}">{% if active %}Aktif{% else %}Belum aktif{% endif %}</span></header>
+  <span class="pill {% if active %}pill-ok{% else %}pill-draft{% endif %}">{% if active %}Aktif{% else %}Belum aktif{% endif %}</span></header>
 <div class="sec-pad">
 {% if secret %}
   <div class="sec-setup">
@@ -52,14 +52,14 @@
 
 {% if can_require %}<section class="panel"><header class="panel-head"><div><h2>Wajibkan untuk tim {{ merchant_store.name }}</h2>
   <p class="muted" style="margin:2px 0 0">Pemilik, admin, manajer dan keuangan harus memakai verifikasi dua langkah. Yang belum memasangnya diminta memasang saat masuk berikutnya. Kasir dan gudang tidak diwajibkan.</p></div>
-  <span class="pill {% if merchant_store.require_two_factor %}pill-paid{% else %}pill-draft{% endif %}">{% if merchant_store.require_two_factor %}Wajib{% else %}Tidak wajib{% endif %}</span></header>
+  <span class="pill {% if merchant_store.require_two_factor %}pill-ok{% else %}pill-draft{% endif %}">{% if merchant_store.require_two_factor %}Wajib{% else %}Tidak wajib{% endif %}</span></header>
   <div class="sec-pad"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="require"><input type="hidden" name="on" value="{% if merchant_store.require_two_factor %}0{% else %}1{% endif %}">
     <button class="btn">{% if merchant_store.require_two_factor %}Jadikan tidak wajib{% else %}Wajibkan verifikasi dua langkah{% endif %}</button></form></div>
 </section>{% endif %}
 
 <section class="panel"><header class="panel-head"><div><h2>Riwayat masuk</h2><p class="muted" style="margin:2px 0 0">25 terakhir. Ada yang tidak Anda kenal? Ganti kata sandi dan aktifkan verifikasi dua langkah.</p></div></header>
 {% if events %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Kejadian</th><th>Alamat IP</th><th>Situs</th><th>Perangkat</th></tr></thead><tbody>
-{% for e in events %}<tr><td>{{ e.at|date:"d M Y H.i" }}</td><td>{% if e.kind == "failed" or e.kind == "code_failed" %}<span class="pill pill-overdue">{{ e.get_kind_display }}</span>{% else %}{{ e.get_kind_display }}{% endif %}</td><td>{{ e.ip|default:"-" }}</td><td>{{ e.host|default:"-" }}</td><td class="muted" title="{{ e.user_agent }}">{{ e.user_agent|truncatechars:60|default:"-" }}</td></tr>{% endfor %}
+{% for e in events %}<tr><td class="nowrap">{{ e.at|date:"d M Y H.i" }}</td><td>{% if e.kind == "failed" or e.kind == "code_failed" %}<span class="pill pill-overdue">{{ e.get_kind_display }}</span>{% else %}{{ e.get_kind_display }}{% endif %}</td><td>{{ e.ip|default:"-" }}</td><td>{{ e.host|default:"-" }}</td><td class="muted" title="{{ e.user_agent }}">{{ e.user_agent|truncatechars:60|default:"-" }}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}<div class="empty-box"><b>Belum ada catatan.</b></div>{% endif %}
 </section>
 <style>

@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Persetujuan{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pengendalian internal</span><h1>Persetujuan</h1><p>Tindakan bernilai besar dijalankan setelah orang lain menyetujuinya: yang mengajukan tidak bisa menyetujui sendiri. Ini memisahkan tugas dan mencegah kecurangan.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Pengendalian internal</span><h1>Persetujuan</h1><p>Tindakan bernilai besar baru berjalan setelah disetujui orang lain.</p></div></div>
 
 <section class="panel">
   <header><div><h2>Menunggu keputusan</h2><p>{{ pending|length }} permintaan.</p></div></header>
@@ -34,7 +34,7 @@
   <header><h2>Riwayat keputusan</h2></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Permintaan</th><th>Diajukan</th><th>Diputuskan</th><th class="num">Jumlah</th><th>Hasil</th></tr></thead><tbody>
     {% for item in done %}<tr><td><b class="rowlink">{{ item.summary }}</b><small>{{ item.get_kind_display }}</small></td><td>{{ item.requester|person|default:"—" }}<small>{{ item.created_at|date:"d M Y" }}</small></td><td>{{ item.decided_by|person|default:"—" }}<small>{{ item.decided_at|date:"d M Y H:i" }}</small></td><td class="num">{{ item.amount|rp }}</td>
-      <td><span class="pill {% if item.status == 'approved' %}pill-paid{% else %}pill-overdue{% endif %}">{{ item.get_status_display }}</span>{% if item.decision_note %}<small>{{ item.decision_note }}</small>{% endif %}</td></tr>
+      <td><span class="pill {% if item.status == 'approved' %}pill-ok{% else %}pill-overdue{% endif %}">{{ item.get_status_display }}</span>{% if item.decision_note %}<small>{{ item.decision_note }}</small>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="5" class="!py-8 text-center text-slate-400">Belum ada keputusan.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>

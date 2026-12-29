@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Langganan{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Akun perusahaan</span><h1>Langganan</h1><p>Pilih paket, tinjau rinciannya, lalu bayar dengan aman. Anda bisa membatalkan kapan saja; paket tetap aktif sampai periode yang sudah dibayar berakhir.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Akun perusahaan</span><h1>Langganan</h1><p>Pilih paket lalu bayar. Bisa dibatalkan kapan saja; paket aktif sampai periodenya berakhir.</p></div></div>
 
 <div class="bp-stack">
 
@@ -12,8 +12,8 @@
     <div>
       {% if status.trial and not status.lapsed %}<span class="pill pill-info">Masa coba gratis</span>
       {% elif status.lapsed %}<span class="pill pill-draft">Masa aktif berakhir</span>
-      {% elif subscription.plan.is_paid and not subscription.auto_renew %}<span class="pill pill-pending">Dibatalkan</span>
-      {% elif subscription.plan.is_paid %}<span class="pill pill-paid">Aktif</span>
+      {% elif subscription.plan.is_paid and not subscription.auto_renew %}<span class="pill pill-cancelled">Dibatalkan</span>
+      {% elif subscription.plan.is_paid %}<span class="pill pill-ok">Aktif</span>
       {% else %}<span class="pill pill-info">Gratis</span>{% endif %}
     </div>
     {% if status.trial and not status.lapsed %}<p class="bp-muted">Gratis sampai <b>{{ subscription.current_period_end|date:"d F Y" }}</b> ({{ status.days_left }} hari lagi). Bayar sekarang dan sisa masa coba tetap terhitung.</p>
@@ -85,7 +85,7 @@
       {% for feature in option.feature_list %}<li>{{ feature }}</li>{% endfor %}
     </ul>
     <div class="bp-cta">
-      {% if option.code == plan.code and not option.is_paid %}<span class="pill pill-paid" style="justify-self:start">Paket Anda</span>
+      {% if option.code == plan.code and not option.is_paid %}<span class="pill pill-ok" style="justify-self:start">Paket Anda</span>
       {% elif option.contact_sales %}{% if platform_sales_url %}<a class="btn-primary" href="{{ platform_sales_url }}" target="_blank" rel="noopener">Hubungi sales</a>{% elif sales_contact.whatsapp_url %}<a class="btn-primary" href="{{ sales_contact.whatsapp_url }}" target="_blank" rel="noopener">Hubungi sales</a>{% else %}<span class="bp-muted">Hubungi pengelola platform</span>{% endif %}
       {% elif option.is_paid %}
         <a class="btn-primary" href="{% url 'merchant-billing-review' %}?plan={{ option.code }}&months=1">{% if option.code == plan.code %}Perpanjang 1 bulan{% else %}Pilih {{ option.name }}{% endif %}</a>

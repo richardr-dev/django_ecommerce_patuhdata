@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Analitik penjualan{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Analitik penjualan</h1><p>Berapa omzetnya, dari channel mana, siapa pembelinya, dan dari kota mana mereka. Klik kota atau channel untuk melihat pelanggannya.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Analisis</span><h1>Analitik penjualan</h1><p>Berapa omzetnya, dari channel mana, dan dari kota mana pembelinya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-sales-overview' %}">Laporan margin per channel</a><a class="btn" data-an-export="xlsx" data-an-href="{% url 'merchant-sales-analytics-xlsx' %}" href="{% url 'merchant-sales-analytics-xlsx' %}" data-no-soft>{% icon "download" %} Excel</a><a class="btn-primary" href="{% url 'merchant-customers' %}">{% icon "users" %} Cari pelanggan</a></div></div>
 
 {% include "merchant/_analysis_tabs.html" %}

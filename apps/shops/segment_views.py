@@ -8,11 +8,12 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from apps.shops.permissions import can, roles
 
-from . import import_templates
-from .buyer_privacy import mask_address, mask_email, mask_phone
+from . import customer_source, import_templates
+from .buyer_privacy import is_erased, mask_address, mask_email, mask_phone
 from .dates import local_day
 from .models import AuditLog, Customer, EmailBroadcast
 from .segments import (
@@ -87,10 +88,12 @@ def merchant_customers(request):
     from apps.orders.models import Order
 
     from .segments import location_facets, places
-    page, page_range, page_query = paginate(request, customers.select_related("channel_buyer"), 50)
+    page, page_range, page_query = paginate(request, customers.select_related("channel_buyer", "price_list", "salesperson"), 50)
     where = places(store, list(page.object_list), contacts=can(request.user, store, "customers.contacts"))
     for customer in page.object_list:
         customer.place = where.get(customer.pk, {"where": "", "channels": []})
+        customer.origin = customer_source.origin(customer)
+        customer.erased = is_erased(customer)
     used = set(Order.objects.filter(store=store, customer__isnull=False).values_list("channel", flat=True))
     used |= set(Customer.objects.filter(store=store, channel_buyer__isnull=False).values_list(
         "channel_buyer__platform", flat=True))
@@ -101,7 +104,7 @@ def merchant_customers(request):
     return render_partial(request, "merchant/customers.html", "merchant/_customers_list.html",
         _merchant_context(request, store, price_lists=__import__("apps.catalog.models", fromlist=["PriceList"]).PriceList.objects.filter(store=store, is_active=True), channel_choices=channel_choices,
         segment_channels=segment.get("channel", "").split(","), provinces=location_facets(store),
-        include_pending=include_pending,
+        include_pending=include_pending, sources=customer_source.CHOICES, may_edit=can(request.user, store, "customers.edit"),
         customers=page.object_list, page_obj=page, page_range=page_range, page_query=page_query,
         pending=pending, pending_count=pending.count(),
         segment=segment, segment_label=describe(segment), segment_query=urlencode(segment),
@@ -142,7 +145,8 @@ def merchant_customer_new(request):
         email=request.POST.get("email", "").strip()[:254],
         company_name=request.POST.get("company_name", "").strip()[:160], npwp=npwp,
         address=request.POST.get("address", "").strip(), tags=request.POST.get("tags", "").strip()[:300],
-        accepts_marketing=bool(request.POST.get("accepts_marketing")), status=Customer.STATUS_ACTIVE)
+        accepts_marketing=bool(request.POST.get("accepts_marketing")), status=Customer.STATUS_ACTIVE,
+        source=Customer.SOURCE_MANUAL)
     AuditLog.objects.create(store=store, actor=request.user, action="customer.created",
         object_type="Customer", object_id=str(customer.pk), details={"name": name, "from": "pelanggan page"})
     messages.success(request, f"Pelanggan {customer.name} ditambahkan.")
@@ -369,8 +373,11 @@ def merchant_customer_duplicates(request):
             moved = ", ".join(f"{count} {label.lower()}" for label, count in result["moved"].items())
             messages.success(request, f"{result['removed']} pelanggan digabung" + (f" ({moved} dipindahkan)." if moved else "."))
         return redirect("merchant-customer-duplicates")
-    return render(request, "merchant/customer_duplicates.html", _merchant_context(request, store,
-        groups=duplicate_groups(store)))
+    groups = duplicate_groups(store)
+    for group in groups:
+        for customer in group["customers"]:
+            customer.origin = customer_source.origin(customer)
+    return render(request, "merchant/customer_duplicates.html", _merchant_context(request, store, groups=groups))
 
 
 @login_required(login_url="/login/")
@@ -394,11 +401,13 @@ def merchant_customers_export(request):
     statuses = [Customer.STATUS_ACTIVE, Customer.STATUS_BLOCKED] + (
         [Customer.STATUS_PENDING] if include_pending else [])
     customers = list(customers_in(store, segment).filter(status__in=statuses)
-        .select_related("channel_buyer").order_by("-created_at")[:20000])
+        .select_related("channel_buyer", "price_list").order_by("-created_at")[:20000])
     full = can(request.user, store, "customers.contacts")
     where = places(store, customers)
     header = ["Nama", "Perusahaan", "Telepon", "Email", "Alamat", "Kota", "Provinsi", "Beli di", "Pesanan",
-        "Total belanja", "Terakhir belanja", "Tag", "Setuju promo", "Status"]
+        "Total belanja", "Terakhir belanja", "Tag", "Setuju promo", "Status",
+        "Nomor pelanggan", "NPWP", "Termin (hari)", "Batas kredit", "Daftar harga", "Sumber", "Keterangan sumber",
+        "Ditambahkan"]
     rows = []
     for c in customers:
         w = where.get(c.pk, {"city": "", "province": "", "channels": []})
@@ -406,7 +415,10 @@ def merchant_customers_export(request):
                 (mask_phone(c.phone), mask_email(c.email), mask_address(c.address))), w["city"],
             w["province"], ", ".join(label for _, label in w["channels"]), c.order_count,
             float(c.total_spent), local_day(c.last_order_at).isoformat() if c.last_order_at else "", c.tags,
-            "Ya" if c.accepts_marketing else "Tidak", c.get_status_display()])
+            "Ya" if c.accepts_marketing else "Tidak", c.get_status_display(), c.customer_code, c.npwp,
+            c.payment_terms_days if c.payment_terms_days is not None else "",
+            float(c.credit_limit) if c.credit_limit is not None else "", c.price_list.name if c.price_list else "",
+            (came := customer_source.origin(c))["label"], came["note"], local_day(c.created_at).isoformat()])
     name = f"pelanggan-{store.slug}-{datetime.date.today():%Y%m%d}"
     if request.GET.get("format") == "csv":
         out = io.StringIO()
@@ -427,9 +439,10 @@ def merchant_customers_export(request):
     for row in rows:
         sheet.append(row)
     sheet.freeze_panes = "A2"
-    for letter, width in zip("ABCDEFGHIJKLMN", (26, 22, 16, 26, 40, 24, 22, 24, 9, 16, 16, 20, 12, 14), strict=False):
+    for letter, width in zip("ABCDEFGHIJKLMNOPQRSTUV", (26, 22, 16, 26, 40, 24, 22, 24, 9, 16, 16, 20, 12, 14, 18, 22, 12, 16, 18,
+            18, 28, 13), strict=True):
         sheet.column_dimensions[letter].width = width
-    for cell in sheet["J"][1:]:
+    for cell in (*sheet["J"][1:], *sheet["R"][1:]):
         cell.number_format = '"Rp"#,##0'
     sheet.append([])
     sheet.append([f"Filter: {describe(segment)}"])
@@ -454,29 +467,101 @@ def merchant_customer_import_template(request):
 
 @login_required(login_url="/login/")
 def merchant_customer_import(request):
-    """Impor pelanggan from the template (CSV or Excel): all rows are checked first, then saved together."""
+    """Impor pelanggan (CSV or Excel). The upload is checked and shown row by row, nothing saved; the check screen
+    asks again (``action=check``) after each correction and saves everything together (``action=save``)."""
+    from apps.accounting import idempotency
     from apps.orders.views import _merchant_context, _require_roles, _staff_store
 
     from . import customer_import
     from .tabular import read_rows
     store = _staff_store(request)
     _require_roles(request, store, EDIT_ROLES)
-    if request.method == "POST":
-        upload = request.FILES.get("file")
-        if not upload:
-            messages.error(request, "Pilih file terlebih dahulu.")
-        else:
-            try:
-                headers, rows = read_rows(upload)
-                if "nama" not in headers:
-                    raise ValueError("Kolom wajib: nama. Gunakan template yang bisa diunduh di halaman ini.")
-                created, updated = customer_import.import_customers(store, customer_import.parse(rows))
+    columns = import_templates.CUSTOMERS.columns
+    page = {"columns": [(c.title, ("Wajib. " if c.required else "") + c.note) for c in columns]}
+    upload = request.FILES.get("file")
+    file_name = (request.POST.get("file_name") or (upload.name if upload else ""))[:160]
+    options = {"actor": request.user, "may_credit": can(request.user, store, "sales.credit"), "file_name": file_name}
+    if request.method == "POST" and request.POST.get("action") in ("check", "save"):
+        try:
+            rows = _posted_rows(request.FILES.get("rows"))
+        except ValueError as error:
+            return JsonResponse({"error": str(error)}, status=400)
+        results = customer_import.check(store, rows, **options)
+        if request.POST["action"] == "check":
+            return JsonResponse({"results": results})
+        if any(result["status"] == "salah" for result in results):
+            return JsonResponse({"error": "Masih ada baris yang perlu diperbaiki. Belum ada yang disimpan.",
+                "results": results}, status=400)
+        with idempotency.once(store, "customer_import", request.POST.get("idem")) as run:
+            if not run.repeat:
+                created, updated = customer_import.import_customers(store, customer_import.parse(rows), **options)
                 AuditLog.objects.create(store=store, actor=request.user, action="customers.imported",
                     object_type="Customer", object_id="bulk", details={"created": created, "updated": updated,
-                        "file": upload.name[:100]})
+                        "file": file_name[:100]})
+                run.finish("bulk")
                 messages.success(request, f"Impor selesai: {created} pelanggan baru, {updated} diperbarui.")
-                return redirect("merchant-customers")
-            except (ValueError, UnicodeDecodeError) as error:
-                messages.error(request, str(error))
-    return render(request, "merchant/customer_import.html", _merchant_context(request, store,
-        columns=[(c.title, ("Wajib. " if c.required else "") + c.note) for c in import_templates.CUSTOMERS.columns]))
+        return JsonResponse({"url": reverse("merchant-customers")})
+    if request.method == "POST":
+        try:
+            if not upload:
+                raise ValueError("Pilih file terlebih dahulu.")
+            numbers = []
+            headers, raw = read_rows(upload, numbers=numbers)
+            if "nama" not in headers:
+                raise ValueError("Kolom wajib: nama. Gunakan template yang bisa diunduh di halaman ini.")
+            rows = customer_import.clean_rows(raw, numbers)
+            page.update(import_rows={"rows": rows, "results": customer_import.check(store, rows, **options),
+                "columns": [{"key": c.title, "label": LABELS.get(c.title, c.title), "help": c.note,
+                    "required": c.required} for c in columns], "file": file_name}, file_name=file_name,
+                idem_key=idempotency.new_key())
+        except (ValueError, UnicodeDecodeError) as error:
+            messages.error(request, str(error))
+    return render(request, "merchant/customer_import.html", _merchant_context(request, store, **page))
+
+
+LABELS = {"nomor_pelanggan": "Nomor", "nama": "Nama", "perusahaan": "Perusahaan", "telepon": "Telepon", "email": "Email",
+    "alamat": "Alamat", "npwp": "NPWP", "termin_hari": "Termin (hari)", "batas_kredit": "Batas kredit", "tag": "Tag"}
+
+
+def _posted_rows(part):
+    """The rows of the check screen, sent back as a small JSON file (a form field would stop at Django's 2.5 MB)."""
+    import json
+
+    from . import customer_import
+    from .tabular import MAX_BYTES
+    if part is None or part.size > MAX_BYTES:
+        raise ValueError("Daftar pelanggan tidak terkirim. Unggah file sekali lagi.")
+    try:
+        rows = json.loads(part.read().decode())
+        numbers = [int(row["baris"]) for row in rows]
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        raise ValueError("Daftar pelanggan tidak terbaca. Unggah file sekali lagi.") from None
+    if not 0 < len(rows) <= 10000:
+        raise ValueError("Tidak ada baris untuk disimpan." if not rows else "Maksimal 10.000 baris per impor.")
+    return customer_import.clean_rows(rows, numbers)
+
+
+@login_required(login_url="/login/")
+def merchant_customer_update(request, customer_id):
+    """Ubah data: name, contact, address, NPWP of one customer (``customer_edit.py``). The dialog asks with fetch, so
+    a refusal is shown beside what was typed."""
+    from apps.orders.views import _require_roles, _staff_store
+
+    from .customer_edit import CustomerError, update_customer
+    if request.method != "POST":
+        raise Http404
+    store = _staff_store(request)
+    _require_roles(request, store, EDIT_ROLES)
+    get_object_or_404(Customer, id=customer_id, store=store)
+    url = reverse("merchant-customer-detail", args=[customer_id])
+    dialog = request.headers.get("X-Requested-With") == "fetch"
+    try:
+        customer, changed = update_customer(store, customer_id, request.POST, actor=request.user)
+    except CustomerError as error:
+        if dialog:
+            return JsonResponse({"error": str(error)}, status=400)
+        messages.error(request, str(error))
+        return redirect(url)
+    messages.success(request, f"Data {customer.name} disimpan: {', '.join(changed).lower()}." if changed
+        else "Tidak ada yang diubah.")
+    return JsonResponse({"url": url}) if dialog else redirect(url)

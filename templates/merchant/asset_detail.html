@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-assets' %}">Aset tetap</a> › <span>{{ asset.name }}</span></nav>
 <div class="dp-head">
-  <div><h1 class="dp-title">{{ asset.name }} <span class="pill {% if asset.status == 'active' %}pill-paid{% else %}pill-void{% endif %}">{{ asset.get_status_display }}</span></h1>
+  <div><h1 class="dp-title">{{ asset.name }} <span class="pill {% if asset.status == 'active' %}pill-ok{% else %}pill-void{% endif %}">{{ asset.get_status_display }}</span></h1>
     <p class="dp-sub">Diperoleh <b>{{ asset.acquired_on|date:"d M Y" }}</b> · {{ asset.get_group_display }}{% if asset.number %} · {{ asset.number }}{% endif %}</p></div>
   {% if can_edit and asset.status == 'active' %}<div class="dp-actions"><button type="button" class="btn btn-danger" data-open="disp-dialog">Lepas / jual aset</button></div>{% endif %}
 </div>
@@ -18,8 +18,8 @@
       <header><div><h2>Jadwal penyusutan</h2><p>Garis lurus, mulai bulan perolehan.</p></div><div class="progress" style="width:160px;margin:0"><span style="width:{{ pct }}%"></span></div></header>
       <div class="scroll-x" style="max-height:460px;overflow-y:auto"><table class="tbl">
         <thead><tr><th>Bulan</th><th class="num">Beban</th><th class="num">Akumulasi</th><th class="num">Nilai buku</th><th>Jurnal</th></tr></thead>
-        <tbody>{% for row in plan %}<tr><td>{{ row.month|date:"F Y" }}</td><td class="num">{{ row.amount|rp }}</td><td class="num">{{ row.accumulated|rp }}</td><td class="num">{{ row.book_value|rp }}</td>
-          <td>{% if row.posted %}<span class="pill pill-paid">Tercatat</span>{% else %}<span class="muted">Belum</span>{% endif %}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for row in plan %}<tr><td class="nowrap">{{ row.month|date:"F Y" }}</td><td class="num">{{ row.amount|rp }}</td><td class="num">{{ row.accumulated|rp }}</td><td class="num">{{ row.book_value|rp }}</td>
+          <td>{% if row.posted %}<span class="pill pill-ok">Tercatat</span>{% else %}<span class="muted">Belum</span>{% endif %}</td></tr>{% endfor %}</tbody>
       </table></div>
     </section>
   </div>

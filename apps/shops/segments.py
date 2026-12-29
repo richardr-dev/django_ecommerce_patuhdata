@@ -28,6 +28,7 @@ from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
+from . import customer_source
 from .models import Customer, EmailBroadcast, EmailBroadcastRecipient
 from .tenancy import store_url
 
@@ -84,6 +85,8 @@ def parse(params):
         value = (params.get(key) or "").strip()[:60]
         if value:
             segment[key] = value
+    if params.get("sumber") in dict(customer_source.CHOICES):
+        segment["sumber"] = params.get("sumber")
     from apps.orders.models import Order
     known = {code for code, _ in Order.CHANNELS}
     raw = params.getlist("channel") if hasattr(params, "getlist") else [params.get("channel") or ""]
@@ -120,6 +123,8 @@ def describe(segment):
         parts.append("punya email")
     if segment.get("q"):
         parts.append(f"cari \"{segment['q']}\"")
+    if segment.get("sumber"):
+        parts.append(f"sumber {dict(customer_source.CHOICES)[segment['sumber']].lower()}")
     if segment.get("channel"):
         from apps.orders.models import Order
         names = dict(Order.CHANNELS)
@@ -134,7 +139,9 @@ def customers_in(store, segment):
     if segment.get("q"):
         query = segment["q"]
         customers = customers.filter(Q(name__icontains=query) | Q(phone__icontains=query)
-            | Q(email__icontains=query))
+            | Q(email__icontains=query) | Q(company_name__icontains=query) | Q(customer_code__icontains=query))
+    if segment.get("sumber"):
+        customers = customers.filter(customer_source.in_source(segment["sumber"]))
     if segment.get("tag"):
         tag = segment["tag"].lower()
         customers = customers.filter(Q(tags__iexact=tag) | Q(tags__istartswith=f"{tag},")

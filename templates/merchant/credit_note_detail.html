@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-credit-notes' %}">Nota kredit</a> › <span>{{ note.number }}</span></nav>
 <div class="dp-head">
-  <div><h1 class="dp-title">{{ note.number }} <span class="pill {% if note.status == 'void' %}pill-void{% else %}pill-issued{% endif %}">{{ note.get_status_display }}</span></h1>
+  <div><h1 class="dp-title">{{ note.number }} <span class="pill {% if note.status == 'void' %}pill-void{% else %}pill-ok{% endif %}">{{ note.get_status_display }}</span></h1>
     <p class="dp-sub">Untuk invoice <b><a href="{% url 'merchant-invoice-detail' note.invoice_id %}" style="color:var(--pd-primary)">{{ note.invoice.number }}</a></b> · {{ note.buyer_name }} · <b>{{ note.total|rp }}</b></p></div>
   <div class="dp-actions">
     {% if note.status != 'void' %}<a class="btn" href="{{ whatsapp }}" target="_blank" rel="noopener" data-no-soft>{% icon "megaphone" %} Kirim lewat WhatsApp</a>{% endif %}
@@ -20,7 +20,7 @@
       <div class="ip-title"><b>{% if note.tax %}NOTA RETUR / KREDIT{% else %}NOTA KREDIT{% endif %}</b><span>{{ note.number }}</span></div></div>
     {% if note.status == 'void' %}<p class="ip-void">Nota ini DIBATALKAN{% if note.voided_at %} pada {{ note.voided_at|date:"j F Y" }}{% endif %}{% if note.void_reason %}: {{ note.void_reason }}{% endif %}.</p>{% endif %}
     <div class="ip-info"><div class="ip-to"><p>Kepada Yth.</p><p><b>{{ note.buyer_name }}</b></p>{% if note.buyer_npwp %}<p>NPWP/NIK: {{ note.buyer_npwp }}</p>{% endif %}</div>
-      <div class="ip-rows"><table><tr><td>Tanggal</td><td>:</td><td>{{ note.issued_on|date:"j F Y" }}</td></tr><tr><td>Untuk invoice</td><td>:</td><td>{{ note.invoice.number }}</td></tr><tr><td>Alasan</td><td>:</td><td>{{ note.get_reason_display }}</td></tr></table></div></div>
+      <div class="ip-rows"><table><tr><td>Tanggal</td><td>:</td><td class="nowrap">{{ note.issued_on|date:"j F Y" }}</td></tr><tr><td>Untuk invoice</td><td>:</td><td>{{ note.invoice.number }}</td></tr><tr><td>Alasan</td><td>:</td><td>{{ note.get_reason_display }}</td></tr></table></div></div>
     <table class="ip-items"><thead><tr><th class="ip-wide c-no">No.</th><th>Nama barang</th><th class="ip-wide c-qty">Banyaknya</th><th class="ip-wide c-price">Harga satuan</th><th class="c-sum">Jumlah</th></tr></thead>
       <tbody>{% for i in items %}<tr><td class="c ip-wide">{{ forloop.counter }}</td><td><b>{{ i.description }}</b><span class="ip-short">{{ i.quantity|floatformat:"-2" }} × {{ i.unit_price|rp }}</span></td><td class="c ip-wide">{{ i.quantity|floatformat:"-2" }}</td><td class="n ip-wide">{{ i.unit_price|rp }}</td><td class="n">{{ i.line_total|rp }}</td></tr>{% endfor %}</tbody></table>
     <div class="ip-sum"><div class="ip-words">{% with text=note.total|terbilang %}{% if text %}<p class="say"><b>Terbilang:</b> {{ text }}</p>{% endif %}{% endwith %}{% if note.status == 'void' %}<p><span class="ip-stamp bad">DIBATALKAN</span></p>{% endif %}</div>

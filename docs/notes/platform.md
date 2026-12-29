@@ -97,7 +97,7 @@ Detailed notes: installing companies, plans, console, partners, staff, sites, tw
   storefront (`/account/register/`) are part of the online shop and stay.
 - **Starter is the marketplace package** (`Plan.full_books`, off for Starter `code="free"`, migration `billing/0013`;
   `apps/billing/modules.py`; tests `tests/test_plan_modules.py`, decided 2026-11-25): Starter keeps Penjualan (without
-  Penawaran, Pesanan penjualan, Surat jalan, Kasir, Daftar harga, Rekap produksi), Stok & Produk (without Satuan, Lot, Stok
+  Penawaran, Pesanan penjualan, Surat jalan, Kasir, Daftar harga, Rekap produksi), Stok & produk (without Satuan, Lot, Stok
   opname, Permintaan stok, Stok minus), Marketplace, Pelanggan, Pengaturan and the three channel reports. Everything else
   is hidden from the sidebar and Buat baru and answers 402 with `platform/plan_locked.html` (`PlanModulesMiddleware`,
   judged by the sidebar link that claims the path, so detail pages follow their list). The ledger still posts underneath.
@@ -377,3 +377,13 @@ Detailed notes: installing companies, plans, console, partners, staff, sites, tw
 The `warehouse` role enters warehouse work only: Buat baru offers Penerimaan barang, Stok opname, Penyesuaian stok and Permintaan
 stok, and every other form answers 404 (`WarehouseStaffTests` in `tests/test_create_menu.py`). Warehouse *locations* are company
 setup (`catalog.edit`). A setup list shows Tambah / Ubah only to people its form lets in.
+
+## Customer card: Ubah data and Sumber (2026-12-29)
+
+- **Ubah data** (`shops/customer_edit.py`, `merchant-customer-update`): name, contact, address, NPWP, number, promo consent.
+  A phone (any spelling) or number of another customer is refused by name. The audit log holds the names of the changed
+  fields, never their old values, so an erased buyer does not live on there. Issued invoices keep their own copy.
+- **Sumber** (`Customer.source`, `source_note`, `shops/customer_source.py`; migration `shops/0058`): every place that makes a
+  customer writes it. New code that creates a customer passes `source=`. Customers from before this have none: a
+  marketplace buyer or a PLG- number shows where it came from, the rest say "Belum tercatat". Filter `?sumber=`.
+- The Pelanggan table shows every column (`tbl-full`: scrolls sideways, the name stays in view); the export has them too.

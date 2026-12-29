@@ -265,6 +265,19 @@ class Customer(models.Model):
         (STATUS_ACTIVE, "Aktif"),
         (STATUS_BLOCKED, "Diblokir"),
     ]
+    SOURCE_MANUAL, SOURCE_IMPORT, SOURCE_INVOICE = "manual", "import", "invoice"
+    SOURCE_SALES_IMPORT, SOURCE_MARKETPLACE, SOURCE_ORDER = "sales_import", "marketplace", "order"
+    SOURCE_POS, SOURCE_OPENING = "pos", "opening"
+    SOURCE_CHOICES = [
+        (SOURCE_MANUAL, "Ditambah manual"),
+        (SOURCE_IMPORT, "Impor pelanggan"),
+        (SOURCE_INVOICE, "Formulir invoice"),
+        (SOURCE_SALES_IMPORT, "Impor penjualan"),
+        (SOURCE_MARKETPLACE, "Marketplace"),
+        (SOURCE_ORDER, "Pesanan"),
+        (SOURCE_POS, "Kasir"),
+        (SOURCE_OPENING, "Saldo awal"),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="customers")
@@ -304,6 +317,10 @@ class Customer(models.Model):
         help_text="Batas piutang untuk invoice kredit. Kosong: tanpa batas; 0: hanya tunai.")
     # The key of this customer's own order page (``/p/<token>/``, tax/order_link.py); empty: no page.
     order_token = models.CharField(max_length=40, blank=True, default="", db_index=True)
+    # Where this customer came from, written once by whatever made it (customer_source.py). Empty: made before
+    # 2026-12-29, when this was not recorded. The note is the file name or the marketplace store.
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, blank=True, default="")
+    source_note = models.CharField(max_length=160, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

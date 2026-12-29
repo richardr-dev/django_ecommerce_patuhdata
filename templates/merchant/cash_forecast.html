@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Proyeksi kas{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Proyeksi kas 13 minggu</h1><p>Saldo kas &amp; bank hari ini ditambah piutang, dikurangi tagihan, gaji, angsuran, dan pajak menurut jatuh temponya. Seakurat tanggal jatuh tempo di pembukuan.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Proyeksi kas 13 minggu</h1><p>Saldo kas &amp; bank hari ini ditambah piutang, dikurangi kewajiban menurut jatuh temponya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a></div></div>
 
 {% if f.short %}<div class="notice bad">Kas diperkirakan <b>minus {{ f.short.closing|abs|rp }}</b> pada minggu {{ f.short.start|date:"d M" }}–{{ f.short.end|date:"d M Y" }}. Tagih piutang lebih awal, geser pembayaran tagihan, atau siapkan dana.</div>{% endif %}

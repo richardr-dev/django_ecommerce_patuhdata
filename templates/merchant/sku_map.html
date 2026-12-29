@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons %}
 {% block title %}Pemetaan SKU{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Pemetaan SKU</h1><p>Samakan SKU di Shopee, TikTok Shop, Lazada, dan lainnya dengan SKU di katalog. SKU yang sudah dipetakan otomatis dikenali saat impor pesanan. Satu SKU marketplace juga bisa diarahkan ke paket.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Pemetaan SKU</h1><p>Samakan SKU marketplace dengan SKU di katalog, sekali saja.</p></div></div>
 {% if queue %}<section class="panel"><header><div><h2>Perlu dipetakan ({{ queue|length }})</h2><p>SKU ini muncul di pesanan tetapi tidak ada di katalog. Pesanan dengan SKU ini ditolak, atau memakai produk sementara jika diimpor sebagai riwayat.</p></div></header>
   <div class="dp-card-body" style="display:grid;gap:10px">{% for row in queue %}<form method="post" class="nested" style="padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="unmapped" value="{{ row.id }}">
     <div style="flex:1;min-width:220px"><b>{{ row.sku|default:"(tanpa SKU)" }}</b><small style="display:block;color:var(--ds-muted)">{{ row.name }} · {{ row.channel }} · muncul {{ row.times_seen }}×</small></div>

@@ -1,9 +1,9 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load icons books actions %}
 {% block title %}Penjual & komisi{% endblock %}
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Penjualan</span><h1>Penjual &amp; komisi</h1>
-    <p>Penjual dipilih di invoice (bawaan dari pelanggan). Komisi dihitung dari penjualan atau dari pembayaran yang diterima, sebelum PPN. Setelah bulannya selesai, bukukan komisinya di panel “Komisi dibukukan”, lalu bayar dari kas atau bank.</p></div>
+    <p>Komisi dihitung dari penjualan atau pembayaran yang diterima, sebelum PPN.</p></div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-sales-detail' %}?per=penjual&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "bar-chart" %} Penjualan per penjual</a>
     {% if may_edit %}<button type="button" class="btn-primary" data-open="sp-new">{% icon "plus" %} Tambah penjual</button>{% endif %}
@@ -12,7 +12,7 @@
 
 <section class="panel"><header><div><h2>Daftar penjual</h2></div></header>
 <div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Kode</th><th>Telepon</th><th>Karyawan</th><th class="num">Komisi</th><th>Status</th>{% if may_edit %}<th></th>{% endif %}</tr></thead><tbody>
-{% for p in people %}<tr><td><b>{{ p.name }}</b></td><td>{{ p.code|default:"—" }}</td><td>{{ p.phone|default:"—" }}</td><td>{{ p.employee.name|default:"—" }}</td><td class="num">{{ p.commission_rate|floatformat:"-2" }}%</td><td>{% if p.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-void">Nonaktif</span>{% endif %}</td>{% if may_edit %}<td data-no-row><button type="button" class="btn" data-open="sp-{{ p.pk }}">Ubah</button></td>{% endif %}</tr>
+{% for p in people %}<tr><td><b>{{ p.name }}</b></td><td>{{ p.code|default:"—" }}</td><td>{{ p.phone|default:"—" }}</td><td>{{ p.employee.name|default:"—" }}</td><td class="num">{{ p.commission_rate|floatformat:"-2" }}%</td><td>{% if p.is_active %}<span class="pill pill-ok">Aktif</span>{% else %}<span class="pill pill-void">Nonaktif</span>{% endif %}</td>{% if may_edit %}<td data-no-row><button type="button" class="btn" data-open="sp-{{ p.pk }}">Ubah</button></td>{% endif %}</tr>
 {% empty %}<tr><td colspan="7" class="!py-8 text-center text-slate-400">Belum ada penjual. Tambahkan penjual, lalu pilih di invoice atau di halaman pelanggan.</td></tr>{% endfor %}
 </tbody></table></div></section>
 
@@ -38,9 +38,9 @@
     <label class="bb-range"><span>Dasar</span><select name="dasar">{% for code, text in bases.items %}<option value="{{ code }}"{% if commission_basis == code or not commission_basis and basis == code %} selected{% endif %}{% if commission_basis and commission_basis != code %} disabled{% endif %}>{{ text }}</option>{% endfor %}</select></label>
     <button class="btn">Bukukan komisi</button></form>{% endif %}</header>
 {% if commission_rows %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Bulan</th><th>Penjual</th><th class="num">Dasar</th><th class="num">%</th><th class="num">Komisi</th><th class="num">PPh dipotong</th><th>Status</th>{% if may_commission %}<th></th>{% endif %}</tr></thead><tbody>
-{% for c in commission_rows %}<tr><td>{{ c.month|date:"F Y" }}</td><td>{{ c.salesperson.name }}</td><td class="num">{{ c.base_amount|rp }}</td><td class="num">{{ c.rate|floatformat:"-2" }}%</td><td class="num"><b>{{ c.amount|rp }}</b></td><td class="num">{% if c.withheld %}{{ c.withheld|rp }}{% else %}—{% endif %}</td>
-  <td>{% if c.voided_at %}<span class="pill pill-void">Dibatalkan</span> <small>{{ c.void_reason }}</small>{% elif c.paid_on %}<span class="pill pill-paid">Dibayar {{ c.paid_on|date:"d M Y" }}</span> <small>{{ c.paid_from.name }}</small>{% elif c.payment_pending %}<span class="pill pill-warn">Menunggu persetujuan</span>{% else %}<span class="pill pill-open">Belum dibayar</span>{% endif %}</td>
-  {% if may_commission %}<td data-no-row>{% if not c.voided_at %}{% if c.paid_on %}<button type="button" class="btn" data-open="cm-unpay-{{ c.pk }}">Batalkan bayar</button>{% elif not c.payment_pending %}<button type="button" class="btn" data-open="cm-pay-{{ c.pk }}">Bayar</button> <button type="button" class="btn" data-open="cm-void-{{ c.pk }}">Batalkan</button>{% endif %}{% endif %}</td>{% endif %}</tr>{% endfor %}
+{% for c in commission_rows %}<tr><td class="nowrap">{{ c.month|date:"F Y" }}</td><td>{{ c.salesperson.name }}</td><td class="num">{{ c.base_amount|rp }}</td><td class="num">{{ c.rate|floatformat:"-2" }}%</td><td class="num"><b>{{ c.amount|rp }}</b></td><td class="num">{% if c.withheld %}{{ c.withheld|rp }}{% else %}—{% endif %}</td>
+  <td>{% if c.voided_at %}<span class="pill pill-void">Dibatalkan</span> <small>{{ c.void_reason }}</small>{% elif c.paid_on %}<span class="pill pill-paid">Dibayar {{ c.paid_on|date:"d M Y" }}</span> <small>{{ c.paid_from.name }}</small>{% elif c.payment_pending %}<span class="pill pill-pending">Menunggu persetujuan</span>{% else %}<span class="pill pill-open">Belum dibayar</span>{% endif %}</td>
+  {% if may_commission %}<td class="num">{% if not c.voided_at %}{% actions row=True %}{% if c.paid_on %}<button type="button" class="btn btn-quiet" data-open="cm-unpay-{{ c.pk }}">Batalkan bayar</button>{% elif not c.payment_pending %}<button type="button" class="btn btn-danger" data-open="cm-void-{{ c.pk }}">Batalkan</button> <button type="button" class="btn btn-main" data-open="cm-pay-{{ c.pk }}">Bayar</button>{% endif %}{% endactions %}{% endif %}</td>{% endif %}</tr>{% endfor %}
 </tbody></table></div>
 {% else %}<p class="dp-help" style="padding:12px 18px">Belum ada komisi yang dibukukan.</p>{% endif %}
 </section>

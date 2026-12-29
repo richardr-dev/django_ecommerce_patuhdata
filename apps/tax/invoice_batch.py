@@ -933,7 +933,7 @@ def create_all(store, plans, *, actor=None, warehouse=None, credit_check=True, c
         if customer is None:
             customer = Customer.objects.create(store=store, name=planned.buyer_name, address=planned.address,
                 phone=planned.phone if not Customer.objects.filter(store=store, phone=planned.phone).exists() else "",
-                status=Customer.STATUS_ACTIVE)
+                status=Customer.STATUS_ACTIVE, source=Customer.SOURCE_SALES_IMPORT)
             matcher.add(customer)
         planned.customer = customer
         notes = f"Saluran: {planned.channel_text}" if planned.partner and planned.channel_text else ""

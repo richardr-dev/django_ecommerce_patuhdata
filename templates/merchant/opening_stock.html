@@ -25,7 +25,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Baris</th><th>SKU</th><th>Barang</th><th>Gudang</th><th class="num">Sekarang</th><th class="num">Menjadi</th><th class="num">Harga pokok</th><th>Status</th></tr></thead><tbody>
   {% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.sku }}</td><td>{{ r.item|default:"—" }}</td><td>{% if r.warehouse %}{{ r.warehouse.name }}{% else %}{{ r.warehouse_text }} <span class="pill pill-info">baru</span>{% endif %}</td>
     <td class="num">{{ r.current }}</td><td class="num">{{ r.quantity|default_if_none:"—" }}</td><td class="num">{% if r.cost is not None %}{{ r.cost|rp }}{% else %}—{% endif %}</td>
-    <td>{% if r.error %}<span class="pill pill-overdue">perbaiki</span><div class="ib-err">{{ r.error }}</div>{% else %}<span class="pill pill-paid">siap</span>{% endif %}</td></tr>{% endfor %}
+    <td>{% if r.error %}<span class="pill pill-overdue">perbaiki</span><div class="ib-err">{{ r.error }}</div>{% else %}<span class="pill pill-ok">siap</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endif %}

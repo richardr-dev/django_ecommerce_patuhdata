@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Aset Tetap</h1>
-    <p>Laptop, kendaraan, mesin, dan peralatan yang dipakai bertahun-tahun. Nilainya disusutkan setiap bulan (garis lurus) sebagai beban di laba rugi.</p></div>
+    <p>Laptop, kendaraan, mesin. Nilainya disusutkan otomatis setiap bulan.</p></div>
   {% if can_edit %}<div class="dp-actions">
     {% if opening_entry %}<button type="button" class="btn" data-open="opening-asset-dialog">{% icon "upload" %} Aset dari saldo awal</button>{% endif %}
     <button type="button" class="btn" data-open="dep-dialog">{% icon "calendar" %} Catat penyusutan</button>
@@ -21,8 +21,8 @@
     <thead><tr><th>Aset</th><th>Diperoleh</th><th class="num">Harga perolehan</th><th class="num">Per bulan</th><th class="num">Akumulasi</th><th class="num">Nilai buku</th><th>Status</th></tr></thead>
     <tbody>{% for a in assets %}<tr class="{% if a.status == 'disposed' %}void{% endif %}">
       <td><a class="rowlink" href="{% url 'merchant-asset-detail' a.id %}">{{ a.name }}</a><small>{% if a.number %}{{ a.number }} · {% endif %}{{ a.useful_life_months }} bulan</small></td>
-      <td>{{ a.acquired_on|date:"d M Y" }}</td><td class="num">{{ a.cost|rp }}</td><td class="num">{{ a.monthly|rp }}</td><td class="num">{{ a.accumulated|rp }}</td><td class="num"><strong>{{ a.book_value|rp }}</strong></td>
-      <td><span class="pill {% if a.status == 'active' %}pill-paid{% else %}pill-void{% endif %}">{{ a.get_status_display }}</span></td></tr>{% endfor %}</tbody>
+      <td class="nowrap">{{ a.acquired_on|date:"d M Y" }}</td><td class="num">{{ a.cost|rp }}</td><td class="num">{{ a.monthly|rp }}</td><td class="num">{{ a.accumulated|rp }}</td><td class="num"><strong>{{ a.book_value|rp }}</strong></td>
+      <td><span class="pill {% if a.status == 'active' %}pill-ok{% else %}pill-void{% endif %}">{{ a.get_status_display }}</span></td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<div class="empty-box"><strong>Belum ada aset tetap</strong>Catat pembelian laptop, motor pengantar, atau mesin agar nilainya tampil di neraca dan disusutkan otomatis.</div>{% endif %}
 </section>

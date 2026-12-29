@@ -10,7 +10,7 @@
 </div>
 <div class="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
 <section class="panel !mb-0"><header><div><h2>Ke mana lot ini pergi</h2><p>Setiap masuk dan keluar lot ini, dengan dokumennya. Dipakai untuk penarikan produk (recall).</p></div></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Kejadian</th><th>Dokumen</th><th class="num">Unit</th></tr></thead><tbody>
-  {% for row in moves %}<tr><td>{{ row.move.created_at|date:"d M Y H:i" }}</td><td>{% if row.movement %}{{ row.movement.get_kind_display }}<small style="display:block;color:var(--ds-muted)">{{ row.movement.reason_shown }}</small>{% else %}{{ row.move.note }}{% endif %}</td>
+  {% for row in moves %}<tr><td class="nowrap">{{ row.move.created_at|date:"d M Y H:i" }}</td><td>{% if row.movement %}{{ row.movement.get_kind_display }}<small style="display:block;color:var(--ds-muted)">{{ row.movement.reason_shown }}</small>{% else %}{{ row.move.note }}{% endif %}</td>
     <td>{% if row.url %}<a href="{{ row.url }}">Buka</a>{% else %}—{% endif %}</td><td class="num"><b>{% if row.move.quantity > 0 %}+{% endif %}{{ row.move.quantity }}</b></td></tr>
   {% empty %}<tr><td colspan="4" class="!py-8 text-center text-slate-400">Belum ada pergerakan.</td></tr>{% endfor %}
 </tbody></table></div></section>

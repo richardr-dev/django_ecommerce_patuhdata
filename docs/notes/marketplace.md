@@ -411,6 +411,8 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   Page `partner-prices` (`/books/mitra/<id>/harga/`, `settlements/price_tracking.py`): the mitra's prices, the lines sold with which
   price was used, and who changed a price. Every change goes through `pricing.set_price` (audit `settlement.price_changed`), also from
   the product page; permission `settlement.prices`. A mitra's own price is per product, not per size.
+- **An invoice to a mitra that still holds the goods warns** (2026-12-29, `_held_by_mitra`, `#mitra-held` in the invoice form): it takes
+  units from the warehouse, while goods on consignment are sold through "Catat penjualan mitra". It informs, never blocks.
 - **A reseller is a mitra** (a `ConsignmentPartner`, added by the person in Mitra; no partner is built in), not a sales channel. Its prices live in
   `PartnerProductPrice` ("Harga mitra" on a product) and are read through
   `settlements/pricing.py:partner_price` (own list, then the general `ab_shop_price` field, shown as "Harga mitra", then retail);

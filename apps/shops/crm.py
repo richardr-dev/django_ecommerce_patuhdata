@@ -16,6 +16,7 @@ def _looks_like_phone(value: str) -> bool:
 
 def sync_customer_from_order(order):
     """Find or create a Customer for this order and link the FK. Idempotent."""
+    from apps.shops.customer_source import for_order
     from apps.shops.models import Customer
 
     if order.customer_id:
@@ -43,6 +44,7 @@ def sync_customer_from_order(order):
                         phone=cb.phone or "",
                         channel_buyer=cb,
                         status=Customer.STATUS_ACTIVE,
+                        source=Customer.SOURCE_MARKETPLACE,
                     )
         except Exception:
             pass
@@ -58,6 +60,7 @@ def sync_customer_from_order(order):
                     name=order.customer_name or phone,
                     phone=phone,
                     status=Customer.STATUS_ACTIVE,
+                    **for_order(order),
                 )
 
     # 3. Name-only fallback (non-marketplace, no usable phone)
@@ -66,6 +69,7 @@ def sync_customer_from_order(order):
             store=store,
             name=order.customer_name,
             status=Customer.STATUS_ACTIVE,
+            **for_order(order),
         )
 
     if customer:

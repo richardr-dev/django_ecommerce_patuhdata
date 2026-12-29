@@ -16,7 +16,7 @@
       <td>{{ p.number }}</td><td><b>{{ p.name }}</b></td><td>{{ p.sku|default:"dibuatkan" }}</td>
       <td>{% if p.sizes %}{% for s in p.sizes %}<span class="mp-chip{% if not s.variant %} is-new{% endif %}" title="{{ s.sku|default:'SKU dibuatkan' }}{% if s.stock is not None %} · stok {{ s.stock }}{% endif %}">{{ s.varian }} / {{ s.size }}</span>{% endfor %}{% else %}tanpa variasi{% if p.stock is not None %} · stok {{ p.stock }}{% endif %}{% endif %}</td>
       <td class="num">{{ p.price|rp }}</td>
-      <td>{% if p.action == "create" %}<span class="pill pill-info">baru</span>{% elif p.action == "update" %}<span class="pill pill-paid">perbarui</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% endif %}</td>
+      <td>{% if p.action == "create" %}<span class="pill pill-info">baru</span>{% elif p.action == "update" %}<span class="pill pill-ok">perbarui</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% endif %}</td>
       <td>{% for e in p.errors %}<div style="color:var(--ds-bad)">{{ e }}</div>{% endfor %}{% for n in p.notes %}<div class="dp-help" style="margin:0">{{ n }}</div>{% endfor %}{% if p.action == "update" %}<div class="dp-help" style="margin:0">Cocok dengan {{ p.product.name }}{% if p.new_sizes %} · {{ p.new_sizes|length }} ukuran baru{% endif %}</div>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>

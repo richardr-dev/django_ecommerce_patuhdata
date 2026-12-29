@@ -1,9 +1,9 @@
-{% extends "merchant/base.html" %}{% load icons books %}
+{% extends "merchant/base.html" %}{% load icons books actions %}
 {% block title %}Usulan pembelian{% endblock %}
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Pembelian</span><h1>Usulan pembelian</h1>
-    <p>Barang yang perkiraan stoknya di bawah stok minimum. Perkiraan = stok di rak − dipesan pelanggan (reservasi) + masih dipesan ke supplier − sisa pesanan penjualan. Centang, periksa jumlah dan supplier, lalu buat pesanan pembeliannya sekaligus.</p></div>
+    <p>Barang di bawah stok minimum. Centang, periksa jumlahnya, lalu buat pesanan pembelian.</p></div>
   <div class="dp-actions">{% if can_order %}<button type="button" class="btn-primary" data-open="rule-dialog">{% icon "plus" %} Aturan stok minimum</button>{% endif %}</div>
 </div>
 <div class="tiles">
@@ -38,8 +38,8 @@
     <td class="num"><span class="pill {% if r.where.forecast < r.minimum %}pill-warn{% else %}pill-ok{% endif %}">{{ r.where.forecast }}</span></td>
     <td class="num">{{ r.minimum }}</td><td class="num">{{ r.maximum }}</td><td class="num">{{ r.multiple }}</td>
     <td>{{ r.supplier.name|default:"Supplier terakhir" }}</td><td class="num">{% if r.lead_days %}{{ r.lead_days }} hari{% else %}—{% endif %}</td>
-    <td class="num" data-no-row>{% if can_order %}<button type="button" class="btn" data-open="rule-dialog" data-rule="{{ r.pk }}" data-item="{% if r.variant_id %}v{{ r.variant_id }}{% else %}{{ r.product_id }}{% endif %}" data-warehouse="{{ r.warehouse_id|default_if_none:'' }}" data-minimum="{{ r.minimum }}" data-maximum="{{ r.maximum }}" data-multiple="{{ r.multiple }}" data-supplier="{{ r.supplier_id|default_if_none:'' }}" data-lead="{{ r.lead_days }}">Ubah</button>
-      <form method="post" style="display:inline" data-confirm="Hapus aturan stok minimum {{ r.label }}?" data-confirm-ok="Hapus">{% csrf_token %}<input type="hidden" name="action" value="delete_rule"><input type="hidden" name="rule" value="{{ r.pk }}"><button class="btn">Hapus</button></form>{% endif %}</td>
+    <td class="num">{% if can_order %}{% actions row=True %}<button type="button" class="btn" data-open="rule-dialog" data-rule="{{ r.pk }}" data-item="{% if r.variant_id %}v{{ r.variant_id }}{% else %}{{ r.product_id }}{% endif %}" data-warehouse="{{ r.warehouse_id|default_if_none:'' }}" data-minimum="{{ r.minimum }}" data-maximum="{{ r.maximum }}" data-multiple="{{ r.multiple }}" data-supplier="{{ r.supplier_id|default_if_none:'' }}" data-lead="{{ r.lead_days }}">Ubah</button>
+      {% action "Hapus" post="delete_rule" rule=r.pk kind="danger" confirm="Hapus aturan stok minimum "|add:r.label|add:"?" ok="Hapus" %}{% endactions %}{% endif %}</td>
   </tr>{% empty %}<tr><td colspan="9" class="!py-10 text-center text-slate-400">Belum ada aturan. Tekan "Aturan stok minimum" untuk menambah.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endif %}

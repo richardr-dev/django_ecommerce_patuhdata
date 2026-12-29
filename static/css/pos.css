@@ -1,6 +1,6 @@
 /* Kasir (POS) selling screen. Glacier tokens, larger touch targets than the back office. */
 :root{--canvas:#f3fafe;--surface:#fff;--nested:#eaf7fe;--sub:#f6fbfe;--ice:#bfe8fb;--primary:#0b6fb8;--primary-hover:#095f9e;
-  --ink:#012441;--muted:#5b7186;--faint:#8a9bb5;--line:1px solid rgba(11,111,184,.10);
+  --ink:#012441;--muted:#4f6579;--faint:#5b7186;--line:1px solid rgba(11,111,184,.10);
   --shadow:0 8px 24px -4px rgba(1,36,65,.06),0 2px 6px -1px rgba(11,111,184,.05);--bad:#c92a2a;--bad-bg:#ffebeb;--ok:#095f9e;--ok-bg:#eaf7fe}
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -8,7 +8,7 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.45 'Plus Jak
   font-variant-numeric:tabular-nums;display:flex;flex-direction:column;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;padding:1px 6px;margin-left:6px}
+kbd{font:600 12px inherit;background:rgba(255,255,255,.22);border-radius:6px;padding:1px 6px;margin-left:6px}
 
 .pos-top{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--surface);border-bottom:var(--line)}
 .pos-back{display:grid;place-items:center;width:40px;height:40px;border-radius:999px;background:var(--nested);color:var(--primary);text-decoration:none;font-size:18px;font-weight:700;flex:none}
@@ -16,7 +16,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-search{flex:1;min-width:120px}
 .pos-search input{width:100%;height:44px;border-radius:999px;border:var(--line);background:var(--sub);padding:0 18px;outline:none}
 .pos-search input:focus,.pos-tenders input:focus,.pos-tenders select:focus,.pos-disc input:focus,.pos-line input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(11,111,184,.16)}
-.pos-shift{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.pos-shift span,.pos-shift small{color:var(--muted);font-size:11.5px}.pos-shift b{font-size:15px}
+.pos-shift{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.pos-shift span,.pos-shift small{color:var(--muted);font-size:12px}.pos-shift b{font-size:15px}
 .pos-link{border:0;font-size:inherit;font-family:inherit;cursor:pointer;color:var(--primary);font-weight:600;text-decoration:none;padding:10px 14px;border-radius:999px;background:var(--nested);white-space:nowrap}
 
 .pos-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px;min-height:0}
@@ -30,7 +30,7 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 .pos-item > *{flex:none}.pos-item b{font-size:14px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pos-item .price{margin-top:auto;font-weight:700;color:var(--primary)}
 .pos-item .pos-size{font-style:normal;font-size:13px;font-weight:700;color:var(--ink,#012441);background:#eaf7fe;border-radius:8px;padding:2px 8px;align-self:flex-start}
-.pos-item small{color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between;gap:6px}
+.pos-item small{color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:6px}
 .pos-item.out{opacity:.5}.pos-item .low{color:var(--bad);font-weight:600}
 .pos-empty{color:var(--muted);text-align:center;padding:28px 12px;margin:0}
 
@@ -105,3 +105,10 @@ kbd{font:600 11px inherit;background:rgba(255,255,255,.22);border-radius:6px;pad
 @keyframes art-tool { 0%, 100% { transform: none; } 35% { transform: translateY(-9px); } 65% { transform: translateY(5px); } }
 @keyframes art-steam { 0%, 100% { transform: none; opacity: .95; } 50% { transform: translateY(-3px); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { :is(.a-stamp, .a-item, .a-tool, .a-steam) { animation: none; } }
+
+.pos-units{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.pos-units button{border:var(--line);background:#fff;color:var(--primary);font-weight:600;border-radius:999px;min-height:36px;padding:0 14px;cursor:pointer}
+.pos-text:disabled{opacity:.45;cursor:default}.pos-queue p.pos-hold-act{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+/* Small buttons at the register: the look of .btn, so they do not read as plain text. */
+.pos-qty button,.pos-quick button,.pos-units button,.pos-link,.pos-back,.pos-text,.pos-btn{background:#fff;color:#0b6fb8;border:1.5px solid #0b6fb8}
+.pos-qty button:hover,.pos-quick button:hover,.pos-units button:hover,.pos-link:hover,.pos-back:hover,.pos-text:hover:not(:disabled),.pos-btn:hover{background:#dff2fd}
+.pos-text{padding:5px 12px;margin-left:6px}

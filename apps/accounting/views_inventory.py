@@ -147,21 +147,27 @@ def merchant_stock_position(request):
     warehouses = Warehouse.objects.filter(store=store).order_by("priority", "id")
     place = warehouses.filter(pk=get.get("gudang")).first() if get.get("gudang", "").isdigit() else None
     query = get.get("q", "").strip()[:80]
-    report = inventory_reports.stock_position(store, on, warehouse=place, query=query, show_zero=get.get("nol") == "1")
+    from apps.orders import stock_overview
+    kind = get.get("gudang", "") if get.get("gudang") in stock_overview.KINDS else ""
+    sides = [(key, "Gudang" if key == stock_overview.GUDANG else "Toko", [w for w in warehouses
+        if stock_overview.kind_of(w) == key]) for key in stock_overview.KINDS]
+    split = all(places for _key, _label, places in sides)
+    outlet = kind == stock_overview.TOKO if kind else None
+    report = inventory_reports.stock_position(store, on, warehouse=place, outlet=outlet, query=query, show_zero=get.get("nol") == "1")
     if get.get("format") == "xlsx":
         from openpyxl import Workbook
         wb = Workbook()
-        where = f" · {place.name}" if place else " · semua gudang"
+        where = f" · {place.name}" if place else f" · {stock_overview.KINDS[kind].lower() if kind else 'semua lokasi'}"
         sheet = exports.Sheet(wb, "Posisi stok", store, f"Posisi stok per {on:%d/%m/%Y}{where}", first=True)
-        sheet.header("SKU", "Barang", "Gudang", "Jumlah", "Harga pokok/unit", "Nilai")
+        sheet.header("SKU", "Barang", "Lokasi", "Gudang / toko", "Jumlah", "Harga pokok/unit", "Nilai")
         for r in report["rows"]:
-            sheet.add(r["sku"], r["name"], r["warehouse"], r["units"], r["cost"] if r["cost"] is not None else "",
+            sheet.add(r["sku"], r["name"], r["warehouse"], r["side"], r["units"], r["cost"] if r["cost"] is not None else "",
                 r["value"] if r["value"] is not None else "", fmt="#,##0;[Red]-#,##0")
-        sheet.add("", "Jumlah", "", report["units"], "", report["value"], fmt="#,##0;[Red]-#,##0", total=True)
+        sheet.add("", "Jumlah", "", "", report["units"], "", report["value"], fmt="#,##0;[Red]-#,##0", total=True)
         sheet.finish("A5")
         return exports.response(wb, f"posisi-stok-{on:%Y%m%d}.xlsx")
     return render(request, "merchant/stock_position.html", _merchant_context(request, store, report=report, on=on,
-        today=today, warehouses=warehouses, place=place, query=query, show_zero=get.get("nol") == "1",
+        today=today, sides=[side for side in sides if side[2]], split=split, kind=kind, place=place, query=query, show_zero=get.get("nol") == "1",
         export_query=request.GET.urlencode()))
 
 

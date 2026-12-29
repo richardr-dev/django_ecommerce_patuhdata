@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Persediaan</span><h1>Satuan barang</h1>
-    <p>Stok selalu dihitung dalam satuan dasar (pcs, botol, kg). Tambahkan satuan besar seperti dus atau pak beserta isinya, lalu pakai di pesanan pembelian dan invoice: 2 dus berisi 12 pcs mengeluarkan atau memasukkan 24 pcs, dengan harga per dus.</p></div>
+    <p>Dus atau pak beserta isinya, untuk dipakai di pembelian dan invoice.</p></div>
   <div class="dp-actions">{% if can_edit %}<button type="button" class="btn-primary" data-open="unit-dialog">{% icon "plus" %} Satuan baru</button>{% endif %}</div>
 </div>
 <div class="toolbar"><form method="get" class="flex flex-wrap items-center gap-2"><label class="sr-only" for="u-q">Cari produk</label><input id="u-q" name="q" value="{{ query }}" placeholder="Cari nama atau SKU…" class="bb-input">

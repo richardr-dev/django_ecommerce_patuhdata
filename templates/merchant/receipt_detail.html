@@ -2,7 +2,7 @@
 {% block title %}{{ receipt.number }}{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-receipts' %}">Penerimaan</a> › <span>{{ receipt.number }}</span></nav>
-<div class="dp-head"><div><h1 class="dp-title">{{ receipt.number }} {% if receipt.voided %}<span class="pill pill-void">Dibatalkan</span>{% else %}<span class="pill pill-paid">Diterima</span>{% endif %}</h1>
+<div class="dp-head"><div><h1 class="dp-title">{{ receipt.number }} {% if receipt.voided %}<span class="pill pill-void">Dibatalkan</span>{% else %}<span class="pill pill-ok">Diterima</span>{% endif %}</h1>
   <p class="dp-sub">{{ receipt.buyer_name }} · {{ receipt.date|date:"d M Y" }} · <b>{{ receipt.amount|rp }}</b></p></div>
   <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button>
   {% if can_edit and not receipt.voided and allocations %}<form method="post" data-confirm="Lepas alokasi ke kredit pelanggan? Uangnya tetap di rekening, invoice dibuka lagi, dan jumlahnya menjadi kredit pelanggan." data-confirm-ok="Lepas ke kredit" data-confirm-tone="neutral">{% csrf_token %}<input type="hidden" name="action" value="release"><button class="btn">Lepas ke kredit pelanggan</button></form>{% endif %}

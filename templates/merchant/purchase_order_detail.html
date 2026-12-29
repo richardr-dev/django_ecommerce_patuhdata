@@ -3,7 +3,7 @@
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-purchase-orders' %}">Pesanan pembelian</a> / {{ po.number }}</div>
 <div class="pg-head"><div><h1 class="dp-title">{{ po.number }}</h1>
-  <p>{{ po.supplier.name }} · dipesan {{ po.order_date|date:"d F Y" }}{% if po.expected_on %} · perkiraan tiba {{ po.expected_on|date:"d F Y" }}{% endif %}{% if po.warehouse %} · untuk <b>{{ po.warehouse.name }}</b>{% endif %} · <span class="pill pill-{% if po.status == 'received' %}paid{% elif po.status == 'partial' %}pending{% elif po.status == 'open' %}info{% else %}draft{% endif %}">{{ po.get_status_display }}</span></p></div>
+  <p>{{ po.supplier.name }} · dipesan {{ po.order_date|date:"d F Y" }}{% if po.expected_on %} · perkiraan tiba {{ po.expected_on|date:"d F Y" }}{% endif %}{% if po.warehouse %} · untuk <b>{{ po.warehouse.name }}</b>{% endif %} · <span class="pill pill-{% if po.status == 'received' %}paid{% elif po.status == 'partial' %}partial{% elif po.status == 'open' %}open{% else %}draft{% endif %}">{{ po.get_status_display }}</span></p></div>
   <div class="dp-actions">{% if po.is_receivable and can_receive %}<button type="button" class="btn-primary" data-open="receive-dialog">{% icon "plus" %} Terima barang</button>{% endif %}
     {% if po.is_receivable and can_order %}<a class="btn" href="{% url 'merchant-supplier-advances' %}?supplier={{ po.supplier_id }}&po={{ po.pk }}&buka=adv-dialog">Bayar uang muka</a>{% endif %}
     {% if po.is_receivable and can_order %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="close"><button class="btn" data-confirm="Tutup pesanan? Sisa yang belum tiba tidak ditunggu lagi.{% if not po.receipts.exists %} Karena belum ada yang diterima, pesanan dibatalkan.{% endif %}" data-confirm-ok="Tutup pesanan" data-confirm-tone="neutral">Tutup sisa pesanan</button></form>{% endif %}</div></div>
@@ -14,8 +14,8 @@
       <td class="num">{% if l.remaining %}<span class="pill pill-pending">{{ l.remaining }}</span>{% else %}0{% endif %}</td><td class="num">{{ l.unit_cost|rp }}</td></tr>{% endfor %}
     <tr><td colspan="5"><b>Nilai pesanan</b></td><td class="num"><b>{{ po.value|rp }}</b></td></tr></tbody></table></div></section>
   <section class="panel"><header><h2>Penerimaan</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Penerimaan</th><th>Tanggal</th><th class="num">Nilai</th><th>Tagihan</th></tr></thead><tbody>
-    {% for r in receipts %}<tr><td><a class="rowlink" href="{% url 'merchant-goods-receipt' r.pk %}"><b>{{ r.number|default:"Tanpa nomor" }}</b></a></td><td>{{ r.received_on|date:"d M Y" }}</td><td class="num"><b>{{ r.value|rp }}</b></td>
-      <td>{% if r.bill_id %}<span class="pill pill-paid">Sudah ditagih</span>{% else %}<span class="pill pill-pending">Belum ditagih</span>{% endif %}</td></tr>
+    {% for r in receipts %}<tr><td><a class="rowlink" href="{% url 'merchant-goods-receipt' r.pk %}"><b>{{ r.number|default:"Tanpa nomor" }}</b></a></td><td class="nowrap">{{ r.received_on|date:"d M Y" }}</td><td class="num"><b>{{ r.value|rp }}</b></td>
+      <td>{% if r.bill_id %}<span class="pill pill-ok">Sudah ditagih</span>{% else %}<span class="pill pill-pending">Belum ditagih</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="4" class="!py-8 text-center text-slate-400">Belum ada barang diterima.</td></tr>{% endfor %}</tbody></table></div></section>
 </div><aside class="dp-rail"><div class="bb-summary"><small>Nilai pesanan</small><strong style="display:block;font-size:30px">{{ po.value|rp }}</strong><p style="margin:8px 0 0;opacity:.85">{{ po.notes|default:"Tidak ada catatan." }}</p></div></aside></div>
 

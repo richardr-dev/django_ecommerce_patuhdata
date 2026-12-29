@@ -2,8 +2,8 @@
 {% block title %}Terima Pembayaran{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-receivables' %}">Piutang pelanggan</a> › <span>Terima pembayaran</span></nav>
-<div class="pg-head"><div><h1>Terima pembayaran</h1><p>Satu transfer untuk beberapa invoice sekaligus. Kelebihannya disimpan sebagai kredit pelanggan untuk invoice berikutnya. Bila pembeli memotong PPh 23, isi potongannya per invoice: uang yang diterima + potongan melunasi invoice.</p></div>
-  <div class="dp-actions"><a class="btn" href="{% url 'merchant-receipts' %}">Riwayat penerimaan</a></div></div>
+<div class="pg-head"><div><h1>Terima pembayaran</h1><p>Satu transfer untuk beberapa invoice. Kelebihannya menjadi kredit pelanggan.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-giro-new' %}{% if customer %}?customer={{ customer.id }}{% elif buyer %}?buyer={{ buyer|urlencode }}{% endif %}">Dibayar dengan giro</a><a class="btn" href="{% url 'merchant-receipts' %}">Riwayat penerimaan</a></div></div>
 <form class="toolbar" method="get"><label class="field"><span style="font-size:12.5px;color:var(--pd-muted)">Pelanggan</span>
   <select name="customer" onchange="this.form.submit()"><option value="">— pilih pelanggan —</option>{% for c in customers %}<option value="{{ c.id }}" {% if customer and customer.id == c.id %}selected{% endif %}>{{ c.name }}{% if c.company_name and c.company_name != c.name %} · {{ c.company_name }}{% endif %}</option>{% endfor %}</select></label>
   <span style="color:var(--pd-faint)">atau</span><input type="search" name="buyer" value="{% if not customer %}{{ buyer }}{% endif %}" placeholder="Nama pembeli (belum ada di Pelanggan)"><button class="btn">Tampilkan</button></form>

@@ -1,6 +1,6 @@
 {% extends "merchant/base.html" %}{% load books icons %}{% block title %}Kalkulator harga marketplace{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Kalkulator harga marketplace</h1>
-  <p>Berapa yang benar-benar Anda terima setelah potongan {{ platform_label }}, iklan dan pajak, dan harga minimal supaya margin tetap terjaga. Produk yang rugi atau marginnya tipis ada di atas.</p></div>
+  <p>Yang benar-benar Anda terima setelah potongan {{ platform_label }}, iklan, dan pajak.</p></div>
   <div class="dp-actions"><a class="btn" href="?mp={{ platform }}{% if status %}&status={{ status }}{% endif %}&format=csv" data-no-soft>{% icon "download" %} Unduh CSV</a></div></div>
 
 <nav class="tabs" aria-label="Marketplace">{% for code, label, has_shop in platforms %}<a href="?mp={{ code }}"{% if code == platform %} class="on" aria-current="page"{% endif %}>{{ label }}{% if not has_shop %} <small class="muted">· belum ada toko</small>{% endif %}</a>{% endfor %}</nav>
@@ -50,7 +50,7 @@
     {% for category, fee in categories %}<tr><td>{{ category.path }}</td><td class="num"><input name="cat_{{ category.pk }}" inputmode="decimal" value="{% if fee is not None %}{{ fee|floatformat:'-2' }}{% endif %}" placeholder="ikut tabel" aria-label="Biaya admin {{ category.path }} %"{% if not can_edit %} readonly{% endif %}></td></tr>{% endfor %}
     </tbody></table></div>
     {% if can_edit %}<div class="mg-actions"><button class="btn-primary" name="action" value="categories">Simpan biaya kategori</button></div>{% endif %}
-  </form>{% else %}<p class="muted">Belum ada kategori produk. Buat kategori di Stok &amp; Produk › Kategori untuk mengatur biaya admin per kategori.</p>{% endif %}
+  </form>{% else %}<p class="muted">Belum ada kategori produk. Buat kategori di Stok &amp; produk › Kategori untuk mengatur biaya admin per kategori.</p>{% endif %}
 </section>
 
 <div class="tiles mg-tiles">
@@ -67,7 +67,7 @@
     <td class="num">{% if row.quote %}{{ row.quote.received|rp }}{% else %}–{% endif %}</td>
     <td class="num">{% if row.quote %}<b{% if row.quote.profit < 0 %} class="stock-minus"{% endif %}>{{ row.quote.profit|rp }}</b>{% else %}–{% endif %}</td>
     <td class="num">{% if row.quote %}{{ row.quote.margin|floatformat:'1' }}%{% else %}–{% endif %}</td>
-    <td><span class="pill {% if row.status == 'loss' %}pill-overdue{% elif row.status == 'thin' %}pill-pending{% elif row.status == 'ok' %}pill-paid{% else %}pill-void{% endif %}">{{ row.label }}</span></td>
+    <td><span class="pill {% if row.status == 'loss' %}pill-overdue{% elif row.status == 'thin' %}pill-warn{% elif row.status == 'ok' %}pill-ok{% else %}pill-void{% endif %}">{{ row.label }}</span></td>
     <td class="num">{% if row.break_even %}{{ row.break_even|rp }}{% else %}–{% endif %}</td>
     <td class="num">{% if row.suggested %}<b>{{ row.suggested|rp }}</b>{% elif row.quote %}<small class="muted">potongan terlalu besar</small>{% else %}<a href="{% url 'merchant-entity-edit' 'products' row.product.pk %}">Isi HPP</a>{% endif %}</td>
   </tr>{% empty %}<tr><td colspan="9">Tidak ada produk{% if status %} dengan status ini{% endif %}.</td></tr>{% endfor %}

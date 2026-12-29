@@ -1,0 +1,45 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Catat giro{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-giros' %}">Giro &amp; cek</a> › <span>Catat giro</span></nav>
+<div class="pg-head"><div><h1>{% if direction == "out" %}Giro ke supplier{% else %}Giro dari pelanggan{% endif %}</h1><p>{% if direction == "out" %}Pilih tagihan yang dibayar dengan giro ini. Utang tetap tercatat sampai giro cair.{% else %}Pilih invoice yang dibayar dengan giro ini. Piutang tetap tercatat sampai giro cair.{% endif %}</p></div></div>
+<form class="toolbar" method="get"><input type="hidden" name="arah" value="{{ direction }}">
+  {% if direction == "out" %}<label class="field"><span>Supplier</span><select name="supplier" onchange="this.form.submit()"><option value="">Pilih supplier</option>{% for s in suppliers %}<option value="{{ s.pk }}"{% if supplier.pk == s.pk %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+  {% else %}<label class="field"><span>Pelanggan</span><select name="customer" onchange="this.form.submit()"><option value="">Pilih pelanggan</option>{% for c in customers %}<option value="{{ c.pk }}"{% if customer.pk == c.pk %} selected{% endif %}>{{ c.name }}{% if c.company_name and c.company_name != c.name %} · {{ c.company_name }}{% endif %}</option>{% endfor %}</select></label>
+  <label class="field"><span>Atau nama pembeli</span><input type="search" name="buyer" value="{% if not customer %}{{ name }}{% endif %}" placeholder="Belum ada di Pelanggan"></label>{% endif %}
+  <button class="btn">Tampilkan</button></form>
+{% if name %}
+<form method="post" class="panel" id="giro-form" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="arah" value="{{ direction }}"><input type="hidden" name="customer" value="{{ customer.pk|default:'' }}"><input type="hidden" name="buyer" value="{% if not customer and direction == 'in' %}{{ name }}{% endif %}"><input type="hidden" name="supplier" value="{{ supplier.pk|default:''|stringformat:'s' }}">
+  <div class="form-grid">
+    <label class="field"><span>Jenis</span><select name="kind">{% for code, label in kinds %}<option value="{{ code }}"{% if post.kind == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="field"><span>Bank penerbit</span><input name="bank_name" maxlength="80" required value="{{ post.bank_name }}" placeholder="mis. BCA"></label>
+    <label class="field"><span>Nomor giro</span><input name="number" maxlength="40" required value="{{ post.number }}"></label>
+    {% if direction == "in" %}<label class="field"><span>Nilai giro</span><input name="amount" id="giro-amount" data-rupiah inputmode="decimal" required placeholder="0" value="{{ post.amount }}"></label>{% endif %}
+    <label class="field"><span>{% if direction == "out" %}Tanggal diberikan{% else %}Tanggal diterima{% endif %}</span><input type="date" name="received_on" required max="{{ today }}" value="{{ post.received_on|default:today }}"></label>
+    <label class="field"><span>Jatuh tempo giro</span><input type="date" name="due_date" required value="{{ post.due_date }}"></label>
+    {% if direction == "out" %}<label class="field"><span>Ditarik dari rekening</span><select name="bank_account">{% for b in banks %}<option value="{{ b.pk }}"{% if post.bank_account == b.pk|stringformat:"s" %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="field wide"><span>Catatan <em>(opsional)</em></span><input name="note" maxlength="200" value="{{ post.note }}"></label>
+  </div>
+  <div class="scroll-x"><table class="editor">
+    <thead><tr><th>{% if direction == "out" %}Tagihan{% else %}Invoice{% endif %}</th><th>Jatuh tempo</th><th class="num" style="width:150px">Sisa</th><th class="num" style="width:180px">Dibayar giro ini</th></tr></thead>
+    <tbody>{% for d in documents %}<tr><td><b>{{ d.number|default:"Tanpa nomor" }}</b>{% if d.promised %}<br><small>{{ d.promised|rp }} sudah dengan giro lain</small>{% endif %}</td><td>{{ d.due_date|date:"d M Y"|default:"-" }}</td><td class="num" style="padding-right:14px">{{ d.free|rp }}</td>
+      <td class="num"><input name="line_{{ d.pk }}" data-rupiah inputmode="decimal" placeholder="0" value="{{ d.typed }}" data-line data-free="{{ d.free|floatformat:'0u' }}" aria-label="Dibayar giro untuk {{ d.number }}"></td></tr>
+    {% empty %}<tr><td colspan="4"><div class="empty-box">{% if direction == "out" %}Tidak ada tagihan terbuka untuk supplier ini.{% else %}Tidak ada invoice terbuka. Nilai giro akan menjadi kredit pelanggan saat cair.{% endif %}</div></td></tr>{% endfor %}</tbody></table></div>
+  <div class="editor-foot"><div>{% if documents %}<button type="button" class="add-line" id="giro-auto">{% if direction == "out" %}Isi semua sisa tagihan{% else %}Bagikan otomatis (terlama dulu){% endif %}</button>{% endif %}</div>
+    <div class="sum"><div><span>Dibagikan</span><span id="giro-lines">Rp0</span></div>{% if direction == "in" %}<div class="grand"><span>Menjadi kredit saat cair</span><span id="giro-rest">Rp0</span></div>{% endif %}</div></div>
+  <div class="form-actions-bar"><a class="btn" href="{% url 'merchant-giros' %}">Batal</a><button class="btn-primary">{% icon "check" %} Simpan giro</button></div>
+</form>
+<script>
+(function () {
+  var form = document.getElementById("giro-form"), amount = document.getElementById("giro-amount"), auto = document.getElementById("giro-auto");
+  var fields = form.querySelectorAll("[data-line]"), rest = document.getElementById("giro-rest");
+  function num(t) { t = String(t || "").replace(/\s/g, ""); if (t.indexOf(",") > -1) t = t.replace(/\./g, "").replace(",", "."); else t = t.replace(/\./g, ""); return parseFloat(t) || 0; }
+  function calc() { var s = 0; fields.forEach(function (f) { s += num(f.value); }); document.getElementById("giro-lines").textContent = pdMoney(s);
+    if (rest) { var r = num(amount.value) - s; rest.textContent = pdMoney(r); rest.style.color = r < 0 ? "#b42318" : ""; } }
+  if (auto) auto.addEventListener("click", function () { var left = amount ? num(amount.value) : Infinity;
+    fields.forEach(function (f) { var p = Math.min(left, parseFloat(f.dataset.free) || 0); f.value = p > 0 ? String(p) : ""; left -= p; f.dispatchEvent(new Event("input", {bubbles: true})); }); calc(); });
+  form.addEventListener("input", calc); setTimeout(calc, 0);
+})();
+</script>
+{% else %}<div class="panel"><div class="empty-box"><strong>{% if direction == "out" %}Pilih supplier{% else %}Pilih pelanggan{% endif %}</strong>Dokumen yang belum lunas akan tampil di sini.</div></div>{% endif %}
+{% endblock %}

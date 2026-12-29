@@ -4,13 +4,13 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <span>Neraca saldo awal</span></nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Migrasi</span><h1>Pindah dari pembukuan lama per tanggal mulai</h1>
-    <p>Data master dan stok dulu, lalu neraca saldo pembukuan lama pada tanggal mulai menjadi saldo awal. Riwayat sebelum tanggal itu tetap di pembukuan lama.</p></div>
+    <p>Saldo pembukuan lama pada tanggal mulai menjadi saldo awal di sini.</p></div>
 </div>
 
 <section class="panel">
   <header><div><h2>Urutan migrasi</h2><p>Kerjakan dari atas. Produk dan stok harus masuk <b>sebelum</b> saldo awal diposting.</p></div></header>
   <ol class="tb-steps">{% for title, detail, done, url in steps %}
-    <li class="{% if done %}ok{% endif %}"><span class="bb-bubble {% if done %}ok{% else %}step{% endif %}">{% if done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+    <li class="{% if done %}ok{% endif %}"><span class="bb-bubble {% if done %}ok{% else %}step{% endif %}">{% if done %}{% icon "check" %}{% else %}{{ forloop.counter }}{% endif %}</span>
       <div><b>{{ title }}</b><small>{{ detail }}</small></div>{% if url %}<a class="btn" href="{{ url }}">Buka</a>{% endif %}</li>
   {% endfor %}</ol>
 </section>
@@ -19,9 +19,9 @@
 {% with rows=comparison.0 diff=comparison.1 %}
 <section class="panel">
   <header><div><h2>Cocokkan dengan neraca saldo lama per {{ imported.date|date:"d M Y" }}</h2><p>{% if diff %}Ada akun yang berbeda. Biasanya dari stok per barang, atau piutang/utang yang dirinci belakangan.{% else %}Semua akun sama dengan neraca saldo lama.{% endif %}</p></div>
-    <span class="pill {% if diff %}pill-warn{% else %}pill-paid{% endif %}">{% if diff %}selisih {{ diff|rp }}{% else %}cocok{% endif %}</span></header>
+    <span class="pill {% if diff %}pill-warn{% else %}pill-ok{% endif %}">{% if diff %}selisih {{ diff|rp }}{% else %}cocok{% endif %}</span></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Akun</th><th class="num">Neraca saldo lama</th><th class="num">{{ platform_name }}</th><th class="num">Selisih</th></tr></thead><tbody>
-  {% for account, old, books, d in rows %}<tr><td>{{ account.code }} {{ account.name }}</td><td class="num">{{ old|signed_rp }}</td><td class="num">{{ books|signed_rp }}</td><td class="num">{% if d %}<b class="text-red-700">{{ d|signed_rp }}</b>{% else %}✓{% endif %}</td></tr>{% endfor %}
+  {% for account, old, books, d in rows %}<tr><td>{{ account.code }} {{ account.name }}</td><td class="num">{{ old|signed_rp }}</td><td class="num">{{ books|signed_rp }}</td><td class="num">{% if d %}<b class="text-red-700">{{ d|signed_rp }}</b>{% else %}{% icon "check" %}{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
   <p class="dp-help" style="padding:0 20px 16px">Saldo debit positif, kredit negatif. Untuk mengulang: batalkan saldo awal di halaman <a href="{% url 'merchant-opening-balances' %}">Saldo awal</a>, lalu unggah lagi.</p>
 </section>
@@ -31,7 +31,7 @@
 {% for d in details %}
 <form method="post" class="panel">{% csrf_token %}<input type="hidden" name="action" value="{{ d.action }}">
   <header><div><h2>Rincian {{ d.label }}</h2><p>{{ d.intro }} Tidak ada jurnal baru: saldonya sudah ada di saldo awal.{% if d.code == '1350' %} <a href="{% url 'merchant-supplier-advances' %}">Lihat uang muka pembelian</a>{% endif %}</p></div>
-    <span class="pill {% if d.book == d.itemised %}pill-paid{% else %}pill-warn{% endif %}">di buku {{ d.book|rp }} · dirinci {{ d.itemised|rp }}</span></header>
+    <span class="pill {% if d.book == d.itemised %}pill-ok{% else %}pill-warn{% endif %}">di buku {{ d.book|rp }} · dirinci {{ d.itemised|rp }}</span></header>
   {% if can_edit and d.book != d.itemised %}<div class="dp-card-body"><label class="field"><span>{{ d.columns }} (satu baris per {{ d.unit }}, tab atau titik koma)</span>
     <textarea name="rows" rows="4" required placeholder="{{ d.example }}"></textarea></label></div>
   <footer><button class="btn-primary">{% icon "check" %} Catat rincian</button></footer>{% endif %}

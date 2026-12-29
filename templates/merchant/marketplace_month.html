@@ -36,7 +36,7 @@
   <ol class="mm-steps">
     {% for step in shop.steps %}
     <li class="mm-step {{ step.state }}">
-      <span class="mm-mark" aria-hidden="true">{% if step.state == "ok" %}✓{% elif step.state == "warn" %}!{% else %}{{ forloop.counter }}{% endif %}</span>
+      <span class="mm-mark" aria-hidden="true">{% if step.state == "ok" %}{% icon "check" %}{% elif step.state == "warn" %}!{% else %}{{ forloop.counter }}{% endif %}</span>
       <div><b>{{ step.title }}</b><p>{{ step.text }}</p></div>
       {% if can_upload and step.state != "ok" and step.key in "orders income" %}<button type="button" class="{% if step.state == 'warn' %}btn-primary{% else %}btn{% endif %}" data-pick-file>Unggah file</button>
       {% elif step.url and step.state != "ok" %}<a class="{% if step.state == 'warn' %}btn-primary{% else %}btn{% endif %}" href="{{ step.url }}">{{ step.action }}</a>{% elif step.url %}<a class="mm-link" href="{{ step.url }}">{{ step.action }}</a>{% endif %}
@@ -64,31 +64,31 @@ input.addEventListener("change",function(){if(input.files[0])name.textContent=in
 <style>
 .fd-box{display:grid;justify-items:center;gap:4px;padding:26px 16px;border:2px dashed #9fbfd6;border-radius:14px;background:#f7fbfe;color:var(--ds-ink,#012441);text-align:center;cursor:pointer}
 .fd-box:hover,.fd-box.over,.fd-box:focus-within{border-color:var(--ds-primary,#0b6fb8);background:#eaf7fe}
-.fd-box svg{width:26px;height:26px;color:var(--ds-primary,#0b6fb8)}.fd-box small{color:var(--ds-muted,#5b7186)}
+.fd-box svg{width:26px;height:26px;color:var(--ds-primary,#0b6fb8)}.fd-box small{color:var(--ds-muted,#4f6579)}
 .fd-box b{overflow-wrap:anywhere}#fd-form.htmx-request .fd-box{opacity:.55}
 .fd-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}.fd-plan:empty{display:none}.fd-plan .tiles,.fd-plan .notice{margin:0}
 .fd-plan .dp-card-body{padding:0}.fd-what{margin:0;font-size:14px;line-height:1.5}.fd-what svg{display:inline-block;vertical-align:-4px;width:18px;height:18px;color:var(--ds-ok,#095f9e)}
 .fd-go{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:13px}
 .fd-ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.fd-ways>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px;border:1px solid var(--ds-line,#d6e6f0);border-radius:var(--r-in,12px)}
-.fd-ways b{font-size:14px}.fd-ways p{margin:0;font-size:13px;line-height:1.45;color:var(--ds-muted,#5b7186)}.fd-ways .btn{margin-top:auto}
+.fd-ways b{font-size:14px}.fd-ways p{margin:0;font-size:13px;line-height:1.45;color:var(--ds-muted,#4f6579)}.fd-ways .btn{margin-top:auto}
 .fd-problems{margin:8px 0 0;padding-left:18px;list-style:disc;display:grid;gap:3px;max-height:260px;overflow:auto}
-.fd-help{margin-top:14px;font-size:13px;color:var(--ds-muted,#5b7186)}.fd-help summary{cursor:pointer;font-weight:600;color:var(--ds-primary,#0b6fb8)}
+.fd-help{margin-top:14px;font-size:13px;color:var(--ds-muted,#4f6579)}.fd-help summary{cursor:pointer;font-weight:600;color:var(--ds-primary,#0b6fb8)}
 .fd-help ol{margin:10px 0 8px;padding-left:18px;display:grid;gap:6px;list-style:decimal}.fd-help p{margin:0}
 .mm-shop>summary{display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;list-style:none}.mm-shop>summary::-webkit-details-marker{display:none}
-.mm-shop>summary>div{flex:1;min-width:0}.mm-shop>summary h2{margin:0;font-size:17px;font-weight:600;color:var(--ds-ink,#012441)}.mm-shop>summary p{margin:3px 0 0;font-size:13px;color:var(--ds-muted,#5b7186)}
-.mm-shop[open]>summary{border-bottom:1px solid var(--ds-line,#d6e6f0)}.mm-more svg{width:18px;height:18px;color:var(--ds-muted,#5b7186);transition:transform .15s}.mm-shop[open] .mm-more svg{transform:rotate(90deg)}
+.mm-shop>summary>div{flex:1;min-width:0}.mm-shop>summary h2{margin:0;font-size:17px;font-weight:600;color:var(--ds-ink,#012441)}.mm-shop>summary p{margin:3px 0 0;font-size:13px;color:var(--ds-muted,#4f6579)}
+.mm-shop[open]>summary{border-bottom:1px solid var(--ds-line,#d6e6f0)}.mm-more svg{width:18px;height:18px;color:var(--ds-muted,#4f6579);transition:transform .15s}.mm-shop[open] .mm-more svg{transform:rotate(90deg)}
 .mm-steps{list-style:none;margin:0;padding:6px 20px 14px;display:grid;gap:2px}
 .mm-step{display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #e8f0f5}
 .mm-step:last-child{border-bottom:0}
 .mm-step b{font-size:14.5px;color:var(--ds-ink,#012441)}
-.mm-step p{margin:2px 0 0;font-size:13px;color:var(--ds-muted,#5b7186);line-height:1.45}
-.mm-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:700;font-size:13px;background:#eef3f7;color:var(--ds-muted,#5b7186)}
+.mm-step p{margin:2px 0 0;font-size:13px;color:var(--ds-muted,#4f6579);line-height:1.45}
+.mm-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:700;font-size:13px;background:#eef3f7;color:var(--ds-muted,#4f6579)}
 .mm-step.ok .mm-mark{background:var(--ds-ok-bg,#eaf7fe);color:var(--ds-ok,#095f9e)}
 .mm-step.warn .mm-mark{background:var(--ds-warn-bg,#eef3f7);color:var(--ds-warn,#012441)}
-.mm-step.ok b{color:var(--ds-muted,#5b7186)}
+.mm-step.ok b{color:var(--ds-muted,#4f6579)}
 .mm-link{font-size:13px;font-weight:600}
 .mm-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0;padding:14px 20px 18px;border-top:1px solid var(--ds-line,#d6e6f0);background:var(--ds-head,#f4f8fb)}
-.mm-sum dt{font-size:12px;color:var(--ds-muted,#5b7186)}.mm-sum dd{margin:2px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
+.mm-sum dt{font-size:12px;color:var(--ds-muted,#4f6579)}.mm-sum dd{margin:2px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
 @media (max-width:640px){.mm-step{grid-template-columns:28px 1fr}.mm-step>:is(a,button){grid-column:2;justify-self:start}}
 </style>
 {% endblock %}

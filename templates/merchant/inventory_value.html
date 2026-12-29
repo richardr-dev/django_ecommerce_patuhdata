@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Persediaan</span><h1>Nilai persediaan</h1>
-    <p>Stok di gudang dan di mitra dinilai dengan harga pokok, dibandingkan dengan akun Persediaan di pembukuan. Setiap penjualan mengurangi stok dan mencatat HPP-nya sekaligus; selisih biasanya berasal dari stok awal yang belum dicatat.</p></div>
+    <p>Stok di gudang dan mitra menurut harga pokok, dibandingkan dengan akun Persediaan.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-stock' %}">{% icon "box" %} Stok gudang</a><a class="btn" href="?format=csv">{% icon "download" %} CSV</a></div>
 </div>
 
@@ -37,7 +37,7 @@
   {% if rows %}<div class="scroll-x"><table class="tbl">
     <thead><tr><th>Barang</th><th class="num">Di gudang</th><th class="num">Di mitra</th><th class="num">Harga pokok</th><th class="num">Nilai gudang</th><th class="num">Nilai di mitra</th></tr></thead>
     <tbody>{% for r in rows %}<tr><td><strong>{{ r.name }}</strong><small>{{ r.sku }}</small></td><td class="num">{{ r.shelf }}</td><td class="num">{% if r.mitra %}{{ r.mitra }}{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td class="num">{% if r.no_cost %}<span class="pill pill-partial">Belum diisi</span>{% else %}{{ r.cost|rp }}{% endif %}</td><td class="num"><strong>{{ r.shelf_value|rp }}</strong></td><td class="num">{% if r.mitra_value %}{{ r.mitra_value|rp }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}</tbody>
+      <td class="num">{% if r.no_cost %}<span class="pill pill-warn">Belum diisi</span>{% else %}{{ r.cost|rp }}{% endif %}</td><td class="num"><strong>{{ r.shelf_value|rp }}</strong></td><td class="num">{% if r.mitra_value %}{{ r.mitra_value|rp }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}</tbody>
     <tfoot><tr><td>Total</td><td colspan="3"></td><td class="num">{{ data.shelf_value|rp }}</td><td class="num">{{ data.mitra_value|rp }}</td></tr></tfoot>
   </table></div>
   {% else %}<div class="empty-box"><strong>Belum ada stok</strong>Tambah stok lewat tagihan supplier (terima barang) atau stok opname.</div>{% endif %}

@@ -277,7 +277,7 @@ def _send_replacement(ret, line, variant, quantity, cost, source, actor):
     if short > 0:
         if not may_sell_short(store, actor):
             raise ReturnError(f"Stok {variant} tinggal {variant.available_stock}. Tambah stok dulu, atau izinkan stok "
-                "minus di Stok & Produk › Stok minus.")
+                "minus di Stok & produk › Stok minus.")
         if variant_cost(variant) is None:
             raise ReturnError(f"{variant} belum punya harga pokok, jadi tidak bisa dikirim melebihi stok.")
     taken = quantity - max(short, 0)

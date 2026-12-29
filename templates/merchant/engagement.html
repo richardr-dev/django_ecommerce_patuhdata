@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Minat pelanggan{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pelanggan</span><h1>Minat & keranjang terbengkalai</h1><p>Data first-party tanpa fingerprint atau alamat IP. Aktivitas browsing hanya dicatat setelah persetujuan analytics.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Pelanggan</span><h1>Minat & keranjang terbengkalai</h1><p>Aktivitas pengunjung toko, dicatat hanya setelah mereka menyetujuinya.</p></div></div>
 <div class="tiles">
   <div class="tile accent"><small>Keranjang terbengkalai</small><strong>{{ abandoned_count }}</strong><span>bernilai {{ abandoned_value|rp }}</span></div>
   <div class="tile"><small>Pengunjung berminat</small><strong>{{ engaged_count }}</strong><span>≥ 3 tampilan produk, belum membeli</span></div>

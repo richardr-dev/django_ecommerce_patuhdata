@@ -11,7 +11,7 @@
   <div class="mt-1 flex flex-wrap items-end justify-between gap-4">
     <div><h1>{{ merchant_store.name }}</h1><p>{{ today|date:"l, j F Y" }}</p></div>
     <div class="flex flex-wrap gap-2">
-      {% if merchant_role == "admin" or merchant_role == "manager" or merchant_role == "ops" %}<a class="btn-primary" href="{% url 'merchant-invoice-new' %}">+ Buat invoice</a><a class="btn" href="{% url 'merchant-entity-new' 'products' %}">+ Produk baru</a>{% endif %}
+      {% if merchant_role == "admin" or merchant_role == "manager" or merchant_role == "ops" %}<a class="btn" href="{% url 'merchant-entity-new' 'products' %}">{% icon "plus" %} Produk baru</a><a class="btn-primary" href="{% url 'merchant-invoice-new' %}">{% icon "plus" %} Buat invoice</a>{% endif %}
     </div>
   </div>
 </section>
@@ -36,7 +36,7 @@
     <header><div><h2>Perlu tindakan</h2><p>Yang terlambat atau salah ada di atas.</p></div></header>
     {% if actions %}<div class="hm-todo">
       {% for item in actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}
-      {% if more_actions %}<details class="hm-more"><summary>Lihat {{ more_actions|length }} lainnya</summary>{% for item in more_actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}</details>{% endif %}
+      {% if more_actions %}<details class="hm-more"><summary>Lihat {{ more_actions|length }} lainnya {% icon "caret" %}</summary>{% for item in more_actions %}{% include "merchant/_todo_row.html" with href=item.url icon=item.icon count=item.count text=item.label action=item.action tone=item.tone %}{% endfor %}</details>{% endif %}
     </div>{% else %}<div class="hm-calm">{% art "calm" %}<b>Semua beres</b><span>Tidak ada yang menunggu. Waktunya ngopi.</span></div>{% endif %}
   </section>
   {% if board_periods %}<section class="panel" hx-get="{% url 'merchant-dashboard' %}?papan=stok" hx-trigger="load" hx-swap="innerHTML"><header><div><h2>Perlu dipesan</h2><p>Memeriksa stok…</p></div></header></section>{% endif %}
@@ -47,7 +47,7 @@
 
 {% if latest is not None %}<section class="panel">
   <header><h2>Penjualan terbaru</h2><a class="text-sm font-semibold text-blue-700 hover:underline" href="{% url 'merchant-sales-invoices' %}">Lihat semua</a></header>
-  <div class="hm-sales">{% for inv in latest %}<a href="{% url 'merchant-invoice-detail' inv.pk %}"><span><b>{{ inv.buyer_name }}</b><small>{{ inv.number }} · {{ inv.order.get_channel_display }}</small></span><time datetime="{{ inv.issued_on|date:'Y-m-d' }}">{{ inv.issued_on|date:"j M" }}</time><span class="pill {% if inv.status == 'paid' %}pill-paid{% elif inv.status == 'partial' %}pill-pending{% elif inv.status == 'overdue' %}pill-overdue{% else %}pill-open{% endif %}">{{ inv.get_status_display }}</span><strong>{{ inv.total|rp }}</strong></a>
+  <div class="hm-sales">{% for inv in latest %}<a href="{% url 'merchant-invoice-detail' inv.pk %}"><span><b>{{ inv.buyer_name }}</b><small>{{ inv.number }} · {{ inv.order.get_channel_display }}</small></span><time datetime="{{ inv.issued_on|date:'Y-m-d' }}">{{ inv.issued_on|date:"j M" }}</time><span class="pill {% if inv.status == 'paid' %}pill-paid{% elif inv.status == 'partial' %}pill-partial{% elif inv.status == 'overdue' %}pill-overdue{% else %}pill-open{% endif %}">{{ inv.get_status_display }}</span><strong>{{ inv.total|rp }}</strong></a>
   {% empty %}<p class="px-3 py-8 text-center text-sm text-slate-500">Belum ada penjualan.</p>{% endfor %}</div>
 </section>{% endif %}
 

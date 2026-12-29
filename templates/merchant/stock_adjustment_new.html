@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="text-xs text-blue-700"><a href="{% url 'merchant-stock-adjustments' %}">Penyesuaian stok</a> › Baru</nav>
 <div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Penyesuaian stok baru</h1>
-  <p>Pilih alasannya, lalu barang dan jumlahnya. Barang keluar dinilai pada harga pokok rata-rata; barang masuk pada harga pokok yang diisi.</p></div></div>
+  <p>Pilih alasannya, lalu barang dan jumlahnya.</p></div></div>
 
 <form method="post" data-unsaved class="dp-grid" id="sa-form">
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">

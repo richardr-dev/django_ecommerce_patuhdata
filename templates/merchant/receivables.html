@@ -1,10 +1,14 @@
-{% extends "merchant/base.html" %}{% load icons books branding %}
+{% extends "merchant/base.html" %}{% load icons books branding actions %}
 {% block title %}Piutang Pelanggan{% endblock %}
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Penjualan</span><h1>Piutang pelanggan</h1>
-    <p>Siapa yang belum membayar dan sudah berapa lama, dihitung dari tanggal jatuh tempo invoice. Angka ini sama dengan akun Piutang usaha di pembukuan.</p></div>
-  <div class="dp-actions"><button type="button" class="btn" data-open="reminder-dialog">{% icon "clock" %} Pengingat otomatis{% if reminder_policy.enabled %} · aktif{% endif %}</button>{% if may_set_credit or reminder_policy.credit_hold_days != None %}<button type="button" class="btn" data-open="hold-dialog">{% icon "lock" %} Tahan kredit{% if reminder_policy.credit_hold_days != None %} · {{ held|length }} pelanggan{% endif %}</button>{% endif %}<a class="btn" href="{% url 'merchant-customer-credit' %}">{% icon "wallet" %} Kredit pelanggan</a><a class="btn-primary" href="{% url 'merchant-receive-payment' %}">{% icon "cash" %} Terima pembayaran</a></div>
+    <p>Siapa yang belum membayar dan sudah berapa lama.</p></div>
+  {% url 'merchant-customer-credit' as credit_url %}{% url 'merchant-receive-payment' as receive_url %}
+  {% actions %}{% action "Kredit pelanggan" credit_url icon="wallet" %}
+    {% more "Pengaturan" %}<button type="button" data-open="reminder-dialog">{% icon "clock" %} Pengingat otomatis{% if reminder_policy.enabled %} · aktif{% endif %}</button>
+      {% if may_set_credit or reminder_policy.credit_hold_days != None %}<button type="button" data-open="hold-dialog">{% icon "lock" %} Tahan kredit{% if reminder_policy.credit_hold_days != None %} · {{ held|length }} pelanggan{% endif %}</button>{% endif %}{% endmore %}
+    {% action "Terima pembayaran" receive_url icon="cash" kind="primary" %}{% endactions %}
 </div>
 <form class="toolbar" method="get"><label class="field"><span style="font-size:12.5px;color:var(--pd-muted)">Per tanggal</span><input type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}"></label><button class="btn">Terapkan</button></form>
 {% if unitemised > 1 or unitemised < -1 %}
@@ -23,9 +27,9 @@
     <div class="text-right"><b class="block text-lg tracking-widest" style="color:#000">SURAT TAGIHAN</b><small class="text-black">{{ as_of|date:"j F Y" }} · kepada {{ customer.name }}</small></div>
   </div>
   <header><div><h2>Tagihan {{ customer.name }}</h2><p>Surat tagihan: invoice yang belum dibayar per {{ as_of|date:"d M Y" }}.</p></div>
-    <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak surat tagihan</button><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">← Semua pelanggan</a></div></header>
+    <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak surat tagihan</button><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">{% icon "back" %} Semua pelanggan</a></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Invoice</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
-  <tbody>{% for line in lines %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice-detail' line.invoice.id %}">{{ line.invoice.number }}</a></td><td>{{ line.invoice.issued_on|date:"d M Y" }}</td><td>{{ line.invoice.due_date|date:"d M Y"|default:"–" }}</td>
+  <tbody>{% for line in lines %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice-detail' line.invoice.id %}">{{ line.invoice.number }}</a></td><td class="nowrap">{{ line.invoice.issued_on|date:"d M Y" }}</td><td>{{ line.invoice.due_date|date:"d M Y"|default:"–" }}</td>
     <td class="num">{{ line.invoice.total|rp }}</td><td class="num">{{ line.paid|rp }}</td><td class="num"><strong>{{ line.due|rp }}</strong></td><td class="num {% if line.late_days %}neg{% endif %}">{% if line.late_days %}{{ line.late_days }} hari{% else %}–{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7"><div class="empty-box">Tidak ada tagihan terbuka.</div></td></tr>{% endfor %}</tbody>
   {% if lines %}<tfoot><tr><td colspan="5">Total yang harus dibayar</td><td class="num">{{ owed|rp }}</td><td></td></tr></tfoot>{% endif %}</table></div>

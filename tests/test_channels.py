@@ -229,7 +229,7 @@ class ImportWizardPageTests(ChannelTestCase):
         self.assertContains(page, "Tokopedia / TikTok Shop")
         self.assertContains(page, "?platform=tokopedia")
         self.assertNotContains(page, "?platform=tiktok_shop")
-        self.assertContains(page, "selesai / berhasil</b> dicatat")
+        self.assertContains(page, "Pesanan selesai menjadi penjualan")
 
     def test_an_old_tiktok_link_opens_the_merged_step(self):
         page = self.client.get("/books/marketplace/import/?platform=tiktok_shop")

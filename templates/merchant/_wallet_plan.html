@@ -11,13 +11,13 @@
   <div class="scroll-x" style="position:relative"><table class="tbl wl-rows" data-no-row-link>
     <thead><tr><th>Tanggal</th><th>Transaksi</th><th>Jenis</th><th class="num">Jumlah</th><th>Dicatat ke</th><th>Keterangan</th></tr></thead>
     <tbody>{% for r in rows %}<tr class="st-{{ r.status }}">
-      <td>{{ r.on|date:"d M Y" }}</td><td>{{ r.text|default:"—" }}{% if r.order_id %}<br><small>Pesanan {{ r.order_id }}</small>{% endif %}</td>
+      <td class="nowrap">{{ r.on|date:"d M Y" }}</td><td>{{ r.text|default:"—" }}{% if r.order_id %}<br><small>Pesanan {{ r.order_id }}</small>{% endif %}</td>
       <td>{% for code, label in kinds.items %}{% if code == r.kind %}{{ label }}{% endif %}{% endfor %}</td>
       <td class="num">{{ r.amount|signed_rp }}</td>
       <td data-no-row>{% if r.kind == "income" %}dana cair pesanan{% elif r.kind == "withdrawal" %}transfer ke bank{% elif r.status == "done" %}—{% else %}
         <label class="sr-only" for="acc-{{ forloop.counter }}">Akun untuk {{ r.text }}</label>
         <select id="acc-{{ forloop.counter }}" name="acc_{{ r.key }}"><option value="">— pilih akun —</option>{% for code, label in account_choices %}<option value="{{ code }}"{% if code == r.account %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}</td>
-      <td>{% if r.status == "new" %}<span class="pill pill-info">dicatat</span>{% elif r.status == "done" %}<span class="pill pill-paid">sudah</span>{% elif r.status == "wait" %}<span class="pill pill-overdue">tunggu</span>{% else %}<span class="pill">lewati</span>{% endif %} <small>{{ r.note }}</small></td>
+      <td>{% if r.status == "new" %}<span class="pill pill-info">dicatat</span>{% elif r.status == "done" %}<span class="pill pill-ok">sudah</span>{% elif r.status == "wait" %}<span class="pill pill-overdue">tunggu</span>{% else %}<span class="pill">lewati</span>{% endif %} <small>{{ r.note }}</small></td>
     </tr>{% endfor %}</tbody>
   </table></div>
   <div class="toolbar">

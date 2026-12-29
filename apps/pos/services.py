@@ -554,10 +554,22 @@ def catalog(store, outlet):
     """What the register can sell, one entry per thing on the shelf: a product without sizes (``id`` its
     pk) or each active size of a product (``id`` ``"v<pk>"``, 2026-12-17), with the shelf price, what this
     outlet holds (``None``: not stock-tracked, e.g. a service) and ``codes``: barcode and SKU aliases, so a
-    scanner finds it by any code printed on the goods."""
+    scanner finds it by any code printed on the goods. ``units`` are its larger units ``[name, pcs, barcode]``: the
+    screen turns "1 dus" into its pcs, so the receipt, stock and harga grosir only ever count pcs."""
     from django.db.models import Exists, OuterRef
 
-    from apps.catalog.models import InventoryLevel, Product, ProductVariant, SkuAlias, VariantStock
+    from apps.catalog.models import (
+        InventoryLevel,
+        Product,
+        ProductUnit,
+        ProductVariant,
+        SkuAlias,
+        VariantStock,
+    )
+    units = defaultdict(list)
+    for product_id, name, factor, barcode in ProductUnit.objects.filter(product__store=store, is_active=True).values_list(
+            "product_id", "name", "factor", "barcode"):
+        units[product_id].append([name, factor, barcode])
     here = {level.product_id: level.available for level in InventoryLevel.objects.filter(warehouse=outlet)}
     tracked = set(InventoryLevel.objects.filter(warehouse__store=store).values_list("product_id", flat=True))
     aliases = {}
@@ -570,7 +582,7 @@ def catalog(store, outlet):
     items = [{"id": product.id, "name": product.name, "variant": "", "sku": product.sku,
         "codes": [code for code in [product.barcode, *aliases.get(("p", product.id), [])] if code],
         "price": float(product.price), "category": product.category.name if product.category_id else "",
-        "pid": product.id, "tiers": form_tiers(product),
+        "pid": product.id, "tiers": form_tiers(product), "base": product.base_unit or "pcs", "units": units.get(product.id, []),
         "stock": here.get(product.id, 0) if product.id in tracked else None} for product in products]
     from apps.kitchen.services import can_make, ingredient_only
     makes, hidden = can_make(store, outlet), ingredient_only(store)   # dishes from what the shelf allows; no bare ingredients
@@ -770,7 +782,8 @@ def customer_for(store, name, phone, *, actor=None):
     customer = customer_match.by_phone(store, phone)
     if customer is None:
         name = (name or "").strip()[:120] or f"Pelanggan {phone[-4:]}"
-        customer = Customer.objects.create(store=store, name=name, phone=phone, status=Customer.STATUS_ACTIVE)
+        customer = Customer.objects.create(store=store, name=name, phone=phone, status=Customer.STATUS_ACTIVE,
+            source=Customer.SOURCE_POS)
         audit_log(store, actor, "customer.created", customer, name=name, source="kasir")
     return customer
 

@@ -2,7 +2,7 @@
 {% block title %}Pesanan baru{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-purchase-orders' %}">Pesanan pembelian</a></span><h1>Pesanan baru</h1>
-  <p>Catat apa yang Anda pesan. Nomor pesanan dibuat otomatis. Belum ada stok atau pembukuan yang berubah sampai barangnya diterima.</p></div></div>
+  <p>Catat apa yang Anda pesan. Stok baru berubah saat barangnya diterima.</p></div></div>
 <form method="post" data-unsaved class="dp-grid">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
     <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><h2>Ke supplier mana</h2></div></header><div class="dp-card-body">
@@ -21,7 +21,7 @@
   </div>
   <aside class="dp-rail"><div class="bb-summary"><small>Nilai pesanan</small><strong id="total" style="display:block;font-size:30px">Rp0</strong>
     <p style="margin:8px 0 14px;opacity:.85">Tidak mengubah stok maupun buku besar sampai barang diterima.</p>
-    <button class="btn-primary btn-block" style="background:#fff;color:var(--ds-primary)">{% icon "check" %} Simpan pesanan</button></div></aside>
+    <button class="btn-primary btn-block">{% icon "check" %} Simpan pesanan</button></div></aside>
 </form>
 <script>
 (function () {

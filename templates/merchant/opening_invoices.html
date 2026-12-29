@@ -4,7 +4,7 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <span>Piutang per invoice</span></nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Piutang saldo awal per invoice</h1>
-    <p>Invoice lama yang belum lunas: bisa dibayar, diingatkan, dan masuk umur piutang, tanpa dihitung lagi sebagai penjualan atau PPN.</p></div>
+    <p>Invoice lama yang belum lunas. Tidak dihitung lagi sebagai penjualan atau PPN.</p></div>
 </div>
 
 <div class="tiles">
@@ -46,7 +46,7 @@
     <tbody>{% for inv in invoices %}<tr>
       <td><a href="{% url 'merchant-invoice-detail' inv.id %}" style="color:var(--pd-primary);font-weight:600">{{ inv.number }}</a></td>
       <td>{{ inv.buyer_name }}</td>
-      <td>{{ inv.issued_on|date:"d M Y" }}</td>
+      <td class="nowrap">{{ inv.issued_on|date:"d M Y" }}</td>
       <td>{{ inv.due_date|date:"d M Y"|default:"—" }}</td>
       <td class="num">{{ inv.total|rp }}</td>
       <td class="num"><b>{% if inv.status == void %}—{% else %}{{ inv.amount_due|rp }}{% endif %}</b></td>

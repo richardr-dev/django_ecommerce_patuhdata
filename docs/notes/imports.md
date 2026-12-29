@@ -312,7 +312,7 @@ Detailed notes: sales sheet, customers, suppliers, bills, receipts, cash book, p
   hides them (banner "Tampilkan juga" → `?sumber=semua`). Pesanan without `?sumber` opens on the person's saved view
   (`all` or `web`, "Jadikan tampilan bawaan saya" → `merchant-orders-view`).
 - **Impor produk** (`orders/setup_views.py`: `parse_import_rows(key=)`, `plan_import`, `import_products(key=)`, page
-  Stok & Produk › Impor produk; tests `tests/test_product_import.py`): switch "Pakai SKU sebagai kunci utama" (on: match by
+  Stok & produk › Impor produk; tests `tests/test_product_import.py`): switch "Pakai SKU sebagai kunci utama" (on: match by
   SKU; off: match by name and give that product the file's SKU, refused when the SKU belongs to another product or two
   products share the name). A blank cell keeps what the product has (stock too); a new product needs name, sku, price.
   **harga_mitra** (2026-12-22, onboarding PT Sinar's mitra ABShop; `PartnerPriceColumnTests`): the general mitra price
@@ -322,3 +322,13 @@ Detailed notes: sales sheet, customers, suppliers, bills, receipts, cash book, p
   nothing; one bad row refuses the whole file. Headers in Indonesian and Accurate's item list are mapped by
   `HEADER_ALIASES` (incl. panjang/lebar/tinggi, one "dimensi" column "32x20x12", merek, barcode, warna, ukuran, bahan; any
   column "Atribut: X" merges into `attributes`). Sizes come in with `sku_induk` rows (see the SKU rule).
+
+## Impor pelanggan: check, correct, save (2026-12-29)
+
+`shops/customer_import.py`, `segment_views.merchant_customer_import`, `templates/merchant/customer_import.html`. The upload
+saves nothing. Every row and every template column is shown with its line in the file and what saving would do (Baru,
+Diperbarui with the old value, Tidak berubah, Perlu diperbaiki); a row opens in a dialog to be read, corrected or dropped.
+The rows live in the page and go back as a small JSON file (`action=check` after each correction, `action=save`); the
+server checks again on save and one bad row stops everything. `check` and `import_customers` share `plan`, so they cannot
+differ. An empty cell keeps what is saved; a new phone is saved unless another customer has it (said in Keterangan). The
+credit limit of an existing customer needs `sales.credit`, and a raise that needs approval goes to Persetujuan.

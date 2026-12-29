@@ -2,7 +2,7 @@
 {% block title %}{{ sale.name }}{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-flash-sales' %}">Flash sale & kampanye</a> › <span>{{ sale.name }}</span></nav>
-<div class="dp-head"><div><h1 class="dp-title">{{ sale.name }} <span class="pill {% if state == 'running' %}pill-paid{% elif state == 'upcoming' %}pill-open{% else %}pill-cancelled{% endif %}">{{ state_label }}</span></h1>
+<div class="dp-head"><div><h1 class="dp-title">{{ sale.name }} <span class="pill {% if state == 'running' %}pill-ok{% elif state == 'upcoming' %}pill-pending{% else %}pill-cancelled{% endif %}">{{ state_label }}</span></h1>
   <p class="dp-sub">{{ sale.channel }} · {{ sale.starts_at|date:"d M Y H:i" }} – {{ sale.ends_at|date:"d M Y H:i" }}{% if sale.extra_fee_pct %} · biaya program {{ sale.extra_fee_pct|floatformat:"-2" }}%{% endif %}{% if sale.guard_other_channels %} · kuota dijaga dari toko lain{% endif %}{% if sale.note %} · {{ sale.note }}{% endif %}</p></div>
   <div class="dp-actions">
     {% if state != 'upcoming' %}<a class="btn" href="{{ profit_url }}">Laba per pesanan</a>{% endif %}
@@ -62,7 +62,7 @@
   <td class="num">{% if row.break_even %}{{ row.break_even|rp }}{% else %}-{% endif %}</td>
   <td class="num {% if row.free < 0 %}stock-minus{% endif %}">{{ row.free }}</td>
   <td class="num">{{ row.item.quota }}{% if row.shared %}<br><small>+{{ row.shared }} di {{ row.shared_with|join:", " }}</small>{% endif %}{% if row.short %}<br><small class="stock-minus">kurang {{ row.short }}</small>{% endif %}</td>
-  <td><span class="pill {% if row.status == 'loss' %}pill-overdue{% elif row.status == 'ok' %}pill-paid{% else %}pill-open{% endif %}">{{ row.label }}</span></td></tr>{% endfor %}
+  <td><span class="pill {% if row.status == 'loss' %}pill-overdue{% elif row.status == 'ok' %}pill-ok{% else %}pill-warn{% endif %}">{{ row.label }}</span></td></tr>{% endfor %}
 </tbody></table></div>
 {% else %}<div class="empty"><p>Belum ada barang. Tempel SKU, harga flash sale dan kuotanya di bawah.</p></div>{% endif %}
 </section>

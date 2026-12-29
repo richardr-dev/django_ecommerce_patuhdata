@@ -2,7 +2,7 @@
 <p class="dp-crumb"><a href="{% url 'merchant-payouts' %}">Pencairan dana</a> › Selisih &amp; klaim</p>
 <div class="pg-head">
   <div><span class="pg-kicker">Kas &amp; bank</span><h1>Selisih &amp; klaim marketplace</h1>
-    <p>Catat uang antara perusahaan dan Shopee, Tokopedia, Lazada, atau gateway yang tidak ada di file pencairan: kelebihan ongkir yang ditagih balik, denda, kompensasi, atau klaim. Langsung masuk buku besar.</p></div>
+    <p>Denda, kompensasi, atau ongkir ditagih balik yang tidak ada di file pencairan.</p></div>
   {% if can_edit %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="adj-dialog">{% icon "plus" %} Catat selisih</button></div>{% endif %}
 </div>
 
@@ -17,7 +17,7 @@
 <section class="panel"><header><div><h2>Daftar selisih</h2><p>Potongan mengurangi piutang marketplace; klaim menambahnya. Lunasi saat marketplace memotongnya dari pencairan, atau saat uangnya ditransfer.</p></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Marketplace</th><th>Jenis</th><th>Keterangan</th><th>Akun lawan</th><th class="num">Jumlah</th><th>Status</th><th></th></tr></thead><tbody>
   {% for row in rows %}<tr>
-    <td>{{ row.date|date:"d M Y" }}</td><td><b>{{ row.label }}</b></td>
+    <td class="nowrap">{{ row.date|date:"d M Y" }}</td><td><b>{{ row.label }}</b></td>
     <td>{% if row.kind == "charge" %}Potongan{% else %}Klaim{% endif %}</td>
     <td>{{ row.description }}{% if row.reference %}<small>{{ row.reference }}</small>{% endif %}</td>
     <td>{{ row.account.code }} {{ row.account.name }}</td>

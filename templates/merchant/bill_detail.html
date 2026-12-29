@@ -30,7 +30,7 @@
     {% endif %}
     {% if bill.status != 'void' %}
     <details class="dp-more">
-      <summary class="btn" aria-label="Tindakan lain">Lainnya ▾</summary>
+      <summary class="btn" aria-label="Tindakan lain">Lainnya {% icon "caret" %}</summary>
       <div class="menu-panel">
         <button type="button" onclick="window.print()">{% icon "printer" %}<span>Cetak</span></button>
         <a href="{% url 'merchant-supplier-detail' bill.supplier.id %}">{% icon "truck" %}<span>Profil supplier</span></a>
@@ -124,6 +124,7 @@
         <div class="kv">
           <div><span>Total tagihan</span><span>{{ bill.total|rp }}</span></div>
           <div><span>Sudah dibayar</span><span>{{ amount_paid|rp }}</span></div>
+          {% for g in giro_lines %}<div><span><a href="{% url 'merchant-giro' g.giro_id %}">{{ g.giro.label }}</a>, cair {{ g.giro.due_date|date:"d M Y" }}</span><span>{{ g.amount|rp }}</span></div>{% endfor %}
         </div>
         {% if bill.status != 'void' and amount_due > 0 %}
         <button type="button" class="btn-primary btn-block" style="margin-top:14px" data-open="pay-dialog">{% icon "cash" %} Bayar tagihan</button>
@@ -140,7 +141,7 @@
         <li class="ok"><strong><span>Dibayar</span><span>{{ pmt.amount|rp }}</span></strong>
           {% if pmt.foreign_amount is not None %}<small>{{ bill.currency }} {{ pmt.foreign_amount|floatformat:2 }} kurs {{ pmt.rate|floatformat:"-2" }} · {% if pmt.fx_difference > 0 %}rugi kurs {{ pmt.fx_difference|rp }}{% elif pmt.fx_difference < 0 %}laba kurs {{ pmt.fx_difference|abs|rp }}{% else %}tanpa selisih kurs{% endif %}</small>{% endif %}
           <small>{{ pmt.paid_on|date:"d M Y" }} · {% if pmt.advance_id %}dari uang muka <a href="{% url 'merchant-supplier-advance' pmt.advance_id %}">{{ pmt.advance.number }}</a>{% else %}{{ pmt.get_method_display }}{% if pmt.reference %} · {{ pmt.reference }}{% endif %}{% endif %}</small>
-          {% if pmt.advance_id and can_edit %}<form method="post" data-confirm="Batalkan pemakaian uang muka {{ pmt.advance.number }} untuk tagihan ini? Sisa tagihan naik lagi {{ pmt.amount|rp }} dan uang mukanya bisa dipakai lagi." data-confirm-ok="Batalkan pemakaian">{% csrf_token %}<input type="hidden" name="action" value="unapply_advance"><input type="hidden" name="payment" value="{{ pmt.pk }}"><input type="hidden" name="reason" value="Batal pakai uang muka dari halaman tagihan"><button style="background:none;border:0;padding:0;color:#0b6fb8;font-size:12px;cursor:pointer">Batalkan pemakaian</button></form>{% endif %}</li>
+          {% if pmt.advance_id and can_edit %}<form method="post" data-confirm="Batalkan pemakaian uang muka {{ pmt.advance.number }} untuk tagihan ini? Sisa tagihan naik lagi {{ pmt.amount|rp }} dan uang mukanya bisa dipakai lagi." data-confirm-ok="Batalkan pemakaian">{% csrf_token %}<input type="hidden" name="action" value="unapply_advance"><input type="hidden" name="payment" value="{{ pmt.pk }}"><input type="hidden" name="reason" value="Batal pakai uang muka dari halaman tagihan"><button style="background:none;border:0;padding:0;color:#0b6fb8;font-size:12px;cursor:pointer">Batalkan pemakaian</button></form>{% elif can_edit and bill.status != "void" %}<small class="no-print"><button type="button" data-open="payvoid-dialog" data-payment="{{ pmt.pk }}" data-label="{{ pmt.amount|rp }} · {{ pmt.paid_on|date:'d M Y' }}" class="link-danger">Batalkan pembayaran</button></small>{% endif %}</li>
         {% endfor %}
         {% if bill.status == 'void' %}<li><strong>Tagihan dibatalkan</strong><small>Pencatatannya dibalik.</small></li>{% endif %}
       </ul>
@@ -151,6 +152,26 @@
   {% include "merchant/_audit_card.html" %}
   </aside>
 </div>
+
+{% if can_edit and payments %}<dialog id="payvoid-dialog" class="pd-dialog" aria-labelledby="payvoid-title">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="void_payment"><input type="hidden" name="payment" id="payvoid-id">
+    <header><h2 id="payvoid-title">Batalkan pembayaran</h2><button type="button" data-close aria-label="Tutup">&times;</button></header>
+    <div>
+      <p><b id="payvoid-label"></b></p>
+      <p class="dp-help">Jurnalnya dibalik, saldo rekening kembali, dan tagihan terbuka lagi. PPh yang dipotong ikut batal bila belum disetor.</p>
+      <label class="field"><span>Alasan</span><input name="reason" required minlength="5" maxlength="300" placeholder="mis. salah tagihan, transfer ditolak bank"></label>
+    </div>
+    <footer><button type="button" class="btn" data-close>Kembali</button><button class="btn btn-danger">Batalkan pembayaran</button></footer>
+  </form>
+</dialog>
+<script>
+document.querySelectorAll('[data-open="payvoid-dialog"]').forEach(function (b) {
+  b.addEventListener("click", function () {
+    document.getElementById("payvoid-id").value = b.dataset.payment;
+    document.getElementById("payvoid-label").textContent = b.dataset.label;
+  });
+});
+</script>{% endif %}
 
 <dialog id="pay-dialog" class="pd-dialog" aria-labelledby="pay-title">
   <form method="post">

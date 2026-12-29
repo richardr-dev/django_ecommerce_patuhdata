@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load books %}
 {% block title %}Posisi uang{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Posisi uang</h1><p>Di mana uang perusahaan hari ini, {{ m.today|date:"d M Y" }}: di rekening, di laci kasir, di saldo toko marketplace, yang masih ditahan marketplace, dan yang masih di pelanggan.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Posisi uang</h1><p>Di mana uang perusahaan hari ini, {{ m.today|date:"d M Y" }}.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-cash-forecast' %}">Proyeksi kas</a><a class="btn" href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a></div></div>
 
 <div class="tiles">

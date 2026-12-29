@@ -11,6 +11,7 @@ from django.utils import timezone
 from apps.shops.tenancy import platform_url
 
 from . import mailing, sharing
+from .giro import covered
 from .models import Invoice, ReminderLog, ReminderPolicy
 
 
@@ -43,7 +44,7 @@ def due_today(store, today=None):
     after = offsets(policy)
     out = []
     for invoice in open_invoices(store):
-        if invoice.amount_due <= 0:
+        if invoice.amount_due <= 0 or covered(invoice, today):   # a giro in hand, not due yet: nothing to ask for
             continue
         ahead = (invoice.due_date - today).days
         if policy.days_before and ahead == policy.days_before:

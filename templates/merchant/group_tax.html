@@ -1,8 +1,8 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Papan pajak grup{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Papan pajak grup</h1><p>Kewajiban semua perusahaan Anda yang jatuh tempo bulan ini, untuk transaksi {{ activity|date:"F Y" }}. Klik satu kotak untuk membuka lembar kerjanya.</p></div></div>
-<div class="tabs" aria-label="Bulan"><a href="?month={{ prev }}">← Bulan lalu</a><a class="on" href="?month={{ day|date:'Y-m' }}">{{ day|date:"F Y" }}</a><a href="?month={{ next }}">Bulan depan</a></div>
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Papan pajak grup</h1><p>Kewajiban semua perusahaan yang jatuh tempo bulan ini, untuk transaksi {{ activity|date:"F Y" }}.</p></div></div>
+<div class="tabs" aria-label="Bulan"><a href="?month={{ prev }}">{% icon "back" %} Bulan lalu</a><a class="on" href="?month={{ day|date:'Y-m' }}">{{ day|date:"F Y" }}</a><a href="?month={{ next }}">Bulan depan</a></div>
 <div class="tiles"><div class="tile {% if b.totals.late %}warn{% endif %}"><small>Terlambat</small><strong>{{ b.totals.late }}</strong><span>lewat jatuh tempo</span></div><div class="tile"><small>Segera</small><strong>{{ b.totals.soon }}</strong><span>dalam 7 hari</span></div>
   <div class="tile accent"><small>Selesai</small><strong>{{ b.totals.done }} / {{ b.totals.total }}</strong><span>di {{ b.totals.companies }} perusahaan</span></div><div class="tile {% if b.totals.fix %}warn{% endif %}"><small>Perlu dibetulkan</small><strong>{{ b.totals.fix }}</strong><span>perusahaan, sebelum ke Coretax</span></div></div>
 <section class="panel"><div class="scroll-x"><table class="tbl tight keep-first gr-board"><thead><tr><th>Perusahaan</th>{% for c in b.columns %}<th>{{ c }}</th>{% endfor %}<th>Kewajiban lain</th><th>Sebelum ke Coretax</th></tr></thead><tbody>

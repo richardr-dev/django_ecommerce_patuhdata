@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}PPN & PPh{% endblock %}{% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Pajak</span><h1>PPN & PPh</h1>
-    <p>Invoice terbit otomatis untuk setiap pesanan yang dibayar. Kewajiban pajak bulanan dihitung dari buku besar.</p></div>
+    <p>Kewajiban pajak bulanan, dihitung dari buku besar.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-spt-ppn' %}?month={{ month }}">{% icon "file" %} SPT Masa PPN</a>
     <a class="btn" href="{% url 'merchant-marketplace-tax' %}?month={{ month }}">{% icon "file" %} Paket pajak marketplace</a>
     <a class="btn" href="{% url 'merchant-invoice-register' %}?month={{ month }}" data-no-soft>{% icon "download" %} Rekap invoice CSV</a></div>
@@ -23,7 +23,7 @@
 
 <section class="panel"><header><div><h2>Invoice {{ report.start|date:"F Y" }}</h2><p>100 terbaru. Ekspor CSV untuk seluruh bulan{% if profile.is_pkp %}; nomor Faktur Pajak resmi diterbitkan oleh Coretax DJP{% endif %}.</p></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Pembeli</th><th class="num">PPN</th><th class="num">Total</th></tr></thead><tbody>
-  {% for invoice in invoices %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice' invoice.id %}" target="_blank" rel="noopener"><b>{{ invoice.number }}</b></a></td><td>{{ invoice.issued_on|date:"d M Y" }}</td>
+  {% for invoice in invoices %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice' invoice.id %}" target="_blank" rel="noopener"><b>{{ invoice.number }}</b></a></td><td class="nowrap">{{ invoice.issued_on|date:"d M Y" }}</td>
     <td>{{ invoice.buyer_name }}{% if invoice.buyer_npwp %}<small>NPWP {{ invoice.buyer_npwp }}</small>{% endif %}</td><td class="num">{{ invoice.tax|rp }}</td><td class="num"><b>{{ invoice.total|rp }}</b></td></tr>
   {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">Belum ada invoice pada bulan ini. Invoice terbit beberapa saat setelah pembayaran berhasil.</td></tr>{% endfor %}
   </tbody></table></div></section>

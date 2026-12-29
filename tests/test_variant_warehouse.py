@@ -109,6 +109,68 @@ class VariantWarehouseTests(Base):
         self.assertEqual(dict(locations(old)), {self.gudang.pk: 5})
         self.assertEqual(VariantStock.objects.get(variant=old).on_hand, 5)
 
+    def test_the_stock_page_keeps_the_gudang_and_the_toko_apart(self):
+        """10 in the gudang and 5 in the shop: two columns, their own totals, and a filter for either."""
+        self.client.force_login(self.owner)
+        url = reverse("merchant-stock")
+        self.assertFalse(self.client.get(url).context["split"])      # two gudang: the Lokasi column names them
+        self.toko.is_outlet = True
+        self.toko.save()
+
+        def row(page):
+            return next(r for b in page.context["overview"]["blocks"] for r in b["rows"] if r["sku"] == "KAOS-M")
+
+        page = self.client.get(url, {"q": "kaos"})
+        self.assertEqual((row(page)["gudang"], row(page)["toko"], row(page)["units"]), (10, 5, 15))
+        self.assertContains(page, '<th class="num">Gudang</th><th class="num">Toko</th>')
+        self.assertContains(page, "15 unit: 10 di gudang, 5 di toko")
+        for kind, units in (("gudang", 10), ("toko", 5)):
+            page = self.client.get(url, {"q": "kaos", "gudang": kind})
+            self.assertEqual((row(page)["units"], page.context["overview"]["summary"]["units"]), (units, units))
+            self.assertNotContains(page, '<th class="num">Toko</th>')
+        self.assertEqual(row(self.client.get(url, {"q": "kaos", "gudang": "ngawur"}))["units"], 15)
+
+    def test_goods_empty_in_the_toko_but_in_the_gudang_are_offered_to_refill(self):
+        self.client.force_login(self.owner)
+        url = reverse("merchant-stock")
+        self.toko.is_outlet = True
+        self.toko.save()
+
+        def flagged(**query):
+            overview = self.client.get(url, {"status": "isi", **query}).context["overview"]
+            return [(r["sku"], r["refill"]["source"], r["refill"]["to"]) for b in overview["blocks"] for r in b["rows"]]
+
+        self.assertEqual(flagged(), [])                                 # 5 left in the toko; Kabel was never there
+        stock_out(store=self.store, product=self.kaos, variant=self.m, quantity=5, kind="adjust", reason="x",
+            warehouse=self.toko)
+        expected = [("KAOS-M", self.gudang.pk, self.toko.pk)]
+        self.assertEqual(flagged(), expected)
+        self.assertEqual(flagged(gudang=self.toko.pk), expected)        # the shop's own view
+        self.assertContains(self.client.get(url), "1 SKU habis di toko")
+        self.client.post(url, {"action": "move", "target_type": "variant", "target_id": self.m.pk,
+            "source": self.gudang.pk, "target": self.toko.pk, "quantity": "4"})
+        self.assertEqual((flagged(), self.where()), ([], (10, 6, 4)))
+        stock_out(store=self.store, product=self.kaos, variant=self.m, quantity=10, kind="adjust", reason="x")
+        self.assertEqual(flagged(), [])                                 # nothing in the gudang either: buy, not move
+
+    def test_posisi_stok_and_semua_produk_tell_them_apart_too(self):
+        self.client.force_login(self.owner)
+        products, position = reverse("merchant-entity-list", args=["products"]), reverse("merchant-stock-position")
+        self.assertNotContains(self.client.get(products, {"q": "kaos"}), "pl-sides")
+        self.toko.is_outlet = True
+        self.toko.save()
+        page = self.client.get(products, {"q": "kaos"})
+        row = page.context["products"][0]
+        self.assertEqual((row["at"], row["groups"][0]["sizes"][0]["at"]), ({"gudang": 10, "toko": 5},) * 2)
+        self.assertContains(page, "Fisik: gudang 10 · toko 5", count=2)        # the product and its one size
+
+        report = self.client.get(position, {"q": "kaos"}).context["report"]
+        self.assertEqual((report["units"], report["gudang"], report["toko"]), (15, 10, 5))
+        for kind, units in (("gudang", 10), ("toko", 5)):
+            page = self.client.get(position, {"q": "kaos", "gudang": kind})
+            self.assertEqual([(r["side"].lower(), r["units"]) for r in page.context["report"]["rows"]], [(kind, units)])
+        self.assertEqual(self.client.get(position, {"gudang": "toko", "format": "xlsx"}).status_code, 200)
+
     def test_penyesuaian_and_kelola_stok_per_location(self):
         stock_adjustments.post_adjustment(self.store, warehouse=self.toko, adjusted_on=self.today, reason="damaged",
             lines=[{"product": self.kaos, "variant": self.m, "quantity": -2}])
@@ -117,7 +179,7 @@ class VariantWarehouseTests(Base):
         page = self.client.get(reverse("merchant-stock"))
         self.assertContains(page, "KAOS-M")   # one row per SKU, its units per location (Stok gudang, 2026-12-08)
         self.assertContains(page, "<span>Toko Depan <b>3</b></span>", html=False)
-        self.assertContains(page, "Pindah gudang")
+        self.assertContains(page, "Pindah lokasi")
         self.client.post(reverse("merchant-stock"), {"target_type": "variant", "target_id": self.m.pk,
             "warehouse": self.toko.pk, "stock": "1", "safety_stock": "0", "reason_code": "lost"})
         self.assertEqual(self.where(), (11, 10, 1))

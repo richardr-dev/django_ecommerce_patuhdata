@@ -1,9 +1,138 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}Impor pelanggan{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pelanggan</span><h1>Impor pelanggan</h1><p>Pindahkan data pelanggan dengan template Excel {{ platform_name }}. Pelanggan yang sudah ada diperbarui, tidak dobel.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-customers' %}">← Kembali ke pelanggan</a></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Pelanggan</span><h1>Impor pelanggan</h1><p>Pindahkan data pelanggan dari Excel. Yang sudah ada diperbarui, tidak dobel.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-customers' %}">{% icon "back" %} Kembali ke pelanggan</a></div></div>
+{% if import_rows %}
+<section class="panel" id="ci" data-check="{% url 'merchant-customer-import' %}" data-file="{{ file_name }}" data-idem="{{ idem_key }}" data-token="{{ csrf_token }}">
+  <header><div><h2>Periksa sebelum disimpan</h2><p>File {{ file_name }}. Belum ada yang disimpan. Tekan sebuah baris untuk melihat semua datanya, memperbaiki, atau membuangnya.</p></div>
+    <div class="dp-actions"><a class="btn" href="{% url 'merchant-customer-import' %}">Ganti file</a><button type="button" class="btn-primary" data-ci-save>Simpan pelanggan</button></div></header>
+  <div class="dp-card-body" style="display:grid;gap:12px">
+    <p class="notice warn" role="alert" data-ci-error hidden></p>
+    <div class="ci-count" role="group" aria-label="Tampilkan">
+      <button type="button" class="btn" data-ci-show="" aria-pressed="true"></button><button type="button" class="btn" data-ci-show="baru" aria-pressed="false"></button>
+      <button type="button" class="btn" data-ci-show="ubah" aria-pressed="false"></button><button type="button" class="btn" data-ci-show="sama" aria-pressed="false"></button>
+      <button type="button" class="btn" data-ci-show="salah" aria-pressed="false"></button>
+      <label class="field" style="flex:1 1 220px"><input type="search" data-ci-search placeholder="Cari di file ini…" aria-label="Cari di file ini"></label></div></div>
+  <div class="scroll-x"><table class="tbl tbl-full" data-no-rows><thead><tr data-ci-head></tr></thead><tbody data-ci-body></tbody></table></div>
+  <footer style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="muted" data-ci-range></span><span style="display:flex;gap:8px"><button type="button" class="btn" data-ci-prev>Sebelumnya</button><button type="button" class="btn" data-ci-next>Berikutnya</button></span></footer>
+</section>
+<dialog id="ci-edit" class="pd-dialog" aria-labelledby="ci-title" style="max-width:640px;width:calc(100vw - 32px)"><form method="dialog" novalidate>
+  <header><h2 id="ci-title"></h2><button type="button" data-ci-close aria-label="Tutup">&times;</button></header>
+  <div><div data-ci-info></div><div data-ci-fields style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;align-items:start"></div></div>
+  <footer><button type="button" class="btn" data-ci-drop style="margin-right:auto">Buang baris ini</button><button type="button" class="btn" data-ci-close>Batal</button><button type="submit" class="btn-primary">Simpan baris</button></footer></form></dialog>
+{{ import_rows|json_script:"ci-data" }}
+<script>
+(function () {
+  var root = document.getElementById("ci"), dialog = document.getElementById("ci-edit"), data = JSON.parse(document.getElementById("ci-data").textContent);
+  var rows = data.rows, results = data.results, columns = data.columns, show = "", word = "", at = 0, SIZE = 50, open = -1, busy = false;
+  var NAMES = {baru: "Baru", ubah: "Diperbarui", sama: "Tidak berubah", salah: "Perlu diperbaiki"};
+  function $(name) { return root.querySelector("[data-ci-" + name + "]") || dialog.querySelector("[data-ci-" + name + "]"); }
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+  function label(key) { return (columns.find(function (c) { return c.key === key; }) || {label: key}).label; }
+  function error(text) { $("error").textContent = text || ""; $("error").hidden = !text; }
+  function explain(r) {
+    if (r.status === "salah") return [r.problem];
+    return (r.twin ? ["Pelanggan yang sama dengan baris " + r.twin + "."] : []).concat(r.notes || []);
+  }
+  function shown() {
+    var list = [];
+    rows.forEach(function (row, i) {
+      if (show && results[i].status !== show) return;
+      if (word && columns.map(function (c) { return row[c.key]; }).join(" ").toLowerCase().indexOf(word) < 0) return;
+      list.push(i);
+    });
+    return list;
+  }
+  ["Nama", "Baris", "Hasil"].concat(columns.filter(function (c) { return c.key !== "nama"; }).map(function (c) { return c.label; }), ["Keterangan"])
+    .forEach(function (text) { $("head").appendChild(el("th", text)); });
+  function draw() {
+    var count = {baru: 0, ubah: 0, sama: 0, salah: 0}, list = shown(), body = $("body");
+    results.forEach(function (r) { count[r.status] += 1; });
+    root.querySelectorAll("[data-ci-show]").forEach(function (b) {
+      var code = b.dataset.ciShow; b.textContent = (code ? NAMES[code] : "Semua") + " " + (code ? count[code] : rows.length);
+      b.setAttribute("aria-pressed", String(code === show)); b.hidden = !!code && !count[code] && code !== show;
+    });
+    if (at >= list.length) at = Math.max(0, Math.floor((list.length - 1) / SIZE) * SIZE);
+    body.textContent = "";
+    list.slice(at, at + SIZE).forEach(function (i) {
+      var row = rows[i], r = results[i], tr = document.createElement("tr"), name = el("td"), b = el("button", row.nama || "(tanpa nama)", "bo-link");
+      b.type = "button"; b.style.textAlign = "left"; b.dataset.row = i; b.setAttribute("aria-label", "Lihat atau ubah baris " + row.baris + ": " + (row.nama || "tanpa nama"));
+      tr.dataset.line = i; tr.style.cursor = "pointer"; name.appendChild(b); tr.appendChild(name); tr.appendChild(el("td", String(row.baris)));
+      var status = el("td", "", "nowrap"); status.appendChild(el("span", NAMES[r.status], "pill " + (r.status === "salah" ? "pill-overdue" : r.status === "sama" ? "pill-draft" : "pill-info"))); tr.appendChild(status);
+      columns.forEach(function (c) {
+        if (c.key === "nama") { if (r.before && r.before.nama) name.appendChild(el("small", "sebelumnya " + r.before.nama)); return; }
+        var td = el("td", row[c.key] || (c.key === "nomor_pelanggan" && r.code ? r.code : "—"), c.key === "alamat" || c.key === "perusahaan" || c.key === "tag" ? "addr" : "nowrap");
+        if (c.key === "nomor_pelanggan" && !row[c.key] && r.status === "baru") td.appendChild(el("small", "dibuat otomatis"));
+        if (r.before && c.key in r.before) td.appendChild(el("small", "sebelumnya " + (r.before[c.key] || "kosong")));
+        tr.appendChild(td);
+      });
+      var why = el("td", explain(r).join(" ") || "—", "addr");
+      if (r.customer) { var a = el("a", " Buka kartunya", "bo-link"); a.href = "/books/customers/" + r.customer + "/"; a.target = "_blank"; a.rel = "noopener"; if (why.textContent === "—") why.textContent = ""; why.appendChild(a); }
+      tr.appendChild(why); body.appendChild(tr);
+    });
+    if (!list.length) { var tr = el("tr"), td = el("td", rows.length ? "Tidak ada baris yang cocok." : "Semua baris dibuang. Unggah file lain.", "dp-empty"); td.colSpan = columns.length + 3; tr.appendChild(td); body.appendChild(tr); }
+    $("range").textContent = list.length ? (at + 1) + " sampai " + Math.min(at + SIZE, list.length) + " dari " + list.length + " baris" : "";
+    $("prev").disabled = at === 0; $("next").disabled = at + SIZE >= list.length;
+    $("save").disabled = busy || !rows.length || count.salah > 0;
+    $("save").textContent = count.salah ? count.salah + " baris perlu diperbaiki" : "Simpan " + rows.length + " pelanggan";
+  }
+  function send(action, list) {
+    var form = new FormData(); busy = true; $("save").disabled = true;
+    form.append("action", action); form.append("idem", root.dataset.idem); form.append("file_name", root.dataset.file);
+    form.append("csrfmiddlewaretoken", root.dataset.token);
+    form.append("rows", new Blob([JSON.stringify(list)], {type: "application/json"}), "rows.json");
+    return fetch(root.dataset.check, {method: "POST", body: form, credentials: "same-origin"}).then(function (r) { return r.json(); })
+      .then(function (d) { busy = false; if (d.results) results = d.results; return d; }, function () { busy = false; return {error: "Belum terkirim. Periksa koneksi, lalu coba lagi."}; });
+  }
+  function change(list) {   /* the server says again what every row would do: one corrected row can change another */
+    if (!list.length) { rows = []; results = []; dialog.close(); draw(); return; }
+    send("check", list).then(function (d) {
+      if (d.results) { rows = list; dialog.close(); error(""); } else { dialog.close(); error(d.error || "Belum terkirim. Coba lagi."); }
+      draw();
+    });
+  }
+  function edit(i) {
+    var row = rows[i], r = results[i], info = $("info"), fields = $("fields"); open = i; info.textContent = ""; fields.textContent = "";
+    dialog.querySelector("h2").textContent = "Baris " + row.baris + " · " + NAMES[r.status];
+    explain(r).forEach(function (text) { info.appendChild(el("p", text, r.status === "salah" ? "notice warn" : "dp-help")); });
+    info.appendChild(el("p", "Sumber: " + root.dataset.file + ", baris " + row.baris, "dp-help"));
+    columns.forEach(function (c) {
+      var box = el("label", "", "field"), input = document.createElement(c.key === "alamat" ? "textarea" : "input");
+      box.appendChild(el("span", c.label + (c.required ? " (wajib)" : ""))); input.name = c.key; input.value = row[c.key]; if (c.key === "alamat") input.rows = 2;
+      box.appendChild(input);
+      if (r.before && c.key in r.before) box.appendChild(el("small", "Sekarang: " + (r.before[c.key] || "kosong")));
+      fields.appendChild(box);
+    });
+    dialog.showModal();
+  }
+  root.addEventListener("click", function (e) {
+    var line = e.target.closest("tr[data-line]"), b = e.target.closest("button");
+    if (line && !e.target.closest("a")) { edit(Number(line.dataset.line)); return; }   /* anywhere on a row opens it */
+    if (!b) return;
+    if ("ciShow" in b.dataset) { show = b.dataset.ciShow; at = 0; draw(); }
+    else if ("ciPrev" in b.dataset) { at -= SIZE; draw(); }
+    else if ("ciNext" in b.dataset) { at += SIZE; draw(); }
+    else if ("ciSave" in b.dataset) { error(""); b.textContent = "Menyimpan…";
+      send("save", rows).then(function (d) { if (d.url) window.location.assign(d.url); else { draw(); error(d.error || "Belum tersimpan. Coba lagi."); } }); }
+  });
+  $("search").addEventListener("input", function (e) { word = e.target.value.trim().toLowerCase(); at = 0; draw(); });
+  dialog.addEventListener("click", function (e) {
+    if (e.target.closest("[data-ci-close]")) dialog.close();
+    if (e.target.closest("[data-ci-drop]") && !busy) change(rows.filter(function (_r, i) { return i !== open; }));
+  });
+  dialog.querySelector("form").addEventListener("submit", function (e) {
+    e.preventDefault(); if (busy) return; var next = Object.assign({}, rows[open]);
+    columns.forEach(function (c) { next[c.key] = e.target.elements[c.key].value.trim(); });
+    change(rows.map(function (r, i) { return i === open ? next : r; }));
+  });
+  if (results.some(function (r) { return r.status === "salah"; })) show = "salah";
+  draw();
+})();
+</script>
+{% else %}
 <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Unduh template</h2><p>Isi sheet Pelanggan di template Excel {{ platform_name }} (sheet Contoh menunjukkan cara mengisinya), lalu unggah. File CSV dengan judul kolom yang sama juga bisa.</p></div></div><a class="btn" href="{% url 'merchant-customer-import-template' %}" data-no-soft>{% icon "download" %} Template Excel</a></header></section>
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}<header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">2</span><h2>Unggah file</h2></div></header>
-  <div class="dp-card-body"><label class="field"><span>File CSV atau Excel (.xlsx)</span><input type="file" name="file" accept=".csv,.xlsx" required><small>Maksimal 10 MB atau 10.000 baris. Bila ada satu baris yang salah, tidak ada yang disimpan dan Anda diberi tahu barisnya.</small></label></div>
-  <footer><button class="btn-primary">{% icon "upload" %} Impor pelanggan</button></footer></form>
+  <div class="dp-card-body"><label class="field"><span>File CSV atau Excel (.xlsx)</span><input type="file" name="file" accept=".csv,.xlsx" required><small>Maksimal 10 MB atau 10.000 baris. Belum ada yang disimpan: setelah ini semua baris ditampilkan, bisa dilihat dan diperbaiki satu per satu.</small></label></div>
+  <footer><button class="btn-primary">{% icon "upload" %} Periksa file</button></footer></form>
 <section class="panel"><header><h2>Kolom template</h2><p>Setiap pelanggan juga mendapat ID unik dari sistem secara otomatis.</p></header><div class="scroll-x"><table class="tbl"><tbody>
 {% for name, help in columns %}<tr><td><b>{{ name }}</b></td><td>{{ help }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
 {% endblock %}

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Jurnal</h1>
-    <p>Semua pencatatan di buku besar, otomatis dari penjualan, tagihan, kas & bank, maupun manual. Klik jurnal untuk melihat dokumen sumbernya.</p></div>
+    <p>Semua pencatatan di buku besar. Klik jurnal untuk melihat dokumen sumbernya.</p></div>
   <div class="dp-actions">
     <a class="btn" href="?{% if filter_query %}{{ filter_query }}&{% endif %}format=csv">{% icon "download" %} Ekspor CSV</a>
     <a class="btn-primary" href="{% url 'merchant-journal-new' %}">{% icon "plus" %} Jurnal umum</a>
@@ -28,7 +28,7 @@
     <thead><tr><th>Tanggal</th><th>No.</th><th>Keterangan</th><th>Sumber</th><th class="num">Jumlah</th></tr></thead>
     <tbody>{% for entry in page %}
       <tr class="{% if entry.superseded %}void{% endif %}">
-        <td>{{ entry.date|date:"d M Y" }}</td>
+        <td class="nowrap">{{ entry.date|date:"d M Y" }}</td>
         <td><a class="rowlink" href="{% url 'merchant-journal-detail' entry.id %}">JU-{{ entry.id }}</a></td>
         <td>{{ entry.memo|truncatechars:90 }}{% if entry.reverses_id %} <span class="pill pill-void">pembalikan</span>{% endif %}</td>
         <td><span class="muted">{{ entry.source_label }}</span></td>

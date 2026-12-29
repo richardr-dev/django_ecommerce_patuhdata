@@ -1,3 +1,7 @@
+import time
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import Client, RequestFactory, TestCase, override_settings
 
@@ -7,6 +11,11 @@ from config.ratelimit import client_ip
 
 class RateLimitTests(TestCase):
     def setUp(self):
+        # The windows are fixed blocks of the clock: a test running over a quarter hour would start a fresh count.
+        now = time.time()
+        clock = patch("config.ratelimit.time", SimpleNamespace(time=lambda: now))
+        clock.start()
+        self.addCleanup(clock.stop)
         owner = User.objects.create_user("limit-owner")
         Store.objects.create(owner=owner, name="Limit", slug="limit")
 

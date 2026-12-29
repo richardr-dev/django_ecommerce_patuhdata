@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Pemakaian bahan{% endblock %}
 {% block content %}
-<div class="pg-head"><div><h1>Pemakaian bahan</h1><p>Bahan yang seharusnya terpakai menurut resep, dibandingkan dengan yang dibuang dan selisih saat stok opname.</p></div></div>
+<div class="pg-head"><div><h1>Pemakaian bahan</h1><p>Bahan yang seharusnya terpakai menurut resep, dibanding yang dibuang dan selisih opname.</p></div></div>
 {% include "merchant/_recipe_tabs.html" %}
 <form method="get" class="panel dp-card-body grid grid-cols-1 items-end gap-3 md:grid-cols-4">
   <label class="field"><span>Dari</span><input type="date" name="dari" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input type="date" name="sampai" value="{{ end|date:'Y-m-d' }}"></label>

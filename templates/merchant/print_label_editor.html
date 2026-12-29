@@ -2,7 +2,7 @@
 {% block title %}Desain label produk{% endblock %}
 {% block content %}
 <div class="pg-head"><div><nav class="dp-crumb"><a href="{% url 'merchant-print-layouts' %}">Label &amp; struk</a> › Label produk</nav><h1>{% if layout.pk %}{{ layout.name }}{% else %}Desain label baru{% endif %}</h1>
-  <p>Geser bagian label ke tempatnya, tarik sudut kanan bawah untuk mengubah ukurannya. Contohnya memakai barang Anda sendiri.</p></div></div>
+  <p>Geser bagian label ke tempatnya; tarik sudut kanan bawah untuk mengubah ukurannya.</p></div></div>
 <form method="post" id="le-form" data-unsaved>{% csrf_token %}<input type="hidden" name="options" id="le-options">
 <div class="pe-grid le">
   <div>

@@ -1,4 +1,4 @@
-{% load books %}{% if a.first_sale %}<div class="panel"><div class="empty">Belum ada penjualan. <a href="{% url 'merchant-invoice-new' %}">Buat invoice</a> atau <a href="{% url 'merchant-import' %}">impor pesanan marketplace</a>, lalu ukuran dan wilayah terlaris muncul di sini.</div></div>
+{% load icons %}{% load books %}{% if a.first_sale %}<div class="panel"><div class="empty">Belum ada penjualan. <a href="{% url 'merchant-invoice-new' %}">Buat invoice</a> atau <a href="{% url 'merchant-import' %}">impor pesanan marketplace</a>, lalu ukuran dan wilayah terlaris muncul di sini.</div></div>
 {% else %}
 {% if a.size or a.province or a.city or a.product_name %}<div class="dash-active">Disaring:
   {% if a.size %}<button type="button" class="dash-pill" data-set="ukuran" data-value="{{ a.size }}">Ukuran {{ a.size }} ×</button>{% endif %}
@@ -32,7 +32,7 @@
     {% else %}<div class="empty">Produk yang terjual belum punya ukuran. Isi kolom Ukuran di halaman produk.</div>{% endif %}
   </section>
   <section class="panel">
-    <header><div><h2>Wilayah</h2><p>{% if a.province %}Kota di {{ a.province }}{% else %}Provinsi pembeli. Klik untuk melihat kotanya.{% endif %}</p></div>{% if a.province %}<button type="button" class="btn" data-set="provinsi,kota" data-value="{{ a.province }}|{{ a.city }}">← Semua provinsi</button>{% endif %}</header>
+    <header><div><h2>Wilayah</h2><p>{% if a.province %}Kota di {{ a.province }}{% else %}Provinsi pembeli. Klik untuk melihat kotanya.{% endif %}</p></div>{% if a.province %}<button type="button" class="btn" data-set="provinsi,kota" data-value="{{ a.province }}|{{ a.city }}">{% icon "back" %} Semua provinsi</button>{% endif %}</header>
     {% if a.province and a.picks.city.count %}{% include "merchant/_owner_board_list.html" with rows=a.picks.city.all set="kota" tail="" picked=a.city %}
     {% elif a.picks.province.count %}{% include "merchant/_owner_board_list.html" with rows=a.picks.province.all set="provinsi,kota" tail="|" picked=a.province %}
     {% else %}<div class="empty">Alamat pembeli belum ada di penjualan ini.</div>{% endif %}

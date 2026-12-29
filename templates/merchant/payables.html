@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Pembelian</span><h1>Umur Utang</h1>
-    <p>Berapa yang harus dibayar ke setiap supplier dan sudah berapa lama, dihitung dari tanggal jatuh tempo tagihan.</p></div>
+    <p>Yang harus dibayar ke setiap supplier dan sudah berapa lama.</p></div>
   <div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-bill-new' %}">{% icon "plus" %} Buat tagihan</a></div>
 </div>
 <form class="toolbar" method="get">
@@ -26,10 +26,10 @@
     <td class="num"><strong>{{ bill.amount_due|rp }}</strong></td></tr>{% endfor %}</tbody></table></section>
 {% endif %}
 {% if supplier %}
-<section class="panel"><header><div><h2>Tagihan {{ supplier.name }}</h2></div><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">← Semua supplier</a></header>
+<section class="panel"><header><div><h2>Tagihan {{ supplier.name }}</h2></div><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">{% icon "back" %} Semua supplier</a></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
   <tbody>{% for l in lines %}<tr><td><a class="rowlink" href="{% url 'merchant-bill-detail' l.bill.id %}">{{ l.bill.number|default:"Tanpa nomor" }}</a></td>
-    <td>{{ l.bill.bill_date|date:"d M Y" }}</td><td>{{ l.bill.due_date|date:"d M Y"|default:"–" }}</td><td class="num">{{ l.bill.total|rp }}</td><td class="num">{{ l.paid|rp }}</td><td class="num"><strong>{{ l.due|rp }}</strong></td>
+    <td class="nowrap">{{ l.bill.bill_date|date:"d M Y" }}</td><td>{{ l.bill.due_date|date:"d M Y"|default:"–" }}</td><td class="num">{{ l.bill.total|rp }}</td><td class="num">{{ l.paid|rp }}</td><td class="num"><strong>{{ l.due|rp }}</strong></td>
     <td class="num {% if l.late_days %}neg{% endif %}">{% if l.late_days %}{{ l.late_days }} hari{% else %}–{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7"><div class="empty-box">Tidak ada tagihan terbuka.</div></td></tr>{% endfor %}</tbody></table></div></section>
 {% endif %}

@@ -141,3 +141,13 @@ Walked in the browser on the demo company: ask stock, approve, send, receive, se
 - An empty cart is hidden on a phone (`.pos-cart.is-empty`).
 - Closing a shift shows the difference while the count is typed and again in the confirmation: closing cannot be undone.
 - Not tried yet: a real scanner, label printer, receipt printer and tablet.
+
+## Dus and a cart on hold (2026-12-29)
+
+- **Dus**: `catalog()` sends `units` (`[name, pcs, barcode]`, from Satuan barang). Scanning the carton's barcode or pressing
+  "+1 dus (12)" on a cart line adds its pcs; the line says "2 dus + 1 pcs". The server only ever receives pcs, so stock, harga
+  grosir, refunds, exchanges and offline receipts need nothing special. A product with sizes has no larger units
+  (`catalog/units.py`). A product's own code wins over a carton with the same code. Tests `tests/test_pos_units.py`.
+- **Tahan**: the cart waits in the browser (`localStorage`, key `pd-pos-hold:<register>`): it survives a reload and a lost
+  connection but stays on that device. Nothing is booked or reserved; price and stock are read again on "Lanjutkan", which
+  holds the cart that is open at that moment. "Tutup shift" first asks to continue or delete what is on hold.

@@ -364,7 +364,7 @@ class KioskTests(PosBase):
         page = self.client.get(f"/books/pos/shift/{shift.pk}/")
         self.assertEqual(page.status_code, 200)
         self.assertNotContains(page, "pd-nav")                                # chrome-free wherever it is opened
-        self.assertContains(page, "← Kasir")
+        self.assertContains(page, "</svg> Kasir</a>")
 
     def test_opening_a_shift_from_the_kiosk_lands_on_the_selling_screen_and_back_returns_to_the_kiosk(self):
         self.client.force_login(self.kasir)

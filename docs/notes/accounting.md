@@ -72,7 +72,7 @@ Detailed notes: bank reconciliation, closing, accruals, rounding, payroll, forei
   the income report/API are booked on the release date, with an estimated month-end accrual for the sale month since
   2026-12-10 (`accrue_marketplace_fees`, see Laba per pesanan), and goods on a surat jalan are revenue only when invoiced (their cost waits in 1410, so the margin matches).
 - **Laporan keuangan lengkap** (2026-12-04, user asked for "the full report like the IPO company"; `accounting/full_statements.py`,
-  page Laporan Keuangan › Laporan keuangan lengkap `/books/accounting/laporan-keuangan-lengkap/` (`?year=`, `?kerangka=sakep|sak`,
+  page Laporan keuangan › Laporan keuangan lengkap `/books/accounting/laporan-keuangan-lengkap/` (`?year=`, `?kerangka=sakep|sak`,
   `?format=pdf`), `views_books.merchant_full_statements`, `templates/merchant/full_statements.html`, button on Tutup buku;
   audit `report.full_statements_exported`; tests `tests/test_full_statements.py`). Listed-company layout (PSAK 201 captions):
   cover, surat pernyataan direksi (blank), laporan posisi keuangan current / non-current (loan split into the principal due
@@ -215,7 +215,7 @@ Detailed notes: bank reconciliation, closing, accruals, rounding, payroll, forei
   serif sheet (COMPANY NAME, TITLE, period, "(Dinyatakan dalam Rupiah, kecuali dinyatakan lain)" via
   `{% currency_name %}`, period columns, indented accounts, rule above subtotals, double rule under the grand total,
   "Belum diaudit" footer). Statement figures use `|amt` (no currency symbol, negatives in parentheses, zero "-").
-  **Every page of the Laporan Keuangan menu** (Laba rugi, Neraca, Arus kas, Neraca saldo, Buku besar, Laporan kuartal,
+  **Every page of the Laporan keuangan menu** (Laba rugi, Neraca, Arus kas, Neraca saldo, Buku besar, Laporan kuartal,
   Laporan keuangan lengkap, Rekap invoice per channel, Ekspor data penjualan, Penjualan semua channel, Penjualan
   bulanan; user decision 2026-12-05 "all report in that format so it can be used for ipo company") is wrapped in
   `<div class="ipo">`: CSS block "Financial statements, old-school" at the end of `merchant-shell.css` makes panels,
@@ -252,3 +252,13 @@ Detailed notes: bank reconciliation, closing, accruals, rounding, payroll, forei
   Posting goes through `approvals.required(store, "payroll", gross, …)`. Void reverses while unpaid and the PPh 21 is not
   deposited. `controls.payroll_tie` ties 2160 + 2170 to the runs; Beranda asks to pay a posted run and to draft last
   month's. Slip gaji: `merchant-payroll-slip` (branded print page).
+- **Giro & cek mundur** (2026-12-29; `tax/giro.py`, `tax/giro_views.py`, models `Giro`, `GiroLine`, Kas & bank › Giro & cek at
+  `/books/giro/`; tests `tests/test_giro.py` with the worked example). A giro is a promise, so **nothing is posted while it
+  waits**: the invoice or bill stays open, credit limits and aging still count it, and there is no Piutang giro account.
+  "Sudah cair" books the ordinary documents: `receive_payment` (what an invoice no longer needs becomes customer credit) or
+  `pay_bills`. "Ditolak bank" therefore reverses nothing. Voiding the receipt puts the giro back to waiting (`reopen_for`).
+  A giro may only promise what no other waiting giro has promised; an outgoing one equals its lines. Handing one to a supplier
+  follows the rules of paying a bill (approval threshold, maker may not pay), at the moment it is written, not when it clears.
+  Proyeksi kas moves the covered part to the giro's date, automatic reminders stay quiet while a giro that is not late covers
+  the invoice, and Beranda lists the ones that are due. Foreign-currency invoices and bills are left out. Incoming needs
+  `sales.edit`, outgoing `books.edit`. A cleared outgoing giro cannot be undone, like any bill payment.

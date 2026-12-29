@@ -3,6 +3,7 @@ template as our own"): every import downloads one Excel workbook laid out the sa
 Contoh, Petunjuk under the system's name), and the Contoh rows, put in the first sheet, go through each reader as
 the template promises. No screen of the imports names another product."""
 import io
+import json
 
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -75,7 +76,11 @@ class ImportTemplateTests(Base):
     def test_the_contoh_rows_read_as_each_template_promises(self):
         rows = supplier_import.parse(_rows(as_upload(self.download("suppliers"))))
         self.assertEqual(supplier_import.import_suppliers(self.store, rows), (2, 0))
-        self.client.post(reverse("merchant-customer-import"), {"file": as_upload(self.download("customers"))})
+        page = self.client.post(reverse("merchant-customer-import"), {"file": as_upload(self.download("customers"))})
+        shown = page.context["import_rows"]                                # checked on screen first, then saved
+        self.assertEqual([r["status"] for r in shown["results"]], ["baru", "baru"])
+        self.client.post(reverse("merchant-customer-import"), {"action": "save", "file_name": "contoh.xlsx",
+            "rows": SimpleUploadedFile("rows.json", json.dumps(shown["rows"]).encode())})
         self.assertTrue(Customer.objects.filter(store=self.store, customer_code="C-0002", credit_limit=5_000_000)
             .exists())
         text, _notes = bill_import.rows_from_file(as_upload(self.download("bills")))

@@ -72,7 +72,7 @@ class CatalogScaleTests(TestCase):
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get("/books/setup/products/")
         self.assertEqual(len(response.context["products"]), 50)
-        self.assertLess(len(queries), 35)   # the page shell's lookups plus a fixed few for the rows
+        self.assertLess(len(queries), 36)   # the page shell, a fixed few for the rows, one for the gudang and toko
         self.assertContains(response, "120 produk")
         self.assertContains(response, "<th class=\"num\">Stok</th>")
         response = self.client.get("/books/setup/products/?q=SKU-0011")

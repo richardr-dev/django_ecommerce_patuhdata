@@ -35,7 +35,7 @@
     n = Math.max(0, n); row.querySelector("input").value = n; row.querySelector("[data-got]").textContent = n;
     var want = parseInt(row.dataset.expected, 10), state = row.querySelector("[data-state]");
     state.textContent = n === want ? "Cocok" : n > want ? "Lebih " + (n - want) : n ? "Kurang " + (want - n) : "Belum";
-    state.className = "pill " + (n === want ? "pill-paid" : n > want ? "pill-overdue" : "pill-pending");
+    state.className = "pill " + (n === want ? "pill-ok" : n > want ? "pill-overdue" : "pill-pending");
   }
   function refresh() {
     var ok = rows.every(function (r) { return got(r) === parseInt(r.dataset.expected, 10); }) && !wrong.length;

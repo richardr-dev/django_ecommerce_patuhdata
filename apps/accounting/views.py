@@ -37,7 +37,7 @@ from .models import (
     Payout,
     Supplier,
 )
-from .payables import PayableError, create_bill, pay_bill, receive_bill, void_bill
+from .payables import PayableError, create_bill, pay_bill, receive_bill, void_bill, void_payment
 from .payouts import (
     PAYOUT_COLUMNS,
     PayoutImportError,
@@ -605,6 +605,15 @@ def merchant_bill_detail(request, bill_id):
                     messages.error(request, f"Gagal: {exc}")
         elif action in ("apply_advance", "unapply_advance"):
             _bill_advance_action(request, store, bill, action)
+        elif action == "void_payment":
+            payment = bill.payments.filter(pk=request.POST.get("payment") or 0).first()
+            try:
+                if payment is None:
+                    raise PayableError("pembayaran tidak ditemukan.")
+                void_payment(payment, reason=request.POST.get("reason", ""), actor=request.user)
+                messages.success(request, "Pembayaran dibatalkan: jurnalnya dibalik dan tagihan terbuka lagi.")
+            except PayableError as exc:
+                messages.error(request, f"Gagal: {exc}")
         elif action == "receive":
             try:
                 received = receive_bill(bill, actor=request.user, lots=_posted_lots(request.POST, bill))
@@ -648,7 +657,7 @@ def merchant_bill_detail(request, bill_id):
     for item in lot_lines:
         item.pending = int(item.quantity) - item.received_quantity
     return render(request, "merchant/bill_detail.html", _merchant_context(request, store,
-        bill=bill, items=items, payments=payments, journal=journal, ledger_tie=ledger_tie, audit=audit_trail(store, bill),
+        bill=bill, items=items, payments=payments, giro_lines=bill.giro_lines.filter(giro__status="open").select_related("giro"), journal=journal, ledger_tie=ledger_tie, audit=audit_trail(store, bill),
         attachments=attachment_list(store, "bill", bill.pk), attach_kind="bill", attach_id=bill.pk,
         amount_paid=amount_paid, amount_due=amount_due, today=today,
         paid_pct=min(100, int(amount_paid * 100 / bill.total)) if bill.total else 0,

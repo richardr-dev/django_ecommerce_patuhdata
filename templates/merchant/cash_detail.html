@@ -7,13 +7,13 @@
 <div class="dp-head">
   <div>
     <h1 class="dp-title">{{ txn.get_kind_display }} {{ txn.total|rp }}
-      {% if txn.voided %}<span class="pill pill-void">Dibatalkan</span>{% elif matched %}<span class="pill pill-paid">Cocok dengan bank</span>{% else %}<span class="pill pill-issued">Tercatat</span>{% endif %}</h1>
+      {% if txn.voided %}<span class="pill pill-void">Dibatalkan</span>{% elif matched %}<span class="pill pill-ok">Cocok dengan bank</span>{% else %}<span class="pill pill-ok">Tercatat</span>{% endif %}</h1>
     <p class="dp-sub">{{ txn.date|date:"d M Y" }} · {% if txn.kind == 'transfer' %}<b>{{ txn.bank_account.name }}</b> → <b>{{ txn.to_bank_account.name }}</b>{% else %}{% if txn.kind == 'receive' %}Masuk ke{% else %}Dari{% endif %} <b>{{ txn.bank_account.name }}</b>{% if txn.contact %} · {% if txn.kind == 'receive' %}dari{% else %}ke{% endif %} <b>{{ txn.contact }}</b>{% endif %}{% endif %}</p>
   </div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind={{ txn.kind }}&bank={{ txn.bank_account.id }}">{% icon "plus" %} Transaksi baru</a>
     <details class="dp-more">
-      <summary class="btn" aria-label="Tindakan lain">Lainnya ▾</summary>
+      <summary class="btn" aria-label="Tindakan lain">Lainnya {% icon "caret" %}</summary>
       <div class="menu-panel">
         <button type="button" onclick="window.print()">{% icon "printer" %}<span>Cetak bukti</span></button>
         <a href="{% url 'merchant-account-ledger' txn.bank_account.account.code %}">{% icon "book" %}<span>Buku besar rekening</span></a>
@@ -73,7 +73,7 @@
       <header><h2>Rekonsiliasi bank</h2></header>
       <div class="dp-card-body">
         {% if matched %}
-        <p style="margin:0;font-size:13px;color:#095f9e;font-weight:600">✓ Cocok dengan mutasi bank</p>
+        <p style="margin:0;font-size:13px;color:#095f9e;font-weight:600">{% icon "check" %} Cocok dengan mutasi bank</p>
         <p class="dp-help">{{ matched.date|date:"d M Y" }} · {{ matched.description|truncatechars:60 }}</p>
         {% elif txn.voided %}
         <p class="dp-help" style="margin:0">Transaksi dibatalkan.</p>

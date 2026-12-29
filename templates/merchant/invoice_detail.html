@@ -22,7 +22,7 @@
     {% endif %}
     {% if invoice.status != 'void' and invoice.status != 'draft' %}
     <details class="dp-more">
-      <summary class="btn" aria-label="Kirim ke pembeli">{% icon "arrow-out" %} Kirim ▾</summary>
+      <summary class="btn" aria-label="Kirim ke pembeli">{% icon "arrow-out" %} Kirim {% icon "caret" %}</summary>
       <div class="menu-panel" style="min-width:300px">
         <button type="button" data-open="mail-dialog">{% icon "file" %}<span>{% if reminder %}Kirim pengingat lewat email{% else %}Kirim lewat email{% endif %}</span></button>
         <a href="{{ wa_link }}" target="_blank" rel="noopener" data-no-soft data-mark-sent="{% url 'merchant-invoice-sent' invoice.id %}">{% icon "megaphone" %}<span>{% if reminder %}Kirim pengingat lewat WhatsApp{% else %}Kirim lewat WhatsApp{% endif %}</span></a>
@@ -36,7 +36,7 @@
     <a class="btn" href="{% url 'merchant-invoice-pdf' invoice.id %}">{% icon "download" %} PDF</a>
     {% if invoice.status != 'void' and invoice.order.order_type != 'opening' %}<a class="btn" href="{% url 'merchant-invoice-edit' invoice.id %}">Edit</a>{% endif %}
     <details class="dp-more">
-      <summary class="btn" aria-label="Tindakan lain">Lainnya ▾</summary>
+      <summary class="btn" aria-label="Tindakan lain">Lainnya {% icon "caret" %}</summary>
       <div class="menu-panel">
         {% if invoice.order.order_type != 'opening' %}
         {% if invoice.status != 'void' and invoice.status != 'draft' %}<a href="{% url 'merchant-credit-note-new' %}?invoice={{ invoice.id }}">{% icon "undo" %}<span>Buat nota kredit</span></a>{% endif %}
@@ -114,6 +114,7 @@
           {% if credited %}<div><span>Nota kredit</span><span>−{{ credited|rp }}</span></div>{% endif %}
           <div><span>{% if paid_elsewhere %}Dibayar lewat {{ invoice.order.get_channel_display }}{% else %}Sudah dibayar{% endif %}</span><span>{{ amount_paid|rp }}</span></div>
           {% if invoice.due_date %}<div><span>Jatuh tempo</span><span>{{ invoice.due_date|date:"d M Y" }}</span></div>{% endif %}
+          {% for g in giro_lines %}<div><span><a href="{% url 'merchant-giro' g.giro_id %}">{{ g.giro.label }}</a>, cair {{ g.giro.due_date|date:"d M Y" }}</span><span>{{ g.amount|rp }}</span></div>{% endfor %}
           {% if fx %}<div><span>Mata uang</span><span>{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }} · kurs {{ invoice.fx_rate|floatformat:"-2" }}{% if invoice.is_export %} · ekspor PPN 0%{% endif %}</span></div>
           <div><span>Sisa ({{ invoice.currency }})</span><span>{{ invoice.currency }} {{ fx.open|floatformat:2 }}</span></div>{% endif %}
           {% if early %}<div><span>Syarat bayar cepat</span><span>{{ early.label }} · sampai {{ early.deadline|date:"d M Y" }}</span></div>{% endif %}

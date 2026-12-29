@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'settlement-partner-detail' partner.id %}">{{ partner.name }}</a> › <span>Penjualan mitra</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Mitra</span><h1>Penjualan mitra · {{ partner.name }}</h1>
-  <p>Penjualan yang dilaporkan mitra ini. Dibukukan (pendapatan, HPP, piutang ke mitra) saat ditagih lewat settlement.</p></div>
+  <p>Penjualan yang dilaporkan mitra ini. Dibukukan saat ditagih lewat settlement.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'settlement-list' %}?partner={{ partner.id }}">Lihat settlement</a>
     <a class="btn" href="{% url 'settlement-new' %}?partner={{ partner.id }}">{% icon "receipt" %} Buat settlement</a>
     <a class="btn-primary" href="{% url 'mitra-invoice-new' partner.id %}">{% icon "plus" %} Catat penjualan</a></div></div>
@@ -16,11 +16,11 @@
 <section class="panel"><header><h2>Riwayat penjualan</h2><small>{{ order_count }} laporan</small></header>
   <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Tanggal</th><th>Nomor</th><th>Pembeli / keterangan</th><th class="num">Total</th><th>Status tagihan</th><th></th></tr></thead><tbody>
   {% for order in orders %}<tr>
-    <td>{{ order.created_at|date:"d M Y" }}</td>
+    <td class="nowrap">{{ order.created_at|date:"d M Y" }}</td>
     <td><a href="{% url 'merchant-order-detail' order.id %}"><b>{{ order.invoice_number|default:"–" }}</b></a></td>
     <td>{{ order.customer_name }}{% if order.delivery_notes %}<small>{{ order.delivery_notes|truncatechars:80 }}</small>{% endif %}</td>
     <td class="num"><b>{{ order.total|rp }}</b></td>
-    <td><span class="pill {% if order.abshop_billing_status == 'paid' %}pill-paid{% elif order.abshop_billing_status == 'billed' %}pill-info{% else %}pill-pending{% endif %}">{{ order.get_abshop_billing_status_display }}</span></td>
+    <td><span class="pill pill-{{ order.abshop_billing_status }}">{{ order.get_abshop_billing_status_display }}</span></td>
     <td data-no-row><a href="{% url 'merchant-order-detail' order.id %}">Detail</a></td></tr>
   {% empty %}<tr><td colspan="6" class="dp-empty">Belum ada penjualan untuk mitra ini. <a href="{% url 'mitra-invoice-new' partner.id %}">Catat penjualan pertama</a></td></tr>{% endfor %}
   </tbody></table></div></section>

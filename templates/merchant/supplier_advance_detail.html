@@ -2,7 +2,7 @@
 {% block title %}{{ advance.number }}{% endblock %}
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-supplier-advances' %}">Uang muka pembelian</a> / {{ advance.number }}</div>
-<div class="pg-head"><div><h1 class="dp-title">{{ advance.number }} {% if advance.is_void %}<span class="pill pill-void">Dibatalkan</span>{% elif advance.remaining <= 0 %}<span class="pill pill-paid">Habis</span>{% endif %}</h1>
+<div class="pg-head"><div><h1 class="dp-title">{{ advance.number }} {% if advance.is_void %}<span class="pill pill-void">Dibatalkan</span>{% elif advance.remaining <= 0 %}<span class="pill pill-ok">Habis</span>{% endif %}</h1>
   <p><a href="{% url 'merchant-supplier-detail' advance.supplier_id %}">{{ advance.supplier.name }}</a> · {{ advance.paid_on|date:"d F Y" }} · {% if advance.debit_note_id %}kredit dari nota debit <a href="{% url 'merchant-debit-note' advance.debit_note_id %}">{{ advance.debit_note.number }}</a>{% elif advance.method == "opening" %}dari saldo awal (pembukuan lama){% else %}dari {{ advance.bank_account.name|default:"Kas utama" }}{% endif %}{% if advance.purchase_order %} · pesanan <a href="{% url 'merchant-purchase-order' advance.purchase_order_id %}">{{ advance.purchase_order.number }}</a>{% endif %}{% if advance.reference %} · ref {{ advance.reference }}{% endif %}{% if advance.note %} · {{ advance.note }}{% endif %}</p></div>
   {% if can_edit and not advance.is_void %}<div class="dp-actions">
     {% if advance.remaining > 0 %}<a class="btn" href="{% url 'merchant-bills' %}?q={{ advance.supplier.name|urlencode }}">Pakai di tagihan</a><button type="button" class="btn" data-open="adv-refund">Supplier mengembalikan</button>{% endif %}
@@ -11,11 +11,11 @@
 {% if advance.is_void %}<div class="notice"><span><b>Uang muka ini dibatalkan</b>{% if advance.voided_at %} pada {{ advance.voided_at|date:"d F Y H:i" }}{% endif %}{% if advance.voided_by %} oleh {{ advance.voided_by|person }}{% endif %}: {{ advance.void_reason }}.{% if advance.method == "opening" %} Saldo awalnya tidak berubah: catat lagi rincian yang benar di Neraca saldo awal.{% elif not advance.debit_note_id %} Jurnalnya dibalik; uangnya kembali ke rekening.{% endif %}</span></div>{% endif %}
 <div class="dp-grid"><div class="space-y-5">
   <section class="panel"><header><h2>Dipakai untuk tagihan</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Tanggal</th><th class="num">Jumlah</th></tr></thead><tbody>
-    {% for p in uses %}<tr><td><a class="rowlink" href="{% url 'merchant-bill-detail' p.bill_id %}">{{ p.bill.number|default:"tagihan" }}</a></td><td>{{ p.paid_on|date:"d M Y" }}</td><td class="num">{{ p.amount|rp }}</td></tr>
+    {% for p in uses %}<tr><td><a class="rowlink" href="{% url 'merchant-bill-detail' p.bill_id %}">{{ p.bill.number|default:"tagihan" }}</a></td><td class="nowrap">{{ p.paid_on|date:"d M Y" }}</td><td class="num">{{ p.amount|rp }}</td></tr>
     {% empty %}<tr><td colspan="3" class="text-slate-400">Belum dipakai. Buka tagihan {{ advance.supplier.name }} lalu pilih "Pakai uang muka".</td></tr>{% endfor %}
   </tbody></table></div></section>
   {% if refunds %}<section class="panel"><header><h2>Dikembalikan supplier</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Masuk ke</th><th>Catatan</th><th class="num">Jumlah</th></tr></thead><tbody>
-    {% for r in refunds %}<tr><td>{{ r.received_on|date:"d M Y" }}</td><td>{{ r.bank_account.name|default:"Kas utama" }}</td><td>{{ r.note|default:"-" }}</td><td class="num">{{ r.amount|rp }}</td></tr>{% endfor %}
+    {% for r in refunds %}<tr><td class="nowrap">{{ r.received_on|date:"d M Y" }}</td><td>{{ r.bank_account.name|default:"Kas utama" }}</td><td>{{ r.note|default:"-" }}</td><td class="num">{{ r.amount|rp }}</td></tr>{% endfor %}
   </tbody></table></div></section>{% endif %}
   {% include "merchant/_journal_card.html" %}
 </div><aside class="dp-stack">

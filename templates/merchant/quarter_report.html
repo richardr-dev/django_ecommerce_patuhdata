@@ -2,7 +2,7 @@
 {% block title %}Laporan kuartal {{ quarter }} {{ year }}{% endblock %}
 {% block content %}<div class="ipo">
 <div class="pg-head no-print-actions"><div><span class="pg-kicker">Laporan keuangan</span><h1>Laporan kuartal</h1>
-  <p>Satu paket untuk penutupan kuartal: perbandingan empat kuartal, laba rugi, neraca, arus kas metode tidak langsung, dan perubahan ekuitas. Semua angka dari buku besar yang sama dengan laporan lain.</p></div>
+  <p>Empat kuartal, laba rugi, neraca, arus kas, dan perubahan ekuitas dalam satu paket.</p></div>
   <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button><a class="btn-primary" href="?year={{ year }}&q={{ quarter }}&format=xlsx" data-no-soft>{% icon "download" %} Excel</a></div></div>
 
 <form method="get" class="toolbar no-print"><label class="field"><span>Tahun</span><select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></label>

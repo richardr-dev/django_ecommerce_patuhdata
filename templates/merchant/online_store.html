@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}Toko online{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Saluran penjualan</span><h1>Toko online</h1><p>Toko online adalah salah satu saluran penjualan {{ merchant_store.name }}. Pesanannya masuk ke Pesanan dan Invoice penjualan seperti saluran lain. Anda boleh menutupnya kapan saja tanpa memengaruhi pembukuan.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Saluran penjualan</span><h1>Toko online</h1><p>Salah satu saluran penjualan {{ merchant_store.name }}. Boleh ditutup kapan saja.</p></div>
   <div class="dp-actions"><a class="btn" href="{{ merchant_preview_url|default:merchant_store_url }}" target="_blank" rel="noopener">{% icon "external" %} Lihat toko online</a></div></div>
 
 {% if not storefront_enabled %}<div class="notice" style="margin-bottom:20px"><b>Toko online bawaan tidak diaktifkan di sistem ini.</b> Penjualan online berjalan lewat saluran yang terhubung (marketplace, Shopify). Halaman pembeli tidak ditampilkan; pesanan lama, link invoice, dan pembukuan tetap berjalan.</div>{% endif %}
@@ -32,7 +32,7 @@
     <span class="bb-pill">{% widthratio setup_done setup|length 100 %}%</span></header>
   <ol class="close-steps">
     {% for step in setup %}
-    <li><span class="bb-bubble {% if step.done %}ok{% else %}step{% endif %}">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+    <li><span class="bb-bubble {% if step.done %}ok{% else %}step{% endif %}">{% if step.done %}{% icon "check" %}{% else %}{{ forloop.counter }}{% endif %}</span>
       <div style="flex:1;min-width:0"><strong{% if step.done %} style="color:var(--ds-faint);text-decoration:line-through"{% endif %}>{{ step.title }}</strong>{% if step.required and not step.done %} <span class="pill pill-fail">Wajib</span>{% endif %}<small style="display:block;color:var(--ds-muted)">{{ step.hint }}</small></div>
       {% if not step.done %}<a class="btn" href="{{ step.url }}"{% if forloop.last %} target="_blank" rel="noopener"{% endif %}>{{ step.action }}</a>{% endif %}
     </li>

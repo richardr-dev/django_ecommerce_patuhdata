@@ -75,7 +75,7 @@ def merchant_sales_orders(request):
     return render(request, "merchant/sales_orders.html", _merchant_context(request, store,
         page=listing.page(request, orders.order_by("-issued_on", "-number")), lf=lf, tabs=[(k, l, counts[k]) for k, l, _s in TABS], tab=tab,
         backorder_units=sum(line.remaining for line in backorder), backorder_lines=backorder.count(),
-        can_edit=_can(request, store, EDIT_ROLES)))
+        can_edit=_can(request, store, EDIT_ROLES), can_pick=_can(request, store, roles("stock.fulfil"))))
 
 
 @login_required(login_url=LOGIN)
@@ -199,6 +199,7 @@ def merchant_sales_order_detail(request, order_id):
         uninvoiced=[d for d in deliveries if d.status == Delivery.STATUS_SHIPPED and d.invoice_id is None],
         invoices=order.invoices.order_by("issued_on"), audit=audit_trail(store, order),
         can_edit=_can(request, store, EDIT_ROLES), can_deliver=_can(request, store, DELIVER_ROLES),
+        can_pick=_can(request, store, roles("stock.fulfil")),
         open_for_delivery=order.status in {SalesOrder.STATUS_OPEN, SalesOrder.STATUS_PARTIAL}, today=timezone.localdate(),
         warehouses=_warehouses(store)))
 

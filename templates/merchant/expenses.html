@@ -1,12 +1,12 @@
-{% extends "merchant/base.html" %}{% load icons books %}{% block title %}Biaya operasional{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load icons books actions %}{% block title %}Biaya operasional{% endblock %}{% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Biaya operasional</h1>
-    <p>Sewa, gaji, iklan, kemasan, dan biaya lain yang dibayar dari rekening usaha. Setiap biaya langsung masuk ke <a href="{% url 'merchant-profit-loss' %}">laba rugi</a>.</p></div>
+    <p>Sewa, gaji, iklan, dan biaya lain. Langsung masuk ke <a href="{% url 'merchant-profit-loss' %}">laba rugi</a>.</p></div>
   <div class="dp-actions"><a class="btn" href="?month={{ month|date:'Y-m' }}&format=csv" data-no-soft>{% icon "download" %} Ekspor CSV</a>
     {% if merchant_role in edit_roles %}<button type="button" class="btn-primary" data-open="expense-dialog">{% icon "plus" %} Catat biaya</button>{% endif %}</div>
 </div>
 
-<div class="tabs" aria-label="Bulan"><a href="?month={{ previous|date:'Y-m' }}">← {{ previous|date:"F Y" }}</a><a class="on" href="?month={{ month|date:'Y-m' }}">{{ month|date:"F Y" }}</a>{% if following %}<a href="?month={{ following|date:'Y-m' }}">{{ following|date:"F Y" }}</a>{% endif %}</div>
+<div class="tabs" aria-label="Bulan"><a href="?month={{ previous|date:'Y-m' }}">{% icon "back" %} {{ previous|date:"F Y" }}</a><a class="on" href="?month={{ month|date:'Y-m' }}">{{ month|date:"F Y" }}</a>{% if following %}<a href="?month={{ following|date:'Y-m' }}">{{ following|date:"F Y" }}</a>{% endif %}</div>
 
 <div class="tiles">
   <div class="tile accent"><small>Total biaya {{ month|date:"F Y" }}</small><strong>{{ total|rp }}</strong><span>{{ expenses|length }} catatan</span></div>
@@ -16,12 +16,12 @@
 <section class="panel"><header><h2>Daftar biaya</h2></header>
   {% if expenses %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th>Nota</th><th></th></tr></thead><tbody>
   {% for expense in expenses %}<tr>
-    <td>{{ expense.date|date:"d M Y" }}</td><td><span class="pill pill-info">{{ expense.get_category_display }}</span></td>
+    <td class="nowrap">{{ expense.date|date:"d M Y" }}</td><td><span class="pill pill-info">{{ expense.get_category_display }}</span></td>
     <td><b>{{ expense.description }}</b>{% if expense.vendor %}<small>{{ expense.vendor }}</small>{% endif %}</td>
     <td class="num"><b>{{ expense.amount|rp }}</b>{% if expense.input_vat %}<small>PPN masukan {{ expense.input_vat|rp }}</small>{% endif %}</td>
     <td data-no-row>{% if expense.receipt %}<a href="{% url 'merchant-expense-receipt' expense.id %}" target="_blank" rel="noopener" data-no-soft>Lihat</a>{% else %}<span style="color:var(--ds-faint)">—</span>{% endif %}</td>
-    <td class="num" data-no-row>{% if merchant_role in edit_roles %}<a class="btn" href="?copy={{ expense.id }}&month={{ month|date:'Y-m' }}">Catat lagi</a>
-      <form method="post" action="{% url 'merchant-expense-delete' expense.id %}" style="display:inline">{% csrf_token %}<button class="btn btn-danger" data-confirm="Hapus biaya {{ expense.description }}? Jurnalnya dibatalkan." data-confirm-ok="Hapus">Hapus</button></form>{% endif %}</td>
+    <td class="num">{% if merchant_role in edit_roles %}{% url 'merchant-expense-delete' expense.id as delete_url %}{% actions row=True %}<a class="btn" href="?copy={{ expense.id }}&month={{ month|date:'Y-m' }}">Catat lagi</a>
+      {% action "Hapus" delete_url post="delete" kind="danger" confirm="Hapus biaya "|add:expense.description|add:"? Jurnalnya dibatalkan." ok="Hapus" %}{% endactions %}{% endif %}</td>
   </tr>{% endfor %}</tbody></table></div>
   {% else %}<div class="!py-10 text-center text-slate-400" style="padding:40px 20px;text-align:center;color:var(--ds-faint)">Belum ada biaya di bulan ini.{% if merchant_role in edit_roles %}<br><button type="button" class="btn-primary" style="margin-top:12px" data-open="expense-dialog">{% icon "plus" %} Catat biaya pertama</button>{% endif %}</div>{% endif %}
 </section>

@@ -20,7 +20,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 | Products, sizes, SKU, categories | `docs/notes/products.md` |
 | Cash register, outlets, shifts | `docs/notes/pos.md` (design: `docs/pos-architecture.md`) |
 | Purchase orders, bills, supplier advances, OCR | `docs/notes/purchasing.md` |
-| Bank, closing, accruals, rounding, payroll, foreign currency, groups, statements | `docs/notes/accounting.md` |
+| Bank, giro, closing, accruals, rounding, payroll, foreign currency, groups, statements | `docs/notes/accounting.md` |
 | PPN, PPh, Coretax, tax calendar | `docs/notes/tax.md` |
 | Dashboards and analysis | `docs/notes/analysis.md` |
 | Companies, plans, console, staff, access, security, onboarding, API | `docs/notes/platform.md` |
@@ -32,7 +32,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,182 passed on 2026-12-29, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,275 passed on 2026-12-29, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation
@@ -157,7 +157,7 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
 ## Screens
 
 - Glacier tokens are the `--ds-*` values in `merchant-shell.css`: primary `#0b6fb8`, hover `#095f9e`, ink `#012441`, ice
-  `#bfe8fb`, frost `#eaf7fe`, muted `#5b7186`, line `#d6e6f0`. The page behind the cards is `#f2f4f7`; cards are white. One
+  `#bfe8fb`, frost `#eaf7fe`, muted `#4f6579`, line `#d6e6f0`. The page behind the cards is `#f2f4f7`; cards are white. One
   hue: blue. Status colours only for meaning. Only the sidebar's icon tiles have their own cool tones (`.nav-ico[data-tone]`). No dark mode. Logo and icons: `logo/glacier-disc/`, copied to
   `static/img/brand/`. Change the look there, never per page.
 - Build from the shell classes (`pg-head`, `panel`, `tile`, `tbl`, `btn`, `btn-primary`, `pill`, `pd-dialog`, `notice`,

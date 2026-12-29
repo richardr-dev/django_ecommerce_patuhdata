@@ -55,10 +55,7 @@ class PlainWordsTests(TestCase):
 
     def test_a_soft_button_rule_never_paints_a_primary_one(self):
         from pathlib import Path
-        css = Path("static/css/merchant-shell.css").read_text().split("A secondary button is a soft blue fill")[1]
-        for line in css.splitlines():
-            if "#dcebf8 !important" in line:
-                self.assertIn(":not(.btn-danger, .btn-primary)", line)
-                break
-        else:
-            self.fail("soft button rule not found")
+        css = Path("static/css/merchant-shell.css").read_text().split("The five kinds of button (")[1]
+        rules = [line for line in css.splitlines()[:12] if "{ background: var(--btn-ice) !important" in line]
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0].count(":not(.btn-danger, .btn-primary, .btn-main, .btn-quiet)"), 2)

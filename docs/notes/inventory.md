@@ -75,7 +75,10 @@ Detailed notes: movements, stock per warehouse, minus stock, adjustments, lots, 
   Mutasi persediaan count with `inventory_reports.LEDGER_DELTA` / `ledger_moves`: `deficit` = −quantity on the invoice
   date, `deficit_release` (new kind, migration `orders/0054`, written by `deficits.release` for the open part of a voided
   or edited sale) = +quantity, `deficit_cover` = 0 (the receipt already added its units), everything else = shelf delta.
-  **Stok gudang page** (2026-12-08 redesign, user: "not appealing"; `orders/stock_overview.build`, `templates/merchant/stock.html`,
+  **Stok gudang & toko page** (2026-12-29: when a company has both a gudang and an outlet, Lokasi is two columns, Gudang and
+  Toko, plus Total; `?gudang=gudang|toko` or a location's id; toko = `Warehouse.is_outlet`, `stock_overview.kind_of`; the same
+  split on Posisi stok (`outlet=`) and, as "Fisik: gudang n · toko n", on Semua produk (`add_sides`). `?status=isi` lists what is
+  empty in a toko that has held it before and still in a gudang, with "Isi toko" = the Pindah dialog filled in). (2026-12-08 redesign, user: "not appealing"; `orders/stock_overview.build`, `templates/merchant/stock.html`,
   CSS block "Stok gudang" `sg-*`): one table, one row per sellable SKU (a product without variants, or each variant
   under its product's header row with photo and totals), columns Lokasi (units per warehouse) / Fisik / Reservasi /
   Pengaman / Tersedia (fisik − reservasi − pengaman − open minus) / Nilai (at cost) / Status (Tersedia, Menipis = at or

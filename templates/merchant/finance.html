@@ -1,9 +1,9 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Buku besar{% endblock %}{% block content %}<div class="ipo">
 <div class="pg-head"><div><span class="pg-kicker">Laporan keuangan</span><h1>Buku besar</h1>
-  <p>Ringkasan angka kunci, laba rugi, neraca saldo, dan jurnal dari periode yang Anda pilih. Klik nama akun untuk melihat buku besarnya dengan saldo berjalan.</p></div>
+  <p>Angka kunci, laba rugi, neraca saldo, dan jurnal dari periode yang dipilih.</p></div>
   <div class="dp-actions"><a class="btn" href="?format=csv{% if start %}&start={{ start|date:'Y-m-d' }}{% endif %}{% if end %}&end={{ end|date:'Y-m-d' }}{% endif %}" data-no-soft>{% icon "download" %} Jurnal CSV</a>
     <a class="btn-primary" href="{% url 'merchant-report-xlsx' 'buku-besar' %}?{% if start %}start={{ start|date:'Y-m-d' }}{% endif %}{% if end %}&end={{ end|date:'Y-m-d' }}{% endif %}" data-no-soft>{% icon "download" %} Buku besar Excel</a></div></div>
-<form class="toolbar" method="get"><label class="field"><span>Dari</span><input id="finance-start" type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input id="finance-end" type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label><button class="btn-primary">Terapkan</button></form>
+<form class="toolbar" method="get"><label class="field"><span>Dari</span><input id="finance-start" type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label><label class="field"><span>Sampai</span><input id="finance-end" type="date" name="end" value="{{ end|date:'Y-m-d' }}"></label><button class="btn">Terapkan</button></form>
 
 <section class="panel"><header><div><h2>Ringkasan</h2></div></header><div class="scroll-x"><table class="tbl"><tbody>
   <tr><td>Penjualan bersih (setelah potongan dan refund)</td><td class="num">{{ summary.net_revenue|amt }}</td></tr>
@@ -30,7 +30,7 @@
 
 <section class="panel"><header><div><h2>Jurnal</h2><p>200 baris terbaru{% if start or end %} pada periode terpilih{% endif %}. Ekspor CSV untuk seluruh baris.</p></div><a class="btn" href="{% url 'merchant-journal-list' %}">Semua jurnal</a></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th></tr></thead><tbody>
-  {% for line in journal_lines %}<tr><td>{{ line.entry.date|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">{{ line.entry.memo }}</a></td><td>{{ line.account.code }} {{ line.account.name }}</td><td class="num">{% if line.debit %}{{ line.debit|amt }}{% endif %}</td><td class="num">{% if line.credit %}{{ line.credit|amt }}{% endif %}</td></tr>
+  {% for line in journal_lines %}<tr><td class="nowrap">{{ line.entry.date|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">{{ line.entry.memo }}</a></td><td>{{ line.account.code }} {{ line.account.name }}</td><td class="num">{% if line.debit %}{{ line.debit|amt }}{% endif %}</td><td class="num">{% if line.credit %}{{ line.credit|amt }}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5" class="muted">Belum ada baris jurnal.</td></tr>{% endfor %}</tbody></table></div></section>
 </div>
 {% endblock %}

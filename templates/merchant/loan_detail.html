@@ -8,7 +8,7 @@
 <div class="tiles"><div class="tile accent"><small>Sisa pokok</small><strong>{{ rest|rp }}</strong><span>belum dibayar</span></div>
   <div class="tile"><small>Total bunga</small><strong>{{ total_interest|rp }}</strong><span>seluruh jangka waktu</span></div><div class="tile"><small>Bunga sudah dibayar</small><strong>{{ paid_interest|rp }}</strong><span>masuk beban bunga</span></div></div>
 <section class="panel"><header><h2>Jadwal angsuran</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="num">Pokok</th><th class="num">Bunga</th><th class="num">Angsuran</th><th>Status</th></tr></thead><tbody>
-  {% for i in items %}<tr><td>{{ i.number }}</td><td>{{ i.due_date|date:"d M Y" }}</td><td class="num">{{ i.principal|rp }}</td><td class="num">{{ i.interest|rp }}</td><td class="num"><b>{{ i.amount|rp }}</b></td>
+  {% for i in items %}<tr><td>{{ i.number }}</td><td class="nowrap">{{ i.due_date|date:"d M Y" }}</td><td class="num">{{ i.principal|rp }}</td><td class="num">{{ i.interest|rp }}</td><td class="num"><b>{{ i.amount|rp }}</b></td>
     <td>{% if i.paid_on %}<span class="pill pill-paid">Dibayar {{ i.paid_on|date:"d M Y" }}</span>{% elif i.due_date < today %}<span class="pill pill-overdue">Lewat jatuh tempo</span>{% else %}<span class="pill pill-pending">Belum</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
 {% include "merchant/_journal_card.html" %}
 {% if can_edit and next_due %}<dialog id="pay-dialog" class="pd-dialog" aria-labelledby="pay-title"><form method="post">{% csrf_token %}<input type="hidden" name="installment" value="{{ next_due.pk }}">

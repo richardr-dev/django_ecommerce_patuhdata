@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Marketplace</span><h1>Laba per pesanan</h1>
-    <p>Berapa yang benar-benar tersisa dari setiap penjualan, dengan hitungan yang sama untuk semua saluran: penjualan bersih + ongkir ditagih − retur − harga pokok − potongan marketplace − ongkir yang dibayar sendiri. Angka sebelum PPN.</p></div>
+    <p>Sisa uang dari setiap pesanan setelah harga pokok, potongan, dan ongkir, sebelum PPN.</p></div>
   <div class="dp-actions no-print">
     <a class="btn" href="{% url 'merchant-margin-calculator' %}">Kalkulator harga</a>
     <a class="btn" href="?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel }}&status={{ status }}&q={{ q|urlencode }}&format=csv" data-no-soft>{% icon "download" %} CSV</a>
@@ -58,7 +58,7 @@
 {% if page.object_list %}
 <div class="scroll-x"><table class="tbl tight"><thead><tr><th>Tanggal</th><th>Invoice</th><th>Pembeli</th><th>Saluran</th><th class="num">Penjualan + ongkir</th><th class="num">Retur</th><th class="num">HPP</th><th class="num">Potongan</th><th class="num">Ongkir dibayar</th><th class="num">Laba</th><th class="num">Margin</th></tr></thead><tbody>
 {% for r in page.object_list %}<tr>
-  <td>{{ r.invoice.issued_on|date:"d M Y" }}</td>
+  <td class="nowrap">{{ r.invoice.issued_on|date:"d M Y" }}</td>
   <td><a href="{% url 'merchant-invoice-detail' r.invoice.pk %}">{{ r.invoice.number }}</a>{% if r.invoice.order_number %}<br><small class="text-muted">{{ r.invoice.order_number }}</small>{% endif %}</td>
   <td>{{ r.invoice.buyer_name }}</td><td>{{ r.label }}</td>
   <td class="num">{{ r.sold|rp }}</td>
@@ -67,7 +67,7 @@
   <td class="num">{% if r.fees %}({{ r.fees|rp }}){% if r.estimated %}*{% endif %}{% else %}—{% endif %}</td>
   <td class="num">{% if r.courier %}({{ r.courier|rp }}){% else %}—{% endif %}</td>
   <td class="num {% if r.profit < 0 %}stock-minus{% endif %}"><b>{{ r.profit|rp }}</b></td>
-  <td class="num"><span class="pill {% if r.status == 'rugi' %}pill-overdue{% elif r.status == 'tipis' %}pill-partial{% else %}pill-paid{% endif %}">{{ r.margin_pct }}%</span></td>
+  <td class="num"><span class="pill {% if r.status == 'rugi' %}pill-overdue{% elif r.status == 'tipis' %}pill-warn{% else %}pill-ok{% endif %}">{{ r.margin_pct }}%</span></td>
 </tr>{% endfor %}
 </tbody></table></div>
 {% if page.has_other_pages %}<nav class="toolbar no-print">{% if page.has_previous %}<a class="btn" href="?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel }}&status={{ status }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">‹ Sebelumnya</a>{% endif %}<span>Halaman {{ page.number }} dari {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a class="btn" href="?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel }}&status={{ status }}&q={{ q|urlencode }}&page={{ page.next_page_number }}">Berikutnya ›</a>{% endif %}</nav>{% endif %}

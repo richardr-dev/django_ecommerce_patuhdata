@@ -17,12 +17,12 @@
 
 {# Shortcuts: outside the hero, which clips anything that overflows it (a dropdown there was invisible). #}
 <nav class="si-shortcuts" aria-label="Pintasan invoice">
-  <a href="{% url 'merchant-invoice-new' %}?banyak=1" class="si-chip si-chip-main">{% icon "layers" %}Banyak invoice</a>
-  {% if draft_count %}<a href="{% url 'merchant-invoice-new' %}#drafts" class="si-chip si-chip-main">{% icon "note" %}Draft invoice ({{ draft_count }})</a>{% endif %}
+  <a href="{% url 'merchant-invoice-new' %}?banyak=1" class="si-chip">{% icon "layers" %}Banyak invoice</a>
+  {% if draft_count %}<a href="{% url 'merchant-invoice-new' %}#drafts" class="si-chip">{% icon "note" %}Draft invoice ({{ draft_count }})</a>{% endif %}
   <a href="{% url 'merchant-invoice-batch' %}" class="si-chip">{% icon "upload" %}Impor Excel</a>
   <a href="{% url 'merchant-import' %}" class="si-chip">{% icon "link" %}Impor pesanan marketplace</a>
   <details class="si-more">
-    <summary class="si-chip">{% icon "download" %}Ekspor <span aria-hidden="true">▾</span></summary>
+    <summary class="si-chip">{% icon "download" %}Ekspor {% icon "caret" %}</summary>
     <div class="si-menu">
       <a href="{% url 'merchant-invoices-xlsx' %}?{{ filter_query }}" data-no-soft>Excel (sesuai filter)</a>
       <a href="{% url 'merchant-invoices-pdf' %}?{{ filter_query }}" data-no-soft>PDF (sesuai filter)</a>
@@ -31,7 +31,7 @@
     </div>
   </details>
   <details class="si-more">
-    <summary class="si-chip">Lainnya <span aria-hidden="true">▾</span></summary>
+    <summary class="si-chip">Lainnya {% icon "caret" %}</summary>
     <div class="si-menu">
       <a href="{% url 'merchant-channel-recap' %}">Rekap per channel</a>
       <a href="{% url 'merchant-receivables' %}">Piutang &amp; surat tagihan</a>
@@ -44,11 +44,10 @@
 </nav>
 <style>
 .si-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;position:relative;z-index:20}
-.si-chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:8px;background:#fff;border:1px solid var(--ds-line,#d6e6f0);color:var(--ds-ink,#012441);font-size:13px;font-weight:600;cursor:pointer;list-style:none;white-space:nowrap;transition:border-color .15s,box-shadow .15s}
+.si-chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:8px;background:var(--btn-ice);border:1px solid var(--btn-edge);color:var(--btn-ink);font-size:13px;font-weight:600;cursor:pointer;list-style:none;white-space:nowrap;transition:border-color .15s,box-shadow .15s}
 .si-chip::-webkit-details-marker{display:none}
 .si-chip svg{width:15px;height:15px;color:var(--ds-primary,#0b6fb8)}
-.si-chip:hover,.si-chip:focus-visible{border-color:var(--ds-primary,#0b6fb8);box-shadow:0 0 0 3px rgba(11,111,184,.12);outline:none}
-.si-chip-main{background:var(--ds-frost,#eaf7fe);border-color:var(--ds-ice,#bfe8fb);color:var(--ds-primary,#0b6fb8)}
+.si-chip:hover,.si-chip:focus-visible{background:var(--btn-ice-hover);border-color:var(--ds-primary,#0b6fb8);box-shadow:0 0 0 3px rgba(11,111,184,.12);outline:none}
 .si-more{position:relative}
 .si-menu{position:absolute;right:0;top:42px;min-width:220px;padding:6px;border-radius:10px;background:#fff;box-shadow:0 12px 32px -6px rgba(1,36,65,.18);border:1px solid var(--ds-line,#d6e6f0);display:grid;z-index:40}
 .si-menu a{padding:9px 12px;border-radius:10px;font-size:13px;color:var(--ds-ink,#012441)}
@@ -117,7 +116,7 @@
     <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5">
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0"><p class="font-bold text-slate-800">{{ b.channel.get_platform_display }}</p><p class="truncate text-xs text-slate-400">{{ b.channel.name }} · {{ b.file_name|default:"—" }}</p></div>
-        <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{{ b.get_category_display }}</span>
+        <span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[12px] font-semibold text-slate-600">{{ b.get_category_display }}</span>
       </div>
       <div class="mt-3 flex items-end justify-between"><p class="text-lg font-bold text-slate-900">{{ b.total_amount|rp }}</p><p class="text-xs text-slate-400">{{ b.order_count }} pesanan · {{ b.imported_at|date:"d M Y" }}</p></div>
     </div>

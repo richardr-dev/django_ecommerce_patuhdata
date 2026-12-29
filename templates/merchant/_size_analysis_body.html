@@ -29,7 +29,7 @@
     <div class="sa-ticks">{% for s in a.series %}<span>{% if s.tick %}{{ s.label }}{% endif %}</span>{% endfor %}</div>
   </div>
   <details class="px-5 pb-4 text-sm"><summary class="cursor-pointer text-xs font-semibold text-blue-700">Lihat sebagai tabel</summary>
-    <div class="scroll-x mt-2 max-h-64 overflow-y-auto"><table class="tbl"><thead><tr><th>{% if a.grain == "day" %}Tanggal{% elif a.grain == "week" %}Minggu mulai{% else %}Bulan{% endif %}</th><th class="num">Unit</th><th class="num">Omzet</th></tr></thead><tbody>{% for s in a.series %}<tr><td>{{ s.start|date:"d M Y" }}</td><td class="num">{{ s.units|floatformat:"0g" }}</td><td class="num">{{ s.revenue|rp }}</td></tr>{% endfor %}</tbody></table></div></details>
+    <div class="scroll-x mt-2 max-h-64 overflow-y-auto"><table class="tbl"><thead><tr><th>{% if a.grain == "day" %}Tanggal{% elif a.grain == "week" %}Minggu mulai{% else %}Bulan{% endif %}</th><th class="num">Unit</th><th class="num">Omzet</th></tr></thead><tbody>{% for s in a.series %}<tr><td class="nowrap">{{ s.start|date:"d M Y" }}</td><td class="num">{{ s.units|floatformat:"0g" }}</td><td class="num">{{ s.revenue|rp }}</td></tr>{% endfor %}</tbody></table></div></details>
 </section>
 
 <section class="panel">

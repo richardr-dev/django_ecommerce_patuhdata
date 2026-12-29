@@ -4,7 +4,7 @@
   <header><div><h2>{{ job.file_name|default:"File pesanan" }}</h2>
     <p>{{ job.channel.name }} · {% if job.status == "done" %}selesai{% elif job.status == "failed" %}berhenti{% elif job.status == "running" %}sedang diimpor…{% else %}menunggu giliran…{% endif %}
       · {{ job.position }} dari {{ job.total }} pesanan</p></div>
-    <span class="pill {% if job.status == 'done' %}pill-paid{% elif job.status == 'failed' %}pill-overdue{% else %}pill-info{% endif %}">{{ job.percent }}%</span></header>
+    <span class="pill {% if job.status == 'done' %}pill-ok{% elif job.status == 'failed' %}pill-overdue{% else %}pill-info{% endif %}">{{ job.percent }}%</span></header>
   <div class="dp-card-body">
     <div style="height:10px;border-radius:99px;background:#eaf7fe;overflow:hidden"><div style="height:100%;width:{{ job.percent|stringformat:'s' }}%;background:#0b6fb8"></div></div>
     <div class="tiles ij-tiles">

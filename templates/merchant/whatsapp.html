@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}WhatsApp{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Notifikasi</span><h1>WhatsApp</h1><p>Kabari pembeli otomatis lewat WhatsApp dari nomor usaha Anda sendiri: rincian pesanan dan link bayar, pembayaran diterima, nomor resi, hingga pesanan sampai.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Notifikasi</span><h1>WhatsApp</h1><p>Kabari pembeli otomatis dari nomor WhatsApp usaha Anda sendiri.</p></div></div>
 <form method="post" data-unsaved class="space-y-5">{% csrf_token %}{% for error in form.non_field_errors %}<div class="notice">{{ error }}</div>{% endfor %}
   <section class="panel"><header><div style="display:flex;gap:12px;align-items:center"><span class="bb-bubble step">1</span><div><h2>Layanan pengirim</h2><p><b>Fonnte</b>: daftar di fonnte.com, sambungkan nomor WhatsApp dengan scan QR, lalu salin token perangkat. Paling cepat, tetapi tidak resmi dari Meta: kirim hanya ke pembeli Anda agar nomor tidak diblokir. <b>WhatsApp Cloud API</b>: resmi dari Meta, butuh verifikasi Meta Business dan template pesan yang disetujui.</p></div></div></header>
     <div class="dp-card-body">{% include "merchant/_ds_field.html" with field=form.provider %}{% include "merchant/_ds_field.html" with field=form.token %}
@@ -12,7 +12,7 @@
   <button class="btn-primary">{% icon "check" %} Simpan pengaturan</button></form>
 {% if account.ready %}<form method="post" action="{% url 'merchant-whatsapp-test' %}" class="panel" style="margin-top:20px">{% csrf_token %}<header><div><h2>Kirim pesan tes</h2><p>Pastikan koneksi berjalan sebelum pembeli menerima pesan.</p></div></header><div class="dp-card-body"><label class="field" style="max-width:360px"><span>Nomor WhatsApp tujuan</span><input name="phone" value="{{ test_phone }}" placeholder="081234567890" required></label></div><footer><button class="btn-primary">Kirim tes</button></footer></form>{% endif %}
 <section class="panel"><header><h2>Riwayat pesan</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Jenis</th><th>Tujuan</th><th>Pesanan</th><th>Status</th></tr></thead><tbody>
-  {% for item in log %}<tr><td>{{ item.created_at|date:"d M Y H:i" }}</td><td>{{ item.kind_label }}</td><td>+{{ item.to }}</td><td>{% if item.order %}{{ item.order.customer_name }}<small>{{ item.order.id|stringformat:"s"|slice:":8"|upper }}</small>{% else %}—{% endif %}</td>
-    <td><span class="pill {% if item.status == 'sent' %}pill-paid{% else %}pill-pending{% endif %}">{{ item.get_status_display }}</span>{% if item.error %}<small>{{ item.error }}</small>{% endif %}</td></tr>
+  {% for item in log %}<tr><td class="nowrap">{{ item.created_at|date:"d M Y H:i" }}</td><td>{{ item.kind_label }}</td><td>+{{ item.to }}</td><td>{% if item.order %}{{ item.order.customer_name }}<small>{{ item.order.id|stringformat:"s"|slice:":8"|upper }}</small>{% else %}—{% endif %}</td>
+    <td><span class="pill {% if item.status == 'sent' %}pill-ok{% else %}pill-pending{% endif %}">{{ item.get_status_display }}</span>{% if item.error %}<small>{{ item.error }}</small>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">Belum ada pesan WhatsApp terkirim.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

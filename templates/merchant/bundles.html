@@ -3,7 +3,7 @@
 {% block content %}
 
 <div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Paket (bundle)</h1>
-  <p>Satu SKU jual yang terdiri dari beberapa barang. Saat paket terjual, stok setiap isi paket berkurang, dan harganya dibagi sesuai harga jual masing-masing barang.</p></div></div>
+  <p>Satu SKU jual berisi beberapa barang. Stok setiap isinya berkurang saat paket terjual.</p></div></div>
 
 <section class="panel">
   <header><h2>Buat paket</h2></header>
@@ -27,7 +27,7 @@
         <td><b>{{ bundle.name }}</b><br><small>{{ bundle.sku }}</small></td>
         <td>{% for item in bundle.items.all %}<div>{{ item.quantity }} × {{ item.sku }} · {{ item.product.name }}</div>{% endfor %}</td>
         <td class="num"><b>{{ bundle.available_stock }}</b></td>
-        <td><span class="pill {% if bundle.is_active %}pill-paid{% else %}pill-draft{% endif %}">{% if bundle.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
+        <td><span class="pill {% if bundle.is_active %}pill-ok{% else %}pill-draft{% endif %}">{% if bundle.is_active %}Aktif{% else %}Nonaktif{% endif %}</span></td>
         <td class="num"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="{{ bundle.id }}">
           <button class="btn btn-sm">{% if bundle.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form></td>
       </tr>

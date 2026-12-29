@@ -23,7 +23,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Segmen</th><th class="num">Terakhir beli</th><th class="num">Invoice</th><th class="num">Total belanja</th><th class="num">Rata-rata</th><th class="num">R · F · M</th></tr></thead><tbody>
     {% for b in a.listed %}<tr>
       <td>{% if b.customer_id %}<a class="rowlink font-semibold" href="{% url 'merchant-customer-detail' b.customer_id %}">{{ b.name }}</a>{% else %}<b>{{ b.name }}</b>{% endif %}{% if b.phone %}<small>{{ b.phone }}</small>{% endif %}</td>
-      <td>{% for s in a.segments %}{% if s.code == b.segment %}<span class="pill pill-{% if s.code == 'juara' or s.code == 'setia' %}paid{% elif s.code == 'berisiko' or s.code == 'hilang' %}overdue{% elif s.code == 'tidur' or s.code == 'perhatian' %}partial{% else %}issued{% endif %}">{{ s.label }}</span>{% endif %}{% endfor %}</td>
+      <td>{% for s in a.segments %}{% if s.code == b.segment %}<span class="pill pill-{% if s.code == 'juara' or s.code == 'setia' %}ok{% elif s.code == 'berisiko' or s.code == 'hilang' %}overdue{% elif s.code == 'tidur' or s.code == 'perhatian' %}warn{% else %}info{% endif %}">{{ s.label }}</span>{% endif %}{% endfor %}</td>
       <td class="num">{{ b.last|date:"d M Y" }}<small>{{ b.days }} hari lalu</small></td>
       <td class="num">{{ b.count }}</td><td class="num"><b>{{ b.value|rp }}</b></td><td class="num">{{ b.avg|rp }}</td>
       <td class="num">{{ b.r }} · {{ b.f }} · {{ b.m }}</td></tr>

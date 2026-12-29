@@ -3,8 +3,9 @@
   <div><span class="pg-kicker">Penjualan</span><h1>Pesanan &amp; pengiriman</h1><p>Cek pembayaran, kemas, lalu kirim. Satu tombol untuk setiap langkah.</p></div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-order-labels' %}?tab={% if tab == 'all' %}pack{% else %}{{ tab }}{% endif %}&print=1" target="_blank" rel="noopener">{% icon "printer" %} Cetak label tab ini</a>
-    {% if can_set_resi %}<a class="btn" href="{% url 'merchant-resi-labels' %}">{% icon "upload" %} Unggah label resi</a>{% endif %}
-    <a class="btn" href="{% url 'merchant-orders-csv' %}" data-no-soft>{% icon "download" %} Unduh CSV</a>
+    {% if can_set_resi %}<a class="btn" href="{% url 'merchant-order-picking' %}" target="_blank" rel="noopener" title="Semua barang yang perlu diambil dari rak untuk pesanan yang menunggu dikemas">{% icon "clipboard" %} Daftar ambil barang</a>
+{% endif %}
+    <details class="dp-more"><summary class="btn">Lainnya {% icon "caret" %}</summary><div class="menu-panel">{% if can_set_resi %}<a href="{% url 'merchant-resi-labels' %}">{% icon "upload" %} Unggah label resi</a>{% endif %}<a href="{% url 'merchant-orders-csv' %}" data-no-soft>{% icon "download" %} Unduh CSV</a></div></details>
     {% if merchant_role != "viewer" and merchant_role != "warehouse" and merchant_role != "finance" %}<a class="btn-primary" href="{% url 'merchant-order-new' %}">{% icon "plus" %} Buat pesanan</a>{% endif %}
   </div>
 </section>
@@ -70,8 +71,9 @@
   /* label printing: delegated, so cards swapped in by a filter work too */
   function picks() { return Array.prototype.slice.call(box.querySelectorAll(".pick")); }
   function refresh() {
-    var count = picks().filter(function (b) { return b.checked; }).length, button = box.querySelector("[data-print-selected]");
-    var n = box.querySelector("[data-selected-count]"); if (n) n.textContent = count; if (button) button.disabled = !count;
+    var count = picks().filter(function (b) { return b.checked; }).length;
+    var n = box.querySelector("[data-selected-count]"); if (n) n.textContent = count; 
+    box.querySelectorAll("[data-print-selected]").forEach(function (b) { b.disabled = !count; });
   }
   box.addEventListener("change", function (e) {
     if (e.target.matches("[data-select-all]")) picks().forEach(function (b) { b.checked = e.target.checked; });

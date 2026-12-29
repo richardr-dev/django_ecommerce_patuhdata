@@ -64,6 +64,7 @@ from apps.integrations.reconciliation import confirm_payment
 from apps.integrations.shipping import BiteshipProvider, RajaOngkirProvider, shipping_origin
 from apps.shops import sites
 from apps.shops.availability import preview_url, store_state
+from apps.shops.customer_source import for_order, origin
 from apps.shops.dates import local_day, parse_date
 from apps.shops.models import (
     AuditLog,
@@ -149,7 +150,9 @@ from .services import (
     allowed_order_transitions,
     coupon_uses_by_customer,
     get_coupon,
+    next_order_step,
     normalize_indonesian_phone,
+    order_steps,
     transition_order,
 )
 from .shipments import (
@@ -671,8 +674,10 @@ def checkout(request):
                 provider = order_payment_provider(order)
                 order.payment_reference = reserved_reference(provider, order)
                 order.save(update_fields=["payment_reference"])
-                Customer.objects.update_or_create(store=request.store, phone=phone, defaults={"name": order.customer_name,
-                    "email": order.email, "accepts_marketing": request.POST.get("accepts_marketing") == "on"})
+                buyer = {"name": order.customer_name, "email": order.email,
+                    "accepts_marketing": request.POST.get("accepts_marketing") == "on"}
+                Customer.objects.update_or_create(store=request.store, phone=phone, defaults=buyer,
+                    create_defaults={**buyer, **for_order(order)})
                 OrderStatusEvent.objects.create(order=order, status="pending", note="Pesanan dibuat")
                 if request.POST.get("save_address") == "on" and request.user.is_authenticated:
                     save_checkout_address(request.store, request.user, request.POST, phone)
@@ -2131,17 +2136,25 @@ def merchant_stock(request):
     warehouses = list(sites.warehouses(request.user, store).filter(is_active=True).order_by("priority", "id"))
     names = {w.pk: w for w in warehouses}
     place = names.get(int(request.GET["gudang"])) if request.GET.get("gudang", "").isdigit() else None
-    status = request.GET.get("status", "") if request.GET.get("status") in dict(stock_overview.STATUSES) else ""
+    # "gudang" and "toko" (an outlet) instead of a location's number: every place of that kind.
+    kind = request.GET.get("gudang", "") if request.GET.get("gudang") in stock_overview.KINDS else ""
+    sides = [(key, [w for w in warehouses if stock_overview.kind_of(w) == key]) for key in stock_overview.KINDS]
+    split = all(places for _key, places in sides)
+    options = stock_overview.STATUSES + ([(stock_overview.REFILL, "Toko perlu diisi")] if split else [])
+    status = request.GET.get("status", "") if request.GET.get("status") in dict(options) else ""
     query = request.GET.get("q", "").strip()[:80]
-    overview = stock_overview.build(store, warehouses, query=query, place=place, status=status,
+    overview = stock_overview.build(store, warehouses, query=query, place=place, kind=kind, status=status,
         page=request.GET.get("page") or 1)
     keep = request.GET.copy()
     keep.pop("page", None)
-    statuses = [(key, label, overview["counts"].get(key)) for key, label in stock_overview.STATUSES]
+    statuses = [(key, label, overview["counts"].get(key)) for key, label in options]
     return render(request, "merchant/stock.html", _merchant_context(request, store,
         can_receive=full_books(store) and perms.can(request.user, store, "stock.receive"),
         overview=overview, page_obj=overview["page_obj"], page_range=overview["page_range"],
-        page_query=keep.urlencode(), place=place, status=status, statuses=statuses, query=query,
+        page_query=keep.urlencode(), place=place, kind=kind,
+        where=place.pk if place else kind, split=split, two_columns=split and not place and not kind,
+        sides=[(key, "Gudang" if key == stock_overview.GUDANG else "Toko", places) for key, places in sides if places],
+        status=status, statuses=statuses, query=query,
         books_started=_books_started(store), stock_reasons=_stock_reasons(), all_warehouses=warehouses,
         warehouses=warehouses if len(warehouses) > 1 else []))
 
@@ -2272,6 +2285,7 @@ def merchant_order_detail(request, order_id):
     from .resi_labels import COURIERS
     return render(request, "merchant/order_detail.html", _merchant_context(request, store,
         order=order, channel_order=channel_order, invoice=invoice, crm_customer=crm_customer,
+        steps=order_steps(order), next_step=next_order_step(order),
         banks=_bank_accounts_for(store), today=timezone.localdate(),
         courier_choices=sorted(COURIERS.items(), key=lambda item: item[1].lower()),
         can_set_resi=store.owner_id == request.user.id or store.staff_members.filter(user=request.user,
@@ -2285,6 +2299,9 @@ def merchant_order_update(request, order_id):
     new_status = request.POST.get("status", "")
     if new_status in {"refund_requested", "partially_refunded", "refunded"}:
         messages.error(request, "Status refund hanya dapat diubah melalui proses refund terverifikasi.")
+        return _back_to_orders(request)
+    if new_status == "returned":   # a status alone would leave the stock and the invoice as they were
+        messages.error(request, "Retur dicatat lewat tombol Catat retur, supaya nota kredit dan stoknya ikut tercatat.")
         return _back_to_orders(request)
     fulfilment_roles = {"admin", "manager", "ops", "warehouse"}
     service_roles = {"admin", "manager", "ops", "customer_service"}
@@ -2620,9 +2637,11 @@ def _product_list(request, store, section, title):
         return product_list.csv_response(rows, store)
     page, page_range, page_query = paginate(request, rows, MERCHANT_PAGE_SIZE)
     filtered = any(chosen[key] for key in ("q", "status", "kategori", "stok", "data"))
+    from .stock_overview import add_sides
+    shown = _product_rows(list(page.object_list), chosen["q"], show_off=request.GET.get("varian") == "semua")
+    split = add_sides(shown, store, list(sites.warehouses(request.user, store).filter(is_active=True)))
     return render(request, "merchant/product_list.html", _merchant_context(request, store,
-        section=section, title=title, products=_product_rows(list(page.object_list), chosen["q"],
-            show_off=request.GET.get("varian") == "semua"), show_off=request.GET.get("varian") == "semua",
+        section=section, title=title, products=shown, split=split, show_off=request.GET.get("varian") == "semua",
         page_obj=page, page_range=page_range, page_query=page_query, query=chosen["q"], chosen=chosen,
         status=chosen["status"], filtered=filtered, counts=product_list.counts(store),
         categories=Category.objects.filter(store=store).select_related("parent__parent").order_by("name"),
@@ -3166,6 +3185,7 @@ def merchant_customer_detail(request, customer_id):
             may_set_credit=__import__("apps.shops.permissions", fromlist=["can"]).can(request.user, store, "sales.credit"),
             salespeople=list(__import__("apps.tax.salespeople", fromlist=["active"]).active(store)),
             order_link=_order_link(request, store, customer), customer_erased=is_erased(customer),
+            customer_origin=origin(customer), may_edit_customer=can(request.user, store, "customers.edit"),
         history=history, history_count=history.count(), history_spend=spend,
         history_units=sum(row["units"] or 0 for row in rows), purchased=rows,
         active_filters=active_filters, presets=PRESETS, range_preset=request.GET.get("range", ""),

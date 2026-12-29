@@ -4,7 +4,7 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-opening-balances' %}">Saldo awal</a> › <span>Utang per tagihan</span></nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Utang saldo awal per tagihan</h1>
-    <p>Tagihan supplier lama yang belum dibayar: bisa dibayar dan masuk umur utang, tanpa dihitung lagi sebagai pembelian atau PPN masukan.</p></div>
+    <p>Tagihan lama yang belum dibayar. Tidak dihitung lagi sebagai pembelian atau PPN.</p></div>
 </div>
 
 <div class="tiles">
@@ -46,7 +46,7 @@
     <tbody>{% for bill in bills %}<tr>
       <td><a href="{% url 'merchant-bill-detail' bill.id %}" style="color:var(--pd-primary);font-weight:600">{{ bill.number }}</a></td>
       <td>{{ bill.supplier.name }}</td>
-      <td>{{ bill.bill_date|date:"d M Y" }}</td>
+      <td class="nowrap">{{ bill.bill_date|date:"d M Y" }}</td>
       <td>{{ bill.due_date|date:"d M Y"|default:"—" }}</td>
       <td class="num">{{ bill.total|rp }}</td>
       <td class="num"><b>{% if bill.status == void %}—{% else %}{{ bill.amount_due|rp }}{% endif %}</b></td>

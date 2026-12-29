@@ -248,7 +248,7 @@ h2.t{letter-spacing:.04em}.t-sub{color:#111}.bar a{border-radius:0}
 
   {% if n.loans %}<h3>{{ n.loans }}. PINJAMAN BANK</h3>
   <table><thead><tr><th>Kreditur</th><th class="n">Bunga/tahun</th><th>Jatuh tempo</th><th class="n">Jangka pendek</th><th class="n">Jangka panjang</th><th class="n">Jumlah</th></tr></thead><tbody>
-  {% for l in p.now.loans %}<tr><td>{{ l.lender }}<br><span class="muted">{{ l.term }} bulan, angsuran {{ l.method }}, sejak {{ l.start|date:"d/m/Y" }}</span></td><td class="n">{{ l.rate|floatformat:2 }}%</td><td>{{ l.maturity|date:"d/m/Y" }}</td><td class="n">{{ l.current|rp }}</td><td class="n">{{ l.noncurrent|rp }}</td><td class="n">{{ l.total|rp }}</td></tr>{% endfor %}
+  {% for l in p.now.loans %}<tr><td>{{ l.lender }}<br><span class="muted">{{ l.term }} bulan, angsuran {{ l.method }}, sejak {{ l.start|date:"d/m/Y" }}</span></td><td class="n">{{ l.rate|floatformat:2 }}%</td><td class="nowrap">{{ l.maturity|date:"d/m/Y" }}</td><td class="n">{{ l.current|rp }}</td><td class="n">{{ l.noncurrent|rp }}</td><td class="n">{{ l.total|rp }}</td></tr>{% endfor %}
   <tr class="tot"><td>Jumlah</td><td></td><td></td><td class="n">{{ f.loans_current|rp }}</td><td class="n">{{ f.loans_noncurrent|rp }}</td><td class="n">{{ p.now.loans_booked|rp }}</td></tr></tbody></table>
   <p>Bagian jangka pendek adalah pokok angsuran yang jatuh tempo dalam dua belas bulan setelah tanggal pelaporan. [Jaminan dan persyaratan pinjaman (covenant) diisi oleh manajemen.]</p>{% endif %}
 
@@ -332,7 +332,7 @@ h2.t{letter-spacing:.04em}.t-sub{color:#111}.bar a{border-radius:0}
   <tr><td>Pembukuan dikunci sampai</td><td class="n">{% if r.stats.locked %}{{ r.stats.locked|date:"d/m/Y" }}{% else %}Belum dikunci{% endif %}</td></tr>
   </tbody></table>
   {% if r.manual %}<p>Jurnal umum terbesar:</p><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="n">Jumlah</th></tr></thead><tbody>
-  {% for m in r.manual %}<tr><td>{{ m.date|date:"d/m/Y" }}</td><td>{{ m.memo }}</td><td class="n">{{ m.amount|rp }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% for m in r.manual %}<tr><td class="nowrap">{{ m.date|date:"d/m/Y" }}</td><td>{{ m.memo }}</td><td class="n">{{ m.amount|rp }}</td></tr>{% endfor %}</tbody></table>{% endif %}
 
   <h3>F. Yang harus dilengkapi sebelum laporan diterbitkan</h3>
   <ol class="todo">{% for t in r.todo %}<li>{{ t }}</li>{% endfor %}</ol>

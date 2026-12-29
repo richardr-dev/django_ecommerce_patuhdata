@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Bukti potong 1721-A1{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>Bukti potong 1721-A1</h1><p>Penghasilan dan PPh 21 setahun per pegawai tetap, dari penggajian yang diposting. Berikan ke karyawan untuk SPT Tahunan mereka.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>Bukti potong 1721-A1</h1><p>Penghasilan dan PPh 21 setahun tiap pegawai tetap, untuk SPT Tahunan mereka.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-ebupot' %}">e-Bupot</a></div></div>
 <form method="get" class="toolbar no-print"><label class="field"><span>Tahun</span><select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></label></form>
 <section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Pegawai</th><th>Masa</th><th class="num">Bruto</th><th class="num">PKP</th><th class="num">PPh 21 terutang</th><th class="num">Dipotong</th><th class="num">Selisih</th></tr></thead><tbody>

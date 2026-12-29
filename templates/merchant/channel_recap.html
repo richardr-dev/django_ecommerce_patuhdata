@@ -3,7 +3,7 @@
 {% block content %}<div class="ipo">
 <div class="pg-head">
   <div><span class="pg-kicker">Laporan keuangan</span><h1>Rekap invoice per channel</h1>
-    <p>Berapa yang ditagihkan lewat Shopee, Tokopedia, TikTok Shop, Lazada, toko online, mitra, dan penjualan manual, berapa yang sudah terbayar, dan berapa yang masih tertunggak. Klik channel untuk melihat invoice-nya.</p></div>
+    <p>Yang ditagihkan, dibayar, dan tertunggak di tiap channel. Klik untuk melihat invoice-nya.</p></div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-sales-overview' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "bar-chart" %} Margin per channel</a>
     <a class="btn" href="{% url 'merchant-sales-export' %}?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "file" %} Data lengkap</a>
@@ -60,7 +60,7 @@
   <header><div><h2>Per bulan</h2><p>Penjualan bersih (ditagihkan dikurangi nota kredit) tiap bulan, per channel. (Dinyatakan dalam {% currency_name %})</p></div></header>
   <div class="scroll-x"><table class="tbl">
     <thead><tr><th>Bulan</th>{% for c in recap.month_channels %}<th class="num">{{ c.label }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
-    <tbody>{% for m in recap.month_rows %}<tr><td>{{ m.month|date:"F Y" }}</td>{% for cell in m.cells %}<td class="num">{% if cell %}{{ cell|amt }}{% else %}-{% endif %}</td>{% endfor %}<td class="num"><strong>{{ m.total|amt }}</strong></td></tr>{% endfor %}</tbody>
+    <tbody>{% for m in recap.month_rows %}<tr><td class="nowrap">{{ m.month|date:"F Y" }}</td>{% for cell in m.cells %}<td class="num">{% if cell %}{{ cell|amt }}{% else %}-{% endif %}</td>{% endfor %}<td class="num"><strong>{{ m.total|amt }}</strong></td></tr>{% endfor %}</tbody>
     <tfoot><tr><td>Total</td>{% for t in recap.month_totals %}<td class="num">{{ t|amt }}</td>{% endfor %}<td class="num">{{ recap.totals.net|amt }}</td></tr></tfoot>
   </table></div>
 </section>

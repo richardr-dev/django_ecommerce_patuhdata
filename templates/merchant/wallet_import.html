@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Riwayat saldo {{ channel.name }}{% endblock %}{% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-marketplace-recon' %}?toko={{ channel.pk }}">Rekonsiliasi marketplace</a> › <span>Riwayat saldo {{ channel.name }}</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Impor riwayat saldo penjual</h1>
-  <p>Riwayat transaksi Saldo Penjual {{ channel.get_platform_display }} menjadi pembukuan: dana cair pesanan, penarikan ke bank (transfer), iklan dan biaya yang dibayar dari saldo. Setiap baris hanya dicatat sekali.</p></div></div>
+  <p>Riwayat Saldo Penjual {{ channel.get_platform_display }} menjadi pembukuan. Setiap baris dicatat sekali.</p></div></div>
 {% if not wallet %}
 <section class="panel"><div class="dp-card-body"><div class="notice info">{% icon "info" %}<span>Toko ini belum punya akun saldo penjual.</span></div>
   <form method="post" action="{% url 'merchant-wallet-setup' channel.pk %}">{% csrf_token %}<button class="btn-primary">{% icon "plus" %} Buat akun saldo penjual</button></form></div></section>
@@ -9,7 +9,7 @@
 <form method="post" enctype="multipart/form-data" class="panel" id="wl-form" data-unsaved>{% csrf_token %}
   <header><div><h2>File riwayat saldo</h2><p>Masuk ke akun <b>{{ wallet.name }}</b>.</p></div></header>
   <div class="dp-card-body wl-grid">
-    {% if api_ready %}<div class="field wl-api"><span>Langsung dari {{ api_label }} <span class="pill pill-paid">Terhubung</span></span>
+    {% if api_ready %}<div class="field wl-api"><span>Langsung dari {{ api_label }} <span class="pill pill-ok">Terhubung</span></span>
       <div class="wl-api-row"><label><span class="sr-only">Dari</span>Dari <input type="date" name="api_from" value="{{ api_from|date:'Y-m-d' }}"></label>
         <label><span class="sr-only">Sampai</span>sampai <input type="date" name="api_to" value="{{ api_to|date:'Y-m-d' }}"></label>
         <button type="button" class="btn" hx-post="{% url 'merchant-wallet-import' channel.pk %}" hx-encoding="multipart/form-data" hx-include="closest form" hx-vals='{"source": "api"}' hx-target="#wl-plan">{% icon "download" %} Ambil dari {{ api_label }}</button></div>
@@ -31,8 +31,8 @@
 .wl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start}
 .wl-api-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
 .wl-api-row input{height:38px}
-.wl-help{margin:0;padding-left:18px;color:var(--ds-muted,#5b7186);font-size:13px;display:grid;gap:4px}
+.wl-help{margin:0;padding-left:18px;color:var(--ds-muted,#4f6579);font-size:13px;display:grid;gap:4px}
 .wl-rows td select{min-width:200px;width:100%}
-.wl-rows tr.st-done td,.wl-rows tr.st-skip td{color:var(--ds-muted,#5b7186)}
+.wl-rows tr.st-done td,.wl-rows tr.st-skip td{color:var(--ds-muted,#4f6579)}
 </style>
 {% endblock %}

@@ -4,7 +4,7 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a> › <span>Impor buku kas</span></nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Kas &amp; bank</span><h1>Impor buku kas</h1>
-    <p>Catatan uang masuk dan keluar dari aplikasi pencatatan sederhana atau Excel. Setiap baris menjadi Terima uang atau Kirim uang dengan jurnalnya; setiap kategori dipetakan sekali ke akun dan diingat.</p></div>
+    <p>Uang masuk dan keluar dari Excel atau aplikasi pencatatan menjadi transaksi kas &amp; bank.</p></div>
 </div>
 
 {% if can_edit %}
@@ -20,7 +20,7 @@
   <section class="panel" style="margin:0 20px 16px">
     <header><div><h2>Kategori → akun ({{ categories|length }})</h2><p>Pilih akun untuk setiap kategori. Saran sudah diisi; pilihan diingat untuk file berikutnya.</p></div></header>
     <div class="scroll-x"><table class="tbl"><thead><tr><th>Kategori</th><th>Arah</th><th class="num">Baris</th><th class="num">Total</th><th>Akun</th></tr></thead><tbody>
-    {% for c in categories %}<tr><td><b>{{ c.category }}</b></td><td>{% if c.direction == "in" %}<span class="pill pill-paid">masuk</span>{% else %}<span class="pill pill-warn">keluar</span>{% endif %}</td>
+    {% for c in categories %}<tr><td><b>{{ c.category }}</b></td><td>{% if c.direction == "in" %}<span class="pill pill-ok">masuk</span>{% else %}<span class="pill pill-warn">keluar</span>{% endif %}</td>
       <td class="num">{{ c.rows }}</td><td class="num">{{ c.total|rp }}</td>
       <td data-no-row><select name="cat_{{ c.key }}" aria-label="Akun untuk {{ c.category }}"><option value="">— pilih akun —</option>{% for code, label in choices %}<option value="{{ code }}"{% if c.suggested == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if c.suggested and not c.code %} <span class="pill pill-info">saran</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
@@ -39,7 +39,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Baris</th><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Rekening</th><th class="num">Masuk</th><th class="num">Keluar</th><th>Status</th></tr></thead><tbody>
   {% for r in rows %}<tr><td>{{ r.number }}</td><td>{{ r.on|date:"d/m/Y"|default:"—" }}</td><td>{{ r.note|default:"—" }}{% if r.contact %}<br><small>{{ r.contact }}</small>{% endif %}</td><td>{{ r.category|default:"—" }}{% if r.transfer_with %}<br><small>transfer {% if r.direction == "out" %}ke{% else %}dari{% endif %} {{ r.transfer_with.name }}</small>{% endif %}</td><td>{{ r.bank_account.name|default:"—" }}</td>
     <td class="num">{% if r.direction == "in" and r.amount %}{{ r.amount|rp }}{% endif %}</td><td class="num">{% if r.direction == "out" and r.amount %}{{ r.amount|rp }}{% endif %}</td>
-    <td>{% if r.other_side %}<span class="pill pill-draft">sisi lain transfer</span>{% elif r.duplicate %}<span class="pill pill-draft">sudah ada</span>{% elif r.errors %}<span class="pill pill-overdue">perbaiki</span>{% for e in r.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% elif not r.code %}<span class="pill pill-warn">pilih akun kategori</span>{% else %}<span class="pill pill-paid">siap</span>{% endif %}</td></tr>{% endfor %}
+    <td>{% if r.other_side %}<span class="pill pill-draft">sisi lain transfer</span>{% elif r.duplicate %}<span class="pill pill-draft">sudah ada</span>{% elif r.errors %}<span class="pill pill-overdue">perbaiki</span>{% for e in r.errors %}<div class="ib-err">{{ e }}</div>{% endfor %}{% elif not r.code %}<span class="pill pill-warn">pilih akun kategori</span>{% else %}<span class="pill pill-ok">siap</span>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endif %}

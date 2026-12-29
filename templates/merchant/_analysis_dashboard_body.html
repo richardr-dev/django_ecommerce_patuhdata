@@ -40,7 +40,7 @@
 
 <section class="dash-sec" id="ringkasan"><div class="dash-section"><div><h2>Ringkasan</h2><p>Hal terpenting dari {{ a.label|lower }}, dalam kalimat.</p></div><div class="dash-more-links"><a href="{% url 'merchant-analysis-overview' %}">Ringkasan & email</a></div></div>
 {% if a.findings %}<div class="panel dash-findings"><h3 class="sr-only">Yang perlu Anda tahu</h3>
-  <ul>{% for kind, text in a.findings %}<li class="is-{{ kind }}"><i aria-hidden="true"></i>{{ text }}</li>{% endfor %}</ul>
+  <ul>{% for kind, text in a.findings %}<li>{{ text }}</li>{% endfor %}</ul>
 </div>{% endif %}
 
 </section>
@@ -72,7 +72,7 @@
     <a href="{% url 'merchant-flash-sales' %}" class="btn">Semua kampanye</a></header>
   <div class="scroll-x"><table class="tbl dash-money"><thead><tr><th>Kampanye</th><th>Status</th><th>Waktu</th><th class="num">Terjual / kuota</th><th class="num">Penjualan</th><th class="num">Laba</th><th class="num">Margin</th></tr></thead><tbody>
     {% for f in flash %}<tr><td><a href="{% url 'merchant-flash-sale' f.sale.pk %}"><b>{{ f.sale.name }}</b></a><span class="dash-sku">{{ f.sale.channel.name }}</span></td>
-      <td><span class="pill pill-{% if f.status == 'running' %}ok{% elif f.status == 'upcoming' %}open{% else %}draft{% endif %}">{{ f.status_label }}</span></td>
+      <td><span class="pill pill-{% if f.status == 'running' %}ok{% elif f.status == 'upcoming' %}pending{% else %}draft{% endif %}">{{ f.status_label }}</span></td>
       <td>{{ f.sale.starts_at|date:"d M H:i" }} – {{ f.sale.ends_at|date:"d M H:i" }}</td>
       {% if f.totals %}<td class="num"><b>{{ f.totals.units|floatformat:"0g" }}</b> / {{ f.totals.quota|floatformat:"0g" }}{% if f.totals.held %}<small class="block text-slate-500">+{{ f.totals.held }} diproses</small>{% endif %}<span class="sa-bar block"><i style="width:{{ f.totals.bar|stringformat:'s' }}%"></i></span></td>
         <td class="num">{{ f.totals.value|rp }}</td>

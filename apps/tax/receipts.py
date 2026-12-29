@@ -248,6 +248,8 @@ def void_receipt(receipt, *, actor=None):
     CustomerCredit.objects.filter(receipt=receipt).update(voided=True)
     receipt.voided = True
     receipt.save(update_fields=["voided"])
+    from .giro import reopen_for
+    reopen_for(receipt)
     return receipt
 
 

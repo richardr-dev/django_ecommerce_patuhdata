@@ -2,7 +2,7 @@
 {% block title %}Baca tagihan otomatis{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Baca tagihan otomatis</h1>
-  <p>Foto atau PDF tagihan supplier dibaca otomatis: supplier, nomor, tanggal, barang, PPN dan total. Anda periksa dulu, lalu jadi tagihan supplier. Satu halaman memakai satu kredit.</p></div></div>
+  <p>Foto atau PDF tagihan supplier dibaca otomatis; Anda periksa sebelum disimpan.</p></div></div>
 <div class="tiles">
   <div class="tile accent"><small>Sisa kredit</small><strong>{{ credit.balance }}</strong><span>{% if credit.allowance %}kuota paket {{ credit.allowance }}/bulan · sisa bulan ini {{ credit.monthly_left }}{% else %}kredit yang dibeli{% endif %}</span></div>
   <div class="tile"><small>Dipakai bulan ini</small><strong>{{ credit.used_month }}</strong><span>halaman dibaca</span></div>
@@ -24,7 +24,7 @@
   {% for s in scans %}<tr><td><a class="rowlink" href="{% url 'merchant-document-scan' s.pk %}"><b>{{ s.name }}</b></a><small>{{ s.pages }} halaman{% if s.source == "api" %} · lewat API{% endif %}</small></td>
     <td>{{ s.result.supplier_name|default:"-" }}</td><td>{{ s.result.number|default:"-" }}</td>
     <td class="num">{% if s.result.total %}{{ s.result.total|rp }}{% else %}-{% endif %}</td>
-    <td>{% if s.status == "billed" %}<span class="pill pill-paid">Sudah jadi tagihan</span>{% elif s.status == "failed" %}<span class="pill pill-void">Gagal dibaca</span>{% else %}<span class="pill pill-open">Perlu diperiksa</span>{% endif %}</td>
+    <td>{% if s.status == "billed" %}<span class="pill pill-ok">Sudah jadi tagihan</span>{% elif s.status == "failed" %}<span class="pill pill-void">Gagal dibaca</span>{% else %}<span class="pill pill-open">Perlu diperiksa</span>{% endif %}</td>
     <td>{{ s.created_at|date:"d M Y H:i" }}{% if s.created_by %}<small>{{ s.created_by|person }}</small>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="!py-10 text-center text-slate-400">Belum ada dokumen yang dibaca.</td></tr>{% endfor %}
   </tbody></table></div>

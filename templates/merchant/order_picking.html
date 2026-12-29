@@ -1,0 +1,44 @@
+{% load icons static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Daftar ambil barang · {{ store.name }}</title>{% include "platform/favicon.html" %}
+<link rel="stylesheet" href="{% static 'css/print-pages.css' %}">
+<style>
+{% include "tax/_doc_css.html" %}
+  .sheet { min-height:0; } .sheet h2 { margin:1.25em 0 .5em; font-weight:700; }
+  .box { width:2.6em; } .box i { display:block; width:1.25em; height:1.25em; margin:.1em auto; border:1.5px solid #000; }
+  .qty { width:7.5em; } .q { font-size:1.25em; } .for { width:34%; } .for span { white-space:nowrap; } td { overflow-wrap:anywhere; }
+  .pp-bar button { min-height:40px; font-size:13px; }
+  @media (max-width:640px) { .qty { width:4.2em; } .for { width:27%; } td.n { white-space:normal; } .for span { white-space:normal; } }
+  @media print { .sheet + .sheet { break-before:page; } }
+</style></head>
+<body>
+<div class="pp-bar">
+  <h1>Daftar ambil barang</h1>
+  {% if source == "tab" and all_count != own_count %}<form method="get"><label>Pesanan<select name="marketplace" onchange="this.form.submit()"><option value="">Tanpa marketplace ({{ own_count }})</option><option value="1"{% if marketplace %} selected{% endif %}>Termasuk marketplace ({{ all_count }})</option></select></label></form>{% endif %}
+  {% if source == "tab" and sales_orders_open %}<a class="pp-btn" href="?so=semua">Lihat pesanan penjualan</a>{% elif source == "so" %}<a class="pp-btn" href="{% url 'merchant-order-picking' %}">Lihat pesanan toko</a>{% endif %}
+  <span class="gap"></span>
+  <a class="pp-btn" href="{% if source == 'so' and can_open_sales %}{% if sales_order %}{% url 'merchant-sales-order-detail' sales_order.pk %}{% else %}{% url 'merchant-sales-orders' %}{% endif %}{% else %}{% url 'merchant-orders' %}{% endif %}">{% icon "back" %} Kembali</a>
+  {% if pick.sheets or pick.short %}<button type="button" class="pp-btn primary" onclick="window.print()">{% icon "printer" %} Cetak</button>{% endif %}
+</div>
+{% if pick.left_out %}<p class="pp-note">{{ pick.left_out }} pesanan yang dicentang tidak ikut, karena sudah dikemas, dibatalkan atau belum dibayar.</p>{% endif %}
+{% if pick.total_waiting > limit %}<p class="pp-note warn">Baru {{ limit }} dari {{ pick.total_waiting }} pesanan yang masuk daftar ini. Kemas dulu yang ini, lalu buka lagi untuk sisanya.</p>{% endif %}
+{% for warehouse, rows in pick.sheets %}<main class="sheet">
+  <header><div><h1>DAFTAR AMBIL BARANG</h1><p>{{ now|date:"j F Y, H:i" }}
+{% if sales_order %}Pesanan {{ sales_order.number }}{% else %}{{ pick.order_count }} pesanan{% endif %}</p></div>
+    <div><p><b>{{ store.name }}</b>
+{% if warehouse %}Gudang: {{ warehouse.name }}{% else %}Barang yang stoknya tidak dihitung{% endif %}</p></div></header>
+  <h2>{{ rows|length }} jenis barang</h2>
+  <table><thead><tr><th class="box">Cek</th><th class="qty">Ambil</th><th>Barang</th><th class="for">Untuk pesanan</th></tr></thead><tbody>
+    {% for row in rows %}{% include "merchant/_picking_row.html" with box=1 %}{% endfor %}
+  </tbody></table>
+</main>{% endfor %}
+{% if pick.short %}<main class="sheet">
+  <header><div><h1>BELUM BISA DIAMBIL</h1><p>{{ now|date:"j F Y, H:i" }}</p></div><div><p><b>{{ store.name }}</b>
+{% if source == "so" %}Sudah dipesan, tetapi belum ada stok yang dicadangkan{% else %}Sudah terjual, tetapi stoknya kurang{% endif %}</p></div></header>
+  <h2>{{ pick.short|length }} jenis barang</h2>
+  <table><thead><tr><th class="qty">Kurang</th><th>Barang</th><th class="for">Untuk pesanan</th></tr></thead><tbody>
+    {% for row in pick.short %}{% include "merchant/_picking_row.html" %}{% endfor %}
+  </tbody></table>
+</main>{% endif %}
+{% if not pick.sheets and not pick.short %}<main class="sheet"><p><b>Tidak ada barang yang perlu diambil.</b></p><p>{% if source == "so" %}Semua pesanan penjualan sudah terkirim.{% else %}Belum ada pesanan yang menunggu dikemas.{% endif %}</p></main>{% endif %}
+</body></html>

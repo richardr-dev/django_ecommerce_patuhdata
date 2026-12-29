@@ -1,6 +1,6 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Pesanan penjualan{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Pesanan penjualan</h1><p>Apa yang dipesan pelanggan sebelum dikirim. Kirim sebagian lewat surat jalan, sisanya menjadi backorder; invoice dibuat dari surat jalan yang sudah terkirim.</p></div>
-  {% if can_edit %}<div class="dp-actions"><a class="btn" href="{% url 'merchant-deliveries' %}">{% icon "truck" %} Surat jalan</a><a class="btn-primary" href="{% url 'merchant-sales-order-new' %}">{% icon "plus" %} Pesanan penjualan baru</a></div>{% endif %}</div>
+<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Pesanan penjualan</h1><p>Pesanan pelanggan sebelum dikirim. Boleh dikirim sebagian lewat surat jalan.</p></div>
+  {% if can_edit or can_pick %}<div class="dp-actions">{% if can_pick %}<a class="btn" href="{% url 'merchant-order-picking' %}?so=semua" target="_blank" rel="noopener">{% icon "clipboard" %} Daftar ambil barang</a>{% endif %}{% if can_edit %}<a class="btn" href="{% url 'merchant-deliveries' %}">{% icon "truck" %} Surat jalan</a><a class="btn-primary" href="{% url 'merchant-sales-order-new' %}">{% icon "plus" %} Pesanan penjualan baru</a>{% endif %}</div>{% endif %}</div>
 <div id="lf-top"><div class="tiles">
   <div class="tile accent"><small>Backorder</small><strong>{{ backorder_units }}</strong><span>unit di {{ backorder_lines }} baris belum terkirim</span></div>
   {% for key, label, count in tabs %}<div class="tile"><small>{{ label }}</small><strong>{{ count }}</strong><span>pesanan</span></div>{% endfor %}

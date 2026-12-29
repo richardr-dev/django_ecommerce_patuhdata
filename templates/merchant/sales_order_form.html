@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Pesanan penjualan baru{% endblock %}{% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-sales-orders' %}">Pesanan penjualan</a> › <span>Baru</span></nav>
 <div class="pg-head"><div><h1>Pesanan penjualan baru</h1>
-  <p>Barang yang dipesan pelanggan pada harga yang disepakati. Stok belum berkurang dan belum ada jurnal; keduanya terjadi saat surat jalan dibuat.</p></div></div>
+  <p>Barang yang dipesan pelanggan. Stok baru berkurang saat surat jalan dibuat.</p></div></div>
 <form method="post" id="doc-form" data-unsaved class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">{% csrf_token %}
  <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
  <section class="panel !mb-0">
@@ -21,19 +21,19 @@
   <header><div class="flex items-center gap-3"><span class="bb-bubble step">2</span><div><h2>Barang</h2><p>Hanya barang bisa dipesan di sini; jasa ditagih langsung lewat invoice.</p></div></div></header>
   <div class="scroll-x"><table class="editor"><thead><tr><th>Produk</th><th class="num" style="width:90px">Qty</th><th class="num" style="width:160px">Harga satuan</th><th class="num" style="width:150px">Jumlah</th><th class="x"></th></tr></thead>
     <tbody id="rows"><tr>{% include "merchant/_quote_line.html" %}</tr></tbody></table></div>
-  <footer><button type="button" class="btn" id="add-line">+ Tambah baris</button><span></span></footer>
+  <footer><button type="button" class="btn" id="add-line">{% icon "plus" %} Tambah baris</button><span></span></footer>
  </section>
  </div>
  <aside class="grid gap-5 lg:sticky lg:top-20">
   <section class="bb-summary relative overflow-hidden">
-    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Total sebelum PPN</p>
+    <p class="text-xs font-bold text-slate-500">Total sebelum PPN</p>
     <p class="mt-1 text-3xl font-extrabold tracking-tight" id="grand">Rp0</p>
     <div class="mt-4 grid gap-2 text-sm text-slate-600">
       <div class="flex justify-between"><span>Subtotal</span><span id="sub" class="font-semibold">Rp0</span></div>
       <div class="flex items-center justify-between gap-3"><span>Diskon</span><input name="discount" inputmode="decimal" data-rupiah placeholder="0" value="{{ post.discount }}" data-disc class="!h-8 !w-32 !rounded-full !px-3 !text-right !text-sm"></div>
       <div class="flex items-center justify-between gap-3"><span>Ongkir</span><input name="shipping" inputmode="decimal" data-rupiah placeholder="0" value="{{ post.shipping }}" data-ship class="!h-8 !w-32 !rounded-full !px-3 !text-right !text-sm"></div>
     </div>
-    <p class="mt-3 text-[11px] text-slate-500">PPN dihitung saat pesanan disimpan jika perusahaan PKP; ongkir ditagih pada invoice pertama.</p>
+    <p class="mt-3 text-[12px] text-slate-500">PPN dihitung saat pesanan disimpan jika perusahaan PKP; ongkir ditagih pada invoice pertama.</p>
   </section>
   <section class="panel !mb-0 p-5">
     <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="3" maxlength="500">{{ post.notes }}</textarea></label>

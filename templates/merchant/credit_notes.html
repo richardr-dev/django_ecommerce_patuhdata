@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Penjualan</span><h1>Nota Kredit</h1>
-    <p>Koreksi atas invoice yang sudah terbit: barang diretur, harga dikoreksi, atau diskon susulan. Invoice tetap berlaku; pendapatan, PPN, dan piutang disesuaikan.</p></div>
+    <p>Koreksi invoice yang sudah terbit: barang diretur, harga dikoreksi, atau diskon susulan.</p></div>
   <div class="dp-actions"><a class="btn-primary" href="{% url 'merchant-sales-invoices' %}">{% icon "file" %} Pilih invoice</a></div>
 </div>
 <div id="lf-top"><div class="tiles">
@@ -15,9 +15,9 @@
   {% if page.object_list %}<div class="scroll-x"><table class="tbl">
     <thead><tr><th>Nota kredit</th><th>Tanggal</th><th>Pelanggan</th><th>Invoice</th><th>Alasan</th><th class="num">Jumlah</th><th>Status</th></tr></thead>
     <tbody>{% for n in page %}<tr class="{% if n.status == 'void' %}void{% endif %}">
-      <td><a class="rowlink" href="{% url 'merchant-credit-note-detail' n.id %}">{{ n.number }}</a></td><td>{{ n.issued_on|date:"d M Y" }}</td><td>{{ n.buyer_name }}</td>
+      <td><a class="rowlink" href="{% url 'merchant-credit-note-detail' n.id %}">{{ n.number }}</a></td><td class="nowrap">{{ n.issued_on|date:"d M Y" }}</td><td>{{ n.buyer_name }}</td>
       <td><a href="{% url 'merchant-invoice-detail' n.invoice_id %}" style="color:var(--pd-primary)">{{ n.invoice.number }}</a></td><td>{{ n.get_reason_display }}</td>
-      <td class="num"><strong>{{ n.total|rp }}</strong></td><td><span class="pill {% if n.status == 'void' %}pill-void{% else %}pill-issued{% endif %}">{{ n.get_status_display }}</span></td></tr>{% endfor %}</tbody>
+      <td class="num"><strong>{{ n.total|rp }}</strong></td><td><span class="pill {% if n.status == 'void' %}pill-void{% else %}pill-ok{% endif %}">{{ n.get_status_display }}</span></td></tr>{% endfor %}</tbody>
   </table></div>
   {% include "merchant/_list_pager.html" with what="nota" %}
   {% else %}<div class="empty-box"><strong>{% if lf.active %}Tidak ada nota kredit yang cocok{% else %}Belum ada nota kredit{% endif %}</strong>{% if lf.active %}Ubah kata kunci atau periode, atau <a href="{{ lf.reset }}">hapus filter</a>.{% else %}Buka sebuah invoice lalu pilih “Buat nota kredit” dari menu Lainnya.{% endif %}</div>{% endif %}

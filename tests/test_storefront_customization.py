@@ -36,7 +36,7 @@ class StorefrontCustomizationTests(TestCase):
         self.assertEqual(self.store.hero_title, "Judul milik merchant")
         self.assertTrue(AuditLog.objects.filter(store=self.store, action="store.template_applied").exists())
         settings_page = self.client.get("/books/settings/")
-        self.assertContains(settings_page, "Sedang dipakai ✓")
+        self.assertContains(settings_page, "Sedang dipakai")
 
     def test_unknown_template_is_rejected(self):
         self.client.post("/books/settings/template/", {"template": "nope"})

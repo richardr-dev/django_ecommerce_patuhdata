@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-journal-list' %}">Jurnal</a> › <span>{% if opening %}Saldo awal{% else %}Jurnal umum{% endif %}</span></nav>
 <div class="pg-head"><div><h1>{% if opening %}Saldo awal{% else %}Jurnal umum{% endif %}</h1>
-  <p>{% if opening %}Masukkan saldo akun saat mulai memakai pembukuan di sini, misalnya kas, utang, dan modal pemilik. Total debit harus sama dengan total kredit.{% else %}Untuk transaksi yang tidak berasal dari penjualan, tagihan, atau biaya: setoran modal, penyusutan, dan koreksi. Total debit harus sama dengan total kredit.{% endif %}</p></div>
+  <p>{% if opening %}Saldo setiap akun saat mulai. Total debit harus sama dengan total kredit.{% else %}Untuk setoran modal, penyusutan, dan koreksi. Total debit harus sama dengan total kredit.{% endif %}</p></div>
   <nav class="kind-switch"><a href="?" class="{% if not opening %}on{% endif %}">Jurnal umum</a><a href="?opening=1" class="{% if opening %}on{% endif %}">Saldo awal</a></nav></div>
 {% if locked_through %}<div class="notice">{% icon "lock" %}<span>Pembukuan sampai {{ locked_through|date:"d M Y" }} sudah ditutup: gunakan tanggal setelahnya.</span></div>{% endif %}
 <form method="post" enctype="multipart/form-data" data-unsaved class="panel">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
@@ -23,7 +23,7 @@
       <td class="num"><input name="debit[]" inputmode="decimal" data-rupiah placeholder="0" data-debit value=""></td>
       <td class="num"><input name="credit[]" inputmode="decimal" data-rupiah placeholder="0" data-credit value=""></td>
       <td class="x"><button type="button" data-remove aria-label="Hapus baris">×</button></td></tr>{% endfor %}</tbody></table></div>
-  <div class="editor-foot"><button type="button" class="add-line" id="add-line">+ Tambah baris</button>
+  <div class="editor-foot"><button type="button" class="add-line" id="add-line">{% icon "plus" %} Tambah baris</button>
     <div class="sum"><div><span>Total debit</span><span id="td">Rp0</span></div><div><span>Total kredit</span><span id="tc">Rp0</span></div><div class="grand"><span id="state">Selisih</span><span id="diff">Rp0</span></div></div></div>
   <label class="field" style="padding:14px 18px"><span>Bukti pendukung (opsional)</span><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.webp"><small>PDF atau foto, maksimal 5 MB. Bisa menambah lampiran lain di halaman jurnal.</small></label>
   <div class="form-actions-bar"><a class="btn" href="{% url 'merchant-accounting' %}">Batal</a><button class="btn-primary" id="save">{% icon "check" %} Catat jurnal</button></div>
@@ -36,7 +36,7 @@
   function calc(){var d=0,c=0;rows.querySelectorAll("tr").forEach(function(tr){d+=num(tr.querySelector("[data-debit]").value);c+=num(tr.querySelector("[data-credit]").value);});
     document.getElementById("td").textContent=fmt(d);document.getElementById("tc").textContent=fmt(c);
     var diff=d-c,el=document.getElementById("diff"),st=document.getElementById("state");
-    el.textContent=diff===0&&d>0?"Seimbang ✓":fmt(Math.abs(diff));st.textContent=diff===0&&d>0?"Status":"Selisih";
+    el.textContent=diff===0&&d>0?"Seimbang":fmt(Math.abs(diff));st.textContent=diff===0&&d>0?"Status":"Selisih";
     el.style.color=diff===0&&d>0?"#095f9e":(d||c?"#b42318":"");document.getElementById("save").disabled=!(d>0&&diff===0);}
   rows.addEventListener("input",function(e){var tr=e.target.closest("tr");
     if(e.target.matches("[data-debit]")&&e.target.value)tr.querySelector("[data-credit]").value="";

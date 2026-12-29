@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Ringkasan keuangan</h1>
-    <p>Posisi kas, piutang, utang, dan laba bulan ini dari buku besar. Semua angka bisa diklik sampai ke transaksinya.</p></div>
+    <p>Kas, piutang, utang, dan laba bulan ini. Klik angka untuk melihat transaksinya.</p></div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=receive">{% icon "arrow-in" %} Terima uang</a>
     <a class="btn" href="{% url 'merchant-bill-new' %}">{% icon "truck" %} Buat tagihan</a>
@@ -25,7 +25,7 @@
     <section class="panel" style="margin:0">
       <header><div><h2>Pendapatan dan beban</h2><p>6 bulan terakhir</p></div><div class="legend"><span><i style="background:var(--pd-primary)"></i>Pendapatan</span><span><i style="background:#b8c7de"></i>Beban</span></div></header>
       <div class="scroll-x"><table class="tbl"><thead><tr><th>Bulan</th><th class="num">Pendapatan</th><th class="num">Beban</th><th class="num">Laba</th></tr></thead>
-        <tbody>{% for m in trend %}<tr><td>{{ m.month|date:"F Y" }}</td><td class="num">{{ m.revenue|rp }}</td><td class="num">{{ m.expense|rp }}</td><td class="num {% if m.profit < 0 %}neg{% else %}pos{% endif %}"><strong>{{ m.profit|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
+        <tbody>{% for m in trend %}<tr><td class="nowrap">{{ m.month|date:"F Y" }}</td><td class="num">{{ m.revenue|rp }}</td><td class="num">{{ m.expense|rp }}</td><td class="num {% if m.profit < 0 %}neg{% else %}pos{% endif %}"><strong>{{ m.profit|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
     </section>
 
     <section class="panel" style="margin:0">
@@ -53,7 +53,7 @@
     </section>
 
     <section class="dp-card">
-      <header><h2>Tutup buku</h2>{% if locked_through %}<span class="pill pill-paid">Ditutup</span>{% endif %}</header>
+      <header><h2>Tutup buku</h2>{% if locked_through %}<span class="pill pill-ok">Ditutup</span>{% endif %}</header>
       <div class="dp-card-body">
         <p class="dp-help" style="margin:0 0 12px">{% if locked_through %}Pembukuan sampai <b>{{ locked_through|date:"d/m/Y" }}</b> sudah ditutup dan tidak bisa diubah.{% else %}Belum ada periode yang ditutup. Tutup periode yang sudah dilaporkan pajaknya agar angkanya tidak berubah.{% endif %}</p>
         {% if can_lock %}

@@ -2,7 +2,7 @@
 {% block title %}Uang muka pembelian{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Uang muka pembelian</h1>
-  <p>Uang yang dibayar ke supplier sebelum tagihannya datang (DP pesanan, impor dibayar di depan). Nanti dipakai untuk membayar tagihan supplier itu, atau dikembalikan supplier.</p></div>
+  <p>Uang yang dibayar ke supplier sebelum tagihannya datang.</p></div>
   {% if can_edit %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="adv-dialog">{% icon "cash" %} Bayar uang muka</button></div>{% endif %}</div>
 <div class="tiles">
   <div class="tile accent"><small>Sisa uang muka</small><strong>{{ open_total|rp }}</strong><span>{{ open_count }} uang muka · {{ open_suppliers }} supplier</span></div>
@@ -10,8 +10,8 @@
 {% include "merchant/_list_filter.html" with find="Nomor, supplier, pesanan" %}
 <div id="list"><section class="panel">
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Supplier</th><th>Tanggal</th><th>Pesanan</th><th class="num">Dibayar</th><th class="num">Terpakai</th><th class="num">Dikembalikan</th><th class="num">Sisa</th></tr></thead><tbody>
-  {% for a in page %}<tr><td><a class="rowlink" href="{% url 'merchant-supplier-advance' a.pk %}"><b>{{ a.number }}</b></a>{% if a.is_void %} <span class="pill pill-void">Dibatalkan</span>{% elif a.remaining <= 0 %} <span class="pill pill-paid">Habis</span>{% endif %}{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
-    <td>{{ a.supplier.name }}</td><td>{{ a.paid_on|date:"d M Y" }}</td><td>{% if a.purchase_order %}<a href="{% url 'merchant-purchase-order' a.purchase_order_id %}" data-no-row>{{ a.purchase_order.number }}</a>{% else %}-{% endif %}</td>
+  {% for a in page %}<tr><td><a class="rowlink" href="{% url 'merchant-supplier-advance' a.pk %}"><b>{{ a.number }}</b></a>{% if a.is_void %} <span class="pill pill-void">Dibatalkan</span>{% elif a.remaining <= 0 %} <span class="pill pill-ok">Habis</span>{% endif %}{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
+    <td>{{ a.supplier.name }}</td><td class="nowrap">{{ a.paid_on|date:"d M Y" }}</td><td>{% if a.purchase_order %}<a href="{% url 'merchant-purchase-order' a.purchase_order_id %}" data-no-row>{{ a.purchase_order.number }}</a>{% else %}-{% endif %}</td>
     <td class="num">{{ a.amount|rp }}</td><td class="num">{{ a.used|rp }}</td><td class="num">{{ a.refunded|rp }}</td><td class="num"><b>{{ a.remaining|rp }}</b></td></tr>
   {% empty %}<tr><td colspan="8" class="!py-10 text-center text-slate-400">{% if lf.active %}Tidak ada yang cocok dengan filter ini.{% else %}Belum ada uang muka pembelian.{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>

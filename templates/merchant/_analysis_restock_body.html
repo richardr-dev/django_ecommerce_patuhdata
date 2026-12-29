@@ -12,7 +12,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th>Status</th><th class="num">Terjual</th><th class="num">Per minggu</th><th class="num">Tren</th><th class="num">Stok</th><th class="num">Dipesan</th><th class="num">Habis sekitar</th><th class="num">Saran pesan</th></tr></thead><tbody>
     {% for r in a.rows %}<tr>
       <td><b class="text-slate-900">{{ r.label }}</b><small>{{ r.sku }}</small></td>
-      <td><span class="pill pill-{% if r.state == 'habis' %}overdue{% elif r.state == 'segera' %}partial{% elif r.state == 'berlebih' %}draft{% else %}paid{% endif %}">{% if r.state == 'habis' %}Habis{% elif r.state == 'segera' %}Segera habis{% elif r.state == 'berlebih' %}Berlebih{% else %}Aman{% endif %}</span></td>
+      <td><span class="pill pill-{% if r.state == 'habis' %}overdue{% elif r.state == 'segera' %}warn{% elif r.state == 'berlebih' %}draft{% else %}ok{% endif %}">{% if r.state == 'habis' %}Habis{% elif r.state == 'segera' %}Segera habis{% elif r.state == 'berlebih' %}Berlebih{% else %}Aman{% endif %}</span></td>
       <td class="num">{{ r.units|floatformat:"0g" }}</td>
       <td class="num">{{ r.week }}{% if a.season and r.week_ahead != r.week %}<small class="block text-xs text-slate-500" title="Per minggu ke depan menurut pola tahun lalu">→ {{ r.week_ahead }}</small>{% endif %}</td>
       <td class="num">{% if r.trend is None %}<span class="text-slate-400">-</span>{% elif r.trend >= 0 %}<span class="sa-up">▲ {{ r.trend|floatformat:"0" }}%</span>{% else %}<span class="sa-down">▼ {{ r.trend|floatformat:"0"|cut:"-" }}%</span>{% endif %}</td>

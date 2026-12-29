@@ -317,13 +317,67 @@ def _pay_foreign(bill, *, foreign_amount, rate, paid_on, method, reference, acto
     return payment
 
 
+def giro_of(payment):
+    """The cleared outgoing giro or cheque this payment came from, or None."""
+    from apps.tax.models import Giro
+    papers = Giro.objects.filter(store=payment.bill.store, direction=Giro.OUT, status=Giro.CLEARED,
+        settled_on=payment.paid_on, lines__bill=payment.bill_id).distinct()
+    return next((giro for giro in papers if giro.label[:120] == payment.reference), None)
+
+
+@transaction.atomic
+def void_payment(payment, *, reason, actor=None, from_giro=False):
+    """Undo one payment recorded on a supplier bill (wrong amount, wrong bill, the transfer came back): its entry is
+    reversed, the row removed (the audit log keeps it) and the bill is owed again. PPh held back from it goes with it
+    unless it was already deposited. Refused once matched in bank reconciliation, and for a payment that belongs to
+    something else (an advance, a giro): that is undone where it was made."""
+    from apps.shops.audit import log as audit_log
+
+    from .bank import is_matched
+    from .models import Withholding
+    payment = BillPayment.objects.select_for_update(of=("self",)).select_related("bill__store", "bill__supplier").get(
+        pk=payment.pk)
+    bill = Bill.objects.select_for_update().get(pk=payment.bill_id)
+    reason = (reason or "").strip()
+    if len(reason) < 5:
+        raise PayableError("Tulis alasan pembatalan pembayaran (minimal 5 huruf).")
+    if payment.advance_id:
+        raise PayableError("Pembayaran ini dari uang muka. Pakai \"Batalkan pemakaian\".")
+    if not from_giro and (giro := giro_of(payment)):
+        raise PayableError(f"Pembayaran ini dari {giro.label}. Batalkan pencairannya di halaman giro itu.")
+    if payment.foreign_amount is not None and bill.revaluations.exists():
+        raise PayableError("Tagihan valas ini sudah dinilai ulang dengan kurs penutupan, jadi pembayarannya tidak bisa "
+            "dibatalkan langsung. Minta akuntan mengoreksinya.")
+    if is_matched(entry__source_type="bill_payment", entry__source_id=str(payment.pk), entry__superseded=False):
+        raise PayableError("Pembayaran ini sudah dicocokkan dengan mutasi bank. Batalkan pencocokannya dulu di "
+            "Rekonsiliasi bank.")
+    held = Withholding.objects.filter(store=bill.store, source_type="bill_payment", source_id=str(payment.pk))
+    if held.filter(deposit__isnull=False).exists():
+        raise PayableError("PPh yang dipotong dari pembayaran ini sudah disetor; pembayarannya tidak bisa dibatalkan.")
+    try:
+        reverse_source(bill.store, "bill_payment", payment.pk, strict=True, actor=actor,
+            memo=f"Pembayaran tagihan {payment.bill.supplier.name} {bill.number} dibatalkan: {reason[:120]}")
+    except LedgerError as error:
+        raise PayableError(str(error)) from error
+    held.delete()   # an undeposited bukti potong of a payment that no longer stands
+    amount, paid_on, method = payment.amount, payment.paid_on, payment.method
+    payment.delete()
+    bill = Bill.objects.get(pk=bill.pk)
+    bill.status = (Bill.STATUS_PAID if bill.amount_due <= 0
+        else Bill.STATUS_PARTIAL if bill.amount_paid or bill.amount_credited else Bill.STATUS_OPEN)
+    bill.save(update_fields=["status"])
+    audit_log(bill.store, actor, "bill.payment_voided", bill, amount=amount, paid_on=str(paid_on), method=method,
+        reason=reason[:300])
+    return bill
+
+
 @transaction.atomic
 def void_bill(bill, *, actor=None):
     bill = Bill.objects.select_for_update().get(pk=bill.pk)
     if bill.status == Bill.STATUS_VOID:
         return bill
     if bill.payments.exists():
-        raise PayableError("Tagihan yang sudah dibayar tidak bisa dibatalkan.")
+        raise PayableError("Tagihan ini punya pembayaran. Batalkan pembayarannya dulu, di Riwayat.")
     try:
         reverse_source(bill.store, "bill", bill.pk, actor=actor,
             memo=f"Pembatalan tagihan {bill.supplier.name} {bill.number}".strip())

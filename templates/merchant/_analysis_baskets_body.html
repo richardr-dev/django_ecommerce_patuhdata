@@ -9,7 +9,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Produk A</th><th>Produk B</th><th class="num">Bersamaan</th><th class="num">A lalu B</th><th class="num">B lalu A</th><th class="num">Lift</th></tr></thead><tbody>
     {% for r in a.rows %}<tr><td><b class="text-slate-900">{{ r.a }}</b><small>{{ r.a_count }} invoice</small></td><td><b class="text-slate-900">{{ r.b }}</b><small>{{ r.b_count }} invoice</small></td>
       <td class="num"><b>{{ r.together }}</b></td><td class="num">{{ r.a_then_b|floatformat:"0" }}%</td><td class="num">{{ r.b_then_a|floatformat:"0" }}%</td>
-      <td class="num">{% if r.lift >= 2 %}<span class="pill pill-paid">{{ r.lift }}</span>{% else %}{{ r.lift }}{% endif %}</td></tr>
+      <td class="num">{% if r.lift >= 2 %}<span class="pill pill-ok">{{ r.lift }}</span>{% else %}{{ r.lift }}{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6" class="!py-8 text-center text-slate-400">Belum ada dua produk yang dibeli bersama minimal 2 kali di periode ini. Coba periode yang lebih panjang.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 <p class="px-1 text-xs text-slate-500">Dihitung per produk (ukuran dan warna digabung) dari invoice yang terbit. Invoice dengan lebih dari 30 produk (grosir) tidak dihitung untuk pasangan.</p>

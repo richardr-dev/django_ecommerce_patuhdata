@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}e-Bupot Coretax{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>e-Bupot Coretax</h1><p>Bukti potong bulan ini dari pembukuan: BPPU (PPh 23 dan 4(2) dari pembayaran supplier dan biaya), BPMP (PPh 21 pegawai tetap dari penggajian), BP21 (PPh 21 bukan pegawai), dan BPNR (PPh 26 ke penerima luar negeri).</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Pajak › PPh dipotong</span><h1>e-Bupot Coretax</h1><p>Bukti potong bulan ini dari pembukuan: BPPU, BPMP, BP21, dan BPNR.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-withholdings' %}">PPh dipotong</a><a class="btn" href="{% url 'merchant-a1-list' %}?year={{ a1_year }}">1721-A1 karyawan</a><a class="btn-primary" href="?month={{ year }}-{{ month|stringformat:'02d' }}&format=xlsx" data-no-soft>{% icon "download" %} Excel e-Bupot</a></div></div>
 
 <form method="get" class="toolbar no-print"><label class="field"><span>Masa pajak</span><input type="month" name="month" value="{{ year }}-{{ month|stringformat:'02d' }}" onchange="this.form.submit()"></label></form>

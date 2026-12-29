@@ -47,7 +47,7 @@
       <label class="field pl-amount"><span class="sr-only">Besar perubahan</span><input name="price_amount" inputmode="decimal" placeholder="mis. 10 atau -5000" aria-label="Besar perubahan harga"></label>
       <label class="field"><span class="sr-only">Pembulatan</span><select name="price_round" aria-label="Pembulatan">{% for key, text in roundings.items %}<option value="{{ key }}"{% if key == '100' %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
     </span>
-    <button class="btn-primary">Terapkan</button><button class="btn" formaction="{% url 'merchant-product-labels' %}" formmethod="get" formtarget="_blank" data-no-loading>Cetak label barcode</button><button type="button" class="btn" data-pl-clear>Batal</button>
+    <button class="btn">Terapkan</button><button class="btn" formaction="{% url 'merchant-product-labels' %}" formmethod="get" formtarget="_blank" data-no-loading>Cetak label barcode</button><button type="button" class="btn" data-pl-clear>Batal</button>
   </form>{% endif %}
   <div class="scroll-x"><table class="tbl pl-table" id="pl-table">
     <thead><tr>{% if can_edit %}<th class="pl-col-check"><input type="checkbox" data-pl-check-all aria-label="Tandai semua produk di halaman ini"></th>{% endif %}<th class="pl-col-x"><span class="sr-only">Varian</span></th><th>Produk</th><th class="pl-col-cat">Kategori</th><th class="num">Harga jual</th><th class="num">Stok</th><th>Status</th><th></th></tr></thead>
@@ -62,8 +62,8 @@
             <small>{% if row.groups %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} varian{% else %}SKU {{ p.sku }}{% endif %}{% if p.sold %} · terjual {{ p.sold }} / 30 hari{% endif %}</small></span>{% if can_edit %}</a>{% else %}</span>{% endif %}</td>
         <td class="pl-col-cat">{{ row.category|default:"—" }}</td>
         <td class="num pl-c-price">{% if row.low != row.high %}{{ row.low|rp }} – {{ row.high|rp }}{% else %}{{ row.low|rp }}{% endif %}</td>
-        <td class="num pl-c-stock">{% if p.is_digital %}<span class="pl-muted">Digital</span>{% elif row.stock < 0 %}<b class="stock-minus">{{ row.stock }}</b>{% elif row.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ row.stock }}{% endif %}</td>
-        <td class="pl-c-status">{% if p.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td>
+        <td class="num pl-c-stock">{% if p.is_digital %}<span class="pl-muted">Digital</span>{% elif row.stock < 0 %}<b class="stock-minus">{{ row.stock }}</b>{% elif row.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ row.stock|floatformat:"0g" }}{% endif %}{% if split and not p.is_digital %}<small class="pl-sides" title="Jumlah fisik di setiap tempat. Angka di atasnya sudah dikurangi pesanan dan stok minus">Fisik: gudang {{ row.at.gudang|floatformat:"0g" }} · toko {{ row.at.toko|floatformat:"0g" }}</small>{% endif %}</td>
+        <td class="pl-c-status">{% if p.is_active %}<span class="pill pill-ok">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td>
         <td class="num pl-c-act" data-no-row>{% if can_edit %}<a class="btn" href="{% url 'merchant-entity-edit' 'products' p.pk %}">Ubah</a>{% endif %}</td>
       </tr>
       {% if row.groups %}<tr class="pl-variants" id="pl-v{{ p.pk }}" data-pl-for="{{ p.pk }}"{% if not row.open %} hidden{% endif %}><td colspan="{% if can_edit %}8{% else %}7{% endif %}" data-no-row>
@@ -77,9 +77,9 @@
                 {% for v in s.attr_values %}<td>{{ v|default:"—" }}</td>{% endfor %}
                 <td class="num">{{ s.variant.effective_price|rp }}</td>
                 <td class="num pl-more">{% if s.cost is not None %}{{ s.cost|rp }}{% else %}<span class="pl-muted">Belum diisi</span>{% endif %}</td>
-                <td class="num">{% if s.stock < 0 %}<b class="stock-minus">{{ s.stock }}</b>{% elif s.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ s.stock }}{% endif %}</td>
+                <td class="num">{% if s.stock < 0 %}<b class="stock-minus">{{ s.stock }}</b>{% elif s.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ s.stock|floatformat:"0g" }}{% endif %}{% if split %}<small class="pl-sides" title="Jumlah fisik di setiap tempat. Angka di atasnya sudah dikurangi pesanan dan stok minus">Fisik: gudang {{ s.at.gudang|floatformat:"0g" }} · toko {{ s.at.toko|floatformat:"0g" }}</small>{% endif %}</td>
                 <td class="num pl-more">{% if s.value is not None %}{{ s.value|rp }}{% else %}<span class="pl-muted">—</span>{% endif %}</td>
-                <td>{% if s.variant.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td></tr>{% endfor %}
+                <td>{% if s.variant.is_active %}<span class="pill pill-ok">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</td></tr>{% endfor %}
             </tbody></table></div>
           </section>{% endfor %}</div>
         {% if row.off %}<p class="pl-muted">{{ row.off }} varian nonaktif disembunyikan. <a href="?varian=semua">Tampilkan</a></p>{% elif show_off %}<p class="pl-muted"><a href="?">Sembunyikan varian nonaktif</a></p>{% endif %}

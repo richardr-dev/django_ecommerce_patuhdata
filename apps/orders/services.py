@@ -62,9 +62,54 @@ def advance_order(order, target, *, note="", actor=None):
     return steps
 
 
+# Set by their own document, never by hand: a refund, or "Catat retur" (nota kredit and stock together).
+NOT_BY_HAND = {"refund_requested", "partially_refunded", "refunded", "returned"}
+
+
 def allowed_order_transitions(order):
-    labels = dict(order.STATUS)
-    return [(status, labels[status]) for status in ORDER_TRANSITIONS.get(order.status, set())]
+    """The statuses a person may set by hand, in the order of the workflow."""
+    allowed = ORDER_TRANSITIONS.get(order.status, set()) - NOT_BY_HAND
+    return [(status, label) for status, label in order.STATUS if status in allowed]
+
+
+# What the order page draws: (the status that finishes the step, its word)
+ORDER_STEPS = [("paid", "Dibayar"), ("packed", "Dikemas"), ("shipped", "Dikirim"), ("delivered", "Diterima"),
+    ("completed", "Selesai")]
+# The next real step: (status it leads to, button, icon, what it means)
+NEXT_STEP = {
+    "packed": ("Kemas pesanan", "box", "Siapkan barangnya, lalu tandai sudah dikemas."),
+    "shipped": ("Kirim", "truck", "Pilih ekspedisi dan isi nomor resi."),
+    "delivered": ("Tandai diterima", "check", "Paket dalam perjalanan ke pembeli."),
+    "completed": ("Selesaikan pesanan", "check", "Paket sudah diterima pembeli."),
+}
+
+
+def order_steps(order):
+    """The order's way from paid to done, with the day each step was taken. Empty when the order left that way
+    (cancelled, returned, refunded) or never had one (a sale handed over at the cash register)."""
+    if order.channel == "pos" or order.status not in {"pending", *FULFILMENT_PATH}:
+        return []
+    reached = FULFILMENT_PATH.index(order.status) if order.status in FULFILMENT_PATH else -1
+    # A marketplace step is recorded when its file is imported; that day is not the day it happened.
+    taken = {} if order.is_marketplace else {event.status: event.created_at for event in order.status_events.all()}
+    steps, waiting = [], False
+    for status, label in ORDER_STEPS:
+        done = FULFILMENT_PATH.index(status) <= reached
+        steps.append({"status": status, "label": label, "at": taken.get(status) if done else None,
+            "state": "done" if done else "later" if waiting else "now"})
+        waiting = waiting or not done
+    return steps
+
+
+def next_order_step(order):
+    """The one thing to do next, or None: a marketplace order follows the marketplace, an unpaid one waits for money."""
+    if order.is_marketplace:
+        return None
+    step = next((row for row in order_steps(order) if row["state"] == "now"), None)
+    if step is None or step["status"] not in NEXT_STEP:
+        return None
+    button, icon, note = NEXT_STEP[step["status"]]
+    return {"to": step["status"], "button": button, "icon": icon, "note": note}
 
 
 @transaction.atomic

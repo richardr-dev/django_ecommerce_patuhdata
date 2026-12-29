@@ -230,7 +230,8 @@ SOURCE_LABELS = {"goods_receipt": "Penerimaan barang", "bill": "Tagihan pembelia
     "product_import": "Impor produk", "variant_merge": "Gabung varian", "transfer": "Pindah gudang",
     "sales_order": "Pesanan penjualan", "marketplace_hold": "Pesanan marketplace", "consignment": "Konsinyasi mitra",
     "deficit": "Stok minus", "return": "Retur pelanggan", "opname": "Stok opname",
-    "delivery_return": "Retur surat jalan", "delivery_return_void": "Batal retur surat jalan"}
+    "delivery_return": "Retur surat jalan", "delivery_return_void": "Batal retur surat jalan",
+    "delivery_cancel": "Batal surat jalan", "return_exchange": "Tukar barang", "cooking": "Masak"}
 DOC_MODELS = {"stock_adjustment": "accounting.StockAdjustment", "stock_count": "accounting.StockCount",
     "goods_receipt": "accounting.GoodsReceipt", "bill": "accounting.Bill", "credit_note": "tax.CreditNote",
     "delivery": "tax.Delivery", "debit_note": "accounting.DebitNote", "debit_note_void": "accounting.DebitNote",
@@ -265,17 +266,19 @@ def document_label(move, docs):
     return f"{label} {number}" if number else label
 
 
-def stock_position(store, on, *, warehouse=None, query="", show_zero=False):
+def stock_position(store, on, *, warehouse=None, outlet=None, query="", show_zero=False):
     """Posisi stok per tanggal: units per SKU and location at the end of day ``on``, summed from the movement ledger
     (``LEDGER_DELTA``, so open stok minus shows as a negative figure). Each row is valued at **what its movements were
     worth** (``MOVE_COST`` per movement, the Kartu stok figure), so the value is the book value of that date, not
     today's cost price; ``cost`` is that value over the units, the average cost on the date. A movement that carries
     no cost (older than the cost-on-every-movement rule) falls back to the cost price now and counts in ``estimated``.
-    Movements of a variant stocked before locations existed fall under "Tanpa lokasi"."""
+    Movements of a variant stocked before locations existed fall under "Tanpa lokasi". ``outlet`` keeps only the toko (True) or only the gudang (False)."""
     from apps.catalog.models import Product, ProductVariant, Warehouse
     moves = ledger_moves(InventoryMovement.objects.filter(store=store, created_at__date__lte=on))
     if warehouse is not None:
         moves = moves.filter(Q(inventory_level__warehouse=warehouse) | Q(warehouse=warehouse))
+    if outlet is not None:
+        moves = moves.filter(Q(inventory_level__warehouse__is_outlet=outlet) | Q(warehouse__is_outlet=outlet))
     if query:
         moves = moves.filter(Q(inventory_level__product__sku__icontains=query)
             | Q(inventory_level__product__name__icontains=query) | Q(variant__sku__icontains=query)
@@ -302,12 +305,15 @@ def stock_position(store, on, *, warehouse=None, query="", show_zero=False):
         value = (g["moved"] or ZERO).quantize(CENT, ROUND_HALF_UP) if (known or g["moved"]) else None
         rows.append({"sku": variant.sku if variant else product.sku, "product": product, "variant": variant,
             "name": f"{product.name} · {variant.name}" if variant else product.name,
-            "warehouse": place.name if place else "Tanpa lokasi", "units": units,
+            "warehouse": place.name if place else "Tanpa lokasi",
+            "side": ("Toko" if place.is_outlet else "Gudang") if place else "", "units": units,
             "cost": (value / units).quantize(CENT, ROUND_HALF_UP) if value is not None and units else (
                 None if value is None else ZERO),
             "value": value, "estimated": g["estimated"] or 0})
     rows.sort(key=lambda r: (r["sku"].lower(), r["warehouse"]))
     return {"rows": rows, "on": on, "units": sum(r["units"] for r in rows),
+        "gudang": sum(r["units"] for r in rows if r["side"] == "Gudang"),
+        "toko": sum(r["units"] for r in rows if r["side"] == "Toko"),
         "value": sum((r["value"] for r in rows if r["value"] is not None), ZERO),
         "no_cost": sum(1 for r in rows if r["value"] is None), "minus": sum(1 for r in rows if r["units"] < 0),
         "estimated": sum(r["estimated"] for r in rows)}

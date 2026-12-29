@@ -4,7 +4,7 @@
 <nav class="dp-crumb"><a href="{% url 'merchant-journal-list' %}">Jurnal</a> › <span>JU-{{ entry.id }}</span></nav>
 <div class="dp-head">
   <div>
-    <h1 class="dp-title">JU-{{ entry.id }} {% if entry.reverses_id %}<span class="pill pill-void">Pembalikan</span>{% elif entry.superseded %}<span class="pill pill-void">Dibatalkan</span>{% else %}<span class="pill pill-paid">Aktif</span>{% endif %}</h1>
+    <h1 class="dp-title">JU-{{ entry.id }} {% if entry.reverses_id %}<span class="pill pill-void">Pembalikan</span>{% elif entry.superseded %}<span class="pill pill-void">Dibatalkan</span>{% else %}<span class="pill pill-ok">Aktif</span>{% endif %}</h1>
     <p class="dp-sub">{{ entry.memo }}</p>
   </div>
   <div class="dp-actions">

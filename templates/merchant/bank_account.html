@@ -19,7 +19,7 @@
     <a class="btn" href="{% url 'merchant-cash-new' %}?kind=receive&bank={{ bank.id }}">{% icon "arrow-in" %} Terima uang</a>
     {% endif %}
     <details class="dp-more">
-      <summary class="btn" aria-label="Tindakan lain">Lainnya ▾</summary>
+      <summary class="btn" aria-label="Tindakan lain">Lainnya {% icon "caret" %}</summary>
       <div class="menu-panel">
         <a href="{% url 'merchant-account-ledger' bank.account.code %}">{% icon "book" %}<span>Buku besar akun</span></a>
         <a href="{% url 'merchant-cash-new' %}?kind=transfer&bank={{ bank.id }}">{% icon "swap" %}<span>Transfer antar rekening</span></a>
@@ -86,7 +86,7 @@
       <form method="post" class="rec-option">{% csrf_token %}
         <input type="hidden" name="action" value="match"><input type="hidden" name="line" value="{{ line.id }}"><input type="hidden" name="journal_line" value="{{ match.id }}">
         <div style="min-width:0"><strong>{{ match.entry.memo|truncatechars:70 }}</strong><small>{{ match.entry.date|date:"d M Y" }} · JU-{{ match.entry_id }}</small></div>
-        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Cocokkan</button>{% endif %}
+        {% if can_edit %}<button class="btn btn-sm" style="flex:none">{% icon "check" %} Cocokkan</button>{% endif %}
       </form>
       {% endfor %}
       {% for group in line.groups %}
@@ -95,36 +95,36 @@
         {% for match in group %}<input type="hidden" name="journal_line" value="{{ match.id }}">{% endfor %}
         <div style="min-width:0"><span class="pill pill-info">{{ group|length }} baris pembukuan</span>
           {% for match in group %}<small>{{ match.entry.date|date:"d M" }} · {{ match.entry.memo|truncatechars:48 }} · {% if match.debit %}{{ match.debit|rp }}{% else %}{{ match.credit|rp }}{% endif %}</small>{% endfor %}</div>
-        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Cocokkan</button>{% endif %}
+        {% if can_edit %}<button class="btn btn-sm" style="flex:none">{% icon "check" %} Cocokkan</button>{% endif %}
       </form>
       {% endfor %}
       {% for c in line.invoices %}
       <form method="post" class="rec-option">{% csrf_token %}
         <input type="hidden" name="action" value="receive"><input type="hidden" name="line" value="{{ line.id }}">{% if c.withheld %}<input type="hidden" name="withheld" value="{{ c.withheld|stringformat:'s' }}">{% endif %}{% if c.fee %}<input type="hidden" name="fee" value="{{ c.fee|stringformat:'s' }}">{% endif %}
         {% for doc in c.docs %}<input type="hidden" name="doc" value="{{ doc.id }}">{% endfor %}
-        <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-paid{% else %}pill-info{% endif %}">{{ c.why }}</span>
+        <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-ok{% else %}pill-info{% endif %}">{{ c.why }}</span>
           {% for doc in c.docs %}<small>{{ doc.number }} · {{ doc.buyer_name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}
           {% if c.rest > 0 %}<small>Sisa {{ c.rest|rp }} menjadi kredit pelanggan</small>{% endif %}
           {% if c.withheld %}<small>PPh {{ c.withheld|rp }} dicatat sebagai PPh dibayar di muka: minta bukti potongnya.</small>{% endif %}
           {% if c.fee %}<small>Biaya transfer {{ c.fee|rp }} dicatat ke biaya bank.</small>{% endif %}</div>
-        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Terima & cocokkan</button>{% endif %}
+        {% if can_edit %}<button class="btn btn-sm" style="flex:none">{% icon "check" %} Terima & cocokkan</button>{% endif %}
       </form>
       {% endfor %}
       {% for c in line.bills %}
       <form method="post" class="rec-option">{% csrf_token %}
         <input type="hidden" name="action" value="pay"><input type="hidden" name="line" value="{{ line.id }}">{% if c.fee %}<input type="hidden" name="fee" value="{{ c.fee|stringformat:'s' }}">{% endif %}
         {% for doc in c.docs %}<input type="hidden" name="doc" value="{{ doc.id }}">{% endfor %}
-        <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-paid{% else %}pill-info{% endif %}">{{ c.why }}</span>
+        <div style="min-width:0"><span class="pill {% if c.quoted and c.exact %}pill-ok{% else %}pill-info{% endif %}">{{ c.why }}</span>
           {% for doc in c.docs %}<small>{{ doc.number|default:"Tagihan" }} · {{ doc.supplier.name|truncatechars:32 }} · sisa {{ doc.amount_due|rp }}</small>{% endfor %}
           {% if c.fee %}<small>Biaya transfer {{ c.fee|rp }} dicatat ke biaya bank.</small>{% endif %}</div>
-        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Bayar & cocokkan</button>{% endif %}
+        {% if can_edit %}<button class="btn btn-sm" style="flex:none">{% icon "check" %} Bayar & cocokkan</button>{% endif %}
       </form>
       {% endfor %}
       {% if line.rule %}
       <form method="post" class="rec-option">{% csrf_token %}
         <input type="hidden" name="action" value="apply_rule"><input type="hidden" name="line" value="{{ line.id }}"><input type="hidden" name="rule" value="{{ line.rule.id }}">
         <div style="min-width:0"><span class="pill pill-info">Aturan “{{ line.rule.words }}”</span><small>Catat ke akun {{ line.rule.account_code }}{% if line.rule.description %} · {{ line.rule.description|truncatechars:40 }}{% endif %}</small></div>
-        {% if can_edit %}<button class="btn" style="height:32px;flex:none">{% icon "check" %} Catat & cocokkan</button>{% endif %}
+        {% if can_edit %}<button class="btn btn-sm" style="flex:none">{% icon "check" %} Catat & cocokkan</button>{% endif %}
       </form>
       {% endif %}
       {% if can_edit and line.nearby|length > 1 %}
@@ -162,7 +162,7 @@
   {% empty %}
   <div class="empty-box">
     {% if summary.matched_count %}
-    <strong>✓ Semua mutasi sudah cocok</strong>Pembukuan rekening ini sesuai dengan catatan bank.
+    <strong>{% icon "check" %} Semua mutasi sudah cocok</strong>Pembukuan rekening ini sesuai dengan catatan bank.
     {% else %}
     <strong>Belum ada mutasi bank</strong>Unduh mutasi rekening (CSV atau Excel) dari KlikBCA, Livin' by Mandiri, BRImo, BNI, atau bank lain, lalu impor di sini.
     {% if can_edit %}<br><button type="button" class="btn-primary" data-open="import-dialog">{% icon "upload" %} Impor mutasi</button>{% endif %}
@@ -211,12 +211,12 @@
     <tbody>
     {% for line in page %}
       <tr>
-        <td>{{ line.date|date:"d M Y" }}</td>
+        <td class="nowrap">{{ line.date|date:"d M Y" }}</td>
         <td>{{ line.description|truncatechars:70 }}{% if line.matched_line %}<small>↳ <a href="{% url 'merchant-journal-detail' line.matched_line.entry_id %}">JU-{{ line.matched_line.entry_id }}</a> · {{ line.matched_line.entry.memo|truncatechars:50 }}</small>{% endif %}</td>
         <td class="num pos">{% if line.amount > 0 %}{{ line.amount|rp }}{% endif %}</td>
         <td class="num">{% if line.amount < 0 %}{{ line.amount|abs|rp }}{% endif %}</td>
         <td class="num muted">{% if line.balance is not None %}{{ line.balance|rp }}{% endif %}</td>
-        <td><span class="pill {% if line.status == 'matched' %}pill-paid{% elif line.status == 'ignored' %}pill-void{% else %}pill-partial{% endif %}">{{ line.get_status_display }}</span></td>
+        <td><span class="pill {% if line.status == 'matched' %}pill-ok{% elif line.status == 'ignored' %}pill-void{% else %}pill-partial{% endif %}">{{ line.get_status_display }}</span></td>
         <td class="num">{% if can_edit and line.status != 'unmatched' %}<form method="post">{% csrf_token %}<input type="hidden" name="tab" value="all"><input type="hidden" name="action" value="{% if line.status == 'matched' %}unmatch{% else %}restore{% endif %}"><input type="hidden" name="line" value="{{ line.id }}"><button class="link-btn">{% if line.status == 'matched' %}Batalkan cocok{% else %}Kembalikan{% endif %}</button></form>{% endif %}</td>
       </tr>
     {% endfor %}
@@ -239,7 +239,7 @@
     <tbody>
     {% for line in open_lines %}
       <tr>
-        <td>{{ line.entry.date|date:"d M Y" }}</td>
+        <td class="nowrap">{{ line.entry.date|date:"d M Y" }}</td>
         <td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">JU-{{ line.entry_id }}</a></td>
         <td>{{ line.entry.memo|truncatechars:80 }}</td>
         <td class="num pos">{% if line.debit %}{{ line.debit|rp }}{% endif %}</td>

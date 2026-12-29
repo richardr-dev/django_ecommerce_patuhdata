@@ -1,16 +1,16 @@
 {% extends "merchant/base.html" %}{% load marketplace_tabs icons books %}{% block title %}Rekonsiliasi marketplace{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Rekonsiliasi marketplace</h1>
-  <p>Ikuti uang tiap toko dari penjualan sampai rekening bank: terjual, dana dilepas, saldo penjual, ditarik, cocok di mutasi bank. Yang macet tampil di bawahnya.</p></div>
+  <p>Ikuti uang tiap toko dari penjualan sampai masuk rekening bank.</p></div>
   <div class="dp-actions"><form method="get" class="mr-filter">
     <label class="field" style="margin:0"><span class="sr-only">Toko</span><select name="toko" onchange="this.form.submit()" aria-label="Toko"><option value="">Semua toko</option>{% for c in all_shops %}<option value="{{ c.pk }}"{% if chosen and chosen.pk == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
     <label class="field" style="margin:0"><span class="sr-only">Bulan</span><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()" aria-label="Bulan"></label></form>
     </div></div>
 
 {% marketplace_tabs "uang" %}
-{% if guide %}<section class="panel mr-guide"><header><h2>Cara pakai</h2><p class="dp-help">Sekali saja per toko. Setelah itu cukup impor file tiap minggu atau bulan.</p></header>
-  <ol>{% for g in guide %}<li class="{% if g.done %}done{% endif %}"><span class="mr-guide-n">{% if g.done %}✓{% else %}{{ forloop.counter }}{% endif %}</span><div><b>{{ g.title }}</b><span>{{ g.text }}</span>
+{% if guide %}<details class="panel mr-guide"{% if not shops %} open{% endif %}><summary><h2>Cara pakai</h2><span>Sekali saja per toko, lalu cukup impor file tiap minggu atau bulan.</span>{% icon "caret" %}</summary>
+  <ol>{% for g in guide %}<li class="{% if g.done %}done{% endif %}"><span class="mr-guide-n">{% if g.done %}{% icon "check" %}{% else %}{{ forloop.counter }}{% endif %}</span><div><b>{{ g.title }}</b><span>{{ g.text }}</span>
     {% if not g.done %}{% if g.key == "start" %}<a href="{% url 'merchant-opening-balances' %}">Isi saldo awal</a>{% elif g.key == "sku" %}<a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>{% elif g.key == "orders" %}<a href="{% url 'merchant-import' %}">Impor pesanan</a>{% elif g.key == "income" %}<a href="{% url 'merchant-income-import' %}">Impor penghasilan</a>{% elif g.key == "wallet" %}<span class="mr-guide-hint">Tombol "Buat akun saldo penjual" di kartu toko di bawah.</span>{% else %}<span class="mr-guide-hint">Tombol "Impor riwayat saldo" di kartu toko di bawah.</span>{% endif %}{% endif %}</div></li>{% endfor %}</ol>
-</section>{% endif %}
+</details>{% endif %}
 
 {% for s in shops %}
 <section class="panel mr-shop">
@@ -19,7 +19,7 @@
     <div class="dp-actions"><a class="btn" href="{% url 'merchant-order-recon' s.channel.pk %}?month={{ month }}">Cocokkan per pesanan</a>
     {% if can_edit %}{% if s.wallet %}<a class="btn-primary" href="{% url 'merchant-wallet-import' s.channel.pk %}">{% icon "upload" %} Impor riwayat saldo</a>{% else %}<form method="post" action="{% url 'merchant-wallet-setup' s.channel.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn-primary" data-confirm="Buat akun “Saldo {{ s.channel.get_platform_display }} · {{ s.channel.name }}” dan jadikan tujuan dana cair toko ini? Dana cair berikutnya masuk ke saldo itu, lalu penarikan ke bank dicatat sebagai transfer." data-confirm-ok="Buat akun saldo" data-confirm-tone="neutral">{% icon "plus" %} Buat akun saldo penjual</button></form>{% endif %}{% endif %}</div></header>
   <ol class="mr-flow">{% for st in s.steps %}
-    <li class="mr-step {{ st.state|default:'' }}"><small>{{ st.title }}</small><strong>{% if st.value is None %}—{% else %}{{ st.value|rp }}{% endif %}</strong><span>{{ st.text }}</span></li>{% endfor %}
+    <li class="mr-step{% if st.state %} is-{{ st.state }}{% endif %}"><small>{{ st.title }}</small><strong>{% if st.value is None %}—{% else %}{{ st.value|rp }}{% endif %}</strong><span>{{ st.text }}</span></li>{% endfor %}
   </ol>
   {% if not s.wallet %}<div class="notice info" style="margin:0 20px 16px">{% icon "info" %}<span>Dana cair toko ini {% if s.channel.payout_bank_account %}langsung dicatat ke <b>{{ s.channel.payout_bank_account.name }}</b>{% else %}dicatat ke <b>Kas utama</b>{% endif %}. Di marketplace, dana cair masuk ke <b>Saldo Penjual</b> dulu dan ditarik ke bank belakangan, jadi mutasi bank tidak pernah cocok per pesanan. Buat akun saldo penjual agar alurnya sama dengan aslinya.</span></div>{% endif %}
   {% if s.other_payouts %}<div class="notice warn" style="margin:0 20px 16px">{% icon "alert" %}<span>{{ s.other_payouts }} pencairan periode ini dicatat ke rekening lain, bukan ke saldo penjual. Penarikan atas dana itu jangan dicatat lagi dari riwayat saldo.</span></div>{% endif %}
@@ -38,7 +38,7 @@
     {% if a.shared %}<p class="dp-help" style="margin:8px 0 0">Iklan {{ a.platform }} {{ a.shared|rp }} dibayar dari rekening atau kartu untuk semua toko {{ a.platform }} dan tidak dibagi per toko. Bayar iklan dari saldo masing-masing toko, atau catat di Biaya operasional dengan nama toko, agar terbaca per toko.</p>{% endif %}
     {% if trend %}<div class="scroll-x" style="margin-top:12px"><table class="tbl mr-trend"><caption class="dp-help" style="text-align:left;caption-side:top;margin-bottom:4px">Iklan 6 bulan terakhir</caption>
       <thead><tr><th>Bulan</th><th class="num">Penjualan</th><th class="num">Iklan</th><th class="mr-bar-col"><span class="sr-only">Grafik iklan</span></th><th class="num">% penjualan</th><th class="num">ROAS</th><th class="num">Dana dilepas setelah iklan</th></tr></thead>
-      <tbody>{% for t in trend %}<tr><td>{{ t.start|date:"M Y" }}</td><td class="num">{{ t.sales|rp }}</td><td class="num">{{ t.ads|rp }}</td>
+      <tbody>{% for t in trend %}<tr><td class="nowrap">{{ t.start|date:"M Y" }}</td><td class="num">{{ t.sales|rp }}</td><td class="num">{{ t.ads|rp }}</td>
         <td class="mr-bar-col">{% if t.ads %}<span class="mr-bar" style="width:{{ t.bar|stringformat:'s' }}%" data-tip="Iklan {{ t.start|date:'M Y' }}: {{ t.ads|rp }}"></span>{% endif %}</td>
         <td class="num">{% if t.pct is not None %}{{ t.pct|floatformat:1 }}%{% else %}—{% endif %}</td><td class="num">{% if t.roas %}{{ t.roas|floatformat:1 }}×{% else %}—{% endif %}</td><td class="num">{{ t.after|rp }}</td></tr>{% endfor %}</tbody>
     </table></div>{% elif not chosen %}<p class="dp-help" style="margin:8px 0 0"><a href="?toko={{ s.channel.pk }}&month={{ month }}">Lihat tren iklan 6 bulan toko ini</a></p>{% endif %}
@@ -60,7 +60,7 @@
     <div class="mr-list"><h3>Dana belum cair <span class="pill {% if s.late %}pill-overdue{% else %}pill-info{% endif %}">{{ s.unreleased|length }}</span></h3>
       {% if s.unreleased %}<p class="dp-help">Pesanan terjual yang belum ada dana cairnya sampai {{ end|date:"d M Y" }}. Lewat {{ late_days }} hari: cek di Seller Center atau ajukan klaim.</p>
       <div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Tanggal</th><th class="num">Hari</th><th class="num">Dibayar pembeli</th></tr></thead><tbody>
-      {% for u in s.unreleased|slice:":50" %}<tr><td><a href="{% url 'merchant-order-detail' u.order.pk %}">{{ u.number }}</a></td><td>{{ u.placed|date:"d M Y" }}</td><td class="num">{% if u.late %}<span class="pill pill-overdue">{{ u.days }}</span>{% else %}{{ u.days }}{% endif %}</td><td class="num">{{ u.amount|rp }}</td></tr>{% endfor %}
+      {% for u in s.unreleased|slice:":50" %}<tr><td><a href="{% url 'merchant-order-detail' u.order.pk %}">{{ u.number }}</a></td><td class="nowrap">{{ u.placed|date:"d M Y" }}</td><td class="num">{% if u.late %}<span class="pill pill-overdue">{{ u.days }}</span>{% else %}{{ u.days }}{% endif %}</td><td class="num">{{ u.amount|rp }}</td></tr>{% endfor %}
       </tbody></table></div>{% if s.unreleased|length > 50 %}<p class="dp-help">Dan {{ s.unreleased|length|add:"-50" }} pesanan lagi.</p>{% endif %}
       <p style="margin:8px 0 0"><a class="btn" href="{% url 'merchant-income-import' %}">Impor penghasilan</a></p>
       {% else %}<p class="dp-help">Semua pesanan terjual sudah cair.</p>{% endif %}</div>
@@ -68,7 +68,7 @@
     <div class="mr-list"><h3>Penarikan ke bank <span class="pill pill-info">{{ s.withdrawals|length }}</span></h3>
       {% if s.withdrawals %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Ke rekening</th><th class="num">Jumlah</th><th>Mutasi bank</th></tr></thead><tbody>
       {% for w in s.withdrawals %}<tr><td>{% if full_books %}<a href="{% url 'merchant-cash-detail' w.txn.pk %}">{{ w.date|date:"d M Y" }}</a>{% else %}{{ w.date|date:"d M Y" }}{% endif %}</td><td>{{ w.to.name }}</td><td class="num">{{ w.amount|rp }}</td>
-        <td>{% if w.matched %}<span class="pill pill-paid">cocok</span>{% elif w.late %}<span class="pill pill-overdue">belum ada</span>{% else %}<span class="pill pill-info">menunggu</span>{% endif %}</td></tr>{% endfor %}
+        <td>{% if w.matched %}<span class="pill pill-ok">cocok</span>{% elif w.late %}<span class="pill pill-overdue">belum ada</span>{% else %}<span class="pill pill-info">menunggu</span>{% endif %}</td></tr>{% endfor %}
       </tbody></table></div>
       {% if full_books %}<p style="margin:8px 0 0">{% with w=s.withdrawals.0 %}<a class="btn" href="{% url 'merchant-bank-account' w.to.pk %}">Cocokkan di mutasi {{ w.to.name }}</a>{% endwith %}</p>
       {% else %}<p class="dp-help" style="margin:8px 0 0">Penarikan tercatat sebagai transfer dari saldo ke rekening. Mencocokkan dengan mutasi bank ada di paket Akuntansi lengkap.</p>{% endif %}
@@ -87,33 +87,32 @@
 {% endfor %}
 <style>
 .mr-filter{display:flex;gap:8px;flex-wrap:wrap}
-.mr-flow{list-style:none;margin:0;padding:4px 20px 16px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-.mr-step{position:relative;border:1px solid var(--ds-line,#d6e6f0);border-radius:12px;padding:12px 14px;background:#fff;display:grid;gap:2px}
-.mr-step small{font-size:12px;color:var(--ds-muted,#5b7186)}
+.mr-flow{list-style:none;margin:0;padding:14px 20px 18px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px 0}
+.mr-step{display:grid;align-content:start;gap:2px;padding:0 16px;border-left:1px solid var(--ds-line)}.mr-step:first-child{padding-left:0;border-left:0}
+.mr-step small{font-size:12px;color:var(--ds-muted,#4f6579)}
 .mr-step strong{font-size:18px;font-variant-numeric:tabular-nums;color:var(--ds-ink,#012441)}
-.mr-step span{font-size:12px;color:var(--ds-muted,#5b7186);line-height:1.4}
-.mr-step.warn{border-color:#cfdde8;background:#eef3f7}
-.mr-step.todo{border-style:dashed}
-.mr-step:not(:last-child)::after{content:"→";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:#9fbfd6;font-weight:700}
+.mr-step span{font-size:12px;color:var(--ds-muted,#4f6579);line-height:1.4}
+.mr-step.is-warn strong{color:#a8560a}
+.mr-step.is-todo strong{color:var(--ds-muted)}
 .mr-ads{margin:0 20px 16px;border:1px solid var(--ds-line,#d6e6f0);border-radius:12px;padding:12px 14px}
 .mr-ads-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
 .mr-ads-head h3{font-size:14.5px;font-weight:600;margin:0}
 .mr-ads-head .dp-help{margin:0}
 .mr-ads-grid{margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
-.mr-ads-grid dt{font-size:12px;color:var(--ds-muted,#5b7186)}
+.mr-ads-grid dt{font-size:12px;color:var(--ds-muted,#4f6579)}
 .mr-ads-grid dd{margin:0;font-variant-numeric:tabular-nums}
 .mr-bar-col{width:22%;min-width:90px}
 .mr-bar{display:block;height:8px;border-radius:4px;background:#0b6fb8;min-width:2px}
-.mr-guide header{padding:16px 20px 4px}
-.mr-guide h2{font-size:16px;font-weight:600;margin:0}
-.mr-guide ol{list-style:none;margin:0;padding:8px 20px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
-.mr-guide li{display:flex;gap:10px;border:1px solid var(--ds-line,#d6e6f0);border-radius:12px;padding:12px}
-.mr-guide li div{display:grid;gap:3px;font-size:13px;align-content:start}
-.mr-guide li div span{color:var(--ds-muted,#5b7186)}
-.mr-guide li a{font-weight:600;color:#0b6fb8}
-.mr-guide-n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#eaf7fe;color:#0b6fb8;font-weight:700;font-size:13px}
-.mr-guide li.done{background:#f7fbfe}
-.mr-guide li.done .mr-guide-n{background:#0b6fb8;color:#fff}
+.mr-guide>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 14px;padding:15px 20px;cursor:pointer;list-style:none}.mr-guide>summary::-webkit-details-marker{display:none}
+.mr-guide h2{font-size:16px;font-weight:600;margin:0}.mr-guide>summary span{font-size:13px;color:var(--ds-muted)}.mr-guide>summary .ico{margin-left:auto;transition:transform .16s}.mr-guide[open]>summary .ico{transform:rotate(180deg)}
+@media (max-width:640px){.mr-guide>summary{grid-template-columns:minmax(0,1fr) auto}.mr-guide>summary span{grid-row:2}}
+.mr-guide ol{list-style:none;margin:0;padding:0 20px 14px}
+.mr-guide li{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--ds-line)}
+.mr-guide li div{display:grid;gap:2px;font-size:13.5px;align-content:start}
+.mr-guide li div span{color:var(--ds-muted);max-width:90ch}
+.mr-guide li a{font-weight:600;color:var(--ds-primary)}
+.mr-guide-n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1.5px solid #9fbfd6;color:var(--ds-ink);font-weight:600;font-size:12.5px}.mr-guide-n .ico{width:14px;height:14px}
+.mr-guide li.done .mr-guide-n{border-color:var(--ds-primary);background:var(--ds-primary);color:#fff}
 .mr-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;padding:0 20px 20px}
 .mr-list h3{font-size:14.5px;font-weight:600;margin:0 0 6px;display:flex;gap:8px;align-items:center}
 .mr-list .dp-help{margin:0 0 8px}

@@ -2,12 +2,12 @@
 {% block title %}Pinjaman{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Akuntansi</span><h1>Pinjaman</h1>
-  <p>Pinjaman bank dan jadwal angsurannya. Setiap angsuran dipecah menjadi pokok (mengurangi utang) dan bunga (beban), sehingga laba rugi dan neraca benar.</p></div>
+  <p>Pinjaman bank dan jadwal angsurannya, terpisah antara pokok dan bunga.</p></div>
   <div class="dp-actions">{% if can_edit %}<button type="button" class="btn-primary" data-open="loan-dialog">{% icon "plus" %} Pinjaman baru</button>{% endif %}</div></div>
 <div class="tiles"><div class="tile accent"><small>Sisa pokok</small><strong>{{ owed|rp }}</strong><span>seluruh pinjaman berjalan</span></div>
   <div class="tile {% if late %}warn{% endif %}"><small>Angsuran lewat jatuh tempo</small><strong>{{ late }}</strong><span>belum dibayar</span></div></div>
 <section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Pemberi pinjaman</th><th>Mulai</th><th class="num">Pokok</th><th class="num">Bunga/tahun</th><th class="num">Sisa pokok</th><th>Angsuran berikutnya</th><th>Status</th></tr></thead><tbody>
-  {% for l in rows %}<tr><td><a class="rowlink" href="{% url 'merchant-loan' l.pk %}"><b>{{ l.lender }}</b></a><small>{{ l.term_months }} bulan · {% if l.method == 'flat' %}bunga flat{% else %}anuitas{% endif %}</small></td><td>{{ l.start_date|date:"M Y" }}</td>
+  {% for l in rows %}<tr><td><a class="rowlink" href="{% url 'merchant-loan' l.pk %}"><b>{{ l.lender }}</b></a><small>{{ l.term_months }} bulan · {% if l.method == 'flat' %}bunga flat{% else %}anuitas{% endif %}</small></td><td class="nowrap">{{ l.start_date|date:"M Y" }}</td>
     <td class="num">{{ l.principal|rp }}</td><td class="num">{{ l.annual_rate|floatformat:"-2" }}%</td><td class="num"><b>{{ l.rest|rp }}</b></td>
     <td>{% if l.next %}{{ l.next.due_date|date:"d M Y" }} · {{ l.next.amount|rp }}{% else %}—{% endif %}</td><td>{% if l.status == 'paid' %}<span class="pill pill-paid">Lunas</span>{% else %}<span class="pill pill-info">Berjalan</span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada pinjaman.</td></tr>{% endfor %}</tbody></table></div></section>

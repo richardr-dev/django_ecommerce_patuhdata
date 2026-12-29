@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Laporan konsolidasi{% endblock %}
 {% block content %}<div class="ipo">
-<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Laporan konsolidasi</h1><p>Semua perusahaan {{ company }} seperti satu perusahaan. Transaksi di antara mereka dihapus di laporan ini saja, tidak di pembukuan masing-masing.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Laporan konsolidasi</h1><p>Semua perusahaan {{ company }} seperti satu perusahaan, tanpa transaksi di antara mereka.</p></div>
   <div class="dp-actions">{% if r %}<button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button><a class="btn" href="?{{ qs }}&format=xlsx" data-no-soft>{% icon "download" %} Excel</a>{% endif %}<a class="btn" href="{% url 'merchant-group-structure' %}">Struktur grup</a></div></div>
 {% if closed %}<section class="panel"><div class="empty-box"><strong>Laporan ini butuh akses ke semua perusahaan dalam grup</strong>Anda belum bisa membaca pembukuan {% for s in closed %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}. Minta pemilik grup memberi akses di perusahaan itu.</div></section>
 {% elif error %}<section class="panel"><div class="empty-box"><strong>Belum bisa dikonsolidasikan</strong>{{ error }}</div></section>

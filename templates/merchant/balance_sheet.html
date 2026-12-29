@@ -3,7 +3,7 @@
 {% block content %}<div class="ipo">
 <div class="pg-head">
   <div><span class="pg-kicker">Laporan keuangan</span><h1>Neraca</h1>
-    <p>Posisi keuangan per tanggal tertentu: apa yang dimiliki, apa yang terutang, dan modal pemilik. Klik nama akun untuk melihat transaksinya.</p></div>
+    <p>Apa yang dimiliki, apa yang terutang, dan modal pemilik per tanggal tertentu.</p></div>
   <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button>
     <a class="btn" href="?as_of={{ as_of|date:'Y-m-d' }}&format=csv">{% icon "download" %} CSV</a><a class="btn" href="{% url 'merchant-report-xlsx' 'neraca' %}?as_of={{ as_of|date:'Y-m-d' }}" data-no-soft>{% icon "download" %} Excel</a></div>
 </div>

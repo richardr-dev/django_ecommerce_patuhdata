@@ -106,7 +106,7 @@ Detailed notes: SKU rule, sizes, product list, merging, categories, attributes. 
   that SKU, else fills the first empty row (cost from the item) or adds one. The bar's look is shared CSS
   (`.sc-scan`, `.sc-scan-last`, `tr.sc-hit` in `merchant-shell.css`); a new scan page reuses it.
   **Cek kemas pesanan** (2026-12-17, the check before shipping; `tax/pack_check.py`, `pack_check_views.py`, pages
-  Stok & Produk › Cek kemas pesanan `/books/stock/cek-kemas/` (`?q=` invoice number, marketplace order number or resi;
+  Stok & produk › Cek kemas pesanan `/books/stock/cek-kemas/` (`?q=` invoice number, marketplace order number or resi;
   one match opens it) and `.../cek-kemas/<invoice>/`, permission `sales.pack_check` (admin, manager, ops, warehouse),
   in `SITE_LINKS` (scoped by `Invoice.warehouse`); tests `tests/test_pack_check.py`): the invoice's goods lines in
   pieces (qty x unit_factor) with `codes` (SKU, barcode, aliases); each scan counts on its line, a code not on the
@@ -174,7 +174,7 @@ Detailed notes: SKU rule, sizes, product list, merging, categories, attributes. 
   defaults to "<varian> / <size>"; the SKU fills itself (`<product SKU>-<VARIAN>-<SIZE>`) until typed; a repeated
   varian + size is refused. The product-level Warna / Ukuran fields are no longer on the product page
   (`ProductForm` excludes `color`, `size`; Impor produk still fills them).
-- **Gabung jadi varian** (`catalog/variant_merge.py`, page Stok & Produk › Gabung jadi varian at `/books/stock/gabung-varian/`,
+- **Gabung jadi varian** (`catalog/variant_merge.py`, page Stok & produk › Gabung jadi varian at `/books/stock/gabung-varian/`,
   `catalog/variant_merge_views.py`, `Product.merged_into` (migration `catalog/0031`); permission `catalog.edit`; tests
   `tests/test_variant_merge.py`, built 2026-11-30). Folds size SKUs (M2601-41-Black, M2601-42-Black) into one product with
   sizes: `suggest_groups` reads the size from the SKU (`split_sku`: last part after the first that is a number or S…5XL),

@@ -35,7 +35,8 @@ def _one(store, post, actor):
     name = post.get("customer", "").strip()
     if not name:
         raise service.OpeningInvoiceError("Isi nama pelanggan.")
-    customer = service.find_customer(store, name) or Customer.objects.create(store=store, name=name[:120])
+    customer = service.find_customer(store, name) or Customer.objects.create(store=store, name=name[:120],
+        source=Customer.SOURCE_OPENING)
     return [service.create_opening_invoice(store, customer=customer, number=post.get("number", ""),
         issued_on=_date(post.get("issued_on")), due_date=_date(post.get("due_date")),
         amount=_amount(post.get("amount")), actor=actor)]

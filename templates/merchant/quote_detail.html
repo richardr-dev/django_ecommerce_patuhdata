@@ -2,14 +2,14 @@
 {% block title %}{{ quote.number }}{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-quotes' %}">Penawaran</a> › <span>{{ quote.number }}</span></nav>
-<div class="dp-head"><div><h1 class="dp-title">{{ quote.number }} <span class="pill {% if quote.status == 'accepted' or quote.status == 'invoiced' %}pill-paid{% elif quote.status == 'declined' %}pill-overdue{% elif quote.status == 'sent' %}pill-issued{% else %}pill-draft{% endif %}">{{ quote.get_status_display }}</span>{% if expired %} <span class="pill pill-overdue">Kedaluwarsa</span>{% endif %}</h1>
+<div class="dp-head"><div><h1 class="dp-title">{{ quote.number }} <span class="pill {% if quote.status == 'accepted' or quote.status == 'invoiced' %}pill-ok{% elif quote.status == 'declined' %}pill-declined{% elif quote.status == 'sent' %}pill-issued{% else %}pill-draft{% endif %}">{{ quote.get_status_display }}</span>{% if expired %} <span class="pill pill-overdue">Kedaluwarsa</span>{% endif %}</h1>
   <p class="dp-sub">Untuk <b>{{ quote.buyer_name }}</b> · berlaku sampai <b>{{ quote.valid_until|date:"d M Y" }}</b> · <b>{{ quote.total|rp }}</b></p></div>
   <div class="dp-actions">
     {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' %}<button type="button" class="btn-primary" data-open="inv-dialog">{% icon "file" %} Jadikan invoice</button>{% endif %}
     {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' and not quote.sales_order %}<form method="post" action="{% url 'merchant-sales-order-from-quote' quote.id %}" data-confirm="Jadikan penawaran {{ quote.number }} pesanan penjualan? Barang dikirim lewat surat jalan, invoice menyusul." data-confirm-ok="Buat pesanan" data-confirm-tone="neutral">{% csrf_token %}<button class="btn">{% icon "clipboard" %} Jadikan pesanan penjualan</button></form>{% endif %}
     {% if quote.sales_order %}<a class="btn" href="{% url 'merchant-sales-order-detail' quote.sales_order.pk %}">{% icon "clipboard" %} Pesanan {{ quote.sales_order.number }}</a>{% endif %}
     {% if quote.invoice %}<a class="btn-primary" href="{% url 'merchant-invoice-detail' quote.invoice.id %}">{% icon "file" %} Buka invoice {{ quote.invoice.number }}</a>{% endif %}
-    {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' %}<details class="dp-more"><summary class="btn" aria-label="Kirim ke pembeli">{% icon "arrow-out" %} Kirim ▾</summary><div class="menu-panel" style="min-width:300px">
+    {% if can_edit and quote.status != 'invoiced' and quote.status != 'declined' %}<details class="dp-more"><summary class="btn" aria-label="Kirim ke pembeli">{% icon "arrow-out" %} Kirim {% icon "caret" %}</summary><div class="menu-panel" style="min-width:300px">
       <button type="button" data-open="mail-dialog">{% icon "file" %}<span>Kirim lewat email</span></button>
       <a href="{{ wa_link }}" target="_blank" rel="noopener" data-no-soft data-mark-sent="{% url 'merchant-quote-sent' quote.id %}">{% icon "megaphone" %}<span>Kirim lewat WhatsApp</span></a>
       {% if wa_account %}<form method="post" action="{% url 'merchant-quote-whatsapp' quote.id %}">{% csrf_token %}<button>{% icon "megaphone" %}<span>Kirim dari akun WhatsApp toko</span></button></form>{% endif %}
@@ -19,7 +19,7 @@
     <a class="btn" href="{% url 'merchant-quote-proforma' quote.id %}" target="_blank" rel="noopener" data-no-soft>{% icon "file" %} Proforma</a>
     <button class="btn" onclick="window.print()">{% icon "printer" %} Cetak / PDF</button>
     {% if can_edit and quote.status != 'invoiced' %}
-    <details class="dp-more"><summary class="btn">Lainnya ▾</summary><div class="menu-panel">
+    <details class="dp-more"><summary class="btn">Lainnya {% icon "caret" %}</summary><div class="menu-panel">
       <a href="{% url 'merchant-quote-edit' quote.id %}">{% icon "sliders" %}<span>Ubah penawaran</span></a><hr>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="sent"><button>{% icon "arrow-out" %}<span>Tandai terkirim</span></button></form>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="accepted"><button>{% icon "check" %}<span>Tandai disetujui</span></button></form>

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'merchant-stock-counts' %}">Stok opname</a> / {{ count.number }}</div>
 <div class="pg-head"><div><h1 class="dp-title">{{ count.number }}</h1><p>{{ count.warehouse.name }} · {{ count.count_date|date:"d F Y" }} · dibuat {{ count.created_by|person|default:"—" }} ·
-  <span class="pill pill-{% if count.status == 'approved' %}paid{% elif count.status == 'draft' %}pending{% else %}draft{% endif %}">{{ count.get_status_display }}</span>{% if count.approved_by %} · disetujui {{ count.approved_by|person }}{% endif %}</p></div></div>
+  <span class="pill pill-{% if count.status == 'approved' %}ok{% elif count.status == 'draft' %}pending{% else %}draft{% endif %}">{{ count.get_status_display }}</span>{% if count.approved_by %} · disetujui {{ count.approved_by|person }}{% endif %}</p></div></div>
 <div class="tiles">
   <div class="tile"><small>Sudah dihitung</small><strong>{{ summary.counted }} / {{ summary.lines }}</strong><span>barang</span></div>
   <div class="tile {% if summary.short_units %}warn{% endif %}"><small>Kurang</small><strong>{{ summary.short_units }}</strong><span>unit lebih sedikit dari sistem</span></div>
@@ -28,7 +28,7 @@
   <div class="scroll-x"><table class="tbl" id="sc-lines"><thead><tr><th>Barang</th><th class="num">Stok sistem</th><th class="num" style="width:140px">Hasil hitung</th><th class="num">Selisih</th></tr></thead><tbody>
   {% for l in lines %}<tr data-codes="{{ l.codes }}" data-label="{{ l.label }}"><td><b>{{ l.label }}</b><small>{% if l.variant %}{{ l.variant.sku }}{% else %}{{ l.product.sku }}{% endif %}</small></td><td class="num">{{ l.system_qty }}</td>
     <td class="num">{% if editable and can_count %}<input type="number" min="0" name="counted_{{ l.pk }}" value="{{ l.counted_qty|default_if_none:'' }}" class="num" aria-label="Hasil hitung {{ l.label }}">{% else %}{{ l.counted_qty|default_if_none:"—" }}{% endif %}</td>
-    <td class="num">{% if l.difference %}<span class="pill {% if l.difference < 0 %}pill-overdue{% else %}pill-paid{% endif %}">{% if l.difference > 0 %}+{% endif %}{{ l.difference }}</span>{% elif l.counted_qty is not None %}0{% else %}—{% endif %}</td></tr>{% endfor %}
+    <td class="num">{% if l.difference %}<span class="pill {% if l.difference < 0 %}pill-overdue{% else %}pill-ok{% endif %}">{% if l.difference > 0 %}+{% endif %}{{ l.difference }}</span>{% elif l.counted_qty is not None %}0{% else %}—{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
   {% if editable %}<footer style="padding:14px 18px;display:flex;gap:10px;flex-wrap:wrap">
     {% if can_count %}<button class="btn" name="action" value="save">Simpan hasil hitung</button>{% endif %}

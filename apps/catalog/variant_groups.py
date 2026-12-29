@@ -20,7 +20,6 @@ from django.db import IntegrityError, transaction
 
 from .models import Product, ProductUnit, ProductVariant, VariantGroup, ensure_store_sku_available
 
-
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 SIZE_KEY, GROUP_KEY = "Ukuran", "Varian"
 
@@ -115,7 +114,7 @@ def _check_product(product):
         held = product.inventory_levels.aggregate(total=Sum("on_hand"))["total"] or 0
         if held:
             raise VariantGroupError(f"Produk ini masih punya stok {held} tanpa varian. Stok itu harus pindah ke "
-                "ukurannya dulu: pakai Stok & Produk › Gabung jadi varian, atau nolkan lewat Penyesuaian stok.")
+                "ukurannya dulu: pakai Stok & produk › Gabung jadi varian, atau nolkan lewat Penyesuaian stok.")
 
 
 def _attributes(group, size):

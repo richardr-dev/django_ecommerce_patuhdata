@@ -2,7 +2,7 @@
 {% block title %}Impor tagihan pembelian{% endblock %}
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-bills' %}">Tagihan supplier</a> › <span>Impor tagihan pembelian</span></nav>
-<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Impor tagihan pembelian</h1><p>Catat banyak tagihan supplier dari Excel. Tiap tagihan dibukukan seperti form tagihan; barang bisa langsung masuk stok. Semua dibuat, atau tidak sama sekali.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Pembelian</span><h1>Impor tagihan pembelian</h1><p>Banyak tagihan supplier sekaligus dari Excel. Semua dibuat, atau tidak sama sekali.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-bill-new' %}">{% icon "file" %} Satu tagihan</a></div></div>
 
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
@@ -25,7 +25,7 @@
     <td>{{ p.bill_date|date:"d M Y" }}{% if p.due_date %}<div style="font-size:12px;color:var(--ds-muted)">jatuh tempo {{ p.due_date|date:"d M Y" }}</div>{% endif %}</td>
     <td>{% for line in p.lines %}<div>{{ line.qty|floatformat:"-2" }} × {{ line.description }}{% if line.sku %} <span style="color:var(--ds-muted);font-size:12px">({{ line.sku }})</span>{% endif %} · {{ line.unit_price|rp }}</div>{% endfor %}</td>
     <td class="num">{{ p.tax|rp }}</td><td class="num"><b>{{ p.total|rp }}</b></td>
-    <td>{% if p.ok %}<span class="pill pill-paid">Siap</span>{% else %}<span class="pill pill-overdue">Perbaiki</span>{% for e in p.errors %}<div style="color:var(--ds-bad);font-size:12px">{{ e }}</div>{% endfor %}{% endif %}</td></tr>{% endfor %}
+    <td>{% if p.ok %}<span class="pill pill-ok">Siap</span>{% else %}<span class="pill pill-overdue">Perbaiki</span>{% for e in p.errors %}<div style="color:var(--ds-bad);font-size:12px">{{ e }}</div>{% endfor %}{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
   <details class="dp-card-body"><summary>Baris yang dibaca (bisa diubah)</summary>
     <label class="field"><span>{{ columns|join:" · " }}</span><textarea name="rows" rows="8" spellcheck="false" class="ib-paste">{{ post.rows }}</textarea></label></details>

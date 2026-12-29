@@ -6,51 +6,62 @@
 </nav>
 <div class="dp-head">
   <div>
-    <h1 class="dp-title"><span title="Nomor pesanan">{{ order|order_ref }}</span> <button type="button" class="btn" data-copy-order="{{ order|order_copy }}" style="height:30px;padding:0 12px;font-size:12px;vertical-align:middle">Salin</button> <span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span>{% if order|is_archived %} <span class="pill pill-void" title="Salinan lama dari impor sebelumnya; bukan penjualan">arsip</span>{% endif %}</h1>
-    <p class="dp-sub">{% if order.invoice_number %}Invoice <b>{{ order.invoice_number }}</b> · {% endif %}<b>{{ order.customer_name }}</b> · {{ order.created_at|date:"d M Y, H:i" }} · {{ order.get_channel_display }} · Total <b>{{ order.total|rp }}</b></p>
+    <h1 class="dp-title"><span title="Nomor pesanan">{{ order|order_ref }}</span> <button type="button" class="btn-icon" data-copy-order="{{ order|order_copy }}" title="Salin nomor pesanan" aria-label="Salin nomor pesanan">{% icon "copy" %}</button> <span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span>{% if order|is_archived %} <span class="pill pill-void" title="Salinan lama dari impor sebelumnya; bukan penjualan">arsip</span>{% endif %}</h1>
+    <p class="dp-sub">{% if order.invoice_number and not invoice %}Invoice <b>{{ order.invoice_number }}</b> · {% endif %}<b>{{ order.customer_name }}</b> · {{ order.created_at|date:"d M Y, H:i" }} · {{ order.get_channel_display }} · Total <b>{{ order.total|rp }}</b></p>
   </div>
   <div class="dp-actions">
     {% if invoice %}
     <a class="btn" href="{% url 'merchant-invoice-detail' invoice.id %}">{% icon "receipt" %} Invoice {{ invoice.number }}</a>
     {% else %}
     <form method="post" action="{% url 'merchant-invoice-issue' order.id %}">{% csrf_token %}
-      <button type="submit" class="btn-primary">{% icon "receipt" %} Terbitkan invoice</button>
+      <button type="submit" class="{% if next_step %}btn{% else %}btn-primary{% endif %}">{% icon "receipt" %} Terbitkan invoice</button>
     </form>
     {% endif %}
     {% if merchant_role != 'viewer' and merchant_role != 'customer_service' and order.status != 'cancelled' %}
-    <details class="dp-more"{% if request.GET.retur == "1" %} open{% endif %}><summary class="btn">Catat retur ▾</summary>
+    <details class="dp-more"{% if request.GET.retur == "1" %} open{% endif %}><summary class="btn">{% icon "undo" %} Catat retur {% icon "caret" %}</summary>
       <div class="menu-panel" style="min-width:300px;padding:14px">
         {% with lines=order.items.all back=request.path %}{% include "merchant/_return_form.html" %}{% endwith %}
+      </div>
+    </details>
+    {% endif %}
+    {% if order.available_statuses and merchant_role != 'viewer' %}
+    <details class="dp-more"><summary class="btn">Lainnya {% icon "caret" %}</summary>
+      <div class="menu-panel">
+        {% for status_key, status_label in order.available_statuses %}{% if status_key != 'cancelled' and status_key != 'shipped' %}
+        <form method="post" action="{% url 'merchant-order-update' order.id %}">{% csrf_token %}
+          <input type="hidden" name="status" value="{{ status_key }}"><input type="hidden" name="next" value="{{ request.path }}">
+          <button type="submit">{% icon "check" %} Tandai “{{ status_label }}”</button></form>
+        {% endif %}{% endfor %}
+        {% for status_key, status_label in order.available_statuses %}{% if status_key == 'cancelled' %}
+        <form method="post" action="{% url 'merchant-order-update' order.id %}" data-confirm="Batalkan pesanan ini?">{% csrf_token %}
+          <input type="hidden" name="status" value="cancelled"><input type="hidden" name="next" value="{{ request.path }}">
+          <button type="submit" class="danger">{% icon "alert" %} Batalkan pesanan</button></form>
+        {% endif %}{% endfor %}
       </div>
     </details>
     {% endif %}
   </div>
 </div>
 
-{# ── Status actions ────────────────────────────────────────────────────────── #}
-{% if order.available_statuses and merchant_role != 'viewer' %}
-<section class="panel"><div class="dp-card-body" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
-  <span class="muted" style="font-size:12px;font-weight:600">Ubah status</span>
-  {% for status_key, status_label in order.available_statuses %}
-  {% if status_key == 'shipped' %}
-  <form method="post" action="{% url 'merchant-order-update' order.id %}" style="display:flex;align-items:center;gap:8px">{% csrf_token %}
-    <input type="hidden" name="status" value="shipped"><input type="hidden" name="next" value="{{ request.path }}">
-    <label class="field" style="margin:0"><span class="sr-only">Nomor resi</span><input type="text" name="tracking_number" value="{{ order.tracking_number }}" required placeholder="Nomor resi…" style="width:180px"></label>
-    <button type="submit" class="btn btn-primary">{% icon "truck" %} Kirim</button>
-  </form>
-  {% elif status_key == 'cancelled' %}
-  <form method="post" action="{% url 'merchant-order-update' order.id %}" data-confirm="Batalkan pesanan ini?">{% csrf_token %}
-    <input type="hidden" name="status" value="cancelled"><input type="hidden" name="next" value="{{ request.path }}">
-    <button type="submit" class="btn btn-danger">Batalkan</button>
-  </form>
-  {% else %}
-  <form method="post" action="{% url 'merchant-order-update' order.id %}">{% csrf_token %}
-    <input type="hidden" name="status" value="{{ status_key }}"><input type="hidden" name="next" value="{{ request.path }}">
-    <button type="submit" class="btn">→ {{ status_label }}</button>
-  </form>
+{# ── Where the order is, and the one thing to do next ───────────────────────── #}
+{% if steps %}
+<section class="panel ot">
+  <ol class="ot-steps" aria-label="Langkah pesanan">{% for step in steps %}
+    <li class="is-{{ step.state }}"{% if step.state == "now" %} aria-current="step"{% endif %}><i aria-hidden="true">{% if step.state == "done" %}{% icon "check" %}{% endif %}</i>
+      <b>{{ step.label }}</b>{% if step.at %}<small>{{ step.at|date:"j M, H:i" }}</small>{% elif step.state == "now" %}<small>berikutnya</small>{% endif %}</li>{% endfor %}</ol>
+  {% if order.is_marketplace %}{% if order.status != "completed" %}<div class="ot-next"><p>Status mengikuti {{ order.get_channel_display }} dan diperbarui saat Anda mengimpor file berikutnya.</p></div>{% endif %}
+  {% elif next_step and merchant_role != 'viewer' %}{% if can_set_resi or merchant_role == 'customer_service' and next_step.to != 'packed' and next_step.to != 'shipped' %}
+  <form class="ot-next" method="post" action="{% if next_step.to == 'shipped' %}{% url 'merchant-order-ship' order.id %}{% else %}{% url 'merchant-order-advance' order.id %}{% endif %}">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.path }}"><p>{{ next_step.note }}</p>
+    {% if next_step.to == 'shipped' %}
+    <label><span class="sr-only">Ekspedisi</span><select name="courier_code" required><option value="">Pilih ekspedisi…</option>{% for code, name in courier_choices %}<option value="{{ code }}"{% if code == order.courier_code %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label><span class="sr-only">Nomor resi</span><input type="text" name="tracking_number" value="{{ order.tracking_number }}" required placeholder="Nomor resi"></label>
+    {% else %}<input type="hidden" name="to" value="{{ next_step.to }}">{% endif %}
+    <button type="submit" class="btn-primary">{% icon next_step.icon %} {{ next_step.button }}</button>
+  </form>{% endif %}
+  {% elif order.status == "pending" and invoice %}<div class="ot-next"><p>Menunggu pembayaran {{ order.total|rp }}.</p><a class="btn-primary" href="{% url 'merchant-invoice-detail' invoice.id %}">{% icon "cash" %} Catat pembayaran</a></div>
   {% endif %}
-  {% endfor %}
-</div></section>
+</section>
 {% endif %}
 
 <div class="dp-grid">
@@ -89,11 +100,11 @@
       {% if order.contacts_cleared_at %}<p class="dp-help">Data pribadi pembeli dihapus {{ order.contacts_cleared_at|date:"d M Y" }}.</p>{% endif %}
     </div></section>
 
-    <section class="dp-card"><header><h2>Pengiriman</h2></header><div class="dp-card-body">
+    {% if order.channel != "pos" %}<section class="dp-card"><header><h2>Pengiriman</h2></header><div class="dp-card-body">
       {% if order.shipping_address and order.shipping_address != '-' %}<p style="overflow-wrap:anywhere;margin:0">{% contact order.shipping_address|compact_mask "address" %}</p>{% endif %}
       {% if order.shipping_service %}<p class="dp-help">Ekspedisi: <b>{{ order.shipping_service }}</b></p>{% endif %}
       {% if order.tracking_number %}<p class="dp-help" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">No. resi: <code class="pill pill-info">{{ order.tracking_number }}</code>
-        <button type="button" class="btn" data-copy="{{ order.tracking_number }}" aria-label="Salin nomor resi" style="height:28px;padding:0 12px;font-size:12px">Salin</button></p>{% endif %}
+        <button type="button" class="btn btn-sm" data-copy="{{ order.tracking_number }}" aria-label="Salin nomor resi">Salin</button></p>{% endif %}
       {% if order.is_marketplace %}
         {# A marketplace order: the courier and the resi are saved together (the courier code is needed to track) #}
         {% if can_set_resi and not order.tracking_number and order.status != 'cancelled' and order.status != 'refunded' and order.status != 'returned' %}
@@ -105,15 +116,15 @@
         </form>
         {% elif not order.tracking_number %}<p class="dp-help">Belum ada resi.</p>{% endif %}
       {% else %}
-        {% if order.status not in 'cancelled refunded returned' and not order.tracking_number and merchant_role != 'viewer' %}
+        {% if order.status not in 'cancelled refunded returned' and not order.tracking_number and merchant_role != 'viewer' and order.channel != 'pos' and next_step.to != 'shipped' %}
         <form method="post" action="{% url 'merchant-order-update' order.id %}" style="display:grid;gap:10px;margin-top:10px">{% csrf_token %}
           <input type="hidden" name="status" value="{{ order.status }}"><input type="hidden" name="next" value="{{ request.path }}">
           <label class="field"><span>Nomor resi</span><input type="text" name="tracking_number" placeholder="Tambah nomor resi…"></label>
-          <button type="submit" class="btn">Simpan</button>
+          <button type="submit" class="btn">Simpan resi</button>
         </form>
         {% endif %}
       {% endif %}
-    </div></section>
+    </div></section>{% endif %}
 
     <section class="dp-card"><header><h2>Pembayaran</h2></header><div class="dp-card-body">
       {{ order.payment_method|title }}

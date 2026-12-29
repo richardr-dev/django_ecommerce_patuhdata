@@ -20,8 +20,8 @@ from .views import _apply_tracking, _merchant_context, _require_roles, _staff_st
 
 RESI_ROLES = roles("stock.fulfil")           # the same people who may type a resi by hand
 COURIER_CHOICES = sorted(COURIERS.items(), key=lambda item: item[1].lower())
-STATE_LABELS = {"ok": ("Siap disimpan", "paid"), "same": ("Sudah tersimpan", "draft"),
-    "differs": ("Resi berbeda", "pending"), "closed": ("Tidak bisa diisi", "void"),
+STATE_LABELS = {"ok": ("Siap disimpan", "ok"), "same": ("Sudah tersimpan", "draft"),
+    "differs": ("Resi berbeda", "warn"), "closed": ("Tidak bisa diisi", "void"),
     "no_order": ("Pesanan tidak ketemu", "overdue"), "no_resi": ("Resi tidak terbaca", "overdue"),
     "no_text": ("Tidak ada teks", "overdue"), "duplicate": ("Label ganda", "draft")}
 

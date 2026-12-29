@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Pencairan dana{% endblock %}{% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Akuntansi</span><h1>Pencairan dana</h1>
-    <p>Cocokkan setiap pencairan dari payment gateway dan marketplace dengan pesanan yang sudah dibayar. Selisihnya tercatat sebagai biaya.</p></div>
+    <p>Cocokkan setiap pencairan dengan pesanannya. Selisihnya tercatat sebagai biaya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-sheet-payouts' %}">{% icon "list" %} Penjualan dari Excel</a><a class="btn" href="{% url 'merchant-marketplace-adjustments' %}">{% icon "swap" %} Selisih &amp; klaim marketplace</a><a class="btn" href="{% url 'merchant-payout-template' %}" data-no-soft>{% icon "download" %} Template CSV pencairan</a></div>
 </div>
 
@@ -30,7 +30,7 @@
 
 <section class="panel"><header><div><h2>Riwayat pencairan</h2><p>50 terbaru. Setiap pencairan otomatis dijurnal: piutang berkurang, kas bertambah, fee menjadi biaya.</p></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Penyedia · referensi</th><th class="num">Bruto</th><th class="num">Fee</th><th class="num">Masuk rekening</th></tr></thead><tbody>
-  {% for payout in payouts %}<tr><td>{{ payout.paid_on|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-payout-detail' payout.id %}"><b>{{ payout.label }}</b></a><small>{{ payout.reference }}</small></td>
+  {% for payout in payouts %}<tr><td class="nowrap">{{ payout.paid_on|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-payout-detail' payout.id %}"><b>{{ payout.label }}</b></a><small>{{ payout.reference }}</small></td>
     <td class="num">{{ payout.gross|rp }}</td><td class="num">{{ payout.fees|rp }}<small>{{ payout.fee_rate|floatformat:2 }}%</small></td><td class="num"><b>{{ payout.net|rp }}</b></td></tr>
   {% empty %}<tr><td colspan="5" class="!py-8 text-center text-slate-400">Belum ada pencairan tercatat.</td></tr>{% endfor %}
   </tbody></table></div></section>

@@ -157,6 +157,18 @@ def _partners(store):
     return list(ConsignmentPartner.objects.filter(store=store, is_active=True).order_by("name"))
 
 
+def _held_by_mitra(store):
+    """``{mitra id: {catalog id: units}}`` a mitra holds on consignment: billing it here takes units from the warehouse,
+    so the form says so when the mitra may mean the goods it already has."""
+    from apps.settlements.models import ConsignmentStock
+    held = {}
+    for partner_id, product_id, variant_id, quantity in ConsignmentStock.objects.filter(store=store, quantity__gt=0
+            ).values_list("partner_id", "product_id", "variant_id", "quantity"):
+        row = held.setdefault(str(partner_id), {"url": reverse("mitra-invoice-new", args=[partner_id]), "items": {}})
+        row["items"][f"v{variant_id}" if variant_id else str(product_id)] = quantity
+    return held
+
+
 def _partner(store, value):
     from apps.settlements.models import ConsignmentPartner
     try:
@@ -513,7 +525,7 @@ def merchant_invoice_form(request, invoice_id=None, mode="new"):
         **_fx_choices(store),
         price_lists=__import__("apps.tax.pricing", fromlist=["lists_for_form"]).lists_for_form(store),
         channels=[c for c in Order.CHANNELS if c[0] not in {"pos", "abshop"}],
-        catalog=_catalog(store), partners=_partners(store), idem_key=idempotency.new_key(),
+        catalog=_catalog(store), partners=_partners(store), mitra_held={} if editing else _held_by_mitra(store), idem_key=idempotency.new_key(),
         may_override_credit=can(request.user, store, "sales.credit"),
         discount_limit=discount_limit.shown(store.max_invoice_discount_pct)
             if store.max_invoice_discount_pct is not None else "",
@@ -925,7 +937,8 @@ def merchant_customer_quick_add(request):
     customer, created = (existing, False) if existing else (Customer.objects.create(store=store,
         name=name, phone=phone, email=request.POST.get("email", "").strip()[:254],
         company_name=request.POST.get("company_name", "").strip()[:160], npwp=npwp,
-        address=request.POST.get("address", "").strip(), status=Customer.STATUS_ACTIVE), True)
+        address=request.POST.get("address", "").strip(), status=Customer.STATUS_ACTIVE,
+        source=Customer.SOURCE_INVOICE), True)
     if created:
         AuditLog.objects.create(store=store, actor=request.user, action="customer.created",
             object_type="Customer", object_id=str(customer.pk),

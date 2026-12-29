@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons %}{% block title %}Impor produk dari Shopee / TikTok Shop{% endblock %}{% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-entity-list' 'products' %}">Produk</a> › <a href="{% url 'merchant-product-import' %}">Impor produk</a> › <span>Dari Shopee / TikTok Shop</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Impor produk dari Shopee / TikTok Shop</h1>
-  <p>Ambil katalog dari Seller Center lengkap dengan varian dan ukurannya. SKU di file tetap dipakai, jadi file pesanan marketplace langsung cocok.</p></div>
+  <p>Ambil katalog dari Seller Center dengan varian, ukuran, dan SKU aslinya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-product-import' %}">Impor dari template Excel</a></div></div>
 <div class="dp-grid">
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved id="mp-form">{% csrf_token %}
@@ -28,7 +28,7 @@
 </div>
 <div id="mp-preview" aria-live="polite"></div>
 <style>
-.pi-help{margin:0;padding-left:18px;color:var(--ds-muted,#5b7186);font-size:13px;display:grid;gap:4px}
+.pi-help{margin:0;padding-left:18px;color:var(--ds-muted,#4f6579);font-size:13px;display:grid;gap:4px}
 .pi-steps{margin:6px 0 0;padding-left:20px;list-style:decimal;display:grid;gap:4px;font-size:13.5px}
 </style>
 {% endblock %}

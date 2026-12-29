@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="dp-crumb" aria-label="Breadcrumb"><a href="{% url 'merchant-sales-invoices' %}">Invoice penjualan</a> › <span>Jejak audit</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Jejak audit invoice</h1>
-  <p>Semua kejadian di luar alur biasa pada invoice dan nota kredit: perubahan setelah terbit (isi lama → baru), pembatalan dengan alasannya, pembayaran yang dibatalkan, dan aturan yang dilewati dengan izin. Catatan ini tidak bisa diubah atau dihapus.</p></div>
+  <p>Perubahan, pembatalan, dan izin khusus pada invoice. Catatan ini tidak bisa diubah.</p></div>
   <div class="dp-actions no-print"><a class="btn" href="?{{ request.GET.urlencode }}{% if request.GET %}&amp;{% endif %}format=csv" data-no-soft>{% icon "download" %} CSV</a>
     <button type="button" class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button></div></div>
 

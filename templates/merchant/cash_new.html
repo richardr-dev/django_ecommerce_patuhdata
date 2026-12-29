@@ -52,7 +52,7 @@
   </table>
   </div>
   <div class="editor-foot">
-    <button type="button" class="add-line" id="add-line">+ Tambah baris</button>
+    <button type="button" class="add-line" id="add-line">{% icon "plus" %} Tambah baris</button>
     <div class="sum">
       <div><span>Subtotal</span><span id="subtotal">Rp0</span></div>
       <div><span>PPN {% if kind == 'receive' %}keluaran{% else %}masukan{% endif %} <em style="font-style:normal;color:var(--pd-faint)">(jika ada)</em></span><input name="tax" inputmode="decimal" data-rupiah placeholder="0" data-amount id="tax" value="{{ post.tax }}"></div>

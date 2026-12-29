@@ -1,6 +1,6 @@
 {% extends "merchant/base.html" %}{% load marketplace_tabs icons books %}{% block title %}Hasil pemeriksaan marketplace{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Hasil pemeriksaan</h1>
-  <p>Satu halaman per bulan: berapa yang terjual, dipotong dan cair, pesanan mana yang perlu dicek, dan apa tindak lanjutnya.</p></div>
+  <p>Yang terjual, dipotong, dan cair dalam sebulan, dan pesanan yang perlu dicek.</p></div>
   <div class="dp-actions">{% if can_edit %}<button type="button" class="btn" data-open="oc-limits">Batas pemeriksaan</button>{% endif %}<a class="btn" data-no-soft href="?{{ base }}&format=xlsx">Unduh Excel</a><a class="btn-primary" data-no-soft href="?{{ base }}&format=pdf">Unduh PDF</a></div></div>
 
 {% marketplace_tabs "cek" %}

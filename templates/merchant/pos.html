@@ -1,10 +1,10 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Kasir (POS){% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Kasir (POS)</h1><p>Setiap register adalah satu laci kas dengan akun kasnya sendiri. Penjualan kasir langsung menjadi invoice, mengurangi stok outlet, dan masuk ke pembukuan.</p></div>
-  <div class="dp-actions">{% if rows %}<a class="btn" href="{% url 'merchant-pos-outlet-report' %}">{% icon "bar-chart" %} Penjualan per outlet</a>{% endif %}{% if can_settings %}{% for config in outlet_settings %}<button type="button" class="btn" data-open="settings-{{ config.outlet_id }}">{% icon "sliders" %} Pengaturan {{ config.outlet.name }}</button>{% endfor %}<button type="button" class="btn-primary" data-open="register-dialog">+ Register baru</button>{% endif %}</div></div>
+<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Kasir (POS)</h1><p>Setiap register adalah satu laci kas. Penjualannya langsung menjadi invoice.</p></div>
+  <div class="dp-actions">{% if rows %}<a class="btn" href="{% url 'merchant-pos-outlet-report' %}">{% icon "bar-chart" %} Penjualan per outlet</a>{% endif %}{% if can_settings %}{% for config in outlet_settings %}<button type="button" class="btn" data-open="settings-{{ config.outlet_id }}">{% icon "sliders" %} Pengaturan {{ config.outlet.name }}</button>{% endfor %}<button type="button" class="btn-primary" data-open="register-dialog">{% icon "plus" %} Register baru</button>{% endif %}</div></div>
 {% if rows %}<div class="pos-registers">
 {% for row in rows %}<section class="panel pos-register">
   <header><div><small>{{ row.register.outlet.name }}</small><h2>{{ row.register.name }} <span class="pos-code">{{ row.register.code }}</span></h2></div>
-    {% if row.shift %}<span class="pill pill-paid">Shift buka</span>{% else %}<span class="pill pill-draft">Tutup</span>{% endif %}</header>
+    {% if row.shift %}<span class="pill pill-ok">Shift buka</span>{% else %}<span class="pill pill-draft">Tutup</span>{% endif %}</header>
   <dl class="pos-facts">
     <div><dt>Isi laci menurut buku</dt><dd>{{ row.balance|rp }}</dd></div>
     {% if row.shift %}<div><dt>Penjualan shift ini</dt><dd>{{ row.summary.total|rp }} <small>· {{ row.summary.count }} struk</small></dd></div>
@@ -39,7 +39,7 @@
   {% if loose_cashiers %}<div class="notice" style="margin:0 22px 14px"><span><b>{{ loose_cashiers|length }} kasir belum punya outlet</b> ({% for m in loose_cashiers %}{{ m.user|person }}{% if not forloop.last %}, {% endif %}{% endfor %}): mereka bisa membuka register semua outlet. Atur outletnya di bawah atau di Staf &amp; akses.</span></div>{% endif %}
   {% if cashier_rows %}<div class="pos-outlets">{% for row in cashier_rows %}<div class="nested pos-outlet">
     <div class="pos-outlet-head"><div><b>{{ row.outlet.name }}</b><small>{% if row.registers %}{% for r in row.registers %}{{ r.code }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}belum ada register{% endif %}</small></div>
-      <button type="button" class="btn" data-open="cashier-new-{{ row.outlet.pk }}">+ Kasir</button></div>
+      <button type="button" class="btn" data-open="cashier-new-{{ row.outlet.pk }}">{% icon "plus" %} Kasir</button></div>
     {% if row.cashiers %}<ul class="pos-cashiers">{% for m in row.cashiers %}<li><span><b>{{ m.user|person }}</b><small>{{ m.user|person }}{% if not m.user.has_usable_password %} · belum membuat kata sandi{% endif %}</small></span>
       {% if cashier_rows|length > 1 %}<button type="button" class="btn" data-open="cashier-move-{{ m.pk }}">Pindah</button>{% endif %}</li>{% endfor %}</ul>
     {% else %}<p class="pos-muted" style="margin:8px 0 0">Belum ada kasir. Pemilik dan manajer tetap bisa membuka register ini.</p>{% endif %}
@@ -99,7 +99,7 @@
   </form>
 </dialog>{% endfor %}{% endif %}
 {% include "merchant/_dialog_js.html" %}
-<script>document.querySelectorAll("#kasir [data-copy]").forEach(function(b){b.addEventListener("click",function(){try{navigator.clipboard.writeText(b.dataset.copy)}catch(e){}b.textContent="Tersalin ✓"})})</script>
+<script>document.querySelectorAll("#kasir [data-copy]").forEach(function(b){b.addEventListener("click",function(){try{navigator.clipboard.writeText(b.dataset.copy)}catch(e){}b.textContent="Tersalin"})})</script>
 <style>
 .pos-registers{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;margin-bottom:20px}
 .pos-register{display:flex;flex-direction:column;gap:14px;margin:0}

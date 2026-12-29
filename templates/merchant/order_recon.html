@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Rekonsiliasi per pesanan · {{ channel.name }}{% endblock %}{% block content %}
 <nav class="dp-crumb"><a href="{% url 'merchant-marketplace-recon' %}?month={{ month }}">Rekonsiliasi marketplace</a> › <span>Per pesanan</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">{{ channel.get_platform_display }}</span><h1>Rekonsiliasi per pesanan · {{ channel.name }}</h1>
-  <p>Setiap pesanan dicocokkan: apakah sudah cair, dan apakah yang cair sesuai dengan potongan {{ channel.get_platform_display }} di Kalkulator harga. Pesanan yang potongannya lebih besar bisa diklaim di Seller Center.</p></div>
+  <p>Pesanan yang sudah cair, belum cair, dan yang potongannya lebih besar dari seharusnya.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-order-checks' %}?month={{ month }}&toko={{ channel.pk }}&dasar={{ basis }}">Hasil pemeriksaan</a><a class="btn" href="?{% if request.GET.urlencode %}{{ request.GET.urlencode }}&{% endif %}format=csv">Unduh CSV</a></div></div>
 
 <form class="bb-filter" method="get" id="or-form">
@@ -36,8 +36,8 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Tanggal</th><th>Status</th><th class="num">Dibayar pembeli</th><th class="num">Retur</th><th class="num">Seharusnya cair</th><th class="num">Dana cair</th><th class="num">Selisih</th><th>Cair</th></tr></thead><tbody>
   {% for r in shown %}<tr>
     <td><a href="{% url 'merchant-order-detail' r.order.pk %}"><b>{{ r.number }}</b></a>{% for s in r.files %}<br><small><a href="{% url 'merchant-import-file' s.file.pk %}?q={{ r.number|urlencode }}" title="{{ s.file.name }}">File {{ s.file.get_kind_display|lower }} · baris {{ s.numbers|join:", " }}</a></small>{% endfor %}</td>
-    <td>{{ r.placed|date:"d M Y" }}</td>
-    <td><span class="pill {% if r.status == 'batal' or r.status == 'kurang' or r.status == 'telat' %}pill-overdue{% elif r.status == 'belum' or r.status == 'tarif' %}pill-open{% elif r.status == 'lebih' %}pill-info{% else %}pill-paid{% endif %}">{{ r.label }}</span></td>
+    <td class="nowrap">{{ r.placed|date:"d M Y" }}</td>
+    <td><span class="pill {% if r.status == 'batal' or r.status == 'kurang' or r.status == 'telat' %}pill-overdue{% elif r.status == 'belum' or r.status == 'tarif' %}pill-open{% elif r.status == 'lebih' %}pill-info{% else %}pill-ok{% endif %}">{{ r.label }}</span></td>
     <td class="num">{{ r.paid|rp }}{% if r.shipping %}<br><small>ongkir {{ r.shipping|rp }}</small>{% endif %}</td>
     <td class="num">{% if r.returns %}({{ r.returns|rp }}){% else %}-{% endif %}</td>
     <td class="num" {% if r.checkable %}data-tip="Potongan {{ r.expected_cut|rp }} · PPh 22 {{ r.expected_pph|rp }}"{% endif %}>{% if r.expected is None %}-{% else %}{{ r.expected|rp }}{% endif %}</td>
@@ -63,5 +63,5 @@
   {% if deductions.remainder_orders %}<tr><td><b>Tidak dirinci di laporan</b></td><td>Biaya lain</td><td class="num">{{ deductions.remainder_orders }}</td><td class="num">{{ deductions.remainder|rp }}</td></tr>{% endif %}
   </tbody><tfoot><tr><td colspan="3"><b>Total potongan</b></td><td class="num"><b>{{ deductions.total|rp }}</b></td></tr></tfoot></table></div>
 </section>{% endif %}
-<style>.or-pending{color:var(--ds-warn,#012441)}#or-form{margin-bottom:16px}#potongan{margin-top:16px}.or-lines summary{cursor:pointer;font-size:12px;color:var(--ds-primary,#0b6fb8)}.or-lines dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:6px 0 0;font-size:12px;text-align:left;min-width:240px}.or-lines dt,.or-lines dd{margin:0}.or-lines dd{text-align:right}.pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 20px 16px;font-size:13px;color:var(--ds-muted,#5b7186)}</style>
+<style>.or-pending{color:var(--ds-warn,#012441)}#or-form{margin-bottom:16px}#potongan{margin-top:16px}.or-lines summary{cursor:pointer;font-size:12px;color:var(--ds-primary,#0b6fb8)}.or-lines dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:6px 0 0;font-size:12px;text-align:left;min-width:240px}.or-lines dt,.or-lines dd{margin:0}.or-lines dd{text-align:right}.pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 20px 16px;font-size:13px;color:var(--ds-muted,#4f6579)}</style>
 {% endblock %}

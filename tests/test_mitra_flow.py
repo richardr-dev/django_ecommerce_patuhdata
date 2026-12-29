@@ -140,3 +140,13 @@ class MitraFlowTests(Base):
         with self.assertRaises(SettlementError):
             record_payment(stale, D(30000), self.today)
         self.assertEqual(_balance(self.store, RECEIVABLE), D(20000))
+
+    def test_the_invoice_form_knows_what_the_mitra_already_holds(self):
+        """An ordinary invoice to a mitra takes new goods from the warehouse; the form warns when it still holds some."""
+        form = reverse("merchant-invoice-new")
+        self.assertEqual(self.client.get(form).context["mitra_held"], {})
+        self.move([("KOPI", "3"), ("TEH-M", "2")])
+        held = self.client.get(form).context["mitra_held"][str(self.partner.pk)]
+        self.assertEqual((held["url"], held["items"]), (self.sale, {str(self.kopi.pk): 3, f"v{self.teh_m.pk}": 2}))
+        self.move([("KOPI", "3")], action="return")
+        self.assertEqual(len(self.client.get(form).context["mitra_held"][str(self.partner.pk)]["items"]), 1)

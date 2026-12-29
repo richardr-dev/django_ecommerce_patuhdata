@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Tampilan invoice{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>Tampilan invoice</h1><p>Alamat perusahaan, logo, dan catatan kaki yang dipakai di invoice, surat tagihan, surat jalan, penawaran, dan nota kredit untuk pelanggan Anda.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>Tampilan invoice</h1><p>Alamat, logo, dan catatan kaki di semua dokumen untuk pelanggan.</p></div></div>
 
 <form method="post" enctype="multipart/form-data" data-unsaved class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
   {% csrf_token %}

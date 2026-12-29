@@ -60,6 +60,13 @@ Detailed notes: cash purchases, orders, receipts, supplier advances, reading bil
   request moves stock out at *send* (in transit, counted by `inventory.reconciliation`) and in at *receive*;
   missing units are a loss in transit at cost. None of these edit or delete a posted document: correct with
   a new document.
+- **Undoing a supplier payment** (2026-12-29, `payables.void_payment`; tests `tests/test_bill_payment_void.py`): bill page ›
+  Riwayat › "Batalkan pembayaran" with a reason (audit `bill.payment_voided`). The entry is reversed, the row removed, an
+  undeposited PPh goes with it, the bill is owed again; after that the bill itself can be voided. Refused when matched in bank
+  reconciliation, when its PPh was deposited, in a closed period, and on a foreign-currency bill already revalued. An advance
+  is undone with "Batalkan pemakaian"; a payment from a giro on the giro page ("Batalkan pencairan", `giro.undo_payment`,
+  audit `giro.payment_voided`), which undoes all its bills together and puts the giro back to waiting. `giro_of` finds the
+  giro by its label, day and bill (there is no foreign key).
 - **Uang muka pembelian** (2026-12-12, user: "continue whats left and missing"; `accounting/supplier_advances.py`,
   models `SupplierAdvance` / `SupplierAdvanceRefund`, `BillPayment.advance` + method `advance` (migration
   `accounting/0049`), account **1350 Uang muka pembelian** (a control account: manual journals refused), page

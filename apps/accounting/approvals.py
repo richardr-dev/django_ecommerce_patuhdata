@@ -57,6 +57,10 @@ def _bill_payment(store, p, actor):
         from .views_advances import pay_from_payload
         pay_from_payload(store, {**p, "approved": True}, actor)
         return
+    if p.get("giro"):  # a giro handed to a supplier: the promise is what needs approval, not the clearing
+        from apps.tax.giro_views import record_from_payload
+        record_from_payload(store, {**p, "approved": True}, actor)
+        return
     from .models import BankAccount, Bill
     from .payables import pay_bill
     bill = Bill.objects.get(pk=p["bill_id"], store=store)

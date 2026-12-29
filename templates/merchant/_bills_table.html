@@ -7,8 +7,8 @@
       <tr>
         <td><a class="rowlink" href="{% url 'merchant-bill-detail' b.id %}">{{ b.supplier.name }}</a></td>
         <td>{{ b.number|default:"—" }}</td>
-        <td>{{ b.bill_date|date:"d M Y" }}</td>
-        <td>{{ b.due_date|date:"d M Y"|default:"—" }}{% if b.late %} <span class="pill pill-overdue">Lewat</span>{% endif %}</td>
+        <td class="nowrap">{{ b.bill_date|date:"d M Y" }}</td>
+        <td class="nowrap">{{ b.due_date|date:"d M Y"|default:"—" }}{% if b.late %} <span class="pill pill-overdue">Lewat</span>{% endif %}</td>
         <td><span class="pill pill-{{ b.status }}">{{ b.get_status_display }}</span></td>
         <td class="num">{{ b.total|rp }}</td>
         <td class="num">{% if b.amount_due > 0 and b.status != 'void' %}<strong>{{ b.amount_due|rp }}</strong>{% else %}<span class="muted">—</span>{% endif %}</td>

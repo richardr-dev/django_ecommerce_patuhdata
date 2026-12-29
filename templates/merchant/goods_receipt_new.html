@@ -2,7 +2,7 @@
 {% block title %}Terima barang{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-goods-receipts' %}">Penerimaan barang</a></span><h1>Terima barang</h1>
-  <p>Catat barang yang tiba. Stok bertambah sekarang (stok minus ditutup lebih dulu) dan harga pokok rata-rata ikut berubah.</p></div></div>
+  <p>Catat barang yang tiba. Stok dan harga pokok rata-rata langsung berubah.</p></div></div>
 <form method="post" data-unsaved class="dp-grid">
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
@@ -33,7 +33,7 @@
           <td><input type="date" name="expiry[]" value="{{ r.expiry|default:'' }}" aria-label="Kedaluwarsa baris {{ forloop.counter }}"></td>
           <td class="num"><span data-line>{{ 0|rp }}</span></td></tr>{% endfor %}
       </tbody></table></div>
-      <div class="gr-tools"><button type="button" class="btn" id="gr-add">+ Tambah baris</button><small class="dp-help">Barang bukan dari supplier (stok lama, ditemukan, pindahan gudang)? Pakai <b>Ubah stok</b> atau <b>Pindah</b> di Kelola stok.</small></div>
+      <div class="gr-tools"><button type="button" class="btn" id="gr-add">{% icon "plus" %} Tambah baris</button><small class="dp-help">Barang bukan dari supplier (stok lama, ditemukan, pindahan gudang)? Pakai <b>Ubah stok</b> atau <b>Pindah</b> di Kelola stok.</small></div>
     </section>
     <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="2" maxlength="300">{{ request.POST.notes }}</textarea></label>
   </div>

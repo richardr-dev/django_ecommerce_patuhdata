@@ -1,6 +1,6 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Stok minus{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Stok minus</h1>
-  <p>Penjualan yang melebihi stok tercatat. Harga pokoknya masih sementara sampai barangnya diterima; saat itu sistem menutup stok minus lebih dulu dan mengoreksi HPP secara otomatis.</p></div></div>
+  <p>Penjualan yang melebihi stok tercatat. Tertutup sendiri saat barangnya diterima.</p></div></div>
 
 <div class="tiles">
   <div class="tile {% if summary.units %}warn{% else %}accent{% endif %}"><small>Unit minus</small><strong>{{ summary.units }}</strong><span>{{ summary.items }} barang</span></div>
@@ -18,7 +18,7 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Barang</th><th>Pesanan</th><th>Tanggal</th><th class="num">Minus</th><th class="num">Harga pokok sementara</th><th class="num">Nilai</th></tr></thead><tbody>
   {% for r in rows %}<tr><td><b>{{ r.product.name }}{% if r.variant_id %} · {{ r.variant.name }}{% endif %}</b><small>{% if r.variant_id %}{{ r.variant.sku }}{% else %}{{ r.product.sku }}{% endif %}{% if r.warehouse_id %} · {{ r.warehouse.name }}{% endif %}</small></td>
     <td><a class="rowlink" href="{% url 'merchant-order-detail' r.order_item.order_id %}">{{ r.order_item.order.customer_name }}</a><small>{{ r.created_by|person|default:"impor marketplace" }}</small></td>
-    <td>{{ r.created_at|date:"d M Y" }}</td><td class="num"><span class="pill pill-overdue">−{{ r.open }}</span></td><td class="num">{{ r.provisional_cost|rp }}</td><td class="num"><b>{{ r.value|rp }}</b></td></tr>
+    <td class="nowrap">{{ r.created_at|date:"d M Y" }}</td><td class="num"><span class="pill pill-overdue">−{{ r.open }}</span></td><td class="num">{{ r.provisional_cost|rp }}</td><td class="num"><b>{{ r.value|rp }}</b></td></tr>
   {% empty %}<tr><td colspan="6" class="!py-10 text-center text-slate-400">Tidak ada stok minus.</td></tr>{% endfor %}
   </tbody></table></div></section>
 

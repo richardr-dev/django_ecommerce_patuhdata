@@ -1259,3 +1259,66 @@ class ComplianceReminderLog(models.Model):
 
     def __str__(self):
         return f"{self.code} {self.step}"
+
+
+class Giro(models.Model):
+    """A bilyet giro or post-dated cheque (cek mundur): a promise of money on ``due_date``, not money yet. Nothing is
+    booked while it waits, so the invoice or bill it is for stays open; clearing it makes the ordinary receipt or bill
+    payments (``tax/giro.py``)."""
+    IN, OUT = "in", "out"
+    DIRECTIONS = [(IN, "Diterima dari pelanggan"), (OUT, "Diberikan ke supplier")]
+    KINDS = [("giro", "Bilyet giro"), ("cek", "Cek")]
+    OPEN, CLEARED, BOUNCED, VOID = "open", "cleared", "bounced", "void"
+    STATUSES = [(OPEN, "Belum cair"), (CLEARED, "Sudah cair"), (BOUNCED, "Ditolak bank"), (VOID, "Dibatalkan")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="giros")
+    direction = models.CharField(max_length=3, choices=DIRECTIONS)
+    kind = models.CharField(max_length=4, choices=KINDS, default="giro")
+    number = models.CharField(max_length=40)
+    bank_name = models.CharField(max_length=80)      # the bank that issued the paper
+    party_name = models.CharField(max_length=160)
+    customer = models.ForeignKey("shops.Customer", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    supplier = models.ForeignKey("accounting.Supplier", on_delete=models.PROTECT, null=True, blank=True, related_name="giros")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    received_on = models.DateField()                 # the day the paper changed hands
+    due_date = models.DateField()
+    status = models.CharField(max_length=8, choices=STATUSES, default=OPEN)
+    settled_on = models.DateField(null=True, blank=True)     # cleared or refused by the bank on
+    reason = models.CharField(max_length=200, blank=True)    # why it was refused or cancelled
+    note = models.CharField(max_length=200, blank=True)
+    # Incoming: the account it went into. Outgoing: the account it is drawn on.
+    bank_account = models.ForeignKey("accounting.BankAccount", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="+")
+    receipt = models.OneToOneField(CustomerReceipt, on_delete=models.SET_NULL, null=True, blank=True, related_name="giro")
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["due_date", "created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="giro_positive"),
+            # The same paper is recorded once; a refused or cancelled one may be recorded again.
+            models.UniqueConstraint(fields=["store", "direction", "bank_name", "number"],
+                condition=models.Q(status__in=["open", "cleared"]), name="unique_live_giro"),
+        ]
+
+    def __str__(self):
+        return self.label
+
+    @property
+    def label(self):
+        return f"{'Cek' if self.kind == 'cek' else 'Giro'} {self.bank_name} {self.number}"
+
+
+class GiroLine(models.Model):
+    """The part of a giro meant for one invoice (incoming) or one supplier bill (outgoing)."""
+    giro = models.ForeignKey(Giro, on_delete=models.CASCADE, related_name="lines")
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, null=True, blank=True, related_name="giro_lines")
+    bill = models.ForeignKey("accounting.Bill", on_delete=models.CASCADE, null=True, blank=True, related_name="giro_lines")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="giro_line_positive")]
+
+    def __str__(self):
+        return f"{self.giro_id}: {self.amount}"

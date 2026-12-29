@@ -3,7 +3,7 @@
 {% block content %}<div class="ipo">
 <div class="pg-head">
   <div><span class="pg-kicker">Laporan keuangan</span><h1>Laporan penjualan rinci</h1>
-    <p>Penjualan, retur, harga pokok (HPP) dan laba kotor {{ group_label|lower }}, dari invoice dan nota kredit. Angka sebelum PPN, tanpa ongkir. Biaya marketplace tidak termasuk: lihat Penjualan semua channel.</p></div>
+    <p>Penjualan, retur, HPP, dan laba kotor {{ group_label|lower }}, sebelum PPN dan biaya marketplace.</p></div>
   <div class="dp-actions no-print">
     <a class="btn" href="{% url 'merchant-salespeople' %}?period={{ preset }}&start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">{% icon "users" %} Komisi penjual</a>
     <a class="btn" href="{% url 'merchant-report-xlsx' 'penjualan-rinci' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}" data-no-soft>{% icon "download" %} Excel</a>

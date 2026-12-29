@@ -162,7 +162,7 @@ def _check_stock(store, lines, actor=None, warehouse=None):
     if not store.allow_negative_stock:
         raise StockShortage("Stok tidak cukup: " + detail
             + ". Tambah stok lebih dulu (terima barang dari tagihan supplier atau stok opname), atau izinkan "
-            "stok minus di Stok & Produk › Stok minus agar boleh terjual dulu dan ditutup saat barang diterima.")
+            "stok minus di Stok & produk › Stok minus agar boleh terjual dulu dan ditutup saat barang diterima.")
     if not may_sell_short(store, actor):
         raise StockShortage("Stok tidak cukup: " + detail
             + ". Menjual melebihi stok (stok minus) hanya boleh dilakukan admin atau manajer.")

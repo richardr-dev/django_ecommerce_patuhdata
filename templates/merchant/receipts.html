@@ -7,7 +7,7 @@
 {% include "merchant/_list_filter.html" with find="Nomor, pelanggan, referensi" %}
 <div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl">
   <thead><tr><th>Nomor</th><th>Tanggal</th><th>Pelanggan</th><th>Rekening</th><th class="num">Diterima</th><th class="num">Jadi kredit</th></tr></thead>
-  <tbody>{% for r in page %}<tr class="{% if r.voided %}void{% endif %}"><td><a class="rowlink" href="{% url 'merchant-receipt-detail' r.id %}">{{ r.number }}</a></td><td>{{ r.date|date:"d M Y" }}</td><td>{{ r.buyer_name }}</td><td>{{ r.bank_account.name|default:"Kas utama" }}</td><td class="num"><strong>{{ r.amount|rp }}</strong></td><td class="num">{% if r.deposit %}{{ r.deposit|rp }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  <tbody>{% for r in page %}<tr class="{% if r.voided %}void{% endif %}"><td><a class="rowlink" href="{% url 'merchant-receipt-detail' r.id %}">{{ r.number }}</a></td><td class="nowrap">{{ r.date|date:"d M Y" }}</td><td>{{ r.buyer_name }}</td><td>{{ r.bank_account.name|default:"Kas utama" }}</td><td class="num"><strong>{{ r.amount|rp }}</strong></td><td class="num">{% if r.deposit %}{{ r.deposit|rp }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   {% include "merchant/_list_pager.html" with what="penerimaan" %}
   {% else %}<div class="empty-box"><strong>{% if lf.active %}Tidak ada penerimaan yang cocok{% else %}Belum ada penerimaan{% endif %}</strong>Gunakan “Terima pembayaran” saat satu transfer melunasi beberapa invoice.</div>{% endif %}</section></div>
 {% endblock %}

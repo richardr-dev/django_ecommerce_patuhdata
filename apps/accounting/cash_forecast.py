@@ -8,6 +8,8 @@ money in
   * what marketplaces still hold (1300 Piutang marketplace) in week 2: payouts usually come within two weeks;
   * active recurring invoices on each run in the horizon, paid ``due_days`` later (before PPN: an estimate).
 
+  * a giro still waiting, on its own due date; the invoice part it covers is not counted a second time.
+
 money out
   * open supplier bills by due date (overdue: this week);
   * payroll: a posted, unpaid run now; then the last run's take-home pay on each month end and its BPJS on the 10th;
@@ -26,9 +28,9 @@ from django.db.models import Sum
 
 ZERO = Decimal(0)
 WEEKS = 13
-IN_KINDS = {"invoice": "Piutang pelanggan", "marketplace": "Dana marketplace belum cair",
+IN_KINDS = {"invoice": "Piutang pelanggan", "giro": "Giro diterima", "marketplace": "Dana marketplace belum cair",
     "recurring": "Invoice berulang"}
-OUT_KINDS = {"bill": "Tagihan supplier", "payroll": "Gaji", "bpjs": "BPJS", "loan": "Angsuran pinjaman",
+OUT_KINDS = {"bill": "Tagihan supplier", "giro": "Giro keluar", "payroll": "Gaji", "bpjs": "BPJS", "loan": "Angsuran pinjaman",
     "tax": "Pajak"}
 
 
@@ -70,6 +72,7 @@ def _month_ends(start, end):
 
 def build(store, today=None, *, weeks=WEEKS, duties=None):
     """``duties``: tax duties already worked out on this page, ``{(year, month): obligations}`` (Beranda)."""
+    from django.urls import reverse
     from django.utils import timezone
 
     from .bank import balances, bank_accounts
@@ -99,6 +102,9 @@ def build(store, today=None, *, weeks=WEEKS, duties=None):
     held = _marketplace_held(store)
     if held > 0:
         put(today + datetime.timedelta(days=7), "in", "marketplace", held, "Saldo Piutang marketplace (1300)")
+    for giro in _giros(store):
+        put(giro.due_date, "in" if giro.direction == "in" else "out", "giro", giro.amount,
+            f"{giro.label} · {giro.party_name}", reverse("merchant-giro", args=[giro.pk]))
     for item in _recurring(store, today, horizon):
         put(item[0], "in", "recurring", *item[1:])
     for item in _bills(store):
@@ -123,6 +129,18 @@ def build(store, today=None, *, weeks=WEEKS, duties=None):
         "closing": rows[-1].closing, "in_kinds": IN_KINDS, "out_kinds": OUT_KINDS}
 
 
+def _giros(store):
+    from apps.tax.giro import waiting
+    return waiting(store)
+
+
+def _promised(store, field):
+    """What waiting giros already cover, per invoice or bill: those lines carry the giro's date instead."""
+    from apps.tax.models import Giro, GiroLine
+    return dict(GiroLine.objects.filter(giro__store=store, giro__status=Giro.OPEN, **{f"{field}__isnull": False})
+        .order_by().values_list(field).annotate(Sum("amount")))
+
+
 def _invoices(store):
     from django.urls import reverse
 
@@ -134,9 +152,10 @@ def _invoices(store):
     paid = dict(InvoicePayment.objects.filter(invoice__in=ids).order_by().values_list("invoice").annotate(Sum("amount")))
     credited = dict(CreditNote.objects.filter(invoice__in=ids).exclude(status=CreditNote.STATUS_VOID).order_by()
         .values_list("invoice").annotate(Sum("applied")))
+    promised = _promised(store, "invoice")
     for pk, total, due_date, issued_on, number, buyer in invoices.values_list(
             "pk", "total", "due_date", "issued_on", "number", "buyer_name"):
-        due = total - paid.get(pk, ZERO) - credited.get(pk, ZERO)
+        due = total - paid.get(pk, ZERO) - credited.get(pk, ZERO) - promised.get(pk, ZERO)
         if due > 0:
             yield due_date or issued_on, due, f"{number} · {buyer}", reverse("merchant-invoice-detail", args=[pk])
 
@@ -169,9 +188,10 @@ def _bills(store):
     from django.urls import reverse
 
     from .models import Bill
+    promised = _promised(store, "bill")
     for bill in Bill.objects.filter(store=store, status__in=[Bill.STATUS_OPEN, Bill.STATUS_PARTIAL,
             Bill.STATUS_OVERDUE]).select_related("supplier"):
-        due = bill.amount_due
+        due = bill.amount_due - promised.get(bill.pk, ZERO)
         if due > 0:
             yield (bill.due_date or bill.bill_date, due, f"{bill.number or 'Tagihan'} · {bill.supplier.name}",
                 reverse("merchant-bill-detail", args=[bill.pk]))

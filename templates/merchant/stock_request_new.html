@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Minta stok{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-stock-requests' %}">Permintaan stok</a></span><h1>Minta stok</h1><p>Pilih gudang yang kirim dan yang menerima, lalu pindai atau cari barangnya. Belum ada stok yang bergerak sampai disetujui dan dikirim.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-stock-requests' %}">Permintaan stok</a></span><h1>Minta stok</h1><p>Stok belum bergerak sampai permintaannya disetujui dan dikirim.</p></div></div>
 {% if warehouses|length < 2 %}<div class="empty-box"><strong>Baru ada satu gudang</strong><p>Permintaan stok memindahkan barang antar gudang atau outlet. Tambahkan gudang atau outlet kedua dulu.</p><a class="btn" href="{% url 'merchant-stock' %}">Buka stok gudang</a></div>{% else %}
 <form method="post" data-unsaved class="dp-grid" id="sr-form">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">

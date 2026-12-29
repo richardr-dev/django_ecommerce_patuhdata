@@ -2,7 +2,7 @@
 {% block title %}Label & struk{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>Label &amp; struk</h1>
-  <p>Atur sendiri bentuk label barang, label pengiriman, dan struk kasir. Yang ditandai Utama dipakai otomatis saat mencetak.</p></div></div>
+  <p>Label barang, label pengiriman, dan struk kasir. Yang Utama dipakai otomatis.</p></div></div>
 
 <section class="panel"><header><div><h2>Printer di perangkat ini</h2><p>Setiap komputer, tablet, atau HP memilih printernya sendiri. Tanpa diatur, cetak lewat jendela cetak biasa.</p></div>
   <div class="flex flex-wrap gap-2"><button type="button" class="btn" data-printer="label">{% icon "printer" %} Printer label<span data-printer-name="label"></span></button><button type="button" class="btn" data-printer="receipt">{% icon "printer" %} Printer struk<span data-printer-name="receipt"></span></button></div></header>
@@ -15,11 +15,11 @@
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th><th>Kertas</th><th>Status</th><th></th></tr></thead><tbody>
   {% for row in group.rows %}<tr>
     <td><a class="rowlink" href="{% url 'merchant-print-layout' row.pk %}"><b>{{ row.name }}</b></a></td><td>{{ row.summary }}</td>
-    <td>{% if row.is_default %}<span class="pill pill-paid">Utama</span>{% else %}<span class="pill pill-draft">Cadangan</span>{% endif %}</td>
-    <td class="num"><form method="post" action="{% url 'merchant-print-layout-action' row.pk %}" class="flex flex-wrap justify-end gap-2">{% csrf_token %}
-      {% if not row.is_default %}<button class="btn btn-sm" name="action" value="default">Jadikan utama</button>{% endif %}
-      <button class="btn btn-sm" name="action" value="copy">Salin</button><a class="btn btn-sm" href="{% url 'merchant-print-layout' row.pk %}">Ubah</a>
-      <button class="btn btn-sm" name="action" value="delete" data-confirm="Hapus desain {{ row.name }}? Outlet yang memakainya kembali ke desain utama.">Hapus</button></form></td>
+    <td>{% if row.is_default %}<span class="pill pill-ok">Utama</span>{% else %}<span class="pill pill-draft">Cadangan</span>{% endif %}</td>
+    <td class="num"><form method="post" action="{% url 'merchant-print-layout-action' row.pk %}" class="acts is-row">{% csrf_token %}
+      {% if not row.is_default %}<button class="btn" name="action" value="default">Jadikan utama</button>{% endif %}
+      <button class="btn btn-quiet" name="action" value="copy">Salin</button><a class="btn" href="{% url 'merchant-print-layout' row.pk %}">Ubah</a>
+      <button class="btn btn-danger" name="action" value="delete" data-confirm="Hapus desain {{ row.name }}? Outlet yang memakainya kembali ke desain utama.">Hapus</button></form></td>
   </tr>{% empty %}<tr><td colspan="4">Belum ada desain sendiri: memakai bentuk bawaan. Tekan <b>Desain baru</b> untuk mengubahnya.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>

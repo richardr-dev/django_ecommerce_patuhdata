@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Marketplace</span><h1>Flash sale & kampanye</h1>
-    <p>Siapkan flash sale Shopee, TikTok Shop, Tokopedia, Lazada atau Blibli: harga kampanye dicek terhadap potongan marketplace, kuota dicek terhadap stok (termasuk kampanye lain di waktu yang sama), dan hasilnya dihitung setelah pesanan diimpor.</p></div>
+    <p>Harga kampanye dicek terhadap potongan marketplace, dan kuotanya terhadap stok.</p></div>
   {% if can_edit %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="fs-new">{% icon "plus" %} Kampanye baru</button></div>{% endif %}
 </div>
 
@@ -15,7 +15,7 @@
 {% for s in sales %}<tr><td><a href="{% url 'merchant-flash-sale' s.pk %}"><b>{{ s.name }}</b></a>{% if s.extra_fee_pct %}<br><small class="muted">biaya program {{ s.extra_fee_pct|floatformat:"-2" }}%</small>{% endif %}</td>
   <td>{{ s.channel }}</td><td>{{ s.starts_at|date:"d M Y H:i" }} – {{ s.ends_at|date:"d M Y H:i" }}</td>
   <td class="num">{{ s.items.all|length }}</td><td class="num">{{ s.units }}</td>
-  <td><span class="pill {% if s.state == 'running' %}pill-paid{% elif s.state == 'upcoming' %}pill-open{% else %}pill-cancelled{% endif %}">{{ s.state_label }}</span></td></tr>{% endfor %}
+  <td><span class="pill {% if s.state == 'running' %}pill-ok{% elif s.state == 'upcoming' %}pill-pending{% else %}pill-cancelled{% endif %}">{{ s.state_label }}</span></td></tr>{% endfor %}
 </tbody></table></div>
 {% else %}
 <div class="empty"><p>{% if total %}Tidak ada kampanye di tab ini.{% else %}Belum ada kampanye. Buat satu sebelum flash sale dimulai: tempel SKU, harga flash sale dan kuotanya, lalu lihat mana yang rugi atau stoknya kurang.{% endif %}</p>{% if can_edit and not total %}<button type="button" class="btn-primary" data-open="fs-new">Kampanye baru</button>{% endif %}</div>

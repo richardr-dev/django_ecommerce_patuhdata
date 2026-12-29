@@ -16,7 +16,7 @@ GROUPS = {"order": "Pesanan", "refund": "Refund", "payment": "Pembayaran", "prod
     "marketplace_adjustment": "Marketplace", "flash_sale": "Marketplace", "import_file": "Marketplace",
     "payouts": "Marketplace", "campaign_link": "Promosi", "coupons": "Promosi", "gift_card": "Promosi",
     "campaigns": "Promosi", "flash-sales": "Promosi", "broadcast": "Promosi", "whatsapp": "WhatsApp",
-    "expense": "Keuangan", "cash": "Keuangan", "bank_statement": "Keuangan", "payment_settings": "Keuangan",
+    "expense": "Keuangan", "cash": "Keuangan", "giro": "Keuangan", "bank_statement": "Keuangan", "payment_settings": "Keuangan",
     "budget": "Keuangan", "approval": "Persetujuan", "journal": "Pembukuan", "year": "Pembukuan", "report": "Laporan",
     "export": "Laporan", "analysis": "Laporan", "data": "Laporan", "intercompany": "Pembukuan", "group": "Pembukuan",
     "compliance": "Pajak", "invoice": "Penjualan", "invoice_rules": "Penjualan",

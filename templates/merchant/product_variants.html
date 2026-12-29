@@ -1,4 +1,4 @@
-{% comment %}Step 3 of the product page: the product's variants, one row per item sold (retail standard, user decisions
+{% load icons %}{% comment %}Step 3 of the product page: the product's variants, one row per item sold (retail standard, user decisions
 2026-12-07/08). A row is Warna + Ukuran (+ the person's own attribute columns such as Bahan) + its own SKU, barcode,
 price, cost, stock and active; the name "Hitam / 41" is made from them. The product's own SKU is used only while there
 are no variants and is hidden once a row exists. "Buat varian sekaligus" turns colours × sizes into rows; every SKU is
@@ -44,8 +44,8 @@ typed by the person. Rows are the ProductVariantFormSet (prefix "variants") and 
   <nav class="pv-pager" data-pv-pager aria-label="Halaman varian" hidden></nav>
   <p class="vg-empty" data-pv-empty {% if variants.forms %}hidden{% endif %}>Belum ada varian. Produk ini dijual dengan satu SKU di atas. Pakai <b>Buat varian sekaligus</b> atau <b>+ Tambah varian</b> bila ada warna / ukuran.</p>
   <div class="pv-tools">
-    <button type="button" class="btn" data-pv-add>+ Tambah varian</button>
-    <span class="pv-newkey"><label class="sr-only" for="pv-newkey">Nama kolom atribut</label><input id="pv-newkey" maxlength="40" placeholder="mis. Bahan, Motif" data-pv-newkey><button type="button" class="btn" data-pv-addkey>+ Kolom atribut</button></span>
+    <button type="button" class="btn" data-pv-add>{% icon "plus" %} Tambah varian</button>
+    <span class="pv-newkey"><label class="sr-only" for="pv-newkey">Nama kolom atribut</label><input id="pv-newkey" maxlength="40" placeholder="mis. Bahan, Motif" data-pv-newkey><button type="button" class="btn" data-pv-addkey>{% icon "plus" %} Kolom atribut</button></span>
   </div>
   <p class="pv-hint">Setiap varian punya harga jual sendiri; harga produk otomatis mengikuti varian termurah. Stok di sini adalah total; stok per gudang diatur di Kelola stok. Enter pindah ke kotak berikutnya.</p>
   <template data-pv-template>{% with row=variants.empty_form %}{% include "merchant/product_variant_row.html" %}{% endwith %}</template>

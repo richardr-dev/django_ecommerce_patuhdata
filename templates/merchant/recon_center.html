@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load books %}
 {% block title %}Pusat rekonsiliasi{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Pusat rekonsiliasi</h1><p>Semua tempat uang harus cocok, di satu halaman, {{ r.today|date:"d M Y" }}: rekening bank dengan mutasinya, piutang dan utang dengan buku besar, dana di marketplace, kliring, dan antar perusahaan. Yang perlu ditangani di atas.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Pusat rekonsiliasi</h1><p>Semua tempat uang harus cocok per {{ r.today|date:"d M Y" }}. Yang perlu ditangani di atas.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-money-position' %}">Posisi uang</a><a class="btn" href="{% url 'merchant-bank-accounts' %}">Kas &amp; bank</a></div></div>
 
 <div class="tiles">
@@ -28,7 +28,7 @@
 <div class="scroll-x"><table class="tbl"><thead><tr><th>Pemeriksaan</th><th>Hasil</th><th class="num">Pembukuan</th><th class="num">Pembanding</th><th class="num">Selisih</th></tr></thead><tbody>
 {% for c in r.checks %}
 <tr><td>{% if c.url %}<a href="{{ c.url }}">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}<br><small class="text-muted">{{ c.summary }}</small>{% if c.action %}<br><small>{{ c.action }}</small>{% endif %}</td>
-  <td><span class="pill pill-{% if c.status == 'ok' %}ok{% elif c.status == 'info' %}info{% elif c.status == 'warn' %}overdue{% else %}void{% endif %}">{% if c.status == 'ok' %}Cocok{% elif c.status == 'info' %}Info{% elif c.status == 'warn' %}Perlu dicek{% else %}Tidak cocok{% endif %}</span></td>
+  <td><span class="pill pill-{% if c.status == 'ok' %}ok{% elif c.status == 'info' %}info{% elif c.status == 'warn' %}warn{% else %}overdue{% endif %}">{% if c.status == 'ok' %}Cocok{% elif c.status == 'info' %}Info{% elif c.status == 'warn' %}Perlu dicek{% else %}Tidak cocok{% endif %}</span></td>
   <td class="num">{% if c.book is not None %}{{ c.book|rp }}{% endif %}</td>
   <td class="num">{% if c.other is not None %}{{ c.other|rp }}<br><small class="text-muted">{{ c.other_label }}</small>{% endif %}</td>
   <td class="num">{% if c.difference %}<b class="stock-minus">{{ c.difference|signed_rp }}</b>{% endif %}</td></tr>

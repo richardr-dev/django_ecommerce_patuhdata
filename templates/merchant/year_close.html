@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Tutup buku{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Akuntansi</span><h1>Tutup buku</h1><p>Periksa bulan yang akan dikunci, lalu tutup tahun untuk memindahkan laba ke Laba ditahan. Periode yang ditutup tidak bisa berubah lagi.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Akuntansi</span><h1>Tutup buku</h1><p>Kunci bulan, lalu tutup tahun. Periode yang ditutup tidak bisa berubah lagi.</p></div></div>
 
 <div class="tiles">
   <div class="tile accent"><small>Dikunci sampai</small><strong>{% if locked_through %}{{ locked_through|date:"d M Y" }}{% else %}Belum ada{% endif %}</strong><span>{% if locked_through %}Jurnal pada atau sebelum tanggal ini tidak bisa diubah{% else %}Semua periode masih terbuka{% endif %}</span></div>
@@ -35,7 +35,7 @@
     {% for y in years %}<tr>
       <td><b>{{ y.year }}</b></td>
       <td class="num">{{ y.profit|signed_rp }}</td>
-      <td>{% if y.closed %}<span class="pill pill-paid">Ditutup</span>{% elif y.future %}<span class="pill pill-draft">Berjalan</span>{% else %}<span class="pill pill-pending">Terbuka</span>{% endif %}</td>
+      <td>{% if y.closed %}<span class="pill pill-ok">Ditutup</span>{% elif y.future %}<span class="pill pill-draft">Berjalan</span>{% else %}<span class="pill pill-pending">Terbuka</span>{% endif %}</td>
       <td class="num" data-no-row>
         {% if y.can_close and can_close %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="year" value="{{ y.year }}"><button class="btn-primary" data-confirm="Tutup tahun {{ y.year }}? Laba dipindahkan ke Laba ditahan dan pembukuan dikunci sampai 31 Desember {{ y.year }}." data-confirm-ok="Tutup tahun" data-confirm-tone="neutral">Tutup tahun</button></form>{% endif %}
         {% if y.can_reopen and is_admin %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="reopen"><input type="hidden" name="year" value="{{ y.year }}"><button class="btn" data-confirm="Buka kembali tahun {{ y.year }}? Jurnal penutupan dibatalkan dan periodenya terbuka lagi.">Buka kembali</button></form>{% endif %}

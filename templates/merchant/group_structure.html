@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Struktur grup{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Struktur grup</h1><p>Siapa memiliki siapa. Laporan konsolidasi memakainya untuk goodwill dan bagian pemilik lain (kepentingan nonpengendali). Tidak ada jurnal yang dibuat di sini.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Grup perusahaan</span><h1>Struktur grup</h1><p>Siapa memiliki siapa, dipakai laporan konsolidasi. Tidak ada jurnal yang dibuat di sini.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-consolidation' %}">{% icon "bar-chart" %} Laporan konsolidasi</a></div></div>
 <section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Perusahaan</th><th>Dimiliki oleh</th><th class="num">Kepemilikan</th><th>Sejak</th><th class="num">Harga perolehan</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr><td><b>{{ r.store.name }}</b></td>

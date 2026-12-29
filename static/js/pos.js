@@ -35,7 +35,7 @@
     var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return products.filter(function (p) {
       if (category && p.category !== category) return false;
-      var hay = (p.name + " " + (p.variant || "") + " " + p.sku + " " + (p.codes || []).join(" ")).toLowerCase();
+      var hay = (p.name + " " + (p.variant || "") + " " + p.sku + " " + (p.codes || []).concat((p.units || []).map(function (u) { return u[2]; })).join(" ")).toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     });
   }
@@ -49,13 +49,21 @@
       grid.appendChild(b);
     });
   }
-  function add(p) {
+  function add(p, count) {   // count: the pcs in a scanned dus
     var line = cart.filter(function (l) { return l.id === p.id; })[0];
-    var want = (line ? line.qty : 0) + 1;
+    var want = (line ? line.qty : 0) + (count || 1);
     var label = p.variant ? p.name + " / " + p.variant : p.name;
     if (p.stock !== null && want > p.stock) { toast("Stok " + label + " di outlet ini tinggal " + p.stock + "."); return; }
-    if (line) line.qty = want; else cart.push({id: p.id, name: label, sku: p.sku, shelf: p.price, price: priceOf(p), qty: 1, discount: 0, stock: p.stock, pid: p.pid, tiers: p.tiers || []});
+    if (line) line.qty = want; else cart.push(lineOf(p, want));
     render();
+  }
+  function lineOf(p, qty) {
+    return {id: p.id, name: p.variant ? p.name + " / " + p.variant : p.name, sku: p.sku, shelf: p.price, price: priceOf(p), qty: qty, discount: 0, stock: p.stock, pid: p.pid, tiers: p.tiers || [], base: p.base || "pcs", units: p.units || []};
+  }
+  function inUnits(l) {   // 27 pcs of a dus of 12: "2 dus + 3 pcs"
+    var u = l.units.filter(function (x) { return x[1] <= l.qty; }).pop(); if (!u) return "";
+    var rest = l.qty % u[1];
+    return " · " + Math.floor(l.qty / u[1]) + " " + u[0] + (rest ? " + " + rest + " " + l.base : "");
   }
 
   /* ---- cart ---- */
@@ -84,14 +92,19 @@
     if (!cart.length) linesBox.innerHTML = '<p class="pos-empty">Pilih produk di kiri atau scan SKU.</p>';
     cart.forEach(function (l, i) {
       var row = document.createElement("div"); row.className = "pos-line";
-      row.innerHTML = '<div><div class="name">' + esc(l.name) + '</div><div class="meta">' + esc(l.sku) + " · " + rp(l.price) + (l.grosir ? " · harga grosir" : "") + '</div></div>' +
+      row.innerHTML = '<div><div class="name">' + esc(l.name) + '</div><div class="meta">' + esc(l.sku) + " · " + rp(l.price) + (l.grosir ? " · harga grosir" : "") + esc(inUnits(l)) + '</div></div>' +
         '<div class="amt">' + rp(l.qty * l.price - l.discount) + '</div>' +
         '<div class="pos-qty"><button type="button" data-a="dec" aria-label="Kurangi">−</button><input data-a="qty" inputmode="numeric" aria-label="Jumlah ' + esc(l.name) + '" value="' + l.qty + '">' +
         '<button type="button" data-a="inc" aria-label="Tambah">+</button><input class="ld" data-a="disc" inputmode="numeric" aria-label="Diskon ' + esc(l.name) + '" placeholder="diskon Rp" value="' + (l.discount || "") + '">' +
-        '<button type="button" class="rm" data-a="rm" aria-label="Hapus ' + esc(l.name) + '">×</button></div>';
+        '<button type="button" class="rm" data-a="rm" aria-label="Hapus ' + esc(l.name) + '">×</button></div>' +
+        (l.units.length ? '<div class="pos-units">' + l.units.map(function (u) { return '<button type="button" data-a="unit" data-n="' + u[1] + '">+1 ' + esc(u[0]) + " (" + u[1] + ")</button>"; }).join("") + "</div>" : "");
       row.addEventListener("click", function (e) {
         var a = e.target.dataset.a; if (!a || e.target.tagName !== "BUTTON") return;
-        if (a === "inc") { if (l.stock !== null && l.qty + 1 > l.stock) { toast("Stok tinggal " + l.stock + "."); return; } l.qty += 1; }
+        if (a === "inc" || a === "unit") {
+          var more = a === "unit" ? Number(e.target.dataset.n) : 1;
+          if (l.stock !== null && l.qty + more > l.stock) { toast("Stok tinggal " + l.stock + "."); return; }
+          l.qty += more;
+        }
         if (a === "dec") { l.qty -= 1; if (l.qty < 1) cart.splice(i, 1); }
         if (a === "rm") cart.splice(i, 1);
         render();
@@ -109,7 +122,7 @@
     $("tax-row").hidden = !setup.taxRate; $("tax").textContent = rp(f.tax);
     $("tax-label").textContent = setup.inclusive ? "Termasuk PPN " + setup.taxRate + "%" : "PPN " + setup.taxRate + "%";
     $("round-row").hidden = Math.abs(f.rounding) < 1; $("round").textContent = rp(f.rounding);
-    $("total").textContent = rp(f.payable); $("pay").disabled = !cart.length || f.payable <= 0;
+    $("total").textContent = rp(f.payable); $("hold").disabled = !cart.length; $("pay").disabled = !cart.length || f.payable <= 0;
   }
 
   /* ---- selling without a connection ----
@@ -199,6 +212,51 @@
       .filter(function (x) { return x !== null; }).join("\n");
     done("Struk sementara " + temp + " · " + rp(f.payable) + ". Dikirim otomatis saat koneksi kembali.", tenderSum - f.payable, "");
     return true;
+  }
+
+  /* ---- a sale on hold ----
+     The buyer went back for one more thing: the cart waits in this browser and the next buyer is served. Nothing is
+     booked and no stock is reserved; prices and stock are read again when the sale continues. */
+  var HOLD = "pd-pos-hold:" + setup.register;
+  function waiting() { try { return JSON.parse(localStorage.getItem(HOLD)) || []; } catch (e) { return []; } }
+  function keepWaiting(list) { try { localStorage.setItem(HOLD, JSON.stringify(list)); } catch (e) { return false; } showWaiting(); return true; }
+  function hold() {
+    if (!cart.length) return false;
+    var sale = {id: newKey(), at: new Date().toISOString(), by: setup.cashier, total: figures().payable, discount: disc.value, picked: picked, buyer: $("buyer").value, phone: $("phone").value,
+      items: cart.map(function (l) { return l.qty + " × " + l.name; }).join(", "), lines: cart.map(function (l) { return {id: l.id, qty: l.qty, discount: l.discount}; })};
+    if (!keepWaiting(waiting().concat([sale]))) { toast("Perangkat ini tidak bisa menyimpan keranjang."); return false; }
+    reset(); return true;
+  }
+  function resume(id) {
+    var sale = waiting().filter(function (s) { return s.id === id; })[0]; if (!sale) return;
+    if (cart.length && !hold()) return;                  // the buyer at the counter changes places with the one waiting
+    keepWaiting(waiting().filter(function (s) { return s.id !== id; }));
+    var gone = 0, short = [];
+    sale.lines.forEach(function (l) {
+      var p = products.filter(function (x) { return x.id === l.id; })[0]; if (!p) { gone += 1; return; }
+      var line = lineOf(p, l.qty); line.discount = l.discount; cart.push(line);
+      if (p.stock !== null && l.qty > p.stock) short.push(line.name + " tinggal " + p.stock);
+    });
+    disc.value = sale.discount || ""; $("hold-dialog").close(); render();
+    if (sale.picked) choose(sale.picked); else { $("buyer").value = sale.buyer || ""; $("phone").value = sale.phone || ""; }
+    if (gone) toast(gone + " barang sudah tidak dijual dan tidak ikut dimuat."); else if (short.length) toast("Stok berubah: " + short.join(", ") + ".");
+  }
+  function showWaiting() {
+    var list = waiting(), box = $("hold-list"); box.innerHTML = "";
+    $("hold-open").hidden = !list.length; $("hold-open").textContent = "Ditahan (" + list.length + ")";
+    list.forEach(function (s) {
+      var li = document.createElement("li"), name = (s.picked && s.picked.name) || s.buyer || "Tanpa nama";
+      li.innerHTML = "<div><b>" + esc(name) + "</b><span>" + rp(s.total) + "</span></div><small>" + esc(new Date(s.at).toLocaleString("id-ID", {dateStyle: "short", timeStyle: "short"})) + " · " + esc(s.by) + " · " + esc(s.items) + "</small>" +
+        '<p class="pos-hold-act"><button type="button" class="pos-text">Hapus</button><button type="button" class="pos-btn">Lanjutkan</button></p>';
+      var act = li.querySelectorAll("button");
+      act[0].addEventListener("click", function () {      // a second press, so one slip does not lose a cart
+        if (act[0].dataset.sure) { keepWaiting(waiting().filter(function (x) { return x.id !== s.id; })); return; }
+        act[0].dataset.sure = "1"; act[0].textContent = "Tekan lagi untuk menghapus";
+      });
+      act[1].addEventListener("click", function () { resume(s.id); });
+      box.appendChild(li);
+    });
+    if (!list.length && $("hold-dialog").open) $("hold-dialog").close();
   }
 
   /* ---- payment ---- */
@@ -335,11 +393,16 @@
     if (e.key !== "Enter") return; e.preventDefault();
     var text = q.value.trim().toLowerCase(); if (!text) return;
     // A scanner types the whole code: SKU, barcode or an old code (SKU alias) picks that exact item or size.
+    var boxed = null;
+    products.forEach(function (p) { (p.units || []).forEach(function (u) { if (u[2] && u[2].toLowerCase() === text) boxed = [p, u[1]]; }); });
     var exact = products.filter(function (p) { return p.sku.toLowerCase() === text || (p.codes || []).some(function (c) { return c.toLowerCase() === text; }); });
+    if (boxed && !exact.length) { add(boxed[0], boxed[1]); q.value = ""; draw(); return; }      // the barcode on the carton
     var found = exact.length ? exact : matches();
     if (found.length === 1) { add(found[0]); q.value = ""; draw(); } else if (!found.length) toast("Produk tidak ditemukan: " + q.value);
   });
   $("clear").addEventListener("click", function () { cart = []; $("buyer").value = ""; $("phone").value = ""; pick(null); });
+  $("hold").addEventListener("click", function () { if (hold()) toast("Keranjang ditahan. Buka lagi lewat Ditahan."); });
+  $("hold-open").addEventListener("click", function () { $("hold-dialog").showModal(); });
   $("pay").addEventListener("click", openPay);
   $("pay-form").addEventListener("submit", function (e) { e.preventDefault(); if (!$("finish").disabled) finish(); });
   $("done-next").addEventListener("click", reset);
@@ -354,11 +417,14 @@
   $("queue-open").addEventListener("click", function () { $("queue-dialog").showModal(); });
   $("queue-send").addEventListener("click", function () { sendQueue().then(function () { if (!online) toast("Belum ada koneksi."); }); });
   $("close-shift").addEventListener("click", function (e) {
+    if (!queued().length && waiting().length) {
+      e.preventDefault(); $("hold-dialog").showModal(); toast("Lanjutkan atau hapus keranjang yang ditahan dulu."); return;
+    }
     if (!queued().length) return;
     e.preventDefault(); $("queue-dialog").showModal(); toast("Kirim semua struk dulu, baru tutup shift.");
   });
   // Another tab of this register kept, sent or dropped a receipt: this tab shows it too.
-  window.addEventListener("storage", function (e) { if (e.key === QUEUE) refresh(); });
+  window.addEventListener("storage", function (e) { if (e.key === QUEUE) refresh(); if (e.key === HOLD) showWaiting(); });
   window.addEventListener("online", function () { online = true; showQueue(); sendQueue(); });
   window.addEventListener("offline", function () { online = false; showQueue(); });
   setInterval(function () { if (queued().some(function (s) { return !s.error; })) sendQueue(); }, 20000);
@@ -374,5 +440,5 @@
       return fetch(location.href, {credentials: "same-origin"}).then(function (r) { if (r.ok && !r.redirected) return c.put(location.pathname, r); });
   }).catch(function () {});
   products = held(fromServer); showShift();
-  categories(); draw(); render(); showQueue(); sendQueue();
+  categories(); draw(); render(); showQueue(); showWaiting(); sendQueue();
 })();

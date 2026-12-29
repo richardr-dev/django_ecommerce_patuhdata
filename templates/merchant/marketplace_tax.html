@@ -2,7 +2,7 @@
 <nav class="text-xs text-blue-700"><a href="{% url 'merchant-tax' %}?month={{ month }}">Pajak</a> › Pajak marketplace</nav>
 <div class="pg-head">
   <div><span class="pg-kicker">Pajak</span><h1>Paket pajak marketplace</h1>
-    <p>Penjualan, biaya, dan PPh 22 dari Shopee, Tokopedia, TikTok Shop, dan Lazada untuk satu bulan, siap diserahkan ke akuntan.</p></div>
+    <p>Penjualan, biaya, dan PPh 22 marketplace satu bulan, siap diserahkan ke akuntan.</p></div>
   <div class="dp-actions"><a class="btn-primary" href="?month={{ month }}&format=xlsx" data-no-soft>{% icon "download" %} Unduh Excel</a></div>
 </div>
 
@@ -43,7 +43,7 @@
   {% for row in pack.orders|slice:":200" %}<tr><td><a href="{% url 'merchant-invoice' row.invoice.id %}"><b>{{ row.invoice.number }}</b></a><small>{{ row.date|date:"d M Y" }}</small></td><td>{{ row.shop }}</td><td>{{ row.order }}</td>
     <td class="num">{{ row.dpp|rp }}</td><td class="num">{{ row.vat|rp }}</td>
     {% if row.net != None %}<td class="num">{{ row.fees_total|rp }}</td><td class="num">{{ row.pph22|rp }}</td><td class="num"><b>{{ row.net|rp }}</b><small>{{ row.released_on|date:"d M Y" }}</small></td>
-    {% else %}<td class="num" colspan="3"><span class="pill pill-issued">Belum dicairkan</span></td>{% endif %}</tr>
+    {% else %}<td class="num" colspan="3"><span class="pill pill-pending">Belum dicairkan</span></td>{% endif %}</tr>
   {% empty %}<tr><td colspan="8" class="!py-10 text-center text-slate-400">Tidak ada invoice marketplace pada bulan ini.</td></tr>{% endfor %}
   </tbody></table></div></section>
 {% endblock %}

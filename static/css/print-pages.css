@@ -6,7 +6,7 @@
 .pp-bar .check{display:flex;align-items:center;gap:6px;height:40px;color:#012441;font-size:13px}.pp-bar .check input{height:auto}
 .pp-bar .gap{flex:1}
 .pp-btn{height:40px;border-radius:8px;border:1px solid #0b6fb8;background:#fff;color:#0b6fb8;padding:0 14px;font:600 13px/1 'Plus Jakarta Sans','Inter',-apple-system,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px}
-.pp-btn:hover{background:#eaf7fe}.pp-btn.primary{background:#0b6fb8;color:#fff}.pp-btn.primary:hover{background:#095f9e}.pp-btn:disabled{opacity:.5;cursor:not-allowed}
+.pp-btn:hover{background:#dff2fd}.pp-btn.primary{background:#0b6fb8;color:#fff}.pp-btn.primary:hover{background:#095f9e}.pp-btn:disabled{opacity:.5;cursor:not-allowed}
 .pp-btn svg{width:16px;height:16px}.pp-btn:focus-visible{outline:3px solid #bfe8fb;outline-offset:2px}
 .pp-note{margin:12px 20px 0;color:#5b7186;font:13px/1.5 'Plus Jakarta Sans','Inter',-apple-system,sans-serif}.pp-note b{color:#012441}.pp-note a{color:#0b6fb8;font-weight:600}
 .pp-note.warn{color:#012441;background:#eef3f7;border-radius:10px;padding:10px 14px}.pp-note.bad{color:#c92a2a;background:#ffebeb;border-radius:10px;padding:10px 14px}

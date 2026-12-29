@@ -1,0 +1,52 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}{{ giro.label }}{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-giros' %}">Giro &amp; cek</a> › <span>{{ giro.bank_name }} {{ giro.number }}</span></nav>
+<div class="pg-head"><div><h1 class="dp-title">{{ giro.label }} {% include "merchant/_giro_status.html" with g=giro %}</h1>
+  <p>{{ giro.get_direction_display }}: {% if giro.supplier_id %}<a href="{% url 'merchant-supplier-detail' giro.supplier_id %}">{{ giro.party_name }}</a>{% else %}{{ giro.party_name }}{% endif %} · jatuh tempo <b>{{ giro.due_date|date:"d M Y" }}</b></p></div>
+  {% if can_edit and giro.status == "open" %}<div class="dp-actions"><button type="button" class="btn" data-open="giro-void">Batalkan</button><button type="button" class="btn" data-open="giro-bounce">Ditolak bank</button><button type="button" class="btn-primary" data-open="giro-clear">{% icon "check" %} Sudah cair</button></div>{% elif can_edit and giro.status == "cleared" and giro.direction == "out" %}<div class="dp-actions"><button type="button" class="btn btn-danger" data-open="giro-undo">Batalkan pencairan</button></div>{% endif %}</div>
+{% if giro.status == "bounced" %}<div class="notice"><span><b>Ditolak bank</b> pada {{ giro.settled_on|date:"d M Y" }}: {{ giro.reason }}. {% if giro.direction == "in" %}Invoicenya masih terbuka dan bisa ditagih lagi.{% else %}Tagihannya masih terbuka.{% endif %}</span></div>
+{% elif giro.status == "void" %}<div class="notice"><span><b>Dibatalkan</b>: {{ giro.reason }}.</span></div>
+{% elif giro.status == "open" %}<div class="notice info">{% icon "clock" %}<span>Belum dibukukan sebagai pembayaran. Tekan <b>Sudah cair</b> setelah uangnya {% if giro.direction == "in" %}masuk ke{% else %}keluar dari{% endif %} rekening.</span></div>{% endif %}
+<div class="dp-grid"><div class="space-y-5">
+  <section class="panel"><header><h2>{% if giro.direction == "in" %}Untuk invoice{% else %}Untuk tagihan{% endif %}</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Dokumen</th><th>Status</th><th class="num">Dibayar giro ini</th></tr></thead><tbody>
+    {% for line in lines %}<tr><td><a class="rowlink" href="{{ line.url }}">{{ line.document.number|default:"Tanpa nomor" }}</a></td><td><span class="pill pill-{{ line.document.status }}">{{ line.document.get_status_display }}</span></td><td class="num">{{ line.amount|rp }}</td></tr>{% endfor %}
+    {% if rest %}<tr><td>Kredit pelanggan</td><td>saat cair</td><td class="num">{{ rest|rp }}</td></tr>{% endif %}
+  </tbody></table></div></section>
+</div><aside class="dp-stack">
+  <section class="dp-card"><header><h2>Nilai giro</h2></header><div class="dp-card-body"><div class="dp-amount">{{ giro.amount|rp }}</div>
+    <div class="kv"><div><span>{% if giro.direction == "in" %}Diterima{% else %}Diberikan{% endif %}</span><span>{{ giro.received_on|date:"d M Y" }}</span></div>
+      {% if giro.status == "cleared" %}<div><span>Cair</span><span>{{ giro.settled_on|date:"d M Y" }}</span></div>{% endif %}
+      {% if giro.bank_account %}<div><span>Rekening</span><span>{{ giro.bank_account.name }}</span></div>{% endif %}
+      {% if giro.receipt %}<div><span>Penerimaan</span><span><a href="{% url 'merchant-receipt-detail' giro.receipt_id %}">{{ giro.receipt.number }}</a></span></div>{% endif %}
+      {% if giro.note %}<div><span>Catatan</span><span>{{ giro.note }}</span></div>{% endif %}</div></div></section>
+  {% include "merchant/_audit_card.html" %}
+</aside></div>
+{% if can_edit and giro.status == "cleared" and giro.direction == "out" %}
+<dialog class="pd-dialog" id="giro-undo" aria-labelledby="gu-title"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="undo">
+  <header><h2 id="gu-title">Batalkan pencairan giro?</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <p>Pembayaran {{ giro.amount|rp }} dibalik, tagihannya terbuka lagi, dan giro ini kembali menunggu cair.</p>
+  <label class="field"><span>Alasan</span><input name="reason" required minlength="5" maxlength="200" placeholder="mis. ternyata belum cair di bank"></label>
+  </div><footer><button type="button" class="btn" data-close>Kembali</button><button class="btn btn-danger">Batalkan pencairan</button></footer></form></dialog>
+{% include "merchant/_dialog_js.html" %}{% endif %}
+{% if can_edit and giro.status == "open" %}
+<dialog class="pd-dialog" id="giro-clear" aria-labelledby="gc-title"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="clear">
+  <header><h2 id="gc-title">Giro sudah cair</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <div class="field-row"><label class="field"><span>Tanggal cair</span><input type="date" name="on" required min="{{ giro.received_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" value="{% if giro.due_date <= today %}{{ giro.due_date|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}"></label>
+    <label class="field"><span>{% if giro.direction == "in" %}Masuk ke{% else %}Keluar dari{% endif %}</span><select name="bank_account" required>{% for b in banks %}<option value="{{ b.pk }}"{% if giro.bank_account_id == b.pk %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></label></div>
+  {% if giro.due_date > today %}<p class="notice"><span>Giro ini baru jatuh tempo <b>{{ giro.due_date|date:"d M Y" }}</b>. Lanjutkan hanya bila uangnya memang sudah berpindah.</span></p>{% endif %}
+  <p class="dp-help">{% if giro.direction == "in" %}{{ giro.amount|rp }} dicatat sebagai penerimaan dan mengurangi piutang.{% else %}{{ giro.amount|rp }} dicatat sebagai pembayaran tagihan. Periksa mutasi bank dulu.{% endif %}</p>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Bukukan</button></footer></form></dialog>
+<dialog class="pd-dialog" id="giro-bounce" aria-labelledby="gb-title"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="bounce">
+  <header><h2 id="gb-title">Giro ditolak bank</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <label class="field"><span>Tanggal ditolak</span><input type="date" name="on" required min="{{ giro.received_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" value="{{ today|date:'Y-m-d' }}"></label>
+  <label class="field"><span>Alasan dari bank</span><input name="reason" required maxlength="200" placeholder="mis. Saldo tidak cukup"></label>
+  <p class="dp-help">Tidak ada jurnal yang perlu dibalik. Bila bank memotong biaya tolakan, catat di Biaya operasional.</p>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn btn-danger">Tandai ditolak</button></footer></form></dialog>
+<dialog class="pd-dialog" id="giro-void" aria-labelledby="gv-title"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="void">
+  <header><h2 id="gv-title">Batalkan giro ini?</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <p>Untuk giro yang salah dicatat atau dikembalikan. Invoice dan tagihannya tidak berubah.</p>
+  <label class="field"><span>Alasan pembatalan</span><input name="reason" required maxlength="200" placeholder="mis. Salah nomor"></label>
+  </div><footer><button type="button" class="btn" data-close>Kembali</button><button class="btn btn-danger">Batalkan giro</button></footer></form></dialog>
+{% include "merchant/_dialog_js.html" %}{% endif %}
+{% endblock %}

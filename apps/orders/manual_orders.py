@@ -16,6 +16,7 @@ from django.utils.dateparse import parse_datetime
 from apps.catalog.models import InventoryLevel, Product, ProductVariant, Warehouse
 from apps.integrations.models import OutboxEvent
 from apps.integrations.payments import order_payment_provider, payment_options, reserved_reference
+from apps.shops.customer_source import for_order
 from apps.shops.dates import tgl
 from apps.shops.models import AuditLog, Customer
 from apps.shops.tenancy import store_url
@@ -233,8 +234,9 @@ def create_manual_order(store, user, data, rows):
         order.save(update_fields=["payment_reference"])
         OrderStatusEvent.objects.create(order=order, status="pending",
             note=f"Pesanan manual dibuat oleh {user.get_full_name() or user.username}")
-        Customer.objects.update_or_create(store=store, phone=order.phone,
-            defaults={"name": order.customer_name, **({"email": order.email} if order.email else {})})
+        buyer = {"name": order.customer_name, **({"email": order.email} if order.email else {})}
+        Customer.objects.update_or_create(store=store, phone=order.phone, defaults=buyer,
+            create_defaults={**buyer, **for_order(order)})
         OutboxEvent.objects.create(store=store, topic="order.created", aggregate_id=str(order.id),
             payload={"order_id": str(order.id), "phone": order.phone, "email": order.email,
                 "total": str(order.total), "payment_method": order.payment_method})

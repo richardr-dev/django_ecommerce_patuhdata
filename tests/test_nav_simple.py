@@ -61,6 +61,25 @@ class SimpleMenuTests(TestCase):
         self.assertIn('data-default="full"', nav_html(self.client.get(reverse("merchant-dashboard"))))
 
 
+class ClusterTests(TestCase):
+    def test_a_line_moves_to_the_first_page_of_the_cluster_a_person_may_open(self):
+        from unittest import mock
+
+        from apps.orders import nav_access
+        owner = User.objects.create_user("nav-gap")
+        store = Store.objects.create(owner=owner, name="Toko", slug="toko-gap")
+        staff = User.objects.create_user("nav-gap-ops")
+        StoreStaff.objects.create(store=store, user=staff, role="ops")
+        self.client.force_login(staff)
+        refused = {**nav_access.REFUSED, "ops": nav_access.REFUSED.get("ops", frozenset()) | {"merchant-quotes"}}
+        with mock.patch.object(nav_access, "REFUSED", refused):
+            nav = nav_html(self.client.get(reverse("merchant-sales-invoices")))
+        lined = re.findall(r'class="nav-link[^"]*nav-gap"[^>]*>\s*<span>([^<]+)</span>', nav)
+        self.assertNotIn("Penawaran", nav)
+        self.assertIn("Pesanan penjualan", lined)
+        self.assertNotIn("Surat jalan", lined)
+
+
 class NavLookTests(TestCase):
     def test_every_group_has_its_own_icon_and_a_tone_for_it(self):
         from pathlib import Path

@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Cek kemas pesanan{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Cek kemas pesanan</h1><p>Pindai nomor invoice, No. pesanan marketplace atau resi, lalu pindai setiap barang sebelum paket ditutup. Ukuran salah, barang kurang atau lebih langsung terlihat.</p></div></div>
+<div class="pg-head"><div><span class="pg-kicker">Persediaan</span><h1>Cek kemas pesanan</h1><p>Pindai invoice atau resi, lalu setiap barangnya, sebelum paket ditutup.</p></div></div>
 <section class="panel"><form method="get" class="sc-scan" style="border-bottom:0">
   <label for="pk-find">{% icon "search" %} Cari pesanan</label>
   <input id="pk-find" name="q" value="{{ query }}" autocomplete="off" autofocus placeholder="Pindai atau ketik no. invoice / no. pesanan / resi, Enter">
@@ -15,7 +15,7 @@
 </script>
 {% if query %}<section class="panel"><header><h2>Hasil untuk "{{ query }}"</h2></header>
   {% if found %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Invoice</th><th>Pembeli</th><th>Tanggal</th><th>No. pesanan</th><th>Resi</th></tr></thead><tbody>
-    {% for inv in found %}<tr><td><a href="{% url 'merchant-pack-check-invoice' inv.pk %}">{{ inv.number }}</a></td><td>{{ inv.buyer_name }}</td><td>{{ inv.issued_on|date:"d M Y" }}</td><td>{{ inv.order_number|default:"—" }}</td><td>{{ inv.order.tracking_number|default:"—" }}</td></tr>{% endfor %}
+    {% for inv in found %}<tr><td><a href="{% url 'merchant-pack-check-invoice' inv.pk %}">{{ inv.number }}</a></td><td>{{ inv.buyer_name }}</td><td class="nowrap">{{ inv.issued_on|date:"d M Y" }}</td><td>{{ inv.order_number|default:"—" }}</td><td>{{ inv.order.tracking_number|default:"—" }}</td></tr>{% endfor %}
   </tbody></table></div>
   {% else %}<p class="dp-card-body dp-help">Tidak ada invoice dengan nomor, no. pesanan atau resi itu. Pesanan marketplace muncul di sini setelah diimpor dan dibuatkan invoice.</p>{% endif %}
 </section>{% endif %}

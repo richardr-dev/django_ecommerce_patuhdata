@@ -455,7 +455,7 @@ def add_opening_credits(store, text, *, actor=None):
         raise TrialBalanceError("Tempel minimal satu baris: pelanggan; jumlah.")
     made = []
     for name, amount in rows:
-        customer = find_customer(store, name) or Customer.objects.create(store=store, name=name[:120],
+        customer = find_customer(store, name) or Customer.objects.create(store=store, name=name[:120], source=Customer.SOURCE_OPENING,
             status=Customer.STATUS_ACTIVE)
         made.append(CustomerCredit.objects.create(store=store, customer=customer, buyer_name=customer.name,
             kind="deposit", date=day, amount=amount, note="Saldo awal uang muka"))

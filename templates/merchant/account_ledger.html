@@ -23,7 +23,7 @@
     <tbody>
       <tr class="sub"><td colspan="5">Saldo awal</td><td class="num">{{ ledger.opening|rp }}</td></tr>
       {% for line in ledger.lines %}<tr>
-        <td>{{ line.entry.date|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">JU-{{ line.entry_id }}</a></td>
+        <td class="nowrap">{{ line.entry.date|date:"d M Y" }}</td><td><a class="rowlink" href="{% url 'merchant-journal-detail' line.entry_id %}">JU-{{ line.entry_id }}</a></td>
         <td>{{ line.entry.memo|truncatechars:80 }}</td><td class="num">{% if line.debit %}{{ line.debit|rp }}{% endif %}</td><td class="num">{% if line.credit %}{{ line.credit|rp }}{% endif %}</td><td class="num"><strong>{{ line.running|rp }}</strong></td></tr>
       {% empty %}<tr><td colspan="6"><div class="empty-box">Tidak ada transaksi pada periode ini.</div></td></tr>{% endfor %}
     </tbody>

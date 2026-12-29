@@ -2,11 +2,12 @@
 {% block title %}Bayar {{ supplier.name }}{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker"><a href="{% url 'merchant-supplier-detail' supplier.pk %}">{{ supplier.name }}</a></span><h1>Bayar beberapa tagihan</h1>
-  <p>Satu transfer untuk beberapa tagihan supplier ini. Setiap tagihan tetap mendapat pembayaran dan jurnalnya sendiri, jadi lunasnya dihitung per tagihan. Terisi otomatis dengan sisa utang; ubah bila bayar sebagian.</p></div></div>
+  <p>Satu transfer untuk beberapa tagihan. Ubah jumlahnya bila bayar sebagian.</p></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-giro-new' %}?arah=out&supplier={{ supplier.pk|stringformat:'s' }}">Bayar dengan giro</a></div></div>
 <form method="post" data-unsaved class="dp-grid">{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
     <section class="panel"><header><h2>Tagihan terbuka</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Jatuh tempo</th><th class="num">Sisa</th><th class="num" style="width:180px">Dibayar</th></tr></thead><tbody>
-      {% for b in bills %}<tr><td><b>{{ b.number|default:"Tanpa nomor" }}</b><small>{{ b.bill_date|date:"d M Y" }}</small></td><td>{{ b.due_date|date:"d M Y"|default:"—" }}</td><td class="num">{{ b.amount_due|rp }}</td>
+      {% for b in bills %}<tr><td><b>{{ b.number|default:"Tanpa nomor" }}</b><small>{{ b.bill_date|date:"d M Y" }}</small></td><td class="nowrap">{{ b.due_date|date:"d M Y"|default:"—" }}</td><td class="num">{{ b.amount_due|rp }}</td>
         <td><input name="amount_{{ b.pk }}" data-rupiah class="num pay-amount" value="{{ b.amount_due|floatformat:0 }}" aria-label="Dibayar {{ b.number }}"></td></tr>
       {% empty %}<tr><td colspan="4" class="!py-8 text-center text-slate-400">Tidak ada tagihan terbuka.</td></tr>{% endfor %}</tbody></table></div></section>
     <section class="panel"><header><h2>Pembayaran</h2></header><div class="dp-card-body"><div class="field-row">
@@ -16,7 +17,7 @@
       <label class="field"><span>No. referensi <em>(opsional)</em></span><input name="reference" maxlength="120"></label></div></section>
   </div>
   <aside class="dp-rail"><div class="bb-summary"><small>Total dibayar</small><strong id="pay-total" style="display:block;font-size:30px">Rp0</strong>
-    <button class="btn-primary btn-block" style="margin-top:14px;background:#fff;color:var(--ds-primary)">{% icon "check" %} Bayar semua</button></div></aside>
+    <button class="btn-primary btn-block" style="margin-top:14px">{% icon "check" %} Bayar semua</button></div></aside>
 </form>
 <script>
 (function () {

@@ -31,19 +31,19 @@
   <header><div class="flex items-center gap-3"><span class="bb-bubble step">2</span><div><h2>Barang & jasa</h2><p>Pilih produk; harga terisi dari katalog dan bisa diubah.</p></div></div></header>
   <div class="scroll-x"><table class="editor"><thead><tr><th>Produk</th><th class="num" style="width:90px">Qty</th><th class="num" style="width:160px">Harga satuan</th><th class="num" style="width:150px">Jumlah</th><th class="x"></th></tr></thead>
     <tbody id="rows">{% for item in items %}<tr>{% include "merchant/_quote_line.html" with selected=item.pick_id|default:item.product_id qty=item.quantity price=item.unit_price %}</tr>{% empty %}<tr>{% include "merchant/_quote_line.html" %}</tr>{% endfor %}</tbody></table></div>
-  <footer><button type="button" class="btn" id="add-line">+ Tambah baris</button><span></span></footer>
+  <footer><button type="button" class="btn" id="add-line">{% icon "plus" %} Tambah baris</button><span></span></footer>
  </section>
  </div>
  <aside class="grid gap-5 lg:sticky lg:top-20">
   <section class="bb-summary relative overflow-hidden">
-    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Total sebelum PPN</p>
+    <p class="text-xs font-bold text-slate-500">Total sebelum PPN</p>
     <p class="mt-1 text-3xl font-extrabold tracking-tight" id="grand">Rp0</p>
     <div class="mt-4 grid gap-2 text-sm text-slate-600">
       <div class="flex justify-between"><span>Subtotal</span><span id="sub" class="font-semibold">Rp0</span></div>
       <div class="flex items-center justify-between gap-3"><span>Diskon</span><input name="discount" inputmode="decimal" data-rupiah placeholder="0" value="{{ quote.discount|floatformat:'0'|default:post.discount }}" data-disc class="!h-8 !w-32 !rounded-full !px-3 !text-right"></div>
       <div class="flex items-center justify-between gap-3"><span>Ongkir</span><input name="shipping" inputmode="decimal" data-rupiah placeholder="0" value="{{ quote.shipping|floatformat:'0'|default:post.shipping }}" data-ship class="!h-8 !w-32 !rounded-full !px-3 !text-right"></div>
     </div>
-    <p class="mt-3 text-[11px] text-slate-500">PPN dihitung saat {% if kind == 'quote' %}penawaran disimpan{% else %}invoice terbit{% endif %} jika toko PKP.</p>
+    <p class="mt-3 text-[12px] text-slate-500">PPN dihitung saat {% if kind == 'quote' %}penawaran disimpan{% else %}invoice terbit{% endif %} jika toko PKP.</p>
   </section>
   <section class="panel !mb-0 p-5">
     <label class="field"><span>Catatan <em>(opsional)</em></span><textarea name="notes" rows="3" maxlength="500">{{ quote.notes|default:post.notes }}</textarea></label>

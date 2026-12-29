@@ -528,6 +528,15 @@
   document.addEventListener("pd:page", labelCells);
   document.addEventListener("htmx:afterSettle", labelCells);
 
+  // A menu opens to the left of its button; near the left edge (a phone) it opens to the right instead.
+  document.addEventListener("toggle", function (event) {
+    var menu = event.target;
+    if (!menu.matches || !menu.matches("details.dp-more")) return;
+    menu.removeAttribute("data-left");
+    var panel = menu.open && menu.querySelector(".menu-panel");
+    if (panel && panel.getBoundingClientRect().left < 8) menu.setAttribute("data-left", "");
+  }, true);
+
   function ready() { wireFolds(); labelCells(); wireRupiah(document); wireToasts(); ensureDialog(); rememberVisit(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
 })();

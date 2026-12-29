@@ -63,7 +63,7 @@ Detailed notes: invoices, returns, exchanges, credit limits, quotes, sales order
   Penjualan › Penjual & komisi `/books/sales/penjual/` (`salesperson_views.merchant_salespeople`, `sales.edit` to
   change): commission = rate × net sales (`faktur`) or × the DPP part of money received in the period (`lunas`,
   `sales_detail.collected`, write-offs excluded); nothing is booked. **Laporan penjualan rinci**
-  (`tax/sales_detail.build`, Laporan Keuangan › Penjualan rinci & laba kotor `/books/sales/laporan-rinci/`, `?per=
+  (`tax/sales_detail.build`, Laporan keuangan › Penjualan rinci & laba kotor `/books/sales/laporan-rinci/`, `?per=
   pelanggan|barang|penjual|bulan`, `?penjual=<id>|-`, CSV, Excel `REPORTS["penjualan-rinci"]`, `.ipo`): invoice lines
   before PPN with the invoice discount spread by value, shipping and rounding out, void and opening invoices out;
   credit notes on their own date (before PPN) as Retur; HPP = `OrderItem.unit_cost` less restocked cost; every grouping
@@ -454,6 +454,12 @@ Detailed notes: invoices, returns, exchanges, credit limits, quotes, sales order
   delivered. "Terima pesanan" (`accept_order`) makes it an ordinary open order and holds what the shelf has, the rest is
   backorder; "Tolak" cancels it. More than the stock may be ordered. At most 5 waiting orders per customer. Beranda
   lists waiting orders. No message is sent to the company or the customer yet.
+- **Daftar ambil barang** (`orders/picking.py`, `picking_views.py`, `/books/orders/ambil-barang/`): one A4 sheet per
+  warehouse with what to fetch, added up per product and size, the order numbers behind each figure and a box to tick.
+  Opened from Pesanan (the whole tab "Perlu dikemas", or the ticked orders) and from Pesanan penjualan (`?so=<id>` /
+  `?so=semua`: what is still to be delivered). It only reads: stock moves at packing or on the surat jalan. The warehouse
+  follows the allocation, the reservation, or for a size the same location order as `variant_stock.apply`. Units sold
+  short are a separate list; goods without a stock record too. Marketplace orders only when asked. No buyer data.
 - **Sales order → surat jalan → invoice** (`tax/sales_orders.py`, `SalesOrder`/`Delivery`; pages Penjualan › Pesanan
   penjualan and Surat jalan): an order books nothing (goods only; services are invoiced directly) and **reserves** the
   free stock it promised (`reserve`, `SalesOrderReservation`, 2026-11-23, `tests/test_sales_order_reservation.py`): a

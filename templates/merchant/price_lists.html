@@ -1,5 +1,5 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% block title %}Daftar harga{% endblock %}{% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Daftar harga</h1><p>Harga per kelompok pelanggan: grosir, reseller, proyek. Pasang daftar pada pelanggan, dan invoice untuk pelanggan itu memakai harganya.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Penjualan</span><h1>Daftar harga</h1><p>Harga untuk grosir, reseller, atau proyek. Pasang daftarnya pada pelanggan.</p></div>
   {% if can_edit %}<div class="dp-actions"><button type="button" class="btn-primary" data-open="price-list-dialog">{% icon "plus" %} Daftar harga baru</button></div>{% endif %}</div>
 <section class="panel">
   {% if lists %}<table class="tbl"><thead><tr><th>Nama</th><th class="num">Diskon umum</th><th class="num">Produk berharga khusus</th><th class="num">Pelanggan</th><th>Status</th></tr></thead>

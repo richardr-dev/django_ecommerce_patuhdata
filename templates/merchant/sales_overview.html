@@ -5,7 +5,7 @@
 <div class="ipo">
 <div class="pg-head">
   <div><span class="pg-kicker">Laporan keuangan</span><h1>Laporan Semua Channel</h1>
-    <p>Penjualan Shopee, TikTok Shop, Lazada, mitra, toko online, dan lainnya dalam satu laporan: dari penjualan kotor sampai margin setelah harga pokok dan biaya marketplace.</p></div>
+    <p>Dari penjualan kotor sampai margin semua channel, dalam satu laporan.</p></div>
   <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak</button>
     <a class="btn" href="{% url 'merchant-channel-recap' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">Rekap invoice per channel</a>
     <a class="btn" href="?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}&channel={{ channel|default:'' }}{% if jenis %}&jenis={{ jenis }}{% endif %}&format=csv">{% icon "download" %} Ekspor CSV</a></div>
@@ -18,7 +18,7 @@
     <select name="channel"><option value="">Semua channel</option>{% for code, label in channels %}<option value="{{ code }}" {% if code == channel %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   {% if has_mitra %}<label class="field"><span>Penjualan</span>
     <select name="jenis">{% for code, text in kinds %}<option value="{{ code }}"{% if code == jenis %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
-  <button class="btn-primary">Terapkan</button>
+  <button class="btn">Terapkan</button>
 </form>
 
 <section class="panel"><header><div><h2>Ringkasan · {{ start|date:"j M Y" }} sampai {{ end|date:"j M Y" }}</h2><p>(Dinyatakan dalam {% currency_name %})</p></div></header><div class="scroll-x"><table class="tbl"><tbody>

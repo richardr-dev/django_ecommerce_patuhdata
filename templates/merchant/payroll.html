@@ -2,7 +2,7 @@
 {% block title %}Penggajian{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Kas &amp; bank</span><h1>Penggajian</h1>
-  <p>Gaji bulanan, BPJS, dan PPh 21 karyawan. Setiap penggajian diposting ke buku besar, lalu dibayar dari rekening; PPh 21 masuk register bukti potong.</p></div>
+  <p>Gaji bulanan, BPJS, dan PPh 21 karyawan.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'merchant-payroll-employees' %}">{% icon "users" %} Karyawan ({{ employees }})</a>
     {% if can_edit %}<button type="button" class="btn" data-open="bpjs-dialog">{% icon "settings" %} Tarif BPJS</button>
     <button type="button" class="btn-primary" data-open="run-dialog">{% icon "plus" %} Susun penggajian</button>{% endif %}</div></div>
@@ -18,7 +18,7 @@
 <div class="scroll-x"><table class="tbl"><thead><tr><th>Bulan</th><th>Nomor</th><th class="num">Karyawan</th><th class="num">Gaji bruto</th><th class="num">BPJS</th><th class="num">PPh 21</th><th class="num">Dibayar ke karyawan</th><th>Status</th></tr></thead><tbody>
   {% for r in runs %}<tr><td><a class="rowlink" href="{% url 'merchant-payroll-run' r.pk %}"><b>{{ r.period|date:"F Y" }}</b></a></td><td>{{ r.number }}</td>
     <td class="num">{{ r.lines.all|length }}</td><td class="num">{{ r.gross|rp }}</td><td class="num">{{ r.bpjs_total|rp }}</td><td class="num">{{ r.pph21|rp }}</td><td class="num"><b>{{ r.net|rp }}</b></td>
-    <td><span class="pill {% if r.status == 'paid' %}pill-paid{% elif r.status == 'void' %}pill-void{% elif r.status == 'posted' %}pill-info{% else %}pill-draft{% endif %}">{% if r.approval_pending %}Menunggu persetujuan{% else %}{{ r.get_status_display }}{% endif %}</span></td></tr>
+    <td><span class="pill {% if r.status == 'paid' %}pill-paid{% elif r.status == 'void' %}pill-void{% elif r.status == 'posted' %}pill-open{% else %}pill-draft{% endif %}">{% if r.approval_pending %}Menunggu persetujuan{% else %}{{ r.get_status_display }}{% endif %}</span></td></tr>
   {% empty %}<tr><td colspan="8"><div class="empty-box"><strong>Belum ada penggajian</strong>{% if employees %}Susun penggajian bulan ini dari data karyawan.{% else %}Tambahkan karyawan dulu, lalu susun penggajian.{% endif %}</div></td></tr>{% endfor %}
 </tbody></table></div></section>
 

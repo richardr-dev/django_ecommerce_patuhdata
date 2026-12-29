@@ -1,6 +1,6 @@
-{% extends "merchant/base.html" %}{% load books icons %}{% block title %}API{% endblock %}{% block content %}
+{% extends "merchant/base.html" %}{% load books icons actions %}{% block title %}API{% endblock %}{% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Pengaturan</span><h1>API integrasi</h1>
-  <p>Sistem lain milik perusahaan (ERP, Power BI, Excel, website sendiri) dapat membaca data perusahaan ini lewat API. Akses hanya baca: API tidak bisa membuat, mengubah, atau menghapus apa pun.</p></div>
+  <p>Sistem lain dapat membaca data perusahaan ini. Hanya baca, tidak bisa mengubah.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'api-books-docs' %}" target="_blank" rel="noopener" data-no-soft>{% icon "external" %} Dokumentasi Swagger</a>
   {% if access %}<button type="button" class="btn-primary" data-open="api-new">{% icon "plus" %} Buat kunci API</button>{% endif %}</div></div>
 
@@ -23,9 +23,9 @@
     <td>{% if k.ip_list %}{% for ip in k.ip_list %}<code>{{ ip }}</code>{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}<span class="muted">Semua alamat</span>{% endif %}</td>
     <td>{% if k.expires_at %}{{ k.expires_at|date:"d M Y" }}{% else %}<span class="muted">Tanpa batas</span>{% endif %}</td>
     <td>{% if k.last_used_at %}{{ k.last_used_at|date:"d M Y H:i" }}{% else %}Belum pernah{% endif %}</td>
-    <td><span class="pill {% if r.state == 'active' %}pill-paid{% elif r.state == 'soon' %}pill-pending{% elif r.state == 'expired' %}pill-overdue{% else %}pill-void{% endif %}">{{ r.state_label }}</span></td>
-    <td data-no-row style="white-space:nowrap">{% if not k.revoked_at %}<button type="button" class="btn" data-open="api-edit-{{ k.pk }}">Ubah</button>
-      <form method="post" style="display:inline" data-confirm="Cabut kunci “{{ k.name }}”? Sistem yang memakainya langsung tidak bisa membaca data lagi." data-confirm-ok="Cabut">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="key" value="{{ k.pk }}"><button class="btn btn-danger">Cabut</button></form>{% endif %}</td></tr>{% endwith %}
+    <td><span class="pill {% if r.state == 'active' %}pill-ok{% elif r.state == 'soon' %}pill-pending{% elif r.state == 'expired' %}pill-overdue{% else %}pill-void{% endif %}">{{ r.state_label }}</span></td>
+    <td class="num">{% if not k.revoked_at %}{% actions row=True %}<button type="button" class="btn" data-open="api-edit-{{ k.pk }}">Ubah</button>
+      {% action "Cabut" post="revoke" key=k.pk kind="danger" confirm="Cabut kunci “"|add:k.name|add:"”? Sistem yang memakainya langsung tidak bisa membaca data lagi." ok="Cabut" %}{% endactions %}{% endif %}</td></tr>{% endwith %}
   {% empty %}<tr><td colspan="7">Belum ada kunci API.{% if access %} Buat satu untuk sistem yang ingin membaca data perusahaan ini.{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>

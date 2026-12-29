@@ -3,7 +3,7 @@
 {% block content %}
 <nav class="dp-crumb"><a href="{% url 'settlement-partner-detail' partner.id %}">{{ partner.name }}</a> › <a href="{% url 'mitra-invoice-list' partner.id %}">Penjualan mitra</a> › <span>Catat baru</span></nav>
 <div class="pg-head"><div><span class="pg-kicker">Mitra</span><h1>Catat penjualan mitra</h1>
-  <p>Catat barang yang dilaporkan terjual oleh <b>{{ partner.name }}</b>. Belum ada jurnal di sini: pendapatan, HPP, dan piutang ke mitra dibukukan saat Anda membuat settlement.</p></div></div>
+  <p>Catat barang yang terjual oleh <b>{{ partner.name }}</b>. Dibukukan saat Anda membuat settlement.</p></div></div>
 <form method="post" data-unsaved class="dp-grid" id="mitra-form">
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">
   <div class="space-y-5">
@@ -31,7 +31,7 @@
   <aside class="dp-rail"><div class="bb-summary"><small>Total penjualan mitra</small><strong id="grand-total" style="display:block;font-size:30px">Rp0</strong>
     <p style="margin:8px 0 2px;opacity:.85">Subtotal <span id="grand-subtotal">Rp0</span> · Diskon <span id="grand-discount">Rp0</span></p>
     <p style="margin:0 0 14px;opacity:.85">Masuk ke tagihan mitra pada settlement berikutnya.</p>
-    <button class="btn-primary btn-block" style="background:#fff;color:var(--ds-primary)">{% icon "check" %} Simpan penjualan</button></div></aside>
+    <button class="btn-primary btn-block">{% icon "check" %} Simpan penjualan</button></div></aside>
 </form>
 <template id="line-tpl"><tr>
   <td><input name="sku[]" list="mitra-products" aria-label="Produk" required placeholder="SKU atau nama produk"></td>

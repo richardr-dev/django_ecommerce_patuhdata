@@ -19,7 +19,7 @@
     <td>{{ e.ptkp_status }} · {{ e.ter_category }}</td>
     <td class="num">{{ e.base_salary|rp }}</td><td class="num">{{ e.allowance|rp }}</td><td class="num">{% if e.pph21_rate == None %}otomatis{% else %}{{ e.pph21_rate|floatformat:"-2" }}% <small>manual</small>{% endif %}</td>
     <td>{% if e.bpjs %}Ya{% else %}Tidak{% endif %}</td>
-    <td>{% if e.left_on %}<span class="pill pill-void">Berhenti {{ e.left_on|date:"d M Y" }}</span>{% elif e.is_active %}<span class="pill pill-paid">Aktif</span>{% else %}<span class="pill pill-void">Tidak aktif</span>{% endif %}</td>
+    <td>{% if e.left_on %}<span class="pill pill-void">Berhenti {{ e.left_on|date:"d M Y" }}</span>{% elif e.is_active %}<span class="pill pill-ok">Aktif</span>{% else %}<span class="pill pill-void">Tidak aktif</span>{% endif %}</td>
     {% if can_edit %}<td data-no-row><button type="button" class="btn" data-open="emp-{{ e.pk }}">Ubah</button></td>{% endif %}</tr>
   {% empty %}<tr><td colspan="8"><div class="empty-box"><strong>Belum ada karyawan</strong>Tambahkan karyawan untuk mulai menyusun penggajian.</div></td></tr>{% endfor %}
 </tbody></table></div></section>

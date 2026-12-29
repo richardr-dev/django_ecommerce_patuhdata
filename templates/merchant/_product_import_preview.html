@@ -13,7 +13,7 @@
     <thead><tr><th>Baris</th><th>SKU</th><th>Produk</th><th>Tindakan</th><th>Keterangan</th></tr></thead>
     <tbody>{% for p in plans %}<tr>
       <td>{{ p.number }}</td><td>{{ p.sku|default:"—" }}{% if p.parent_sku %}<small style="display:block;color:var(--ds-muted)">induk {{ p.parent_sku }}</small>{% endif %}</td><td>{{ p.name|default:"—" }}</td>
-      <td>{% if p.action == "create" %}<span class="pill pill-info">baru</span>{% elif p.action == "update" %}<span class="pill pill-paid">perbarui</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% endif %}</td>
+      <td>{% if p.action == "create" %}<span class="pill pill-info">baru</span>{% elif p.action == "update" %}<span class="pill pill-ok">perbarui</span>{% else %}<span class="pill pill-overdue">perbaiki</span>{% endif %}</td>
       <td>{% if p.error %}{{ p.error }}{% elif p.action == "update" %}{% if p.changes %}{{ p.changes|join:", " }}{% else %}tidak ada perubahan{% endif %}{% if p.product.sku and p.product.sku != p.sku and not p.parent_sku %} · SKU lama {{ p.product.sku }}{% endif %}{% elif p.changes %}{{ p.changes|join:", " }}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>

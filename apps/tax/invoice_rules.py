@@ -260,7 +260,8 @@ def customer_for_credit(store, *, name, company_name="", phone="", npwp="", addr
             "masuk ke pelanggan yang benar.")
     customer = Customer.objects.create(store=store, name=name, company_name=(company_name or "").strip()[:160],
         phone=(phone or "").strip()[:30] if phone != "-" else "", npwp=(npwp or "")[:20],
-        address=(address or "").strip() if address != "-" else "", status=Customer.STATUS_ACTIVE)
+        address=(address or "").strip() if address != "-" else "", status=Customer.STATUS_ACTIVE,
+        source=Customer.SOURCE_INVOICE)
     audit_log(store, actor, "customer.created", customer, source="invoice_tempo")
     return customer
 

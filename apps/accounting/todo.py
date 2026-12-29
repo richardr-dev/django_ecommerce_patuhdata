@@ -97,6 +97,13 @@ def todo_items(store, today, user=None):
         items.append({"count": 1, "label": f"kas diperkirakan minus mulai minggu {tgl(short.start)}",
             "url": reverse("merchant-cash-forecast"), "action": "Lihat proyeksi", "icon": "trend-down",
             "tone": "danger"})
+    from apps.tax import giro
+    from apps.tax.models import Giro
+    ready = giro.waiting(store).filter(due_date__lte=today)
+    add(ready.filter(direction=Giro.IN).count(), "giro pelanggan sudah jatuh tempo, belum dicairkan",
+        reverse("merchant-giros") + "?arah=in&status=open", "Cairkan", "cash", "warn")
+    add(ready.filter(direction=Giro.OUT).count(), "giro ke supplier sudah jatuh tempo: pastikan saldo rekening cukup",
+        reverse("merchant-giros") + "?arah=out&status=open", "Periksa", "bank", "warn")
     bills = due_soon(store, today)
     add(len(bills), "tagihan supplier jatuh tempo dalam 7 hari", reverse("merchant-payables"),
         "Bayar", "truck")

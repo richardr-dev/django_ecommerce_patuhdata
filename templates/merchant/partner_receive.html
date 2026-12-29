@@ -3,12 +3,12 @@
 {% block content %}
 <div class="dp-crumb"><a href="{% url 'settlement-partners' %}">Mitra</a> / <a href="{% url 'settlement-partner-detail' partner.pk %}">{{ partner.name }}</a> / Terima pembayaran</div>
 <div class="pg-head"><div><h1>Terima pembayaran {{ partner.name }}</h1>
-  <p>Satu transfer dari mitra untuk banyak invoice dan settlement sekaligus. Isi jumlah yang diterima, lalu bagi ke tagihan (otomatis dari yang paling lama jatuh tempo, atau ketik per baris).</p></div>
+  <p>Satu transfer dari mitra untuk banyak invoice dan settlement sekaligus.</p></div>
   <div class="dp-actions"><a class="btn" href="{% url 'partner-statement' partner.pk %}" data-no-soft target="_blank">{% icon "file" %} Rekening mitra</a></div></div>
 
 {% if not info.items %}
 <section class="panel"><div class="dp-card-body"><p>Tidak ada tagihan terbuka untuk {{ partner.name }}. Semua invoice dan settlement mitra ini sudah lunas.</p>
-  <p><a class="btn" href="{% url 'settlement-partner-detail' partner.pk %}">← Kembali ke mitra</a></p></div></section>
+  <p><a class="btn" href="{% url 'settlement-partner-detail' partner.pk %}">{% icon "back" %} Kembali ke mitra</a></p></div></section>
 {% else %}
 <form method="post" data-unsaved class="dp-grid" id="pr-form">
   {% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}">

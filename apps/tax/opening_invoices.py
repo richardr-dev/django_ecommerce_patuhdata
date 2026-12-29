@@ -118,7 +118,8 @@ def import_rows(store, rows, *, actor=None):
         raise OpeningInvoiceError(f"Nomor invoice dobel di daftar: {', '.join(twice)}.")
     created = []
     for row in rows:
-        customer = find_customer(store, row.party) or Customer.objects.create(store=store, name=row.party[:120])
+        customer = find_customer(store, row.party) or Customer.objects.create(store=store, name=row.party[:120],
+            source=Customer.SOURCE_OPENING)
         try:
             created.append(create_opening_invoice(store, customer=customer, number=row.number,
                 issued_on=row.issued_on, due_date=row.due_date, amount=row.amount, actor=actor))

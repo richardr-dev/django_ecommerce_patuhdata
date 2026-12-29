@@ -1,7 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}
 {% block title %}Anggaran vs realisasi{% endblock %}
 {% block content %}
-<div class="pg-head"><div><span class="pg-kicker">Akuntansi</span><h1>Anggaran vs realisasi</h1><p>Rencana biaya dan penjualan dibandingkan dengan yang tercatat di buku besar. Biaya yang diposting hari ini langsung memakai anggaran bulan ini.</p></div>
+<div class="pg-head"><div><span class="pg-kicker">Akuntansi</span><h1>Anggaran vs realisasi</h1><p>Rencana biaya dan penjualan dibandingkan dengan yang tercatat di buku besar.</p></div>
   <div class="dp-actions">{% if merchant_role == 'admin' or merchant_role == 'finance' %}<a class="btn-primary" href="{% url 'merchant-budget-edit' %}?year={{ year }}{% if center %}&center={{ center.pk }}{% endif %}">{% icon "sliders" %} Atur anggaran</a>{% endif %}<a class="btn" href="{% url 'merchant-cost-centers' %}">Pusat biaya</a></div></div>
 
 <form method="get" class="toolbar">

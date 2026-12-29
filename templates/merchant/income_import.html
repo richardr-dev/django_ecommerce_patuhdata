@@ -2,7 +2,7 @@
 {% block title %}Penghasilan marketplace{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Penghasilan marketplace</h1>
-  <p>Unggah laporan penghasilan dari Shopee, TikTok Shop, atau Lazada. Potongan dan dana cair tiap pesanan langsung tercatat di pembukuan.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
+  <p>Unggah laporan penghasilan marketplace. Potongan dan dana cair langsung tercatat.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
 
 {% marketplace_tabs "file" %}
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}
@@ -51,6 +51,6 @@
 {% endif %}
 
 <section class="panel"><header><h2>Terakhir diimpor</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Pesanan</th><th>Toko</th><th class="num">Total pesanan</th><th class="num">Biaya</th><th class="num">PPh 22</th><th class="num">Dana cair</th><th>Tanggal</th></tr></thead><tbody>
-  {% for row in recent %}<tr><td>{{ row.channel_order.external_order_id }}</td><td>{{ row.channel_order.channel }}</td><td class="num">{{ row.channel_order.order.total|rp }}</td><td class="num">{{ row.total_fees|rp }}</td><td class="num">{% if row.pph22 %}{{ row.pph22|rp }}{% else %}—{% endif %}</td><td class="num"><b>{{ row.net_released|rp }}</b></td><td>{{ row.released_on|date:"d M Y" }}</td></tr>
+  {% for row in recent %}<tr><td>{{ row.channel_order.external_order_id }}</td><td>{{ row.channel_order.channel }}</td><td class="num">{{ row.channel_order.order.total|rp }}</td><td class="num">{{ row.total_fees|rp }}</td><td class="num">{% if row.pph22 %}{{ row.pph22|rp }}{% else %}—{% endif %}</td><td class="num"><b>{{ row.net_released|rp }}</b></td><td class="nowrap">{{ row.released_on|date:"d M Y" }}</td></tr>
   {% empty %}<tr><td colspan="7" class="!py-10 text-center text-slate-400">Belum ada laporan penghasilan yang diimpor.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

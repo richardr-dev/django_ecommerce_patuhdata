@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pg-head">
   <div><span class="pg-kicker">Pembelian</span><h1>Pesanan pembelian</h1>
-    <p>Apa yang sudah dipesan ke supplier dan belum tiba. Pesanan tidak mencatat apa pun di buku besar; barangnya dicatat saat diterima, boleh sebagian demi sebagian, lalu ditagih dari penerimaan itu.</p></div>
+    <p>Yang sudah dipesan ke supplier dan belum tiba. Boleh diterima sebagian.</p></div>
   <div class="dp-actions">{% if can_order %}<a class="btn-primary" href="{% url 'merchant-purchase-order-new' %}">{% icon "plus" %} Pesanan baru</a>{% endif %}</div>
 </div>
 <div class="tiles">
@@ -14,10 +14,10 @@
 {% include "merchant/_list_filter.html" with find="Nomor, supplier, catatan" %}
 <div id="list"><section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Pesanan</th><th>Supplier</th><th>Tanggal</th><th>Perkiraan tiba</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
   {% for po in page %}<tr><td><a class="rowlink" href="{% url 'merchant-purchase-order' po.pk %}"><b>{{ po.number }}</b></a><small>{{ po.lines.all|length }} barang</small></td>
-    <td>{{ po.supplier.name }}</td><td>{{ po.order_date|date:"d M Y" }}</td>
+    <td>{{ po.supplier.name }}</td><td class="nowrap">{{ po.order_date|date:"d M Y" }}</td>
     <td>{% if po.expected_on %}{{ po.expected_on|date:"d M Y" }}{% if po.expected_on < today and po.is_receivable %} <span class="pill pill-overdue">terlambat</span>{% endif %}{% else %}—{% endif %}</td>
     <td class="num"><b>{{ po.value|rp }}</b></td>
-    <td>{% if po.status == 'received' %}<span class="pill pill-paid">{{ po.get_status_display }}</span>{% elif po.status == 'partial' %}<span class="pill pill-pending">{{ po.get_status_display }}</span>{% elif po.status == 'open' %}<span class="pill pill-info">{{ po.get_status_display }}</span>{% else %}<span class="pill pill-draft">{{ po.get_status_display }}</span>{% endif %}</td></tr>
+    <td>{% if po.status == 'received' %}<span class="pill pill-ok">{{ po.get_status_display }}</span>{% elif po.status == 'partial' %}<span class="pill pill-partial">{{ po.get_status_display }}</span>{% elif po.status == 'open' %}<span class="pill pill-open">{{ po.get_status_display }}</span>{% else %}<span class="pill pill-draft">{{ po.get_status_display }}</span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="!py-10 text-center text-slate-400">{% if lf.active %}Tidak ada yang cocok dengan filter ini.{% else %}Belum ada pesanan pembelian.{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
   {% include "merchant/_list_pager.html" with what="pesanan" %}</section></div>
