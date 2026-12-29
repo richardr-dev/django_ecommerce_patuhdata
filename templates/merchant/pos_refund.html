@@ -13,7 +13,7 @@
   <td class="num">{{ row.item.quantity|floatformat:"-2" }}</td>
   <td class="num">{{ row.left|floatformat:"-2" }}</td>
   <td class="num"><input type="number" name="qty_{{ row.item.pk }}" min="0" max="{{ row.left|floatformat:'-2' }}" step="any" style="width:90px;text-align:right"></td>
-  <td>{% if row.item.product_id %}<input type="checkbox" name="restock_{{ row.item.pk }}" value="1" checked>{% else %}<span class="muted">jasa</span>{% endif %}</td>
+  <td>{% if row.item.product_id %}<input type="checkbox" name="restock_{{ row.item.pk }}" value="1" aria-label="Kembalikan {{ row.item.description }} ke rak"{% if not row.cooked %} checked{% endif %}>{% if row.cooked %} <small class="muted">makanan: tidak dijual lagi</small>{% endif %}{% else %}<span class="muted">jasa</span>{% endif %}</td>
 </tr>{% endfor %}
 </tbody></table></div>
 <label class="field" style="margin-top:14px"><span>Alasan</span><input name="reason" maxlength="300" placeholder="mis. ukuran tidak cocok, rusak"></label>

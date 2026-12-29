@@ -10,6 +10,8 @@ dishes), Masak, Pemakaian bahan. Tests
   sum (`cook_in`), then the ordinary sale books HPP. Persediaan only changes shape, so **cooking posts no entry**.
 - **Two kinds of recipe:** `on_sale` (one portion, cooked per sale) and in advance (a batch of `portions`, recorded on Masak:
   sambal, rendang). An on-sale dish may be an ingredient of another; loops are refused.
+- **A surat jalan cooks too** (catering: `sales_orders._cook`, `Cooking.delivery`); cancelling it uncooks. The invoice made from it
+  takes the delivery's cost and cooks nothing. A kasir refund leaves a dish off the shelf unless ticked (`cooked_on_sale`).
 - **Undoing:** voiding or editing the invoice uncooks (`undo_for`) and the ingredients come back at what they cost. Food really
   thrown away is a Penyesuaian stok "Barang rusak". A cooking made for an order cannot be cancelled by hand.
 - **Short of ingredients** is refused by name. With stok minus allowed the dish is sold short (`provisional_costs`: at its

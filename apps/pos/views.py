@@ -520,7 +520,10 @@ def merchant_pos_refund(request, sale_id):
         else:
             messages.success(request, f"Nota kredit {note.number} dibuat, Rp{angka(note.total)} dikembalikan dari laci.")
             return redirect("merchant-pos-shift", sale.shift_id)
-    rows = creditable(sale.invoice)
+    from apps.kitchen.services import cooked_on_sale
+    rows, dishes = creditable(sale.invoice), cooked_on_sale(store)
+    for row in rows:
+        row["cooked"] = (row["item"].product_id, row["item"].variant_id) in dishes
     return render(request, "merchant/pos_refund.html", _merchant_context(request, store, sale=sale, rows=rows))
 
 

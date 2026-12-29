@@ -61,7 +61,7 @@ class RecipeLine(models.Model):
 
 class Cooking(models.Model):
     """Ingredients turned into dishes: they leave the shelf at their cost and the dish arrives at the sum of it, so
-    Persediaan stays the same and nothing is posted. ``order`` is the sale it was cooked for; empty for a batch."""
+    Persediaan stays the same and nothing is posted. ``order`` is the sale or ``delivery`` the surat jalan it was cooked for; both empty for a batch."""
     POSTED, VOID = "posted", "void"
     STATUS = [(POSTED, "Tercatat"), (VOID, "Dibatalkan")]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -73,6 +73,7 @@ class Cooking(models.Model):
     quantity = models.PositiveIntegerField()
     unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
     order = models.ForeignKey("orders.Order", on_delete=models.PROTECT, null=True, blank=True, related_name="cookings")
+    delivery = models.ForeignKey("tax.Delivery", on_delete=models.PROTECT, null=True, blank=True, related_name="cookings")
     status = models.CharField(max_length=10, choices=STATUS, default=POSTED)
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

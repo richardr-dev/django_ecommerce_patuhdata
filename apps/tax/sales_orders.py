@@ -262,6 +262,26 @@ def post_delivery(delivery, *, strict=False, actor=None):
         amounts={DELIVERED: value, INVENTORY: -value})
 
 
+def _cook(store, wanted, warehouse, actor):
+    """A dish with a recipe is cooked from its ingredients before it is sent (catering), as on an invoice."""
+    from apps.kitchen.services import RecipeError, cook_for_sale
+    try:
+        return cook_for_sale(store, [{"product": line.product, "variant": line.variant, "qty": qty} for line, qty in wanted],
+            warehouse=warehouse, actor=actor)
+    except RecipeError as error:
+        raise SalesOrderError(str(error)) from None
+
+
+def _cost_now(line):
+    from apps.catalog.models import Product, ProductVariant
+    cost = ProductVariant.objects.values_list("cost_price", flat=True).get(pk=line.variant_id) if line.variant_id else None
+    if cost is None:
+        cost = Product.objects.values_list("cost_price", flat=True).get(pk=line.product_id)
+    if cost is None:
+        raise SalesOrderError(f"Harga pokok {line.description} belum diisi; isi dulu agar HPP benar.")
+    return cost
+
+
 @transaction.atomic
 def create_delivery(order, *, quantities, delivered_on=None, courier="", tracking_number="", notes="", actor=None,
         warehouse=None):
@@ -284,18 +304,22 @@ def create_delivery(order, *, quantities, delivered_on=None, courier="", trackin
             continue
         if qty > line.remaining:
             raise SalesOrderError(f"{line.description}: kirim {qty} melebihi sisa pesanan {line.remaining}.")
-        cost = line.variant.cost_price if line.variant and line.variant.cost_price is not None else line.product.cost_price
-        if cost is None:
-            raise SalesOrderError(f"Harga pokok {line.description} belum diisi; isi dulu agar HPP benar.")
-        wanted.append((line, qty, cost))
+        wanted.append((line, qty))
     if not wanted:
         raise SalesOrderError("Isi jumlah yang dikirim untuk minimal satu barang.")
+    for line, qty in wanted:
+        release(line, qty, actor=actor)   # the order's own reservation makes way for the units it ships
+    cooked = _cook(order.store, wanted, warehouse, actor)
+    costs = {line.pk: _cost_now(line) for line, _qty in wanted}   # read after cooking, which sets a dish's cost
     delivery = Delivery.objects.create(store=order.store, sales_order=order, number=next_number(order.store, "SJ", delivered_on),
         delivered_on=delivered_on, courier=(courier or "").strip().lower()[:40],
         tracking_number=(tracking_number or "").strip()[:100], notes=notes or "", warehouse=warehouse,
         created_by=actor)
-    for line, qty, cost in wanted:
-        release(line, qty, actor=actor)   # the order's own reservation makes way for the units it ships
+    if cooked:
+        from apps.kitchen.services import tie
+        tie(cooked, delivery=delivery)
+    for line, qty in wanted:
+        cost = costs[line.pk]
         try:
             stock_out(store=order.store, product=line.product, variant=line.variant, quantity=qty, kind="issue",
                 reason=f"Surat jalan {delivery.number}", source=("delivery", str(delivery.pk)), unit_cost=cost,
@@ -330,6 +354,8 @@ def cancel_delivery(delivery, *, actor=None):
         follow_cost(line.product, line.variant, line.quantity, line.unit_cost)
         line.order_line.delivered_quantity -= line.quantity
         line.order_line.save(update_fields=["delivered_quantity"])
+    from apps.kitchen.services import undo_for
+    undo_for(delivery=delivery, actor=actor)
     reverse_source(delivery.store, "delivery", delivery.pk, actor=actor, memo=memo)
     delivery.status = Delivery.STATUS_CANCELLED
     delivery.save(update_fields=["status"])

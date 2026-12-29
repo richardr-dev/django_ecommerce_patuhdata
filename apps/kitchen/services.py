@@ -324,9 +324,9 @@ def _recipe_cost(recipe):
     return (sum(q * Decimal(cost) for q, cost in costs) / recipe.portions).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def tie(cookings, order):
+def tie(cookings, order=None, *, delivery=None):
     if cookings:
-        Cooking.objects.filter(pk__in=[cooking.pk for cooking in cookings]).update(order=order)
+        Cooking.objects.filter(pk__in=[cooking.pk for cooking in cookings]).update(order=order, delivery=delivery)
 
 
 @transaction.atomic
@@ -367,10 +367,11 @@ def _taken_from(cooking):
     return places
 
 
-def undo_for(order, *, actor=None):
-    """The invoice was voided or edited and its goods came back: uncook what was cooked for it, the dish before the
+def undo_for(order=None, *, delivery=None, actor=None):
+    """The invoice was voided or edited, or the surat jalan cancelled, and its goods came back: uncook what was cooked for it, the dish before the
     ingredients cooked for it. A dish that has gone elsewhere since stays cooked."""
-    for cooking in Cooking.objects.filter(order=order, status=Cooking.POSTED).order_by("-created_at"):
+    of = {"delivery": delivery} if delivery is not None else {"order": order}
+    for cooking in Cooking.objects.filter(**of, status=Cooking.POSTED).order_by("-created_at"):
         try:
             with transaction.atomic():
                 uncook(cooking, actor=actor)
@@ -412,6 +413,11 @@ def can_make(store, warehouse=None):
             counts.append(held // line.quantity)
         return min(counts) if counts else 0
     return {key: portions(recipe) for key, recipe in by_key.items()}
+
+
+def cooked_on_sale(store):
+    """``(product, variant)`` of dishes made when sold: one handed back is not put on the shelf again by itself."""
+    return set(Recipe.objects.filter(store=store, on_sale=True).values_list("product_id", "variant_id"))
 
 
 def ingredient_only(store):

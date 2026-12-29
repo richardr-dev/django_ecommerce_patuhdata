@@ -172,7 +172,8 @@ def cooking(request):
     warehouses = list(store.warehouses.filter(is_active=True).order_by("priority", "id"))
     if request.method == "POST" and request.POST.get("action") == "void":
         _require_roles(request, store, WRITE)
-        row = get_object_or_404(Cooking, pk=request.POST.get("cooking"), store=store, order__isnull=True)
+        row = get_object_or_404(Cooking, pk=request.POST.get("cooking"), store=store, order__isnull=True,
+            delivery__isnull=True)
         try:
             services.uncook(row, actor=request.user)
         except services.RecipeError as error:
@@ -200,10 +201,10 @@ def cooking(request):
                 messages.success(request, f"{row.quantity} {row.name} masuk stok {warehouse.name}. Bahannya sudah berkurang.")
         return redirect("merchant-cooking")
     rows = Cooking.objects.filter(store=store).select_related("product", "variant", "warehouse", "created_by",
-        "order__invoice").prefetch_related("lines__product", "lines__variant")
+        "order__invoice", "delivery").prefetch_related("lines__product", "lines__variant")
     show = "batch" if request.GET.get("show") == "batch" else "all"
     if show == "batch":
-        rows = rows.filter(order__isnull=True)
+        rows = rows.filter(order__isnull=True, delivery__isnull=True)
     recipes = sorted(Recipe.objects.filter(store=store, is_active=True).select_related("product", "variant"),
         key=lambda recipe: (recipe.on_sale, recipe.name.lower()))   # what is cooked beforehand first
     return render(request, "merchant/cooking.html", _merchant_context(request, store, tab="masak", rows=rows[:100],

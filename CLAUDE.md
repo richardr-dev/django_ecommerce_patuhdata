@@ -32,7 +32,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,178 passed on 2026-12-29, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,182 passed on 2026-12-29, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation
@@ -175,7 +175,7 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
   source a name in `reports.SOURCE_LABELS`; a new audit action a label in `shops/activity.py`.
 - Add a page-level test with a real document for every new detail page.
 
-## What is still open (2026-12-27)
+## What is still open (2026-12-29)
 
 1. Buyer privacy is built (`docs/notes/platform.md`); still open: an export of one buyer's data, and the adviser's answer on the
    right period and on names in issued invoices.
@@ -184,5 +184,6 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
 4. Marketplace, Brick, DOKU, Xendit and Textract connections have never run against the real services.
 5. Reconciliation sold without the accounting app; journal export for other accounting systems.
 6. Serial numbers, stock lots per warehouse, POS loyalty and prices per outlet, deferred tax.
+   Rumah makan: tables, open bills, notes per dish, kitchen tickets, service charge, PBJT (needs the tax consultant).
 7. Code debt: `Invoice.order` is still required; invoice views still live in `channels/views.py`; the old
    `JournalEntry.payment/refund/payout/expense` links remain.

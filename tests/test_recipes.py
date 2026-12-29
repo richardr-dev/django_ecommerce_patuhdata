@@ -20,6 +20,7 @@ from apps.orders import start_guide
 from apps.orders.stock import receive_goods, stock_audit, stock_in
 from apps.pos import services as pos
 from apps.shops.models import AuditLog
+from apps.tax import sales_orders
 from apps.tax.posting import void_invoice
 from apps.tax.sales import StockShortage, create_sales_invoice, update_sales_invoice
 
@@ -288,6 +289,54 @@ class PageTests(KitchenBase):
         self.serve(1)
         rows = {row["sku"]: row for row in mutation(self.store, self.today, self.today)["rows"]}
         self.assertEqual((rows["BRS"]["cooking"], rows["NSG"]["cooking"], rows["NSG"]["sales"]), (-150, 1, -1))
+
+
+class CateringTests(KitchenBase):
+    """A catering order: delivered with a surat jalan, invoiced afterwards."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.owner)
+
+    def order(self, qty=10):
+        return sales_orders.create_sales_order(self.store, lines=[{"product": self.nasgor, "qty": qty,
+            "unit_price": D(25_000)}], buyer_name="PT Rapat", actor=self.owner)
+
+    def send(self, order, qty):
+        return sales_orders.create_delivery(order, quantities={order.lines.get().pk: qty}, actor=self.owner,
+            warehouse=self.outlet)
+
+    def test_a_delivery_cooks_and_its_invoice_does_not_cook_again(self):
+        before, order = self.shelf_value(), self.order()
+        delivery = self.send(order, 10)
+        self.assertEqual((self.held(self.beras), self.held(self.telur), self.held(self.nasgor)), (8_500, 20, 0))
+        self.assertEqual((delivery.value, before - self.shelf_value()), (D(41_000), D(41_000)))
+        sales_orders.invoice_deliveries(order, [delivery], actor=self.owner)
+        self.assertEqual(balance(self.store, COGS), D(41_000))
+        self.assertEqual((Cooking.objects.count(), self.held(self.telur)), (1, 20))
+        self.assertContains(self.client.get(reverse("merchant-cooking")), delivery.number)
+        self.assertEqual(self.unexplained(), [])
+
+    def test_a_cancelled_delivery_brings_the_ingredients_back(self):
+        delivery = self.send(self.order(), 10)
+        sales_orders.cancel_delivery(delivery, actor=self.owner)
+        self.assertEqual((self.held(self.beras), self.held(self.telur), self.held(self.nasgor)), (10_000, 30, 0))
+        self.assertEqual(Cooking.objects.get().status, "void")
+        self.assertEqual(self.unexplained(), [])
+
+    def test_a_delivery_short_of_an_ingredient_is_refused_whole(self):
+        with self.assertRaisesMessage(sales_orders.SalesOrderError, "Telur butuh 40, tersedia 30"):
+            self.send(self.order(40), 40)
+        self.assertEqual((self.held(self.beras), Cooking.objects.count()), (10_000, 0))
+
+    def test_a_refunded_dish_is_not_put_back_on_the_shelf_by_default(self):
+        self.open()
+        sale = pos.sell(self.register, cashier=self.owner, lines=[{"product": self.nasgor, "qty": 1, "unit_price": 25_000},
+            {"product": self.kabel, "qty": 1, "unit_price": 1_000}], tenders=[{"method": "cash", "amount": 26_000}])
+        page = self.client.get(reverse("merchant-pos-refund", args=[sale.pk])).content.decode()
+        for item in sale.invoice.items.all():
+            box = page.split(f'name="restock_{item.pk}"')[1].split(">")[0]
+            self.assertEqual("checked" in box, item.product_id == self.kabel.pk)
 
 
 class BuyingTests(KitchenBase):
