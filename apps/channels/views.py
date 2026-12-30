@@ -1081,6 +1081,7 @@ def merchant_invoice_detail(request, invoice_id):
     contacts = can(request.user, store, "customers.contacts")
     return render(request, "merchant/invoice_detail.html", _merchant_context(request, store,
         early=early, fx=fx, share_url=share_url,
+        handover_line=invoice.handover_lines.filter(handover__status="live").select_related("handover").first(),
         giro_lines=invoice.giro_lines.filter(giro__status="open").select_related("giro"),
         wa_link=sharing.whatsapp_link(order.phone if contacts else "", text) if text else "",
         wa_account=__import__("apps.tax.share_views", fromlist=["_whatsapp_account"])._whatsapp_account(store) is not None,

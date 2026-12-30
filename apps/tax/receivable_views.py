@@ -9,7 +9,7 @@ from apps.shops.dates import parse_date
 from apps.shops.models import Customer
 from apps.shops.permissions import can, roles
 
-from . import credit_limit, reminders
+from . import credit_limit, handovers, reminders
 from .receivables import BUCKETS, aging, statement
 
 ROLES = roles("books.view")
@@ -35,6 +35,7 @@ def merchant_receivables(request):
     return render(request, "merchant/receivables.html", _merchant_context(request, store, reminder_policy=reminders.policy_for(store),
         book_balance=book, unitemised=book - totals["total"], rows=rows, totals=totals, buckets=BUCKETS, as_of=as_of, customer=customer, lines=lines,
         owed=owed, held=credit_limit.held_customers(store),
+        promises=handovers.promises(store), may_hand_over=can(request.user, store, "sales.edit"),
         may_set_credit=can(request.user, store, "sales.credit")))
 
 

@@ -33,6 +33,8 @@ TABLES = [
     ("kredit_pelanggan", "tax.CustomerCredit"),
     ("giro", "tax.Giro"),
     ("giro_pembagian", "tax.GiroLine"),
+    ("tukar_faktur", "tax.InvoiceHandover"),
+    ("tukar_faktur_baris", "tax.InvoiceHandoverLine"),
     ("pesanan", "orders.Order"),
     ("pesanan_baris", "orders.OrderItem"),
     ("supplier", "accounting.Supplier"),

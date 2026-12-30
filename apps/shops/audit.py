@@ -25,6 +25,7 @@ LABELS = {
     "supplier_advance.refunded": "Uang muka dikembalikan supplier", "supplier_advance.voided": "Uang muka dibatalkan", "bill.attachment": "Lampiran ditambahkan",
     "giro.created": "Giro dicatat", "giro.cleared": "Giro cair", "giro.bounced": "Giro ditolak bank",
     "giro.voided": "Giro dibatalkan", "giro.payment_voided": "Pencairan giro dibatalkan",
+    "handover.created": "Tukar faktur dibuat", "handover.promised": "Janji bayar dicatat", "handover.voided": "Tukar faktur dibatalkan",
     "journal.created": "Jurnal dicatat", "journal.reversed": "Jurnal dibalik",
     "credit_note.created": "Nota kredit dibuat", "credit_note.voided": "Nota kredit dibatalkan",
     "quote.saved": "Penawaran disimpan", "quote.invoiced": "Penawaran dijadikan invoice",

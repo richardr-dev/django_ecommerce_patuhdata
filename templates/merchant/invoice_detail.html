@@ -114,6 +114,7 @@
           {% if credited %}<div><span>Nota kredit</span><span>−{{ credited|rp }}</span></div>{% endif %}
           <div><span>{% if paid_elsewhere %}Dibayar lewat {{ invoice.order.get_channel_display }}{% else %}Sudah dibayar{% endif %}</span><span>{{ amount_paid|rp }}</span></div>
           {% if invoice.due_date %}<div><span>Jatuh tempo</span><span>{{ invoice.due_date|date:"d M Y" }}</span></div>{% endif %}
+          {% if handover_line and amount_due > 0 %}<div><span><a href="{% url 'merchant-handover' handover_line.handover_id %}">Tukar faktur {{ handover_line.handover.number }}</a></span><span>{% if handover_line.handover.promised_on %}Janji {{ handover_line.handover.promised_on|date:"d M Y" }}{% else %}Belum ada janji{% endif %}</span></div>{% endif %}
           {% for g in giro_lines %}<div><span><a href="{% url 'merchant-giro' g.giro_id %}">{{ g.giro.label }}</a>, cair {{ g.giro.due_date|date:"d M Y" }}</span><span>{{ g.amount|rp }}</span></div>{% endfor %}
           {% if fx %}<div><span>Mata uang</span><span>{{ invoice.currency }} {{ invoice.foreign_total|floatformat:2 }} · kurs {{ invoice.fx_rate|floatformat:"-2" }}{% if invoice.is_export %} · ekspor PPN 0%{% endif %}</span></div>
           <div><span>Sisa ({{ invoice.currency }})</span><span>{{ invoice.currency }} {{ fx.open|floatformat:2 }}</span></div>{% endif %}

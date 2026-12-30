@@ -46,6 +46,7 @@ Service and view for each area.
 | Buyer's return / exchange request (item, type, reason, photo, size in stock) | `orders/return_requests.py` | `orders/views.py:request_return`, `templates/storefront/order.html` |
 | Customer returns (inspect → settle: credit note + stock, or exchange) | `tax/returns.py` | `orders/views.py:merchant_return_detail`, `templates/merchant/return_detail.html` |
 | Receipts, customer credit | `tax/receipts.py` | `tax/sales_views.py` |
+| Tukar faktur (invoices handed over, promised payment day) | `tax/handovers.py` | `tax/handover_views.py`, `templates/merchant/handover*.html`, `templates/tax/handover_print.html` |
 | Giro and post-dated cheques | `tax/giro.py` | `tax/giro_views.py`, `templates/merchant/giro*.html` |
 | Quotes, recurring invoices | `tax/quotes.py`, `tax/recurring.py` | `tax/sales_views.py` |
 | Sales analytics dashboard (revenue, channels, buyers new/returning, places, products) | `channels/analytics.py` | `channels/report_views.py:merchant_sales_analytics`, `_sales_analytics_body.html` |

@@ -25,6 +25,8 @@ PAGE_HELP = {
     "Kasir (POS)": ("Laci kas dan kasir per outlet.", "Kasir berjualan di alamat kasir, bukan di halaman ini."),
     "Piutang pelanggan": ("Siapa yang belum membayar, sudah berapa lama, dan pengingat otomatisnya.",
                           "Tekan nama pelanggan untuk rekeningnya, atau Terima pembayaran."),
+    "Tukar faktur": ("Beberapa invoice diserahkan ke pelanggan dengan satu tanda terima, dan tanggal janji bayarnya.",
+                     "Cetak tanda terima sebelum berkunjung, lalu catat janji bayarnya. Tidak ada jurnal yang dibuat."),
     "Terima pembayaran": ("Uang dari pelanggan untuk satu atau beberapa invoice sekaligus.", ""),
     "Ringkasan pembelian": ("Alur pembelian: usulan, pesanan, penerimaan barang, tagihan, bayar.",
                             "Setiap kotak menunjukkan apa yang menunggu di langkah itu."),

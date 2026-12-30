@@ -1322,3 +1322,43 @@ class GiroLine(models.Model):
 
     def __str__(self):
         return f"{self.giro_id}: {self.amount}"
+
+
+class InvoiceHandover(models.Model):
+    """Tukar faktur: several unpaid invoices handed to one customer on one paper, and the day the customer promises to
+    pay them. Only a record of the handing over: it books nothing and changes no invoice (``tax/handovers.py``)."""
+    LIVE, VOID = "live", "void"
+    STATUSES = [(LIVE, "Berlaku"), (VOID, "Dibatalkan")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="invoice_handovers")
+    number = models.CharField(max_length=40)
+    customer = models.ForeignKey("shops.Customer", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    party_name = models.CharField(max_length=160)
+    handed_on = models.DateField()
+    promised_on = models.DateField(null=True, blank=True)    # often only known once the customer has the paper
+    received_by = models.CharField(max_length=120, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    status = models.CharField(max_length=8, choices=STATUSES, default=LIVE)
+    reason = models.CharField(max_length=200, blank=True)    # why it was cancelled
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-handed_on", "-created_at"]
+        constraints = [models.UniqueConstraint(fields=["store", "number"], name="unique_handover_number")]
+
+    def __str__(self):
+        return self.number
+
+
+class InvoiceHandoverLine(models.Model):
+    """One invoice on the paper, with what was still owed on it that day (what the printed paper says)."""
+    handover = models.ForeignKey(InvoiceHandover, on_delete=models.CASCADE, related_name="lines")
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="handover_lines")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["handover", "invoice"], name="unique_handover_invoice")]
+
+    def __str__(self):
+        return f"{self.handover_id}: {self.amount}"

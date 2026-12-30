@@ -1,0 +1,30 @@
+{% load order_text branding books %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Tanda terima {{ h.number }}</title>{% include "platform/favicon.html" %}
+{% brand store as b %}<style>
+{% include "tax/_doc_css.html" %}
+  body { font-variant-numeric:tabular-nums; } tfoot td { font-weight:700; background:#ececec; } .scroll { overflow-x:auto; }
+  .promise { margin-top:1.125em; padding:.625em .75em; border:1px solid #000; } .promise .line { display:inline-block; min-width:14em; border-bottom:1px solid #000; }
+  .banks { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:.625em; margin-top:.375em; } .bank { padding:.5em .625em; border:1px solid #000; }
+  .sign { grid-template-columns:repeat(2,1fr); gap:6em; } .sign div { white-space:nowrap; }
+  @media (max-width:640px) { .scroll table { min-width:560px; } } @media print { .scroll { overflow:visible; } .scroll table { min-width:0; } }
+</style></head>
+<body>
+<div class="bar"><button type="button" onclick="window.print()">Cetak / simpan PDF</button></div>
+<main class="sheet">
+  <header><div><h1>TANDA TERIMA FAKTUR</h1><p>No. {{ h.number }}
+Tanggal {{ h.handed_on|date:"j F Y" }}</p>{% if h.state == "void" %}<p><b>DIBATALKAN</b></p>{% endif %}</div>
+    <div style="text-align:right">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" style="max-height:52px;max-width:150px;object-fit:contain;margin-bottom:4px">{% endif %}{% if b.show_name or not b.logo_url %}<b style="display:block">{{ b.name }}</b>{% endif %}<p>{{ b.address }}</p></div></header>
+  <section class="grid"><div><h2>Kepada Yth.</h2><p><b>{{ h.party_name }}</b>{% if h.customer.company_name and h.customer.company_name != h.party_name %}
+{{ h.customer.company_name }}{% endif %}{% if h.customer.address %}
+{% contact h.customer.address "address" %}{% endif %}{% if h.customer.phone %}
+Telp. {% contact h.customer.phone %}{% endif %}</p></div>
+    <div><p>Telah diserahkan {{ h.items|length }} invoice dengan rincian di bawah ini.</p></div></section>
+  <div class="scroll"><table><thead><tr><th style="width:3em">No.</th><th>No. invoice</th><th>Tanggal</th><th>Jatuh tempo</th><th class="n">Nilai invoice</th><th class="n">Belum dibayar</th></tr></thead><tbody>
+    {% for line in h.items %}<tr><td>{{ forloop.counter }}</td><td><b>{{ line.invoice.number }}</b></td><td>{{ line.invoice.issued_on|date:"d/m/Y" }}</td><td>{{ line.invoice.due_date|date:"d/m/Y"|default:"–" }}</td><td class="n">{{ line.invoice.total|rp }}</td><td class="n">{{ line.amount|rp }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="5">Jumlah yang harus dibayar</td><td class="n">{{ h.total|rp }}</td></tr></tfoot></table></div>
+  <div class="promise">Akan dibayar tanggal: {% if h.promised_on %}<b>{{ h.promised_on|date:"j F Y" }}</b>{% else %}<span class="line">&nbsp;</span>{% endif %}</div>
+  {% if h.note %}<p class="note">Catatan: {{ h.note }}</p>{% endif %}
+  {% if banks %}<section style="margin-top:1.125em"><h2>Pembayaran ke</h2><div class="banks">{% for bk in banks %}<div class="bank">{{ bk.bank_name|default:bk.name }}<br><b>{{ bk.account_number }}</b>{% if bk.holder %}<br><small>a.n. {{ bk.holder }}</small>{% endif %}</div>{% endfor %}</div></section>{% endif %}
+  <div class="sign"><div>Yang menyerahkan</div><div>Yang menerima{% if h.received_by %}, {{ h.received_by }}{% endif %}</div></div>
+</main></body></html>

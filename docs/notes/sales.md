@@ -400,6 +400,13 @@ Detailed notes: invoices, returns, exchanges, credit limits, quotes, sales order
   credit notes (applied part) with a running balance, closing balance; void invoices left out; an invoice paid through a
   gateway or marketplace gets a "Lunas lewat" line. The closing balance equals `credit_limit.owed` (pinned). Unused customer
   credit is shown beside it, not netted. The open-item surat tagihan on Piutang pelanggan stays as it is.
+- **Tukar faktur** (2026-12-29; `tax/handovers.py`, `tax/handover_views.py`, models `InvoiceHandover`, `InvoiceHandoverLine`,
+  `/books/sales/tukar-faktur/`, numbers `TF/2026/000001`; tests `tests/test_handovers.py`): several unpaid invoices of one customer on
+  one tanda terima with the day they promise to pay. **It books nothing** and moves no due date; reminders, aging, credit hold and
+  Proyeksi kas do not read it. Settled or not is read from the invoices, never stored. An invoice is on one paper in force at a
+  time (checked under a lock); void the paper to use it on another. The promised day may be empty (printed before the visit, a
+  blank line on the paper) and filled in later; a new day keeps the old one in the audit trail. Piutang pelanggan lists broken
+  promises and those of the next 7 days. Foreign-currency invoices are left out. Edit `sales.edit`, see `sales.view` or `books.view`.
 - **Lepas ke kredit pelanggan** (`tax/receipts.py:release_to_credit`, button on the receipt page; tests
   `tests/test_receipt_release.py`): money put on the wrong invoices stays in the bank; each payment entry is reversed, the
   invoices reopen, and the receipt's `receipt_deposit` entry is booked again for the larger deposit with a `CustomerCredit`

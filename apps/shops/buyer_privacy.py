@@ -236,7 +236,7 @@ def erase_customer(store, customer_id, *, actor=None):
     from apps.channels.models import ImportedFile, ImportedRow
     from apps.orders.models import CommerceSession, GiftCard
     from apps.shops.models import EmailBroadcastRecipient
-    from apps.tax.models import InvoiceDraft, Quote, RecurringInvoice, SalesOrder
+    from apps.tax.models import InvoiceDraft, InvoiceHandover, Quote, RecurringInvoice, SalesOrder
     customer = Customer.objects.select_for_update(of=("self",)).select_related("store", "channel_buyer").filter(
         store=store, pk=customer_id).first()
     if customer is None:
@@ -256,6 +256,7 @@ def erase_customer(store, customer_id, *, actor=None):
     for model in (Quote, SalesOrder, RecurringInvoice):
         model.objects.filter(store=store, customer=customer).update(buyer_name=code, company_name="", buyer_npwp="",
             phone="", address="", notes="")
+    InvoiceHandover.objects.filter(store=store, customer=customer).update(party_name=code, received_by="", note="")
     drafts = [d.pk for d in InvoiceDraft.objects.filter(store=store).only("pk", "data")
         if str(customer.pk) in [str(v) for v in (d.data or {}).get("customer_id") or []]]
     InvoiceDraft.objects.filter(pk__in=drafts).delete()

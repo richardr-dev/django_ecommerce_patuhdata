@@ -1,0 +1,40 @@
+{% extends "merchant/base.html" %}{% load icons books actions %}
+{% block title %}{{ h.number }}{% endblock %}
+{% block content %}
+{% url 'merchant-handover-print' h.pk as print_url %}
+<nav class="dp-crumb"><a href="{% url 'merchant-handovers' %}">Tukar faktur</a> › <span>{{ h.number }}</span></nav>
+<div class="pg-head"><div><h1 class="dp-title">{{ h.number }} {% include "merchant/_handover_status.html" %}</h1>
+  <p>{% if h.customer_id %}<a href="{% url 'merchant-customer-detail' h.customer_id %}">{{ h.party_name }}</a>{% else %}{{ h.party_name }}{% endif %} · {{ h.handed_on|date:"d M Y" }}</p></div>
+  {% if h.state != "void" %}{% url 'merchant-receive-payment' as receive_url %}{% actions %}
+    {% if may_edit %}{% action "Batalkan" open="tf-void" %}{% endif %}
+    {% action "Cetak tanda terima" print_url icon="printer" new_tab=True %}
+    {% if may_edit and h.state != "done" %}{% if h.promised_on %}{% action "Ubah janji" open="tf-promise" %}<a class="btn-primary" href="{{ receive_url }}?{% if h.customer_id %}customer={{ h.customer_id }}{% else %}buyer={{ h.party_name|urlencode }}{% endif %}">{% icon "cash" %} Terima pembayaran</a>{% else %}<a class="btn" href="{{ receive_url }}?{% if h.customer_id %}customer={{ h.customer_id }}{% else %}buyer={{ h.party_name|urlencode }}{% endif %}">{% icon "cash" %} Terima pembayaran</a>{% action "Catat janji bayar" open="tf-promise" kind="primary" %}{% endif %}{% endif %}
+  {% endactions %}{% endif %}</div>
+{% if h.state == "void" %}<div class="notice"><span><b>Dibatalkan</b>: {{ h.reason }}. Invoicenya tidak berubah.</span></div>
+{% elif h.state == "late" %}<div class="notice"><span>Pelanggan berjanji membayar <b>{{ h.promised_on|date:"d M Y" }}</b>, sudah lewat {{ h.late_days }} hari. Masih tersisa <b>{{ h.rest|rp }}</b>.</span></div>{% endif %}
+<div class="dp-grid"><div class="space-y-5">
+  <section class="panel"><header><h2>Invoice yang diserahkan</h2></header><div class="scroll-x"><table class="tbl"><thead><tr><th>Invoice</th><th>Jatuh tempo</th><th>Status</th><th class="num">Saat diserahkan</th><th class="num">Sisa sekarang</th></tr></thead><tbody>
+    {% for line in h.items %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice-detail' line.invoice_id %}">{{ line.invoice.number }}</a><small>{{ line.invoice.issued_on|date:"d M Y" }}</small></td><td class="nowrap">{{ line.invoice.due_date|date:"d M Y"|default:"–" }}</td><td><span class="pill pill-{{ line.invoice.status }}">{{ line.invoice.get_status_display }}</span></td><td class="num">{{ line.amount|rp }}</td><td class="num"><strong>{{ line.rest|rp }}</strong></td></tr>{% endfor %}
+  </tbody><tfoot><tr><td colspan="3">Total</td><td class="num">{{ h.total|rp }}</td><td class="num">{{ h.rest|rp }}</td></tr></tfoot></table></div></section>
+</div><aside class="dp-stack">
+  <section class="dp-card"><header><h2>Sisa belum dibayar</h2></header><div class="dp-card-body"><div class="dp-amount{% if h.state == 'late' %} alert{% elif h.state == 'done' %} ok{% endif %}">{{ h.rest|rp }}</div>
+    <div class="kv"><div><span>Tanggal tukar faktur</span><span>{{ h.handed_on|date:"d M Y" }}</span></div>
+      <div><span>Janji bayar</span><span>{{ h.promised_on|date:"d M Y"|default:"Belum ada" }}</span></div>
+      {% if h.received_by %}<div><span>Diterima oleh</span><span>{{ h.received_by }}</span></div>{% endif %}
+      {% if h.note %}<div><span>Catatan</span><span>{{ h.note }}</span></div>{% endif %}</div></div></section>
+  {% include "merchant/_audit_card.html" %}
+</aside></div>
+{% if may_edit and h.state != "void" %}
+<dialog class="pd-dialog" id="tf-promise" aria-labelledby="tp-title"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="promise">
+  <header><h2 id="tp-title">Janji bayar pelanggan</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <div class="field-row"><label class="field"><span>Akan dibayar tanggal</span><input type="date" name="promised_on" required min="{{ h.handed_on|date:'Y-m-d' }}" value="{{ h.promised_on|date:'Y-m-d' }}"></label>
+    <label class="field"><span>Diterima oleh <em>(opsional)</em></span><input name="received_by" maxlength="120" value="{{ h.received_by }}"></label></div>
+  <p class="dp-help">Jatuh tempo invoice tidak berubah. Janji sebelumnya tetap tercatat di riwayat dokumen.</p>
+  </div><footer><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan janji</button></footer></form></dialog>
+<dialog class="pd-dialog" id="tf-void" aria-labelledby="tv-title"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="void">
+  <header><h2 id="tv-title">Batalkan tukar faktur ini?</h2><button type="button" data-close aria-label="Tutup">&times;</button></header><div>
+  <p>Invoicenya tidak berubah dan bisa dimasukkan ke tukar faktur lain.</p>
+  <label class="field"><span>Alasan pembatalan</span><input name="reason" required maxlength="200" placeholder="mis. Salah pilih invoice"></label>
+  </div><footer><button type="button" class="btn" data-close>Kembali</button><button class="btn btn-danger">Batalkan tukar faktur</button></footer></form></dialog>
+{% include "merchant/_dialog_js.html" %}{% endif %}
+{% endblock %}

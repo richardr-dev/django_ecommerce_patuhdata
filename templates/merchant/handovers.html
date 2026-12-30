@@ -1,0 +1,18 @@
+{% extends "merchant/base.html" %}{% load icons books actions %}
+{% block title %}Tukar faktur{% endblock %}
+{% block content %}
+{% url 'merchant-handover-new' as new_url %}
+<div class="pg-head"><div><span class="pg-kicker">Piutang &amp; pembayaran</span><h1>Tukar faktur</h1><p>Invoice yang sudah diserahkan ke pelanggan, dan kapan mereka berjanji membayar.</p></div>
+  {% if may_edit %}{% actions %}{% action "Tukar faktur baru" new_url icon="plus" kind="primary" %}{% endactions %}{% endif %}</div>
+<div class="tiles">
+  <div class="tile accent"><small>Belum dibayar</small><strong>{{ figures.open.amount|rp }}</strong><span>{{ figures.open.count }} tukar faktur</span></div>
+  <div class="tile"><small>Janji 7 hari ke depan</small><strong>{{ figures.soon.amount|rp }}</strong><span>{{ figures.soon.count }} tukar faktur</span></div>
+  <div class="tile{% if figures.late.count %} warn{% endif %}"><small>Lewat janji</small><strong>{{ figures.late.amount|rp }}</strong><span>{{ figures.late.count }} tukar faktur</span></div>
+</div>
+{% include "merchant/_list_filter.html" with find="Nomor, pelanggan, penerima" %}
+<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl">
+  <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Tanggal</th><th>Janji bayar</th><th>Status</th><th class="num">Nilai</th><th class="num">Sisa</th></tr></thead>
+  <tbody>{% for h in page %}<tr class="{% if h.state == 'void' %}void{% endif %}"><td class="nowrap"><a class="rowlink" href="{% url 'merchant-handover' h.pk %}"><b>{{ h.number }}</b></a><small>{{ h.items|length }} invoice</small></td><td>{{ h.party_name }}</td><td class="nowrap">{{ h.handed_on|date:"d M Y" }}</td><td class="nowrap">{{ h.promised_on|date:"d M Y"|default:"–" }}</td><td>{% include "merchant/_handover_status.html" %}</td><td class="num">{{ h.total|rp }}</td><td class="num">{% if h.state == "void" %}–{% else %}<strong>{{ h.rest|rp }}</strong>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% include "merchant/_list_pager.html" with what="tukar faktur" %}
+  {% else %}<div class="empty-box"><strong>{% if lf.active %}Tidak ada tukar faktur yang cocok{% else %}Belum ada tukar faktur{% endif %}</strong>Pilih beberapa invoice satu pelanggan, cetak satu tanda terima, lalu catat kapan mereka berjanji membayar.</div>{% endif %}</section></div>
+{% endblock %}

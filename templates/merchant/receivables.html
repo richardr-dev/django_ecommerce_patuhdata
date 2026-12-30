@@ -8,6 +8,7 @@
   {% actions %}{% action "Kredit pelanggan" credit_url icon="wallet" %}
     {% more "Pengaturan" %}<button type="button" data-open="reminder-dialog">{% icon "clock" %} Pengingat otomatis{% if reminder_policy.enabled %} · aktif{% endif %}</button>
       {% if may_set_credit or reminder_policy.credit_hold_days != None %}<button type="button" data-open="hold-dialog">{% icon "lock" %} Tahan kredit{% if reminder_policy.credit_hold_days != None %} · {{ held|length }} pelanggan{% endif %}</button>{% endif %}{% endmore %}
+    {% url 'merchant-handovers' as handovers_url %}{% action "Tukar faktur" handovers_url icon="file" %}
     {% action "Terima pembayaran" receive_url icon="cash" kind="primary" %}{% endactions %}
 </div>
 <form class="toolbar" method="get"><label class="field"><span style="font-size:12.5px;color:var(--pd-muted)">Per tanggal</span><input type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}"></label><button class="btn">Terapkan</button></form>
@@ -27,13 +28,20 @@
     <div class="text-right"><b class="block text-lg tracking-widest" style="color:#000">SURAT TAGIHAN</b><small class="text-black">{{ as_of|date:"j F Y" }} · kepada {{ customer.name }}</small></div>
   </div>
   <header><div><h2>Tagihan {{ customer.name }}</h2><p>Surat tagihan: invoice yang belum dibayar per {{ as_of|date:"d M Y" }}.</p></div>
-    <div class="dp-actions"><button class="btn" onclick="window.print()">{% icon "printer" %} Cetak surat tagihan</button><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">{% icon "back" %} Semua pelanggan</a></div></header>
+    <div class="dp-actions">{% if may_hand_over and lines %}<a class="btn" href="{% url 'merchant-handover-new' %}?untuk={{ customer.pk }}">Tukar faktur</a>{% endif %}<button class="btn" onclick="window.print()">{% icon "printer" %} Cetak surat tagihan</button><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">{% icon "back" %} Semua pelanggan</a></div></header>
   <div class="scroll-x"><table class="tbl"><thead><tr><th>Invoice</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
   <tbody>{% for line in lines %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice-detail' line.invoice.id %}">{{ line.invoice.number }}</a></td><td class="nowrap">{{ line.invoice.issued_on|date:"d M Y" }}</td><td>{{ line.invoice.due_date|date:"d M Y"|default:"–" }}</td>
     <td class="num">{{ line.invoice.total|rp }}</td><td class="num">{{ line.paid|rp }}</td><td class="num"><strong>{{ line.due|rp }}</strong></td><td class="num {% if line.late_days %}neg{% endif %}">{% if line.late_days %}{{ line.late_days }} hari{% else %}–{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7"><div class="empty-box">Tidak ada tagihan terbuka.</div></td></tr>{% endfor %}</tbody>
   {% if lines %}<tfoot><tr><td colspan="5">Total yang harus dibayar</td><td class="num">{{ owed|rp }}</td><td></td></tr></tfoot>{% endif %}</table></div>
   {% if b.footer %}<p class="whitespace-pre-line px-5 pb-5 pt-3 text-sm text-slate-600" style="border-top:1px dashed #d3dcea;margin:12px 18px 0;padding-left:0;padding-right:0">{{ b.footer }}</p>{% endif %}
+</section>
+{% endif %}
+{% if promises %}
+<section class="panel" id="janji-bayar">
+  <header><div><h2>Janji bayar</h2><p>Yang sudah lewat janji dan yang dijanjikan 7 hari ke depan.</p></div></header>
+  <div class="scroll-x"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Tukar faktur</th><th>Janji bayar</th><th>Status</th><th class="num">Sisa</th></tr></thead>
+  <tbody>{% for h in promises %}<tr><td>{{ h.party_name }}</td><td class="nowrap"><a class="rowlink" href="{% url 'merchant-handover' h.pk %}">{{ h.number }}</a></td><td class="nowrap">{{ h.promised_on|date:"d M Y" }}</td><td>{% include "merchant/_handover_status.html" %}</td><td class="num"><strong>{{ h.rest|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endif %}
 <section class="panel">

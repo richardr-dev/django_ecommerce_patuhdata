@@ -128,6 +128,7 @@ NAV = [
             Link("Piutang pelanggan", "merchant-receivables"),
             Link("Terima pembayaran", "merchant-receive-payment",
                 match=("/books/sales/receipts/",)),
+            Link("Tukar faktur", "merchant-handovers", match=("/books/sales/tukar-faktur/",)),
             Link("Kredit pelanggan", "merchant-customer-credit"),
             Link("Nota kredit", "merchant-credit-notes"),
             Link("Invoice berulang", "merchant-recurring"),

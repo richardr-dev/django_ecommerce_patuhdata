@@ -1,0 +1,42 @@
+{% extends "merchant/base.html" %}{% load icons books %}
+{% block title %}Tukar faktur baru{% endblock %}
+{% block content %}
+<nav class="dp-crumb"><a href="{% url 'merchant-handovers' %}">Tukar faktur</a> › <span>Baru</span></nav>
+<div class="pg-head"><div><h1>Tukar faktur baru</h1><p>Centang invoice yang diserahkan. Tidak ada jurnal dan jatuh tempo invoice tidak berubah.</p></div></div>
+<form class="toolbar" method="get"><label class="field"><span>Pelanggan</span><select name="untuk" onchange="this.form.submit()"><option value="">Pilih pelanggan</option>
+  {% for p in parties %}<option value="{{ p.value }}"{% if p.value == untuk %} selected{% endif %}>{{ p.name }} · {{ p.total|rp }}</option>{% endfor %}</select></label><button class="btn">Tampilkan</button></form>
+{% if name %}
+<form method="post" class="panel" id="tf-form" data-unsaved>{% csrf_token %}<input type="hidden" name="idem" value="{{ idem_key }}"><input type="hidden" name="untuk" value="{{ untuk }}">
+  <div class="form-grid">
+    <label class="field"><span>Tanggal tukar faktur</span><input type="date" name="handed_on" required max="{{ latest|date:'Y-m-d' }}" value="{% if post.handed_on %}{{ post.handed_on }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}"></label>
+    <label class="field"><span>Janji bayar <em>(boleh menyusul)</em></span><input type="date" name="promised_on" value="{{ post.promised_on }}"></label>
+    <label class="field"><span>Diterima oleh <em>(opsional)</em></span><input name="received_by" maxlength="120" value="{{ post.received_by }}" placeholder="Nama penerima di pelanggan"></label>
+    <label class="field wide"><span>Catatan <em>(opsional)</em></span><input name="note" maxlength="200" value="{{ post.note }}"></label>
+  </div>
+  <div class="scroll-x"><table class="tbl">
+    <thead><tr><th style="width:44px">{% if free %}<input type="checkbox" id="tf-all" aria-label="Pilih semua invoice">{% endif %}</th><th>Invoice</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Sisa</th></tr></thead>
+    <tbody>{% for d in documents %}<tr><td>{% if not d.handover %}<input type="checkbox" name="invoice" value="{{ d.pk }}" id="tf-{{ d.pk }}" data-due="{{ d.amount_due|stringformat:'s' }}"{% if d.ticked %} checked{% endif %}>{% endif %}</td>
+      <td><label for="tf-{{ d.pk }}"><b>{{ d.number }}</b></label>{% if d.handover %}<small>Sudah di <a href="{% url 'merchant-handover' d.handover.pk %}">{{ d.handover.number }}</a></small>{% endif %}</td>
+      <td class="nowrap">{{ d.issued_on|date:"d M Y" }}</td><td class="nowrap">{{ d.due_date|date:"d M Y"|default:"–" }}</td><td class="num">{{ d.total|rp }}</td><td class="num"><strong>{{ d.amount_due|rp }}</strong></td></tr>
+    {% empty %}<tr><td colspan="6"><div class="empty-box">Tidak ada invoice rupiah yang belum lunas untuk pelanggan ini.</div></td></tr>{% endfor %}</tbody></table></div>
+  <div class="editor-foot"><div></div><div class="sum"><div class="grand"><span id="tf-count">0 invoice</span><span id="tf-sum">Rp0</span></div></div></div>
+  <div class="form-actions-bar"><a class="btn" href="{% url 'merchant-handovers' %}">Batal</a><button class="btn-primary" id="tf-save">{% icon "check" %} Simpan</button></div>
+</form>
+<script>
+(function () {
+  var form = document.getElementById("tf-form"), all = document.getElementById("tf-all"), save = document.getElementById("tf-save");
+  var boxes = Array.prototype.slice.call(form.querySelectorAll("[name=invoice]"));
+  function calc() {
+    var picked = boxes.filter(function (b) { return b.checked; });
+    document.getElementById("tf-count").textContent = picked.length + " invoice";
+    document.getElementById("tf-sum").textContent = pdMoney(picked.reduce(function (s, b) { return s + (parseFloat(b.dataset.due) || 0); }, 0));
+    save.disabled = !picked.length;
+    if (all) { all.checked = picked.length === boxes.length; all.indeterminate = picked.length > 0 && !all.checked; }
+  }
+  if (all) all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); calc(); });
+  boxes.forEach(function (b) { b.addEventListener("change", calc); });
+  calc();
+})();
+</script>
+{% else %}<div class="panel"><div class="empty-box"><strong>Pilih pelanggan</strong>Hanya pelanggan yang masih punya invoice belum lunas yang tampil di daftar.</div></div>{% endif %}
+{% endblock %}

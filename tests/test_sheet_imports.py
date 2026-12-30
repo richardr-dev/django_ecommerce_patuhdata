@@ -107,6 +107,9 @@ class InvoiceSheetTests(Base):
         made = batch.create_all(self.store, plans, cost_account=self.main)
         self.assertEqual(made[0].order.consignment_partner, abshop)
         self.assertIn("Shopee ABShop", made[0].notes)
+        # The mitra's sale keeps its marketplace: until 2026-12-28 every one of them showed as "Langsung".
+        self.assertEqual([invoice.order.sold_on for invoice in made], ["Shopee", "Langsung", "Tokopedia"])
+        self.assertEqual([invoice.order.through_mitra for invoice in made], [True, True, False])
         self.assertEqual(made[1].total, D(598800) + D("65868"))          # Net Sales + PPN; ongkir not billed
         cost = Expense.objects.get(store=self.store)
         self.assertEqual((cost.amount, cost.category, cost.bank_account), (D(26996), "6700", self.main))
