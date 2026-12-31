@@ -281,7 +281,107 @@ class QrTests(Base):
         svg = tf.qr_svg(tf.otpauth_uri(tf.new_secret(), "seseorang.dengan.nama.panjang@perusahaan-contoh.test"))
         head = svg[:svg.index(">")]
         self.assertRegex(head, r'viewBox="0 0 (\d+) \1"')
-        self.assertNotIn("width=", head)
+        size, width = (int(re.search(p, head).group(1)) for p in (r'viewBox="0 0 (\d+)', r'width="(\d+)"'))
+        self.assertEqual(width % size, 0)                                # whole pixels per square: no grey seams
+        self.assertGreaterEqual(width // size, 4)
+        self.assertEqual(svg.count("<svg"), svg.count("</svg>"))
+        self.assertIn(tf.LOGO, svg)
+
+    def test_the_app_shows_the_name_and_the_email(self):
+        self.assertTrue(tf.otpauth_uri("ABC", "budi@toko.id").startswith(
+            "otpauth://totp/Patuhdata:budi@toko.id?secret=ABC&issuer=Patuhdata"))
+
+
+class ChangeTests(Base):
+    """An open, unattended screen must not be enough to take the second step over (2026-12-31)."""
+    page = "/books/akun/keamanan/"
+
+    def setUp(self):
+        super().setUp()
+        self.owner.set_password("pemilik-rahasia-1")
+        self.owner.save()
+        self.client.force_login(self.owner)
+        self.secret = tf.start(self.owner)
+        with at(0):
+            self.codes = tf.confirm(self.owner, self.secret, tf.code_at(self.secret, int(NOW // 30)))
+
+    def test_moving_to_another_phone_needs_the_present_code(self):
+        refused = self.client.post(self.page, {"action": "start"}, follow=True)
+        self.assertContains(refused, "Kode salah")
+        self.assertNotIn("tf_new_secret", self.client.session)
+        self.client.post(self.page, {"action": "start", "code": self.codes[0]})        # the phone is lost: a recovery code
+        new = self.client.session["tf_new_secret"]
+        self.assertContains(self.client.get(self.page), "Batal, tetap pakai yang lama")
+        self.client.post(self.page, {"action": "cancel"})
+        self.assertNotIn("tf_new_secret", self.client.session)
+        self.client.post(self.page, {"action": "start", "code": self.codes[1]})
+        new = self.client.session["tf_new_secret"]
+        with at(60):
+            done = self.client.post(self.page, {"action": "confirm", "code": tf.code_at(new, int(NOW // 30) + 2)})
+            self.assertEqual(len(done.context["shown_codes"]), 10)
+        with at(90):
+            self.assertIsNone(tf.check(self.owner, tf.code_at(self.secret, int(NOW // 30) + 3), use=False))
+
+    def test_a_setup_begun_before_it_was_on_cannot_replace_it(self):
+        session = self.client.session
+        session["tf_new_secret"] = secret = tf.new_secret()
+        session.save()
+        with at(60):
+            self.client.post(self.page, {"action": "confirm", "code": tf.code_at(secret, int(NOW // 30) + 2)})
+        with at(90):
+            self.assertEqual(tf.check(self.owner, tf.code_at(self.secret, int(NOW // 30) + 3), use=False), "code")
+
+    def test_five_wrong_codes_on_the_page_sign_out(self):
+        for _ in range(5):
+            self.client.post(self.page, {"action": "start", "code": "000000"})
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertTrue(tf.active_for(self.owner))
+
+    def test_other_devices_are_signed_out_and_this_one_stays(self):
+        other, stranger = Client(), Client()
+        other.force_login(self.owner)
+        stranger.force_login(User.objects.create_user("orang-lain", password="x"))
+        page = self.client.post(self.page, {"action": "others"}, follow=True)
+        self.assertContains(page, "1 perangkat lain dikeluarkan")
+        self.assertEqual(self.client.get(self.page).status_code, 200)
+        self.assertEqual(other.get(self.page).status_code, 302)
+        self.assertIn("_auth_user_id", stranger.session)
+
+    def test_the_owner_sees_who_has_it_and_staff_do_not(self):
+        sari = User.objects.create_user("sari", password="x", first_name="Sari Dewi")
+        StoreStaff.objects.create(store=self.store, user=sari, role="finance")
+        self.assertEqual(tf.team(self.store)[1], ["Sari Dewi"])
+        self.assertContains(self.client.get(self.page), "Belum: <b>1</b> (Sari Dewi)")
+        self.client.force_login(sari)
+        self.assertNotContains(self.client.get(self.page), "Belum: <b>")
+
+    def test_a_platform_admin_manages_it_without_a_company(self):
+        admin = User.objects.create_superuser("platform-admin", "admin@contoh.test", "platform-rahasia-1")
+        codes = tf_codes(admin)
+        self.client.force_login(admin)
+        session = self.client.session
+        session["tf_pending"] = False
+        session.save()
+        setup = "/login/pasang-verifikasi/"
+        self.assertContains(self.client.get(setup), "Verifikasi dua langkah aktif")
+        fresh = self.client.post(setup, {"action": "codes", "password": "platform-rahasia-1", "code": codes[0]})
+        self.assertEqual(len(fresh.context["codes"]), 10)
+        codes = fresh.context["codes"]
+        self.assertContains(self.client.post(setup, {"action": "start", "code": "000000"}), "Kode salah")
+        self.assertContains(self.client.post(setup, {"action": "start", "code": codes[0]}), "<svg")
+        self.client.post(setup, {"action": "cancel"})
+        self.assertTrue(tf.active_for(admin))
+        with override_settings(PLATFORM_TWO_FACTOR=True):
+            self.assertContains(self.client.post(setup, {"action": "off", "password": "platform-rahasia-1",
+                "code": codes[1]}), "tidak bisa dimatikan")
+        self.client.post(setup, {"action": "off", "password": "platform-rahasia-1", "code": codes[1]})
+        self.assertFalse(tf.active_for(admin))
+
+
+def tf_codes(user):
+    secret = tf.start(user)
+    with at(0):
+        return tf.confirm(user, secret, tf.code_at(secret, int(NOW // 30)))
 
 
 class EmailCodeTests(Base):
@@ -388,7 +488,8 @@ class EmailCodeTests(Base):
 
     def test_an_app_is_never_replaced_by_email_and_email_moves_to_an_app(self):
         self.turn_on()
-        self.client.post(self.page, {"action": "start"})
+        self.client.post(self.page, {"action": "mail_code"})
+        self.client.post(self.page, {"action": "start", "code": self.code()})
         secret = self.client.session["tf_new_secret"]
         with at(0):
             self.client.post(self.page, {"action": "confirm", "code": tf.code_at(secret, int(NOW // 30))})

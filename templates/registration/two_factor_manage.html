@@ -1,0 +1,24 @@
+{% extends "registration/auth_card.html" %}
+{% block title %}Verifikasi dua langkah{% endblock %}
+{% block card %}
+{% if codes %}{% include "registration/_recovery_codes.html" %}{% else %}
+<h1>Verifikasi dua langkah aktif</h1>
+<p class="ln-sub">Setiap kali masuk Anda diminta kode {% if email_method %}yang dikirim ke {{ email_method }}{% else %}dari aplikasi di ponsel{% endif %}. Sisa kode pemulihan: <b>{{ left }}</b>{% if left < 3 %}, buat yang baru{% endif %}.</p>
+{% for message in messages %}<p class="ln-msg {% if message.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ message }}</p>{% endfor %}
+{% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+{% if email_method %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="mail_code"><p class="ln-sub">Perlu kode untuk formulir di bawah? <button type="submit" class="ln-link">Kirim kode ke email</button></p></form>{% endif %}
+<details class="ln-more"><summary>Buat kode pemulihan baru</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="codes">
+  <label class="ln-field"><span>Kata sandi</span><span class="ln-input"><input type="password" name="password" autocomplete="current-password" required></span></label>
+  <label class="ln-field"><span>Kode 6 angka atau kode pemulihan</span><span class="ln-input"><input name="code" autocomplete="one-time-code" maxlength="12" required></span></label>
+  <button class="ln-btn">Buat kode baru</button></form></details>
+<details class="ln-more"><summary>{% if email_method %}Pindah ke aplikasi{% else %}Pindah ke ponsel baru{% endif %}</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="start">
+  <label class="ln-field"><span>Kode 6 angka atau kode pemulihan</span><span class="ln-input"><input name="code" autocomplete="one-time-code" maxlength="12" required></span></label>
+  <button class="ln-btn">Tampilkan kode QR baru</button></form></details>
+{% if not required %}<details class="ln-more"><summary>Matikan</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="off">
+  <label class="ln-field"><span>Kata sandi</span><span class="ln-input"><input type="password" name="password" autocomplete="current-password" required></span></label>
+  <label class="ln-field"><span>Kode 6 angka atau kode pemulihan</span><span class="ln-input"><input name="code" autocomplete="one-time-code" maxlength="12" required></span></label>
+  <button class="ln-btn">Matikan verifikasi dua langkah</button></form></details>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="others"><p class="ln-alt"><button type="submit" class="ln-link">Keluarkan akun ini dari perangkat lain</button></p></form>
+<p class="ln-alt"><a href="{% url 'platform-home' %}">Kembali ke konsol</a></p>
+{% endif %}
+{% endblock %}

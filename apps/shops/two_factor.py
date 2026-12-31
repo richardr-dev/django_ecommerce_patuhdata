@@ -38,6 +38,9 @@ MAX_TRIES = 5
 MAIL_LIFE = 10 * 60                                     # an emailed code: ten minutes, one use
 MAIL_WAIT, MAIL_HOUR = 60, 8                            # one a minute, eight an hour for one account
 logger = logging.getLogger(__name__)
+# The disc of static/img/brand/icon.svg on a white ring, drawn in the middle of the QR.
+LOGO = ('<circle cx="50" cy="50" r="62" fill="#fff"/><circle cx="50" cy="50" r="50" fill="#0b6fb8"/><g fill="none" '
+    'stroke="#fff" stroke-width="10"><circle cx="50" cy="50" r="17"/><path d="M33 50V82M67 50V18"/></g>')
 
 
 class TwoFactorError(ValueError):
@@ -74,16 +77,28 @@ def matching_step(secret, code, *, after=0, now=None):
 
 
 def otpauth_uri(secret, account):
+    """The list in the app shows "Patuhdata: name@company.id". The standard carries no logo: Authy looks one up by the
+    issuer name and lets the person change it. Six digits and 30 seconds are what every app assumes, so they are left
+    out: a shorter text is a coarser, easier QR."""
     issuer = settings.PLATFORM_NAME
-    return (f"otpauth://totp/{quote(issuer)}:{quote(account)}?secret={secret}&issuer={quote(issuer)}"
-        f"&digits={DIGITS}&period={STEP}")
+    return (f"otpauth://totp/{quote(issuer)}:{quote(account, safe='@')}?secret={secret}&issuer={quote(issuer)}")
 
 
 def qr_svg(text):
-    """Without a fixed size: the viewBox lets the page scale it. With width and height only, the page cut off the
-    right and bottom edge and no phone could read it (found 2026-12-31). Four modules of white around it."""
+    """The QR with our disc in the middle. Two things made earlier ones unreadable (found 2026-12-31): a size without
+    viewBox, so the page cut it off; and squares of a fraction of a pixel, which leave grey seams. So: a viewBox, a
+    width that is a whole number of pixels per square, and sharp edges. Four squares of white around it."""
     import segno
-    return segno.make(text, error="m").svg_inline(border=4, light="#fff", omitsize=True)
+    code = segno.make(text, error="m", micro=False)
+    size = code.symbol_size(border=4)[0]
+    width = size * max(4, 280 // size)
+    disc = size * .17                                        # with its white ring under 3% of the picture
+    corner = (size - disc) / 2
+    logo = f'<g transform="translate({corner:.2f} {corner:.2f}) scale({disc / 124:.4f}) translate(12 12)">{LOGO}</g></svg>'
+    rows = [(x, y) for y, row in enumerate(code.matrix_iter(border=4)) for x, dark in enumerate(row) if dark]
+    squares = "".join(f"M{x} {y}h1v1h-1z" for x, y in rows)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{width}" height="{width}">'
+        f'<path fill="#fff" d="M0 0h{size}v{size}h-{size}z"/><path shape-rendering="crispEdges" d="{squares}"/>{logo}')
 
 
 def _hash(code):
@@ -248,6 +263,26 @@ def remind(request):
     if "tf_remind" not in request.session:
         request.session["tf_remind"] = not active_for(user)
     return request.session["tf_remind"]
+
+
+def end_other_sessions(user, session):
+    """Signs this account out everywhere but here: a device that signed in before two-step was on was never asked for
+    a code. Walks the live sessions, so only behind a button. Returns how many ended."""
+    from django.contrib.sessions.models import Session
+    mine = [row.pk for row in Session.objects.filter(expire_date__gt=timezone.now()).exclude(
+        session_key=session.session_key).iterator() if row.get_decoded().get("_auth_user_id") == str(user.pk)]
+    Session.objects.filter(pk__in=mine).delete()
+    return len(mine)
+
+
+def team(store):
+    """Who of the owner and staff has two-step on: ``(names on, names not yet)``."""
+    people = {store.owner_id: store.owner}
+    for member in store.staff_members.filter(user__is_active=True).select_related("user"):
+        people[member.user_id] = member.user
+    on = set(TwoFactor.objects.filter(user__in=people, confirmed_at__isnull=False).values_list("user_id", flat=True))
+    names = sorted((p.get_full_name() or p.username, pk in on) for pk, p in people.items() if p)
+    return [name for name, active in names if active], [name for name, active in names if not active]
 
 
 def turn_off(user):

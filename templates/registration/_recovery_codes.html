@@ -1,0 +1,4 @@
+<h1>Simpan kode pemulihan</h1>
+<p class="ln-sub">Bila ponsel hilang, setiap kode ini bisa dipakai satu kali untuk masuk. Kode hanya tampil sekarang.</p>
+<ul class="ln-codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
+<a class="ln-btn" href="{% url 'platform-home' %}">Sudah saya simpan</a>

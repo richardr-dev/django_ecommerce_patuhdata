@@ -22,7 +22,7 @@
       <label class="ln-field"><span>Kata sandi baru</span><span class="ln-input"><input type="password" name="new" autocomplete="new-password" minlength="8" required></span></label>
       <label class="ln-field"><span>Ulangi kata sandi baru</span><span class="ln-input"><input type="password" name="again" autocomplete="new-password" minlength="8" required></span></label>
       <button class="ln-btn">Ganti kata sandi</button></form>
-    <p class="ln-alt">{% if console %}{% if two_step %}Verifikasi dua langkah aktif{% else %}<a href="{% url 'two-factor-setup' %}">Pasang verifikasi dua langkah</a>{% endif %} · {% endif %}<a href="{{ back }}">Kembali</a></p>
+    <p class="ln-alt">{% if console %}<a href="{% url 'two-factor-setup' %}">{% if two_step %}Atur{% else %}Pasang{% endif %} verifikasi dua langkah</a> · {% endif %}<a href="{{ back }}">Kembali</a></p>
   </div>
   {% include "registration/_legal_foot.html" %}
 </main></body></html>

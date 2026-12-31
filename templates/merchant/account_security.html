@@ -27,6 +27,7 @@
         <label class="field"><span>Kode 6 angka</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus placeholder="123456"></label>
         <button class="btn-primary">Aktifkan</button></form>
       {% if user.email and not active %}<form method="post" class="sec-or">{% csrf_token %}<input type="hidden" name="action" value="mail"><span class="muted">Tidak memakai aplikasi?</span> <button class="btn">Pakai kode lewat email</button></form>{% endif %}
+      {% if active %}<form method="post" class="sec-or">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn">Batal, tetap pakai yang lama</button></form>{% endif %}
     </div>
   </div>
 {% elif new_mail %}
@@ -46,7 +47,9 @@
       <button class="btn">Buat kode baru</button></form>
     <form method="post" action="" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="start">
       {% if email_method %}<h3>Pindah ke aplikasi</h3><p class="muted" style="margin:0">Lebih aman daripada email: kode tetap ada di ponsel Anda, juga saat email lambat atau dibobol.</p>
+      <label class="field"><span>Kode dari email atau kode pemulihan</span><input name="code" autocomplete="one-time-code" maxlength="12" required></label>
       <button class="btn">Pakai aplikasi autentikator</button>{% else %}<h3>Pindah ke ponsel baru</h3><p class="muted" style="margin:0">Pindai kode QR baru dengan ponsel yang baru; kode lama berlaku sampai yang baru aktif.</p>
+      <label class="field"><span>Kode dari aplikasi atau kode pemulihan</span><input name="code" autocomplete="one-time-code" maxlength="12" required></label>
       <button class="btn">Pasang di ponsel baru</button>{% endif %}</form>
     {% if not required %}<form method="post" class="sec-form" data-confirm="Matikan verifikasi dua langkah? Masuk cukup dengan kata sandi lagi." data-confirm-ok="Matikan">{% csrf_token %}<input type="hidden" name="action" value="off">
       <h3>Matikan</h3>
@@ -64,9 +67,13 @@
 {% if can_require %}<section class="panel"><header class="panel-head"><div><h2>Wajibkan untuk tim {{ merchant_store.name }}</h2>
   <p class="muted" style="margin:2px 0 0">Pemilik, admin, manajer dan keuangan harus memakai verifikasi dua langkah. Yang belum memasangnya diminta memasang saat masuk berikutnya. Kasir dan gudang tidak diwajibkan.</p></div>
   <span class="pill {% if merchant_store.require_two_factor %}pill-ok{% else %}pill-draft{% endif %}">{% if merchant_store.require_two_factor %}Wajib{% else %}Tidak wajib{% endif %}</span></header>
-  <div class="sec-pad"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="require"><input type="hidden" name="on" value="{% if merchant_store.require_two_factor %}0{% else %}1{% endif %}">
+  <div class="sec-pad">{% with on=team.0 off=team.1 %}<p style="margin:0 0 12px">Sudah aktif: <b>{{ on|length }}</b> orang{% if on %} ({{ on|join:", " }}){% endif %}. Belum: <b>{{ off|length }}</b>{% if off %} ({{ off|slice:":12"|join:", " }}{% if off|length > 12 %}, …{% endif %}){% endif %}.</p>{% endwith %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="require"><input type="hidden" name="on" value="{% if merchant_store.require_two_factor %}0{% else %}1{% endif %}">
     <button class="btn">{% if merchant_store.require_two_factor %}Jadikan tidak wajib{% else %}Wajibkan verifikasi dua langkah{% endif %}</button></form></div>
 </section>{% endif %}
+
+<section class="panel"><header class="panel-head"><div><h2>Perangkat lain</h2><p class="muted" style="margin:2px 0 0">Keluarkan akun ini dari semua komputer dan ponsel lain, termasuk layar kasir yang memakai akun ini. Perangkat ini tetap masuk.</p></div>
+  <form method="post" data-confirm="Keluarkan akun ini dari semua perangkat lain? Mereka harus masuk lagi." data-confirm-ok="Keluarkan">{% csrf_token %}<input type="hidden" name="action" value="others"><button class="btn">Keluarkan perangkat lain</button></form></header></section>
 
 <section class="panel"><header class="panel-head"><div><h2>Riwayat masuk</h2><p class="muted" style="margin:2px 0 0">25 terakhir. Ada yang tidak Anda kenal? Ganti kata sandi dan aktifkan verifikasi dua langkah.</p></div></header>
 {% if events %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Kejadian</th><th>Alamat IP</th><th>Situs</th><th>Perangkat</th></tr></thead><tbody>
@@ -76,7 +83,7 @@
 <style>
 .sec-pad{padding:14px 22px 20px}
 .sec-setup{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:start}
-.sec-qr svg{display:block;width:230px;height:230px;border:1px solid var(--ds-line,#d6e6f0);border-radius:10px;background:#fff}
+.sec-qr svg{display:block;max-width:100%;height:auto;border:1px solid var(--ds-line,#d6e6f0);border-radius:10px;background:#fff}
 .sec-or{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 0}
 .sec-steps{list-style:decimal;margin:0 0 14px;padding-left:18px;display:grid;gap:8px}
 .sec-key{font-size:14px;letter-spacing:.04em;background:#eef2f5;padding:2px 6px;border-radius:6px;word-break:break-all}
