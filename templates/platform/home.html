@@ -6,6 +6,10 @@
 {% else %}<div class="pa-head"><div><h1>Ringkasan platform</h1><p>Semua perusahaan klien, paket dan uji coba dalam satu layar.</p></div>
   <div class="pa-head-actions"><a class="pa-btn" href="{% url 'platform-plans' %}">Paket &amp; harga</a></div></div>{% endif %}
 
+{% if mail.down %}<section class="pa-card" role="alert" style="margin-bottom:20px"><div class="pa-card-head"><div><h2>Email tidak terkirim sejak {{ mail.since|date:"d M Y H:i" }}</h2>
+  <p>Undangan staf, lupa kata sandi, kode masuk, invoice lewat email dan pemberitahuan perpanjangan tidak sampai.{% if mail.last_ok %} Terakhir berhasil {{ mail.last_ok|date:"d M Y H:i" }}.{% endif %}</p></div>
+  <a class="pa-btn" href="{% url 'platform-errors' %}#email">Lihat penyebab</a></div></section>
+{% endif %}
 <div class="pa-tiles">
   <a class="pa-tile accent" href="{% url 'platform-companies' %}"><span>Perusahaan</span><b>{{ d.total }}</b><small>{{ d.new_this_month }} baru bulan ini</small></a>
   <a class="pa-tile" href="{% url 'platform-companies' %}?status=paid"><span>Berlangganan</span><b>{{ d.counts.paid }}</b><small>periode berbayar berjalan</small></a>

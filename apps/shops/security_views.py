@@ -20,17 +20,24 @@ def _safe_next(request, fallback="/books/"):
 
 
 def verify(request):
-    """The second step: the code of the authenticator app, or a recovery code. Five wrong codes sign the person out."""
+    """The second step: the code of the authenticator app or from the email, or a recovery code. Five wrong codes sign
+    the person out."""
     from apps.pos.hosts import is_pos_host
 
     if not request.user.is_authenticated:
         return redirect("/login/")
     if not request.session.get("tf_pending"):
         return redirect(_safe_next(request))
-    error = ""
-    if request.method == "POST":
+    error, address = "", tf.email_for(request.user)
+    resend = request.POST.get("action") == "resend"
+    if address and (resend or request.method == "GET" and not tf.mail_waiting(request.session)):
+        try:
+            tf.send_code(request.user, request.session, address)
+        except tf.TwoFactorError as problem:
+            error = str(problem)
+    if request.method == "POST" and not resend:
         with transaction.atomic():
-            kind = tf.check(request.user, request.POST.get("code"))
+            kind = tf.check(request.user, request.POST.get("code"), session=request.session)
         if kind:
             request.session["tf_pending"] = False
             request.session["tf_tries"] = 0
@@ -46,17 +53,34 @@ def verify(request):
         if tries >= tf.MAX_TRIES:
             return sign_out(request, "/login/?keluar=1", clear_site_cookies=False)
         error = f"Kode salah. Sisa {tf.MAX_TRIES - tries} kali percobaan."
-    return render(request, "registration/two_factor.html", {"error": error, "next": _safe_next(request, ""),
+    return render(request, "registration/two_factor.html", {"error": error,
+        "email": tf.masked(address) if address else "", "sent": tf.mail_waiting(request.session), "next": _safe_next(request, ""),
         "logout_url": "/kasir/keluar/" if is_pos_host(request) else "/books/logout/"})
 
 
-def _confirm(request, secret):
+def _confirm(request, secret, *, by_email=False):
     """The first right code turns two-step on for this session's account. Returns the recovery codes, shown once."""
-    codes = tf.confirm(request.user, secret, request.POST.get("code"))
+    code = request.POST.get("code")
+    codes = tf.confirm_email(request.user, request.session, code) if by_email else tf.confirm(request.user, secret, code)
     request.session.pop("tf_new_secret", None)
     request.session["tf_setup"] = request.session["tf_remind"] = False
-    tf.record(request, request.user, SignInEvent.CODE)
+    tf.record(request, request.user, SignInEvent.EMAIL if by_email else SignInEvent.CODE)
     return codes
+
+
+def _new_mail(request):
+    """The address of an emailed code that is waiting to turn two-step on, or ""."""
+    return request.session["tf_mail"]["to"] if tf.mail_waiting(request.session) else ""
+
+
+def _send_first(request):
+    """Emails the code that turns email codes on, to the contact address of the account."""
+    if not request.user.email:
+        raise tf.TwoFactorError("Isi dulu email Anda di Profil saya.")
+    if tf.active_for(request.user):
+        raise tf.TwoFactorError("Verifikasi dua langkah sudah aktif.")
+    tf.send_code(request.user, request.session, request.user.email)
+    request.session.pop("tf_new_secret", None)
 
 
 @login_required(login_url="/login/")
@@ -70,15 +94,21 @@ def setup(request):
         request.session["tf_remind"] = False                    # turned on from another device
         return redirect("platform-home")
     secret, codes, error = request.session.get("tf_new_secret"), None, ""
-    if request.method == "POST" and secret:
+    action = request.POST.get("action")
+    if request.method == "POST" and (secret or action in ("mail", "mail_confirm")):
         try:
-            codes = _confirm(request, secret)
+            if action == "mail":
+                _send_first(request)
+                secret = None
+            else:
+                codes = _confirm(request, secret, by_email=action == "mail_confirm")
         except tf.TwoFactorError as problem:
             error = str(problem)
     if not secret:
         secret = request.session["tf_new_secret"] = tf.start(request.user)
     return render(request, "registration/two_factor_setup.html", {"codes": codes, "error": error,
-        "must": request.session.get("tf_setup"),
+        "must": request.session.get("tf_setup"), "mail": action in ("mail", "mail_confirm") and _new_mail(request),
+        "own_email": request.user.email,
         "qr": tf.qr_svg(tf.otpauth_uri(secret, request.user.email or request.user.username)),
         "key": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))})
 
@@ -97,13 +127,23 @@ def merchant_account_security(request):
     if action == "start":
         session["tf_new_secret"] = tf.start(user)
         return redirect("merchant-account-security")
-    if action == "confirm":
+    if action in ("mail", "mail_code"):
+        try:                                            # mail: to turn it on; mail_code: for the forms below
+            if action == "mail":
+                _send_first(request)
+            elif tf.email_for(user):
+                tf.send_code(user, session, tf.email_for(user))
+            messages.success(request, "Kode dikirim ke email Anda. Periksa juga folder spam.")
+        except tf.TwoFactorError as error:
+            messages.error(request, str(error))
+        return redirect("merchant-account-security")
+    if action in ("confirm", "mail_confirm"):
         secret = session.get("tf_new_secret")
-        if not secret:
+        if not secret and action == "confirm":
             messages.error(request, "Mulai lagi: tekan Aktifkan verifikasi dua langkah.")
             return redirect("merchant-account-security")
         try:
-            shown_codes = _confirm(request, secret)
+            shown_codes = _confirm(request, secret, by_email=action == "mail_confirm")
         except tf.TwoFactorError as error:
             messages.error(request, str(error))
             return redirect("merchant-account-security")
@@ -113,9 +153,9 @@ def merchant_account_security(request):
             messages.error(request, "Kata sandi salah.")
             return redirect("merchant-account-security")
         with transaction.atomic():
-            right = tf.check(user, request.POST.get("code"))
+            right = tf.check(user, request.POST.get("code"), session=session)
         if not right:
-            messages.error(request, "Kode dari aplikasi salah.")
+            messages.error(request, "Kode salah.")
             return redirect("merchant-account-security")
         if action == "off":
             if tf.required_for(user):
@@ -144,6 +184,7 @@ def merchant_account_security(request):
     return render(request, "merchant/account_security.html", _merchant_context(request, store,
         active=tf.active_for(user), secret=secret, qr=tf.qr_svg(tf.otpauth_uri(secret, account)) if secret else "",
         secret_spaced=" ".join(secret[i:i + 4] for i in range(0, len(secret), 4)) if secret else "",
-        shown_codes=shown_codes, codes_left=tf.codes_left(user), required=tf.required_for(user),
+        email_method=tf.masked(tf.email_for(user)) if tf.email_for(user) else "", new_mail="" if tf.active_for(user)
+            else _new_mail(request), shown_codes=shown_codes, codes_left=tf.codes_left(user), required=tf.required_for(user),
         must=request.GET.get("wajib") == "1" and session.get("tf_setup"), can_require=_can_manage(request, store),
         events=SignInEvent.objects.filter(user=user).order_by("-at")[:25]))

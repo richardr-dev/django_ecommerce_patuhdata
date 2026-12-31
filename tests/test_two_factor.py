@@ -5,11 +5,15 @@ the password alone opens nothing: every page leads to the code page until the ap
 once; a recovery code works once; five wrong codes sign the person out. The owner then requires it of the team:
 the admin Sari, at her next sign-in, can open only Keamanan akun until she sets it up. Sari loses her phone: the
 owner resets it from Staf & akses. Every sign-in and failed attempt shows in the history."""
+import json
 import re
+import time
 from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core import mail
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -269,3 +273,155 @@ class ContentPolicyTests(Base):
             if "storefront" not in path.parts:                       # the shop has the seller's own ad pixels
                 self.assertIsNone(outside.search(path.read_text()), f"{path.name}: keep a copy in static/vendor/")
         self.assertIn("Content-Security-Policy", self.client.get("/login/verifikasi/", follow=True))
+
+
+class QrTests(Base):
+    def test_the_code_scales_with_the_page_and_is_never_cut(self):
+        """2026-12-31: with a fixed size and no viewBox the page showed only a part, and no phone could read it."""
+        svg = tf.qr_svg(tf.otpauth_uri(tf.new_secret(), "seseorang.dengan.nama.panjang@perusahaan-contoh.test"))
+        head = svg[:svg.index(">")]
+        self.assertRegex(head, r'viewBox="0 0 (\d+) \1"')
+        self.assertNotIn("width=", head)
+
+
+class EmailCodeTests(Base):
+    """The second step by email (2026-12-31, user: "add the security for sending otp to the email")."""
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.owner.set_password("pemilik-rahasia-1")
+        self.owner.email = "pemilik@toko-contoh.id"
+        self.owner.save()
+        self.page = reverse("merchant-account-security")
+
+    def code(self):
+        return re.search(r"\b\d{6}\b", mail.outbox[-1].body).group()
+
+    def later(self, seconds):
+        return mock.patch("apps.shops.two_factor.time.time", return_value=time.time() + seconds)
+
+    def turn_on(self):
+        self.client.force_login(self.owner)
+        self.client.post(self.page, {"action": "mail"})
+        self.assertEqual(mail.outbox[-1].to, ["pemilik@toko-contoh.id"])
+        self.assertContains(self.client.get(self.page), "Kami mengirim 6 angka")
+        self.assertFalse(tf.active_for(self.owner))                              # not before the code is typed
+        done = self.client.post(self.page, {"action": "mail_confirm", "code": self.code()})
+        self.assertEqual(len(done.context["shown_codes"]), 10)
+        return done.context["shown_codes"]
+
+    def sign_in(self):
+        self.client.logout()
+        self.client.post("/login/", {"username": "sd-owner", "password": "pemilik-rahasia-1"})
+        return self.client.get("/login/verifikasi/?next=/books/customers/")
+
+    def test_a_sign_in_sends_a_code_that_works_once(self):
+        self.turn_on()
+        page = self.sign_in()
+        self.assertContains(page, "pe••••@toko-contoh.id")
+        self.assertNotContains(page, "pemilik@toko-contoh.id")
+        self.assertEqual(len(mail.outbox), 2)
+        code = self.code()
+        self.assertNotIn(code, json.dumps(dict(self.client.session)))            # only its hash is kept
+        self.assertNotIn(code, mail.outbox[-1].subject)
+        self.assertEqual(self.client.get("/books/customers/").status_code, 302)
+        self.client.get("/login/verifikasi/")                                    # opened again: no second email
+        self.assertEqual(len(mail.outbox), 2)
+        done = self.client.post("/login/verifikasi/", {"code": code, "next": "/books/customers/"})
+        self.assertRedirects(done, "/books/customers/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/books/customers/").status_code, 200)
+        self.assertTrue(SignInEvent.objects.filter(user=self.owner, kind=SignInEvent.EMAIL).exists())
+        self.sign_in()
+        self.assertContains(self.client.post("/login/verifikasi/", {"code": code}), "Kode salah")
+
+    def test_a_code_expires_and_a_newer_one_replaces_it(self):
+        self.turn_on()
+        self.sign_in()
+        old = self.code()
+        self.assertContains(self.client.post("/login/verifikasi/", {"action": "resend"}), "Tunggu satu menit")
+        self.assertEqual(len(mail.outbox), 2)
+        with self.later(61):
+            self.client.post("/login/verifikasi/", {"action": "resend"})
+            self.assertEqual(len(mail.outbox), 3)
+            if old != self.code():
+                self.assertContains(self.client.post("/login/verifikasi/", {"code": old}), "Kode salah")
+        with self.later(61 + tf.MAIL_LIFE + 1):
+            self.assertContains(self.client.post("/login/verifikasi/", {"code": self.code()}), "Kode salah")
+
+    def test_a_code_of_another_sign_in_opens_nothing_and_five_wrong_ones_sign_out(self):
+        self.turn_on()
+        self.sign_in()
+        first = self.code()
+        other = Client()
+        other.post("/login/", {"username": "sd-owner", "password": "pemilik-rahasia-1"})
+        other.get("/login/verifikasi/")
+        if first != self.code():
+            self.assertContains(other.post("/login/verifikasi/", {"code": first}), "Kode salah")
+        wrong = "000000" if first != "000000" else "111111"
+        for _ in range(5):
+            out = self.client.post("/login/verifikasi/", {"code": wrong})
+        self.assertEqual(out.status_code, 302)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_without_email_nobody_turns_it_on_and_a_recovery_code_still_opens(self):
+        codes = self.turn_on()
+        with mock.patch("apps.shops.two_factor.send_mail", side_effect=RuntimeError("allowance is exhausted")):
+            page = self.sign_in()
+            self.assertContains(page, "Email tidak bisa dikirim sekarang")
+            self.assertContains(page, "kode pemulihan")
+            self.assertRedirects(self.client.post("/login/verifikasi/", {"code": codes[0]}), "/books/",
+                fetch_redirect_response=False)
+        tf.turn_off(self.owner)
+        cache.clear()
+        with mock.patch("apps.shops.two_factor.send_mail", return_value=0):
+            refused = self.client.post(self.page, {"action": "mail"}, follow=True)
+        self.assertContains(refused, "Email tidak bisa dikirim sekarang")
+        self.client.post(self.page, {"action": "mail_confirm", "code": "123456"})
+        self.assertFalse(tf.active_for(self.owner))
+
+    def test_the_address_stays_when_the_contact_email_changes(self):
+        self.turn_on()
+        self.owner.email = "baru@toko-contoh.id"
+        self.owner.save()
+        self.sign_in()
+        self.assertEqual(mail.outbox[-1].to, ["pemilik@toko-contoh.id"])
+
+    def test_an_app_is_never_replaced_by_email_and_email_moves_to_an_app(self):
+        self.turn_on()
+        self.client.post(self.page, {"action": "start"})
+        secret = self.client.session["tf_new_secret"]
+        with at(0):
+            self.client.post(self.page, {"action": "confirm", "code": tf.code_at(secret, int(NOW // 30))})
+        self.assertEqual(tf.email_for(self.owner), "")
+        sent = len(mail.outbox)
+        refused = self.client.post(self.page, {"action": "mail"}, follow=True)
+        self.assertContains(refused, "sudah aktif")
+        self.assertEqual(len(mail.outbox), sent)
+        with self.assertRaises(tf.TwoFactorError):
+            tf.confirm_email(self.owner, {}, "123456")
+
+    def test_turning_it_off_needs_the_password_and_a_code(self):
+        self.turn_on()
+        self.client.post(self.page, {"action": "off", "password": "pemilik-rahasia-1", "code": "000000"})
+        self.assertTrue(tf.active_for(self.owner))
+        self.client.post(self.page, {"action": "mail_code"})
+        self.client.post(self.page, {"action": "off", "password": "pemilik-rahasia-1", "code": self.code()})
+        self.assertFalse(tf.active_for(self.owner))
+
+    def test_at_most_eight_emails_an_hour(self):
+        self.client.force_login(self.owner)
+        with at(0):                                                               # eight sign-ins, one more
+            for _ in range(tf.MAIL_HOUR):
+                tf.send_code(self.owner, {}, self.owner.email)
+            with self.assertRaisesMessage(tf.TwoFactorError, "Terlalu banyak"):
+                tf.send_code(self.owner, {}, self.owner.email)
+
+    def test_a_platform_admin_sets_it_up_by_email(self):
+        User.objects.create_superuser("platform-admin", "admin@toko-contoh.id", "platform-rahasia-1")
+        self.client.post("/login/", {"username": "platform-admin", "password": "platform-rahasia-1"})
+        setup = "/login/pasang-verifikasi/"
+        self.assertContains(self.client.get(setup), "Kirim kode lewat email")
+        self.assertContains(self.client.post(setup, {"action": "mail"}), "Ketik kode dari email")
+        self.assertContains(self.client.post(setup, {"action": "mail_confirm", "code": "x"}), "Kode salah")
+        done = self.client.post(setup, {"action": "mail_confirm", "code": self.code()})
+        self.assertEqual(len(done.context["codes"]), 10)

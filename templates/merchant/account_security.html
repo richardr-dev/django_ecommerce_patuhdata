@@ -2,7 +2,7 @@
 {% block title %}Keamanan akun{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Akun Anda</span><h1>Keamanan akun</h1>
-  <p>Setelah kata sandi, masuk juga butuh kode 6 angka dari aplikasi di ponsel Anda.</p></div></div>
+  <p>Setelah kata sandi, masuk juga butuh kode 6 angka dari aplikasi di ponsel atau dari email Anda.</p></div></div>
 
 {% if must %}<div class="notice warn"><span><b>Perusahaan Anda mewajibkan verifikasi dua langkah.</b> Aktifkan sekarang untuk melanjutkan ke pembukuan.</span></div>{% endif %}
 
@@ -26,27 +26,38 @@
       <form method="post" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="confirm">
         <label class="field"><span>Kode 6 angka</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus placeholder="123456"></label>
         <button class="btn-primary">Aktifkan</button></form>
+      {% if user.email and not active %}<form method="post" class="sec-or">{% csrf_token %}<input type="hidden" name="action" value="mail"><span class="muted">Tidak memakai aplikasi?</span> <button class="btn">Pakai kode lewat email</button></form>{% endif %}
     </div>
   </div>
+{% elif new_mail %}
+  <p style="margin:0 0 12px">Kami mengirim 6 angka ke <b>{{ new_mail }}</b>. Berlaku 10 menit; periksa juga folder spam.</p>
+  <form method="post" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="mail_confirm">
+    <label class="field"><span>Kode 6 angka</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus placeholder="123456"></label>
+    <button class="btn-primary">Aktifkan</button></form>
+  <div class="sec-actions" style="margin-top:12px"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="mail"><button class="btn">Kirim ulang</button></form><form method="post">{% csrf_token %}<input type="hidden" name="action" value="start"><button class="btn">Pakai aplikasi saja</button></form></div>
 {% elif active %}
-  <p style="margin:0 0 12px">Setiap kali masuk Anda diminta kode dari aplikasi. Sisa kode pemulihan: <b>{{ codes_left }}</b>{% if codes_left < 3 %} <span class="pill pill-overdue">buat yang baru</span>{% endif %}.</p>
+  <p style="margin:0 0 12px">Setiap kali masuk Anda diminta kode {% if email_method %}yang dikirim ke <b>{{ email_method }}</b>{% else %}dari aplikasi{% endif %}. Sisa kode pemulihan: <b>{{ codes_left }}</b>{% if codes_left < 3 %} <span class="pill pill-overdue">buat yang baru</span>{% endif %}.</p>
+  {% if email_method %}<form method="post" class="sec-or" style="margin:0 0 18px">{% csrf_token %}<input type="hidden" name="action" value="mail_code"><button class="btn">Kirim kode ke email</button> <span class="muted">Untuk mengisi formulir di bawah.</span></form>{% endif %}
   <div class="sec-grid">
     <form method="post" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="codes">
       <h3>Buat kode pemulihan baru</h3>
       <label class="field"><span>Kata sandi</span><input type="password" name="password" autocomplete="current-password" required></label>
-      <label class="field"><span>Kode dari aplikasi</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
+      <label class="field"><span>Kode dari {% if email_method %}email{% else %}aplikasi{% endif %}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
       <button class="btn">Buat kode baru</button></form>
     <form method="post" action="" class="sec-form">{% csrf_token %}<input type="hidden" name="action" value="start">
-      <h3>Pindah ke ponsel baru</h3><p class="muted" style="margin:0">Pindai kode QR baru dengan ponsel yang baru; kode lama berlaku sampai yang baru aktif.</p>
-      <button class="btn">Pasang di ponsel baru</button></form>
+      {% if email_method %}<h3>Pindah ke aplikasi</h3><p class="muted" style="margin:0">Lebih aman daripada email: kode tetap ada di ponsel Anda, juga saat email lambat atau dibobol.</p>
+      <button class="btn">Pakai aplikasi autentikator</button>{% else %}<h3>Pindah ke ponsel baru</h3><p class="muted" style="margin:0">Pindai kode QR baru dengan ponsel yang baru; kode lama berlaku sampai yang baru aktif.</p>
+      <button class="btn">Pasang di ponsel baru</button>{% endif %}</form>
     {% if not required %}<form method="post" class="sec-form" data-confirm="Matikan verifikasi dua langkah? Masuk cukup dengan kata sandi lagi." data-confirm-ok="Matikan">{% csrf_token %}<input type="hidden" name="action" value="off">
       <h3>Matikan</h3>
       <label class="field"><span>Kata sandi</span><input type="password" name="password" autocomplete="current-password" required></label>
-      <label class="field"><span>Kode dari aplikasi</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
+      <label class="field"><span>Kode dari {% if email_method %}email{% else %}aplikasi{% endif %}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
       <button class="btn btn-danger">Matikan</button></form>{% endif %}
   </div>
 {% else %}
-  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="start"><button class="btn-primary">{% icon "lock" %} Aktifkan verifikasi dua langkah</button></form>
+  <form method="post" class="sec-or" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="start"><button class="btn-primary">{% icon "lock" %} Aktifkan verifikasi dua langkah</button> <span class="muted">Dengan aplikasi di ponsel, paling aman.</span></form>
+  {% if user.email %}<form method="post" class="sec-or">{% csrf_token %}<input type="hidden" name="action" value="mail"><button class="btn">Pakai kode lewat email</button> <span class="muted">Dikirim ke {{ user.email }} setiap kali masuk.</span></form>
+  {% else %}<p class="muted" style="margin:12px 0 0">Ingin kode lewat email? Isi dulu email Anda di <a href="{% url 'merchant-profile' %}">Profil saya</a>.</p>{% endif %}
 {% endif %}
 </div></section>
 
@@ -65,8 +76,9 @@
 <style>
 .sec-pad{padding:14px 22px 20px}
 .sec-setup{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:start}
-.sec-qr svg{display:block;width:200px;height:200px;border:1px solid var(--ds-line,#d6e6f0);border-radius:10px;background:#fff}
-.sec-steps{margin:0 0 14px;padding-left:18px;display:grid;gap:8px}
+.sec-qr svg{display:block;width:230px;height:230px;border:1px solid var(--ds-line,#d6e6f0);border-radius:10px;background:#fff}
+.sec-or{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 0}
+.sec-steps{list-style:decimal;margin:0 0 14px;padding-left:18px;display:grid;gap:8px}
 .sec-key{font-size:14px;letter-spacing:.04em;background:#eef2f5;padding:2px 6px;border-radius:6px;word-break:break-all}
 .sec-form{display:grid;gap:10px;max-width:320px}.sec-form h3{margin:0;font-size:15px}
 .sec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}

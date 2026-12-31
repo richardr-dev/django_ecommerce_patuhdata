@@ -1,8 +1,9 @@
 """Two-step sign-in (2026-12-18, user: "continue these": security for an accounting system holding company money).
 
 A person may turn on a second step: after the password, the 6-digit code of an authenticator app (TOTP, RFC 6238:
-HMAC-SHA1, 30 seconds, one step of clock drift either way), or one of ten one-time recovery codes. A company may
-require it of its owner, admins, managers and finance staff (``Store.require_two_factor``).
+HMAC-SHA1, 30 seconds, one step of clock drift either way), or one of ten one-time recovery codes. Who does not want
+an app has the code sent by email instead (2026-12-31, ``TwoFactor.email``; one method at a time, because the weaker
+one decides how safe the account is). A company may require it of its owner, admins, managers and finance staff (``Store.require_two_factor``).
 
 How the second step is enforced, for every way of signing in (back office, kasir, partner admin, invite link,
 password reset): ``user_logged_in`` marks the session ``tf_pending`` when the account has two-step on, and
@@ -13,6 +14,7 @@ sign-in. Every sign-in and failed attempt is a ``SignInEvent``."""
 import base64
 import hashlib
 import hmac
+import logging
 import secrets
 import struct
 import time
@@ -20,9 +22,11 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.core.mail import send_mail
 from django.dispatch import receiver
 from django.shortcuts import redirect
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from apps.integrations.secrets import decrypt, encrypt
 
@@ -31,6 +35,9 @@ from .models import SignInEvent, Store, StoreStaff, TwoFactor
 STEP, DIGITS, DRIFT = 30, 6, 1
 RECOVERY_COUNT = 10
 MAX_TRIES = 5
+MAIL_LIFE = 10 * 60                                     # an emailed code: ten minutes, one use
+MAIL_WAIT, MAIL_HOUR = 60, 8                            # one a minute, eight an hour for one account
+logger = logging.getLogger(__name__)
 
 
 class TwoFactorError(ValueError):
@@ -73,8 +80,10 @@ def otpauth_uri(secret, account):
 
 
 def qr_svg(text):
+    """Without a fixed size: the viewBox lets the page scale it. With width and height only, the page cut off the
+    right and bottom edge and no phone could read it (found 2026-12-31). Four modules of white around it."""
     import segno
-    return segno.make(text, error="m").svg_inline(scale=5, border=2)
+    return segno.make(text, error="m").svg_inline(border=4, light="#fff", omitsize=True)
 
 
 def _hash(code):
@@ -103,7 +112,7 @@ def start(user):
     if record and record.active:
         return secret                                   # kept in the session until confirmed
     TwoFactor.objects.update_or_create(user=user, defaults={"secret": encrypt(secret), "confirmed_at": None,
-        "last_step": 0, "recovery_codes": []})
+        "last_step": 0, "recovery_codes": [], "email": ""})
     return secret
 
 
@@ -114,18 +123,95 @@ def confirm(user, secret, code):
         raise TwoFactorError("Kode salah. Ketik 6 angka yang tampil di aplikasi sekarang.")
     codes = new_recovery_codes()
     TwoFactor.objects.update_or_create(user=user, defaults={"secret": encrypt(secret), "confirmed_at": timezone.now(),
-        "last_step": step, "recovery_codes": [_hash(code) for code in codes]})
+        "last_step": step, "recovery_codes": [_hash(code) for code in codes], "email": ""})
     return codes
 
 
-def check(user, code, *, use=True):
-    """``"code"`` or ``"recovery"`` when ``code`` is right for ``user``, else None. A code is used once: the step,
-    or the recovery code, can never be used again."""
+# ---------------------------------------------------------------------------
+# The code by email
+# ---------------------------------------------------------------------------
+
+def email_for(user):
+    """The address the codes go to, or "" when the account uses an app or no second step."""
+    return TwoFactor.objects.filter(user=user, confirmed_at__isnull=False).values_list("email", flat=True).first() or ""
+
+
+def masked(address):
+    name, _, domain = address.partition("@")
+    return f"{name[:2]}{'•' * 4}@{domain}"
+
+
+def _mail_hash(user, address, code):
+    return salted_hmac("two-step-email", f"{user.pk}:{address}:{code}", algorithm="sha256").hexdigest()
+
+
+def mail_waiting(session):
+    """Whether this session has an emailed code that can still be typed."""
+    sent = session.get("tf_mail")
+    return bool(sent) and time.time() < sent["until"] and sent["tries"] < MAX_TRIES
+
+
+def send_code(user, session, address):
+    """Emails a new code to ``address``; an earlier one stops working. The session keeps only its keyed hash."""
+    from config.ratelimit import _hit
+    sent = session.get("tf_mail")
+    if sent and sent["to"] == address and time.time() < sent["at"] + MAIL_WAIT:
+        raise TwoFactorError("Kode baru saja dikirim. Tunggu satu menit sebelum meminta lagi.")
+    if _hit(f"tf-mail:{user.pk}", 3600)[0] > MAIL_HOUR:
+        raise TwoFactorError("Terlalu banyak kode diminta. Coba lagi satu jam lagi, atau pakai kode pemulihan.")
+    code = str(secrets.randbelow(10 ** DIGITS)).zfill(DIGITS)
+    name = settings.PLATFORM_NAME
+    try:
+        gone = send_mail(f"Kode masuk {name}", f"Kode verifikasi {name} Anda: {code}\n\n"
+            f"Berlaku {MAIL_LIFE // 60} menit dan hanya sekali pakai. Jangan berikan kode ini kepada siapa pun, juga "
+            f"kepada orang yang mengaku dari {name}.\n\nTidak sedang masuk? Seseorang mungkin tahu kata sandi Anda. "
+            "Segera ganti kata sandi.", settings.DEFAULT_FROM_EMAIL, [address])
+    except Exception:                                   # whatever the mail service says, the person needs a way on
+        logger.warning("Two-step code could not be emailed to account %s", user.pk, exc_info=True)
+        gone = 0
+    if not gone:
+        raise TwoFactorError("Email tidak bisa dikirim sekarang. Coba lagi nanti.")
+    now = time.time()
+    session["tf_mail"] = {"to": address, "hash": _mail_hash(user, address, code), "at": now, "until": now + MAIL_LIFE,
+        "tries": 0}
+
+
+def _mail_right(user, session, address, code):
+    """Uses the emailed code up when right; five wrong ones make it worthless."""
+    if not mail_waiting(session) or session["tf_mail"]["to"] != address:
+        return False
+    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    if hmac.compare_digest(_mail_hash(user, address, code), session["tf_mail"]["hash"]):
+        del session["tf_mail"]
+        return True
+    session["tf_mail"] = {**session["tf_mail"], "tries": session["tf_mail"]["tries"] + 1}
+    return False
+
+
+def confirm_email(user, session, code):
+    """The first right code turns email codes on. Never over an app that is already on: that would make the account
+    weaker without asking for the app's code."""
+    address = (session.get("tf_mail") or {}).get("to", "")
+    if TwoFactor.objects.filter(user=user, confirmed_at__isnull=False, email="").exists():
+        raise TwoFactorError("Matikan dulu verifikasi dengan aplikasi.")
+    if not address or not _mail_right(user, session, address, code):
+        raise TwoFactorError("Kode salah atau sudah lewat 10 menit. Ketik kode dari email terbaru, atau kirim ulang.")
+    codes = new_recovery_codes()
+    TwoFactor.objects.update_or_create(user=user, defaults={"secret": "", "email": address,
+        "confirmed_at": timezone.now(), "last_step": 0, "recovery_codes": [_hash(code) for code in codes]})
+    return codes
+
+
+def check(user, code, *, use=True, session=None):
+    """``"code"``, ``"email"`` or ``"recovery"`` when ``code`` is right for ``user``, else None. A code is used once:
+    the step, the emailed code or the recovery code can never be used again. An emailed code needs its ``session``."""
     record = TwoFactor.objects.select_for_update().filter(user=user, confirmed_at__isnull=False).first() \
         if use else TwoFactor.objects.filter(user=user, confirmed_at__isnull=False).first()
     if record is None:
         return None
-    step = matching_step(decrypt(record.secret), code, after=record.last_step)
+    if record.email and session is not None and _mail_right(user, session, record.email, code):
+        return SignInEvent.EMAIL
+    step = None if record.email else matching_step(decrypt(record.secret), code, after=record.last_step)
     if step is not None:
         if use:
             record.last_step = step

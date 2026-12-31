@@ -3,13 +3,23 @@
     EMAIL_BACKEND=apps.integrations.email.Smtp2goBackend
     SMTP2GO_API_KEY=api-...
 
-The sender address must be a verified sender (or on a verified domain) in SMTP2GO."""
+The sender address must be a verified sender (or on a verified domain) in SMTP2GO.
+
+Any other service (Amazon SES, Resend…) goes over SMTP with the EMAIL_HOST… settings:
+
+    EMAIL_BACKEND=apps.integrations.email.SmtpBackend
+
+Both report to ``mail_health``, so the partner console shows when email stops going out."""
 import base64
 import logging
+from smtplib import SMTPRecipientsRefused
 
 import requests
 from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
+from django.core.mail.backends.smtp import EmailBackend as DjangoSmtp
+
+from . import mail_health
 
 logger = logging.getLogger(__name__)
 # Reserved names that never receive mail (RFC 2606): demo and test accounts. Sending there only costs quota.
@@ -40,7 +50,9 @@ class Smtp2goBackend(BaseEmailBackend):
             try:
                 if self._send(message):
                     sent += 1
-            except Exception:
+                    mail_health.sent()
+            except Exception as error:
+                mail_health.failed(error)
                 logger.exception("SMTP2GO could not send %r", message.subject)
                 if not self.fail_silently:
                     raise
@@ -94,3 +106,21 @@ class Smtp2goBackend(BaseEmailBackend):
             raise RuntimeError(f"SMTP2GO rejected the email (HTTP {response.status_code}): "
                 f"{result.get('error') or result.get('failures') or response.text[:300]}")
         return True
+
+
+class SmtpBackend(DjangoSmtp):
+    """Django's own SMTP sending, without the addresses that never receive mail, and with its result kept."""
+    def send_messages(self, email_messages):
+        messages = [m for m in email_messages or [] if reachable(m.to) or reachable(m.cc) or reachable(m.bcc)]
+        if not messages:
+            return 0
+        try:
+            count = super().send_messages(messages) or 0
+        except SMTPRecipientsRefused:               # this address, not the service
+            raise
+        except Exception as error:
+            mail_health.failed(error)
+            raise
+        if count:
+            mail_health.sent()
+        return count

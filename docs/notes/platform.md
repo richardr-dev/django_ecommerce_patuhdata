@@ -390,6 +390,12 @@ setup (`catalog.edit`). A setup list shows Tambah / Ubah only to people its form
 
 ## Security review (2026-12-31)
 
+- **Two-step by email** (2026-12-31, user: "add the security for sending otp to the email"; `TwoFactor.email`, migration `shops/0059`):
+  a person picks the app or email, one method at a time. The code goes to the address confirmed at setup, not to `User.email`, so a changed
+  contact address never moves it. Six digits, 10 minutes, one use, five tries, tied to that sign-in; the session holds only a keyed hash.
+  One email a minute, eight an hour per account. It cannot be turned on unless the email really arrives (its code must be typed), and an
+  app is never replaced by email while it is on. When the mail service refuses, the code page says so and a recovery code opens the account.
+  The QR (`two_factor.qr_svg`) must keep its viewBox: with a fixed size the page cut it off and no phone could read it.
 - **Two-step sign-in is a reminder, not a gate** (user: "just notify the user to setup the 2FA"): a bell at the top right of the back office
   and the partner console (`registration/_two_step_bell.html`, `two_factor.remind`, `session["tf_remind"]`) while it is off; it opens
   by itself once a day per browser, never in a demo company. A company can still require it. `PLATFORM_TWO_FACTOR=1` makes it compulsory
@@ -415,3 +421,9 @@ setup (`catalog.edit`). A setup list shows Tambah / Ubah only to people its form
   otherwise they could invite an unlimited admin. A role change drops chosen pages the new role lacks (`keep_within_role`).
 - `staff_menus.FOLLOWS`: pages whose address no sidebar link claims (orders.csv, the NPWP invoice page, subscribers, open/close shop).
 - Not built: "only view" per page. Whether a person may change things is the role's (`permissions.MATRIX`).
+- **Email health** (2026-12-31; `apps/integrations/mail_health.py`, `tests/test_mail_health.py`): the mail service refused everything for ten
+  days unseen, because the alert is itself an email. Both backends in `apps/integrations/email.py` report success and refusal
+  (`WorkerHeartbeat` rows `email_ok` / `email_failed`). The console shows a card on Ringkasan and the reason plus "Kirim email uji ke saya"
+  on Galat sistem; "Lupa kata sandi" says so instead of promising an email (same words for unknown addresses). Another provider
+  (Amazon SES, Resend) needs only settings: `EMAIL_BACKEND=apps.integrations.email.SmtpBackend` with `EMAIL_HOST`, `EMAIL_PORT`,
+  `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`. Never use Django's own SMTP backend: it does not report.

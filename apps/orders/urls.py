@@ -8,7 +8,7 @@ from apps.catalog import (
     unit_views,
     variant_merge_views,
 )
-from apps.integrations import whatsapp_views
+from apps.integrations import mail_health, whatsapp_views
 from apps.shops import print_views, segment_views
 from apps.shops.auth import CustomerLoginView, MerchantLoginView, customer_logout, merchant_logout
 from config.ratelimit import rate_limit
@@ -62,7 +62,7 @@ urlpatterns = [
         extra_email_context={"platform_name": settings.PLATFORM_NAME},
         success_url=reverse_lazy("password-reset-done"))), name="password-reset"),
     path("account/password-reset/done/", auth_views.PasswordResetDoneView.as_view(
-        template_name="registration/password_reset_done.html"), name="password-reset-done"),
+        template_name="registration/password_reset_done.html", extra_context={"mail_down": mail_health.is_down}), name="password-reset-done"),
     path("account/reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(
         template_name="registration/password_reset_confirm.html",
         success_url=reverse_lazy("password-reset-complete")), name="password-reset-confirm"),

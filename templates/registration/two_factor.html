@@ -9,14 +9,16 @@
   <div class="ln-card">
     <div class="ln-brand"><img class="ln-logo" src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }} Accounting" width="180" height="44"></div>
     <h1>Verifikasi dua langkah</h1>
-    <p class="ln-sub">Buka aplikasi autentikator di ponsel Anda (Google Authenticator, Microsoft Authenticator, Authy) dan ketik 6 angka untuk {{ platform_name }}.</p>
+    {% if email %}<p class="ln-sub">{% if sent %}Kami mengirim 6 angka ke {{ email }}. Berlaku 10 menit; periksa juga folder spam.{% else %}Kode belum terkirim ke {{ email }}. Kirim ulang, atau pakai kode pemulihan.{% endif %}</p>
+    {% else %}<p class="ln-sub">Buka aplikasi autentikator di ponsel Anda (Google Authenticator, Microsoft Authenticator, Authy) dan ketik 6 angka untuk {{ platform_name }}.</p>{% endif %}
     {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
     <form method="post" novalidate>{% csrf_token %}
       <label class="ln-field"><span>Kode 6 angka</span><span class="ln-input"><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autofocus required maxlength="12" placeholder="123456"></span></label>
-      <div class="ln-row"><span>Ponsel hilang? Ketik salah satu kode pemulihan (mis. 7KQ2-M9XD).</span></div>
+      <div class="ln-row"><span>{% if email %}Email tidak masuk?{% else %}Ponsel hilang?{% endif %} Ketik salah satu kode pemulihan (mis. 7KQ2-M9XD).</span></div>
       <input type="hidden" name="next" value="{{ next }}">
       <button class="ln-btn">Lanjutkan</button>
     </form>
+    {% if email %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="resend"><input type="hidden" name="next" value="{{ next }}"><p class="ln-alt"><button type="submit" class="ln-link">Kirim ulang kode</button></p></form>{% endif %}
     <form method="post" action="{{ logout_url }}">{% csrf_token %}<p class="ln-alt">Bukan Anda? <button type="submit" style="background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0">Keluar</button></p></form>
   </div>
   {% include "registration/_legal_foot.html" %}

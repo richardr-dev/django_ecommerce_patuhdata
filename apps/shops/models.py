@@ -612,6 +612,9 @@ class TwoFactor(models.Model):
     confirmed_at = models.DateTimeField(null=True, blank=True)
     last_step = models.BigIntegerField(default=0)                # the newest 30-second step used: never twice
     recovery_codes = models.JSONField(default=list)              # sha256 hex of each unused code
+    # Filled: the code goes to this confirmed address instead of an app. Kept apart from User.email, so changing the
+    # contact address never moves the second step.
+    email = models.EmailField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     @property
@@ -621,9 +624,10 @@ class TwoFactor(models.Model):
 
 class SignInEvent(models.Model):
     """Every sign-in and failed attempt, for the person's own Keamanan akun page."""
-    PASSWORD, CODE, RECOVERY, FAILED, CODE_FAILED = "password", "code", "recovery", "failed", "code_failed"
+    PASSWORD, CODE, RECOVERY, FAILED, CODE_FAILED, EMAIL = ("password", "code", "recovery", "failed", "code_failed",
+        "email")
     KINDS = [(PASSWORD, "Masuk"), (CODE, "Masuk dengan kode"), (RECOVERY, "Masuk dengan kode pemulihan"),
-        (FAILED, "Kata sandi salah"), (CODE_FAILED, "Kode salah")]
+        (FAILED, "Kata sandi salah"), (CODE_FAILED, "Kode salah"), (EMAIL, "Masuk dengan kode email")]
     user = models.ForeignKey(User, null=True, blank=True, on_delete=models.CASCADE, related_name="sign_ins")
     username = models.CharField(max_length=150, blank=True)
     kind = models.CharField(max_length=12, choices=KINDS)

@@ -13,6 +13,15 @@
     <p class="ln-sub">Verifikasi dua langkah aktif. Bila ponsel hilang, setiap kode ini bisa dipakai satu kali untuk masuk. Kode hanya tampil sekarang.</p>
     <ul class="ln-codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
     <a class="ln-btn" href="{% url 'platform-home' %}">Sudah saya simpan</a>
+    {% elif mail %}
+    <h1>Ketik kode dari email</h1>
+    <p class="ln-sub">Kami mengirim 6 angka ke {{ mail }}. Berlaku 10 menit; periksa juga folder spam.</p>
+    {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="mail_confirm">
+      <label class="ln-field"><span>Kode 6 angka</span><span class="ln-input"><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required maxlength="8" placeholder="123456"></span></label>
+      <button class="ln-btn">Aktifkan</button>
+    </form>
+    <p class="ln-alt"><a href="{% url 'two-factor-setup' %}">Pakai aplikasi saja</a></p>
     {% else %}
     <h1>Pasang verifikasi dua langkah</h1>
     <p class="ln-sub">{% if must %}Akun ini wajib memakai kode dari ponsel.{% else %}Orang yang tahu kata sandi Anda tetap tidak bisa masuk tanpa kode dari ponsel Anda.{% endif %} Pindai dengan Google Authenticator, Microsoft Authenticator atau Authy, lalu ketik 6 angka yang tampil.</p>
@@ -23,6 +32,7 @@
       <label class="ln-field"><span>Kode 6 angka</span><span class="ln-input"><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required maxlength="8" placeholder="123456"></span></label>
       <button class="ln-btn">Aktifkan</button>
     </form>
+    {% if own_email %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="mail"><p class="ln-alt">Tidak memakai aplikasi? <button type="submit" class="ln-link">Kirim kode lewat email</button></p></form>{% endif %}
     {% if not must %}<p class="ln-alt"><a href="{% url 'platform-home' %}">Nanti saja</a></p>
     {% else %}<form method="post" action="/books/logout/">{% csrf_token %}<p class="ln-alt">Nanti saja? <button type="submit" style="background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0">Keluar</button></p></form>{% endif %}
     {% endif %}

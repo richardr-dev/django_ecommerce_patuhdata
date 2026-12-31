@@ -7,6 +7,14 @@
 </div>
 {% if not recipients %}<section class="pa-card"><p><span class="pa-pill bad">Tidak terkirim</span> Belum ada akun partner dengan alamat email, jadi galat tidak dikirim ke mana pun. Isi email akun Anda di <a href="{% url 'platform-users' %}">Pengguna</a>.</p></section>{% endif %}
 
+<section class="pa-card" id="email">
+  <div class="pa-card-head"><div><h2>Email {% if mail.down %}<span class="pa-pill bad">Tidak terkirim</span>{% elif mail.last_ok %}<span class="pa-pill ok">Berjalan</span>{% else %}<span class="pa-pill off">Belum ada catatan</span>{% endif %}</h2>
+    <p>Lewat {{ mail.service }}, dari {{ mail.sender }}.{% if mail.last_ok %} Terakhir berhasil {{ mail.last_ok|date:"d M Y H:i" }}.{% endif %}</p></div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test_email"><button class="pa-btn" type="submit">Kirim email uji ke saya</button></form></div>
+  {% if mail.down %}<p>Ditolak sejak <b>{{ mail.since|date:"d M Y H:i" }}</b>. Galat sistem juga tidak sampai ke email Anda selama ini. Jawaban layanan email:</p>
+  <p><code style="overflow-wrap:anywhere">{{ mail.reason }}</code></p>{% endif %}
+</section>
+
 <section class="pa-card">
   <div class="pa-card-head"><div><h2>Pekerja latar</h2><p>Impor besar, posting jurnal, email, dan pembukuan harian berjalan di sini. Bila berhenti, pekerjaan itu menunggu.</p></div></div>
   <div class="pa-table-wrap"><table class="pa-table"><thead><tr><th>Pekerja</th><th>Terakhir jalan</th><th>Status</th><th>Catatan terakhir</th></tr></thead><tbody>

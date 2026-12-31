@@ -573,9 +573,12 @@ def platform_home(request):
     if partner is not None:
         return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user, reseller=partner),
             "active": "home", "reseller": partner, "commission": resellers.summary(partner), "demos": demos})
+    from apps.integrations import mail_health
+
     from . import error_watch
     return render(request, "platform/home.html", {"d": platform_dashboard.build(request.user), "active": "home",
-        "errors_open": error_watch.open_count(), "loops_stopped": len(error_watch.stopped_loops()), "demos": demos})
+        "errors_open": error_watch.open_count(), "loops_stopped": len(error_watch.stopped_loops()), "demos": demos,
+        "mail": mail_health.state()})
 
 
 @login_required(login_url="/login/")
