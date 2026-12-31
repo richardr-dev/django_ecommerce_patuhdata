@@ -2,10 +2,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
+from apps.accounting.ledger import LedgerError
 from apps.catalog.models import Bundle, Product, ProductVariant
 from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.permissions import roles
 
+from . import late_stock
 from .mapping import MappingError, map_sku, resolve_unmapped, save_bundle
 from .models import ChannelSku, SalesChannel, UnmappedSku
 
@@ -24,6 +26,38 @@ def _item(store, sku):
     return Product.objects.filter(store=store, sku=sku).first(), None
 
 
+def _queue(store):
+    """The unknown SKUs, each with the catalog SKU it most likely means (never a temporary product's own)."""
+    from apps.tax.invoice_batch import catalog_codes, suggest_sku
+    queue = list(UnmappedSku.objects.filter(store=store, resolved=False).select_related("channel", "placeholder"))
+    if queue:
+        temporary = {row.placeholder.sku.lower() for row in queue if row.placeholder_id}
+        shown = {sku.lower(): sku for sku, _label in catalog_codes(store) if sku.lower() not in temporary}
+        for row in queue:
+            row.suggested = shown.get(suggest_sku(row.sku, list(shown)), "") if row.sku else ""
+    return queue
+
+
+def _late_stock(request, store, action):
+    """Kurangi stok / Tandai beres for the ticked orders, each on its own, so one refusal does not stop the rest."""
+    picked = list(late_stock.waiting(store).filter(pk__in=[pk for pk in request.POST.getlist("order") if pk.isdigit()]))
+    if not picked:
+        messages.error(request, "Pilih pesanannya dulu.")
+        return
+    done, refused = 0, []
+    for channel_order in reversed(picked):      # oldest sale first
+        try:
+            (late_stock.take if action == "take_stock" else late_stock.dismiss)(channel_order, actor=request.user)
+            done += 1
+        except (late_stock.LateStockError, LedgerError) as error:
+            refused.append(f"{channel_order.external_order_id}: {error}")
+    if done:
+        messages.success(request, f"Stok dan HPP {done} pesanan dicatat." if action == "take_stock"
+            else f"{done} pesanan ditandai beres. Stok dan HPP tidak diubah.")
+    if refused:
+        messages.error(request, " ".join(refused[:5]) + (f" Dan {len(refused) - 5} pesanan lain." if len(refused) > 5 else ""))
+
+
 @login_required(login_url="/login/")
 def merchant_sku_map(request):
     """Pemetaan SKU marketplace ke katalog, dan antrean SKU yang belum dikenali."""
@@ -32,7 +66,9 @@ def merchant_sku_map(request):
     if request.method == "POST":
         action = request.POST.get("action")
         try:
-            if action == "delete":
+            if action in ("take_stock", "dismiss_stock"):
+                _late_stock(request, store, action)
+            elif action == "delete":
                 get_object_or_404(ChannelSku, pk=request.POST.get("id") or 0,
                     channel__store=store).delete()
                 messages.success(request, "Pemetaan dihapus.")
@@ -50,7 +86,8 @@ def merchant_sku_map(request):
                     _, moved = resolve_unmapped(queued, product=None if bundle else product,
                         variant=variant, bundle=bundle)
                     messages.success(request, f"SKU {queued.sku} dipetakan ke {target}"
-                        + (f"; {moved} baris pesanan dipindahkan." if moved else "."))
+                        + (f"; {moved} baris pesanan dipindahkan. Stok dan HPP-nya belum dihitung: "
+                            "kurangi di daftar Stok belum dikurangi." if moved else "."))
                 else:
                     channel = get_object_or_404(SalesChannel, pk=request.POST.get("channel") or 0,
                         store=store)
@@ -64,7 +101,8 @@ def merchant_sku_map(request):
             messages.error(request, f"Gagal: {error}")
         return redirect("merchant-sku-map")
     return render(request, "merchant/sku_map.html", _merchant_context(request, store,
-        queue=UnmappedSku.objects.filter(store=store, resolved=False).select_related("channel"),
+        late=late_stock.rows(store), late_count=late_stock.waiting(store).count(),
+        queue=_queue(store),
         mappings=ChannelSku.objects.filter(channel__store=store).select_related(
             "channel", "product", "variant", "bundle"),
         channels=SalesChannel.objects.filter(store=store, is_active=True)))

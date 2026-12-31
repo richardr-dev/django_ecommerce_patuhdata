@@ -226,10 +226,20 @@ class ImportWizardPageTests(ChannelTestCase):
 
     def test_the_first_step_offers_one_card_for_tokopedia_and_tiktok_shop(self):
         page = self.client.get("/books/marketplace/import/")
-        self.assertContains(page, "Tokopedia / TikTok Shop")
+        self.assertContains(page, "TikTok Shop dan Tokopedia")
         self.assertContains(page, "?platform=tokopedia")
         self.assertNotContains(page, "?platform=tiktok_shop")
         self.assertContains(page, "Pesanan selesai menjadi penjualan")
+
+    def test_marketplaces_not_ready_yet_are_shown_but_cannot_be_opened(self):
+        for url in ("/books/marketplace/import/", "/books/marketplace/bulan/"):
+            page = self.client.get(url)
+            self.assertContains(page, "Segera hadir", count=2)
+            for name in ("Lazada", "Blibli"):
+                self.assertContains(page, f"<b>{name}</b>")
+            self.assertNotContains(page, "?platform=lazada")
+            for logo in ("shopee-full.png", "tiktok-shop.png"):
+                self.assertContains(page, logo)
 
     def test_an_old_tiktok_link_opens_the_merged_step(self):
         page = self.client.get("/books/marketplace/import/?platform=tiktok_shop")

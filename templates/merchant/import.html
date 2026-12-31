@@ -1,4 +1,4 @@
-{% extends "merchant/base.html" %}{% load marketplace_tabs icons %}
+{% extends "merchant/base.html" %}{% load marketplace_tabs icons static %}
 {% block title %}Impor pesanan{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Impor pesanan</h1>
@@ -8,21 +8,15 @@
 {% marketplace_tabs "file" %}
 {% if not selected %}
 {# ── Langkah 1: pilih marketplace. Seluruh kartu bisa diklik. ── #}
-<div class="pick-grid">
-  {% for code, p in import_platforms.items %}
-  <a class="pick-card" href="?platform={{ code }}" aria-label="Impor pesanan dari {{ p.label }}">
-    <span class="pick-mark" aria-hidden="true">{{ p.mark }}</span>
-    <span class="pick-text"><strong>{{ p.label }}</strong><small>{{ p.tagline }} · {{ p.badge }}</small></span>
-    <span class="pick-go"><span>Pilih</span> {% icon "chevron" %}</span>
-  </a>
-  {% endfor %}
-</div>
+<section class="panel"><header><div><h2>Pilih marketplace</h2><p>Toko di mana pesanan ini terjual.</p></div></header>
+  <div class="dp-card-body">{% include "merchant/_marketplace_picker.html" with links=1 %}
+    <p class="mkt-hint">Pesanan dari channel lain? <a href="?platform=manual">Pakai template CSV</a></p></div></section>
 
 {% elif not summary %}
 {# ── Langkah 2: unggah file ── #}
 <div class="dp-grid">
   <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}
-    <header><div><h2><span class="pick-mark pick-mark-sm" aria-hidden="true">{{ selected.mark }}</span>File pesanan {{ selected.label }}</h2><p>Format {{ selected.accept }}, maksimal 10 MB per file. Boleh memilih beberapa file sekaligus (maks 20).</p></div></header>
+    <header><div><h2>{% if market.logo %}<img class="mkt-mark" src="{% static market.logo %}" alt="">{% endif %}File pesanan {{ selected.label }}</h2><p>Format {{ selected.accept }}, maksimal 10 MB per file. Boleh memilih beberapa file sekaligus (maks 20).</p></div></header>
     <div class="dp-card-body">
       <input type="hidden" name="platform" value="{{ platform }}">
       {% if form.file.errors %}<div class="notice">{% icon "alert" %}<span>{{ form.file.errors.0 }}</span></div>{% endif %}
@@ -129,8 +123,8 @@
   {% if summary.errors %}<div class="tile"><small>Gagal</small><strong style="color:var(--ds-bad)">{{ summary.errors|length }}</strong><span>lihat rincian di bawah</span></div>{% endif %}
 </div>
 
-{% if summary.new_products %}<div class="notice">{% icon "alert" %}<span><b>{{ summary.new_products }} pesanan selesai memakai produk yang belum ada di katalog</b> (biasanya karena kolom SKU di file kosong). Penjualannya tetap masuk dan produk sementara dibuat. Cocokkan ke produk yang benar di <a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>.</span></div>{% endif %}
-{% if summary.no_stock %}<div class="notice">{% icon "alert" %}<span><b>{{ summary.no_stock }} pesanan selesai dicatat tanpa memotong stok</b> karena stok produknya di sistem kurang. Penjualannya tetap masuk. Tambahkan stok atau terima barang di <a href="{% url 'merchant-entity-list' 'products' %}">katalog</a> agar stok sesuai.</span></div>{% endif %}
+{% if summary.new_products %}<div class="notice">{% icon "alert" %}<span><b>{{ summary.new_products }} pesanan selesai memakai produk yang belum ada di katalog</b> (biasanya karena kolom SKU di file kosong). Penjualannya tetap masuk dan produk sementara dibuat. Cocokkan ke produk yang benar di <a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>, lalu tekan Kurangi stok di halaman yang sama.</span></div>{% endif %}
+{% if summary.no_stock %}<div class="notice">{% icon "alert" %}<span><b>{{ summary.no_stock }} pesanan selesai dicatat tanpa memotong stok</b> karena stok produknya di sistem kurang. Penjualannya tetap masuk. Catat barang masuknya, lalu tekan Kurangi stok di <a href="{% url 'merchant-sku-map' %}#stok">Stok belum dikurangi</a>.</span></div>{% endif %}
 {% if summary.soft %}<div class="notice">{% icon "alert" %}<span>Mode historis: stok <b>tidak</b> dikurangi. Periksa produk di <a href="{% url 'merchant-entity-list' 'products' %}">katalog</a> dan cocokkan SKU-nya.</span></div>{% endif %}
 
 {% if summary.errors %}<section class="panel"><header><h2>Pesanan yang gagal</h2></header><div class="dp-card-body">

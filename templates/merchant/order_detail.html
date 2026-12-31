@@ -86,7 +86,7 @@
 
     {% if order.status_events.all %}
     <section class="dp-card"><header><h2>Riwayat status</h2></header>
-      <table class="tbl"><tbody>{% for event in order.status_events.all %}<tr><td style="white-space:nowrap">{{ event.created_at|date:"d M Y H:i" }}</td><td><span class="pill pill-{{ event.status }}">{{ event.get_status_display }}</span>{% if event.note %}<br><small class="muted">{{ event.note }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table>
+      <table class="tbl is-fit"><tbody>{% for event in order.status_events.all %}<tr><td style="white-space:nowrap">{{ event.created_at|date:"d M Y H:i" }}</td><td><span class="pill pill-{{ event.status }}">{{ event.get_status_display }}</span>{% if event.note %}<br><small class="muted">{{ event.note }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table>
     </section>
     {% endif %}
   </div>

@@ -14,7 +14,7 @@
 </div>
 
 <section class="panel"><header><h2>Daftar biaya</h2></header>
-  {% if expenses %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th>Nota</th><th></th></tr></thead><tbody>
+  {% if expenses %}<div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th class="num">Jumlah</th><th>Nota</th><th></th></tr></thead><tbody>
   {% for expense in expenses %}<tr>
     <td class="nowrap">{{ expense.date|date:"d M Y" }}</td><td><span class="pill pill-info">{{ expense.get_category_display }}</span></td>
     <td><b>{{ expense.description }}</b>{% if expense.vendor %}<small>{{ expense.vendor }}</small>{% endif %}</td>

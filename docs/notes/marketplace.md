@@ -106,6 +106,22 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   before the books start; after, no cost price → no stock, said in the plan). A row without SKU gets one, and its order
   code `[Tanpa SKU: …]` is saved as `SkuAlias`. `plan` writes nothing; `apply` is all or nothing. Not yet checked against
   a real downloaded product file.
+- **Marketplace picker** (2026-12-31; `import_hub.MARKETS`, `_marketplace_picker.html`): the one set of marketplace tiles, on Impor &
+  rekonsiliasi (a press shows where Seller Center keeps the files) and Impor pesanan (a press opens that import). Tokopedia is on
+  the TikTok Shop tile: one Seller Center, one file. Lazada and Blibli are `soon`: grey, not pressable. The Lazada order parser
+  stays and a Lazada file is still read, but it was never run on a real export. To open one, remove `soon` and add logo and steps.
+- **Impor dalam 4 langkah** (2026-12-31; `marketplace_month.html`, `import_hub.markets`): pilih, unduh, unggah, periksa. Each report shows
+  where Seller Center keeps it, whether it is in for the month, and a template (`?untuk=<market>` only names the file and the Contoh rows).
+  Our own templates `marketplace_income` and `marketplace_wallet` (`shops/import_templates.py`) go through the same upload box and the same
+  readers as the real files; the readers find columns by words in the titles, so a changed title must pass
+  `tests/test_marketplace_templates.py`. TikTok's balance history has no path: we have not seen where it is, so only the template is offered.
+  A balance row with an amount and an unreadable date is refused by row number (it used to be skipped).
+- **Semua toko** (2026-12-31; `marketplace_month.overview`, on Uang per toko when more than one shop is shown): one row per
+  shop and a total (terjual, biaya, PPh 22, dana dilepas, belum cair, ditarik ke bank) with what is still missing, each
+  linked to where it is fixed. It reads the figures of the shop cards (`recon.build`), never its own query. A shop switched
+  off that sold in the month stays in. `recon.unreleased` returns every waiting order (it stopped at 200, so a busy shop's
+  Belum cair was too low). The month page's income step looks at `unreported_*` (no report yet), not `awaiting_*` (owed at
+  month end, for Pajak marketplace): sales paid the next month are `later_*` and no longer keep the step open.
 - **Rekonsiliasi marketplace and Saldo penjual** (2026-12-04; `channels/recon.py`, `channels/wallet.py`,
   `channels/recon_views.py`, pages Marketplace › Rekonsiliasi marketplace `/books/marketplace/rekonsiliasi/` (`?toko=`,
   `?month=`) and `.../rekonsiliasi/<channel>/saldo/` (wallet history import; `.../saldo/buat/` makes the account);
@@ -165,6 +181,20 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   **Beranda** (`recon.todo_items`, added to "Perlu tindakan" for anyone with `channels.income`, Starter too): marketplace
   orders not released after `LATE_DAYS`, and (full books only, since matching needs Kas & bank) withdrawals not on
   the bank statement after `LATE_TRANSFER` days, both linking Rekonsiliasi marketplace.
+- **Shipping the buyer paid** (2026-12-31, found with two real reports): the order's total holds it (4200), the report
+  takes it off the courier's charge, so the gap went to 6100 as an unknown fee and raised "Tarif nyata".
+  `settlement_lines.buyer_paid_shipping` moves it to `shipping_fee` (6130) under its own line (`BUYER_SHIPPING`): never
+  more than the report's "Ongkir Dibayar Pembeli", the order's ongkir or the gap; a report that does not name it, only
+  the exact amount. `margin_guard.real_rates` leaves that line out. Orders settled earlier keep the old split.
+- **Order returned before its first import**: no sale and no invoice, so it never counts as "belum punya invoice"
+  (`tax.services.NOT_INVOICED` in the check, Pajak marketplace and the month page).
+- **A finished order with an unknown SKU or a short shelf** is booked as a sale without stock (`ChannelOrder.attention`, "stok
+  belum dikurangi"). Pemetaan SKU lists them under "Stok belum dikurangi" (`channels/late_stock.py`): `take` moves every line at
+  today's cost and books the sale again on its own date (`ledger.repost_payment`), so shelf, Persediaan and HPP move together.
+  Refused with the reason: SKU still unknown, size not chosen, no cost price, shelf short, a credit note exists. An item counted
+  or adjusted since the import is not ticked (it could be taken twice); "Tandai beres" closes it and changes no figure.
+- **Mapping an unknown SKU** (`resolve_unmapped`) moves the order lines and the invoice lines (else a later partial return found no
+  line and was lost) and the temporary product gives its SKU up (else the company's other shops kept selling it).
 - **Shopee "Income sudah dilepas" file** (2026-12-10, read against the real Sept/Oct 2026 downloads, which stay out of
   the repo because they hold buyer names; tests `ShopeeIncomeFileTests` in `tests/test_marketplace_income.py`):
   `parsers/income.parse_income` reads every sheet and takes the first with income headers (the file opens on Summary;

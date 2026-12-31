@@ -8,6 +8,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from . import two_factor as tf
 from .auth import sign_out
 from .models import SignInEvent
+from .resellers import partner_of
 
 
 def _safe_next(request, fallback="/books/"):
@@ -49,6 +50,39 @@ def verify(request):
         "logout_url": "/kasir/keluar/" if is_pos_host(request) else "/books/logout/"})
 
 
+def _confirm(request, secret):
+    """The first right code turns two-step on for this session's account. Returns the recovery codes, shown once."""
+    codes = tf.confirm(request.user, secret, request.POST.get("code"))
+    request.session.pop("tf_new_secret", None)
+    request.session["tf_setup"] = request.session["tf_remind"] = False
+    tf.record(request, request.user, SignInEvent.CODE)
+    return codes
+
+
+@login_required(login_url="/login/")
+def setup(request):
+    """The first setup for people of the console (platform admin, reseller), who may belong to no company (Keamanan akun needs one). Only while two-step
+    is still off: with it on, a session that knows just the password is held at the code page by the middleware,
+    and nobody can put their own phone in the place of the real one here."""
+    if not request.user.is_superuser and partner_of(request.user) is None:
+        return redirect("merchant-account-security")
+    if tf.active_for(request.user):
+        request.session["tf_remind"] = False                    # turned on from another device
+        return redirect("platform-home")
+    secret, codes, error = request.session.get("tf_new_secret"), None, ""
+    if request.method == "POST" and secret:
+        try:
+            codes = _confirm(request, secret)
+        except tf.TwoFactorError as problem:
+            error = str(problem)
+    if not secret:
+        secret = request.session["tf_new_secret"] = tf.start(request.user)
+    return render(request, "registration/two_factor_setup.html", {"codes": codes, "error": error,
+        "must": request.session.get("tf_setup"),
+        "qr": tf.qr_svg(tf.otpauth_uri(secret, request.user.email or request.user.username)),
+        "key": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))})
+
+
 @login_required(login_url="/login/")
 def merchant_account_security(request):
     from apps.orders.views import _merchant_context, _staff_store
@@ -69,13 +103,10 @@ def merchant_account_security(request):
             messages.error(request, "Mulai lagi: tekan Aktifkan verifikasi dua langkah.")
             return redirect("merchant-account-security")
         try:
-            shown_codes = tf.confirm(user, secret, request.POST.get("code"))
+            shown_codes = _confirm(request, secret)
         except tf.TwoFactorError as error:
             messages.error(request, str(error))
             return redirect("merchant-account-security")
-        session.pop("tf_new_secret", None)
-        session["tf_setup"] = False
-        tf.record(request, user, SignInEvent.CODE)
         messages.success(request, "Verifikasi dua langkah aktif. Simpan kode pemulihan di bawah.")
     elif action in ("off", "codes"):
         if not user.check_password(request.POST.get("password") or ""):
@@ -109,6 +140,7 @@ def merchant_account_security(request):
         return redirect("merchant-account-security")
     secret = session.get("tf_new_secret")
     account = user.email or user.username
+    session["tf_remind"] = not tf.active_for(user)              # also right after it changed on another device
     return render(request, "merchant/account_security.html", _merchant_context(request, store,
         active=tf.active_for(user), secret=secret, qr=tf.qr_svg(tf.otpauth_uri(secret, account)) if secret else "",
         secret_spaced=" ".join(secret[i:i + 4] for i in range(0, len(secret), 4)) if secret else "",

@@ -18,6 +18,7 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
 from .auth import login_phone, user_for_phone
 from .models import AuditLog, StoreStaff
+from .permissions import ROLE_LABELS, ROLE_ORDER
 from .tenancy import platform_url
 
 ROLE_HELP = {
@@ -43,7 +44,7 @@ class InviteForm(forms.Form):
     name = forms.CharField(label="Nama", max_length=150)
     contact = forms.CharField(label="Email atau nomor WhatsApp", max_length=254,
         widget=forms.TextInput(attrs={"placeholder": "nama@email.com atau 0812…"}))
-    role = forms.ChoiceField(label="Peran", choices=StoreStaff._meta.get_field("role").choices)
+    role = forms.ChoiceField(label="Peran", choices=[(code, ROLE_LABELS[code]) for code in ROLE_ORDER])
     password = forms.CharField(label="Kata sandi (opsional)", required=False, strip=False,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password",
             "placeholder": "Kosongkan untuk kirim link undangan"}),
@@ -76,10 +77,10 @@ def parse_contact(value):
 def _can_manage(request, store):
     if store.owner_id == request.user.id:
         return True
-    from apps.shops import sites
-    # A branch admin (limited to some locations) does not manage the company's staff.
+    from apps.shops import sites, staff_menus
+    # An admin limited to some locations or some pages does not manage staff: they could widen their own access.
     return (store.staff_members.filter(user=request.user, role="admin").exists()
-        and not sites.limited(request.user, store))
+        and not sites.limited(request.user, store) and not staff_menus.limited(request.user, store))
 
 
 class PasswordError(ValueError):
@@ -102,7 +103,7 @@ def set_staff_password(store, member, password, *, actor, confirm=None):
     from django.core.exceptions import ValidationError
     user = member.user
     if user.id == actor.id:
-        raise PasswordError("Ubah kata sandi Anda sendiri lewat menu akun.")
+        raise PasswordError("Ubah kata sandi Anda sendiri di Profil saya.")
     if not may_set_password(store, user):
         raise PasswordError("Akun ini juga dipakai di perusahaan lain, jadi kata sandinya hanya bisa diubah "
             "oleh orangnya sendiri (lewat Lupa kata sandi).")
@@ -230,9 +231,7 @@ def _staff_rows(store):
         .values_list("user_id", flat=True))
     for member in staff:
         member.two_factor = member.user_id in with_two_step
-        chosen = set(member.menu)
-        member.menu_groups = [{"label": group["label"], "links": [(key, label, bool(chosen & set(key.split())))
-            for key, label in group["links"]]} for group in staff_menus.choices(store, member.role)]
+        member.role_label = ROLE_LABELS.get(member.role, member.role)
         member.menu_label = staff_menus.label(store, member)
         member.password_ok = may_set_password(store, member.user)
     return staff
@@ -245,8 +244,7 @@ def _staff_context(request, store, form, staff, invite):
         title="Staf", section="staff", form=form, staff=staff, invite=invite,
         locations=list(Warehouse.objects.filter(store=store, is_active=True).order_by("priority", "id")),
         outlets=list(Warehouse.objects.filter(store=store, is_active=True, is_outlet=True).order_by("priority", "id")),
-        roles=[(code, label, ROLE_HELP.get(code, "")) for code, label in
-            StoreStaff._meta.get_field("role").choices])
+        roles=[(code, ROLE_LABELS[code], ROLE_HELP[code]) for code in ROLE_ORDER])
 
 
 def _email_invite(store, user, link):
@@ -262,21 +260,40 @@ def _email_invite(store, user, link):
         logging.getLogger(__name__).exception("staff invite email failed")
 
 
+def _person_page(request, store, member):
+    """One person's access on one page: role, which pages, which locations, and how they sign in."""
+    from apps.shops import staff_menus
+    member = next(m for m in _staff_rows(store) if m.pk == member.pk)
+    chosen = set(member.menu)
+    groups = [{"label": group["label"], "links": [(key, label, not chosen or bool(chosen & set(key.split())))
+        for key, label in group["links"] if key not in staff_menus.MANAGE]}
+        for group in staff_menus.choices(store, member.role)]
+    context = _staff_context(request, store, None, [], None)
+    return render(request, "merchant/staff_person.html", {**context, "member": member, "picked": bool(chosen),
+        "page_groups": [group for group in groups if group["links"]],
+        "person": member.user.get_full_name() or member.user.username,
+        "chosen_sites": {w.pk for w in member.sites.all()}})
+
+
 @login_required(login_url="/login/")
 def merchant_staff_update(request, staff_id):
+    """GET: one person's access page. POST: one change to it."""
     from apps.orders.views import _staff_store
 
-    if request.method != "POST":
-        raise Http404
     store = _staff_store(request)
     if not _can_manage(request, store):
         raise Http404
     member = get_object_or_404(StoreStaff, id=staff_id, store=store)
+    if request.method != "POST":
+        return redirect("merchant-profile") if member.user_id == request.user.id else _person_page(request, store, member)
     if member.user_id == request.user.id:
         messages.error(request, "Anda tidak bisa mengubah peran Anda sendiri.")
         return redirect("merchant-staff")
+    back = redirect("merchant-staff-update", staff_id=member.pk) if request.POST.get("next") == "person" \
+        else redirect("merchant-staff")
     if request.POST.get("action") == "remove":
         member.delete()
+        back = redirect("merchant-staff")
         AuditLog.objects.create(store=store, actor=request.user, action="staff.removed",
             object_type="User", object_id=str(member.user_id), details={})
         messages.success(request, "Staf dihapus dari perusahaan ini.")
@@ -318,14 +335,14 @@ def merchant_staff_update(request, staff_id):
         keys = [] if request.POST.get("all") else request.POST.getlist("menu")
         name = member.user.get_full_name() or member.user.username
         if not keys and not request.POST.get("all"):
-            messages.error(request, "Pilih minimal satu menu, atau pilih Semua menu perannya.")
-            return redirect("merchant-staff")
+            messages.error(request, "Pilih minimal satu halaman, atau pilih Semua halaman perannya.")
+            return back
         try:
             labels = staff_menus.set_menu(store, member, keys, actor=request.user)
         except staff_menus.MenuError as error:
             messages.error(request, str(error))
         else:
-            messages.success(request, f"Menu {name}: " + (", ".join(labels) if labels else "semua menu perannya") + ".")
+            messages.success(request, f"Halaman {name}: " + (", ".join(labels) if labels else "semua halaman perannya") + ".")
     elif request.POST.get("action") == "outlet":
         from apps.pos import cashiers
         try:
@@ -352,12 +369,15 @@ def merchant_staff_update(request, staff_id):
             elif choices:
                 note = " Pilih outletnya dengan Atur outlet."
         member.save(update_fields=fields)
+        from apps.shops import staff_menus
+        if staff_menus.keep_within_role(store, member):
+            note += " Pilihan halamannya tidak ada di peran baru, jadi ia sekarang membuka semua halaman peran ini."
         AuditLog.objects.create(store=store, actor=request.user, action="staff.role_changed",
             object_type="User", object_id=str(member.user_id), details={"role": member.role})
         messages.success(request, "Peran diperbarui." + note)
     if request.POST.get("next") == "pos":
         return redirect(reverse("merchant-pos") + "#kasir")
-    return redirect("merchant-staff")
+    return back
 
 
 def staff_invite_accept(request, uidb64, token):

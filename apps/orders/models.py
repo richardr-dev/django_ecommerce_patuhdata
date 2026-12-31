@@ -121,14 +121,14 @@ class Order(models.Model):
         ("tokopedia", "Tokopedia / TikTok Shop"),
         ("tiktok_shop", "TikTok Shop"),
         ("lazada", "Lazada"),
-        ("pos", "POS Retail"),
-        ("manual", "Manual / Chat"),
+        ("pos", "Kasir"),
+        ("manual", "Langsung"),
         ("tv", "TV Shopping"),
         # ── Reseller / partner channel ────────────────────────────────────────
         ("abshop", "Mitra / Reseller"),
     ]
     # The same places in the words of Invoice penjualan (its filter boxes and the "Dijual di" column).
-    SOLD_ON = {**dict(CHANNELS), "tokopedia": "Tokopedia", "manual": "Langsung", "pos": "Kasir"}
+    SOLD_ON = {**dict(CHANNELS), "tokopedia": "Tokopedia"}
     ORDER_TYPES = [
         ("direct", "Penjualan Langsung"),      # B2C: store → customer
         ("reseller_sell_in", "Jual ke Reseller"),  # B2B: store → the mitra (creates invoice & stock handover)

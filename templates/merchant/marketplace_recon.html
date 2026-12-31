@@ -12,8 +12,19 @@
     {% if not g.done %}{% if g.key == "start" %}<a href="{% url 'merchant-opening-balances' %}">Isi saldo awal</a>{% elif g.key == "sku" %}<a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>{% elif g.key == "orders" %}<a href="{% url 'merchant-import' %}">Impor pesanan</a>{% elif g.key == "income" %}<a href="{% url 'merchant-income-import' %}">Impor penghasilan</a>{% elif g.key == "wallet" %}<span class="mr-guide-hint">Tombol "Buat akun saldo penjual" di kartu toko di bawah.</span>{% else %}<span class="mr-guide-hint">Tombol "Impor riwayat saldo" di kartu toko di bawah.</span>{% endif %}{% endif %}</div></li>{% endfor %}</ol>
 </details>{% endif %}
 
+{% if overview %}<section class="panel mr-all"><header><div><h2>Semua toko</h2>
+  <p>{{ start|date:"F Y" }}. {{ overview.ready }} dari {{ overview.rows|length }} toko tanpa kekurangan.</p></div></header>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Toko</th><th class="num">Terjual</th><th class="num">Biaya marketplace</th><th class="num">PPh 22</th><th class="num">Dana dilepas</th><th class="num">Belum cair</th><th class="num">Ditarik ke bank</th><th>Yang masih kurang</th></tr></thead>
+  <tbody>{% for r in overview.rows %}<tr><td><a href="#toko-{{ r.channel.pk }}"><b>{{ r.channel.name }}</b></a><small class="mr-sub">{{ r.channel.get_platform_display }}{% if not r.channel.is_active %}, nonaktif{% endif %}</small></td>
+    <td class="num" data-label="Terjual">{{ r.sold|rp }}</td><td class="num" data-label="Biaya marketplace">{{ r.fees|rp }}</td><td class="num" data-label="PPh 22">{{ r.pph22|rp }}</td><td class="num" data-label="Dana dilepas">{{ r.released|rp }}</td>
+    <td class="num" data-label="Belum cair">{{ r.unreleased|rp }}</td><td class="num" data-label="Ditarik ke bank">{% if r.has_wallet %}{{ r.withdrawn|rp }}{% else %}—{% endif %}</td>
+    <td data-label="Yang masih kurang"><div class="mr-gaps">{% for g in r.gaps %}{% if can_edit %}<a href="{{ g.url }}">{{ g.text }}</a>{% else %}<span>{{ g.text }}</span>{% endif %}{% empty %}<span>Tidak ada</span>{% endfor %}</div></td></tr>{% endfor %}</tbody>
+  <tfoot><tr class="mr-total"><td><b>Total</b></td><td class="num" data-label="Terjual"><b>{{ overview.totals.sold|rp }}</b></td><td class="num" data-label="Biaya marketplace"><b>{{ overview.totals.fees|rp }}</b></td><td class="num" data-label="PPh 22"><b>{{ overview.totals.pph22|rp }}</b></td><td class="num" data-label="Dana dilepas"><b>{{ overview.totals.released|rp }}</b></td><td class="num" data-label="Belum cair"><b>{{ overview.totals.unreleased|rp }}</b></td><td class="num" data-label="Ditarik ke bank"><b>{{ overview.totals.withdrawn|rp }}</b></td><td></td></tr></tfoot></table></div>
+  <p class="dp-help mr-note">Dana dilepas dihitung pada bulan cairnya, jadi bisa berasal dari penjualan bulan sebelumnya. Belum cair adalah semua pesanan sampai {{ end|date:"d M Y" }} yang hari ini belum dibayar marketplace.</p>
+</section>{% endif %}
+
 {% for s in shops %}
-<section class="panel mr-shop">
+<section class="panel mr-shop" id="toko-{{ s.channel.pk }}">
   <header><div><h2>{{ s.channel.name }} <span class="pill pill-info">{{ s.channel.get_platform_display }}</span></h2>
     <p>{{ start|date:"d M" }} – {{ end|date:"d M Y" }}</p></div>
     <div class="dp-actions"><a class="btn" href="{% url 'merchant-order-recon' s.channel.pk %}?month={{ month }}">Cocokkan per pesanan</a>
@@ -58,7 +69,7 @@
 
   <div class="mr-lists">
     <div class="mr-list"><h3>Dana belum cair <span class="pill {% if s.late %}pill-overdue{% else %}pill-info{% endif %}">{{ s.unreleased|length }}</span></h3>
-      {% if s.unreleased %}<p class="dp-help">Pesanan terjual yang belum ada dana cairnya sampai {{ end|date:"d M Y" }}. Lewat {{ late_days }} hari: cek di Seller Center atau ajukan klaim.</p>
+      {% if s.unreleased %}<p class="dp-help">Pesanan terjual sampai {{ end|date:"d M Y" }} yang hari ini belum cair. Lewat {{ late_days }} hari: cek di Seller Center atau ajukan klaim.</p>
       <div class="scroll-x"><table class="tbl"><thead><tr><th>No. pesanan</th><th>Tanggal</th><th class="num">Hari</th><th class="num">Dibayar pembeli</th></tr></thead><tbody>
       {% for u in s.unreleased|slice:":50" %}<tr><td><a href="{% url 'merchant-order-detail' u.order.pk %}">{{ u.number }}</a></td><td class="nowrap">{{ u.placed|date:"d M Y" }}</td><td class="num">{% if u.late %}<span class="pill pill-overdue">{{ u.days }}</span>{% else %}{{ u.days }}{% endif %}</td><td class="num">{{ u.amount|rp }}</td></tr>{% endfor %}
       </tbody></table></div>{% if s.unreleased|length > 50 %}<p class="dp-help">Dan {{ s.unreleased|length|add:"-50" }} pesanan lagi.</p>{% endif %}
@@ -86,6 +97,10 @@
 <div class="empty-box"><strong>Belum ada toko marketplace</strong>Tambahkan toko Shopee, TikTok Shop, Tokopedia, atau Lazada dulu.<br><a class="btn-primary" href="{% url 'merchant-channels' %}" style="margin-top:12px">Tambah toko marketplace</a></div>
 {% endfor %}
 <style>
+.mr-shop{scroll-margin-top:84px}.mr-all td{vertical-align:top}.mr-sub{display:block;font-size:12px;color:var(--ds-muted,#4f6579)}
+.mr-gaps{display:grid;gap:3px;font-size:13px}.mr-gaps a{font-weight:600;color:var(--ds-primary,#0b6fb8)}.mr-gaps span{color:var(--ds-muted,#4f6579)}
+.mr-total td{border-top:1px solid var(--ds-line,#d6e6f0)}.mr-note{margin:0;padding:12px 20px 16px}
+@media (max-width:720px){.mr-all tfoot,.mr-all tfoot tr{display:block}.mr-gaps{text-align:right}.mr-total td:last-child{display:none}}
 .mr-filter{display:flex;gap:8px;flex-wrap:wrap}
 .mr-flow{list-style:none;margin:0;padding:14px 20px 18px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px 0}
 .mr-step{display:grid;align-content:start;gap:2px;padding:0 16px;border-left:1px solid var(--ds-line)}.mr-step:first-child{padding-left:0;border-left:0}

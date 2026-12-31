@@ -9,7 +9,7 @@
 </div>
 {% include "merchant/_list_filter.html" with find="Nomor, supplier, pesanan" %}
 <div id="list"><section class="panel">
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Supplier</th><th>Tanggal</th><th>Pesanan</th><th class="num">Dibayar</th><th class="num">Terpakai</th><th class="num">Dikembalikan</th><th class="num">Sisa</th></tr></thead><tbody>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Nomor</th><th>Supplier</th><th>Tanggal</th><th>Pesanan</th><th class="num">Dibayar</th><th class="num">Terpakai</th><th class="num">Dikembalikan</th><th class="num">Sisa</th></tr></thead><tbody>
   {% for a in page %}<tr><td><a class="rowlink" href="{% url 'merchant-supplier-advance' a.pk %}"><b>{{ a.number }}</b></a>{% if a.is_void %} <span class="pill pill-void">Dibatalkan</span>{% elif a.remaining <= 0 %} <span class="pill pill-ok">Habis</span>{% endif %}{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
     <td>{{ a.supplier.name }}</td><td class="nowrap">{{ a.paid_on|date:"d M Y" }}</td><td>{% if a.purchase_order %}<a href="{% url 'merchant-purchase-order' a.purchase_order_id %}" data-no-row>{{ a.purchase_order.number }}</a>{% else %}-{% endif %}</td>
     <td class="num">{{ a.amount|rp }}</td><td class="num">{{ a.used|rp }}</td><td class="num">{{ a.refunded|rp }}</td><td class="num"><b>{{ a.remaining|rp }}</b></td></tr>

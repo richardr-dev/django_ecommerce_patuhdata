@@ -227,7 +227,41 @@ CASH_BOOK = Template("cash_book", "Buku kas", "Buku kas", "template-buku-kas", "
      ["03/12/2026", "Setor kas ke BCA", "", 1000000, "Setor ke bank", "Kas", ""]],
     ["Baris yang sudah pernah diimpor dilewati, jadi file yang sama boleh diunggah ulang."])
 
-TEMPLATES = {t.key: t for t in (SUPPLIERS, CUSTOMERS, BILLS, RECEIPTS, PRODUCTS, TRIAL_BALANCE, OPENING_STOCK,
+# Read by channels/parsers/income.py and channels/wallet.py through the upload box on Impor & rekonsiliasi, which finds
+# the columns by the words in these titles: tests/test_marketplace_templates.py keeps the two in step.
+MARKETPLACE_INCOME = Template("marketplace_income", "Penghasilan marketplace", "Penghasilan", "template-penghasilan-marketplace",
+    "channels.income", "Satu baris per pesanan yang uangnya sudah cair. Pakai ini hanya bila laporan penghasilan dari Seller "
+    "Center tidak bisa diunduh. Pesanannya harus sudah masuk lebih dulu.",
+    [_c("No. Pesanan", "Nomor pesanan persis seperti di Seller Center.", True, "text", 24),
+     _c("Tanggal dana dilepaskan", "Hari uangnya cair, 31/12/2026.", True, "date", 16),
+     _c("Total penghasilan", "Uang yang benar-benar cair untuk pesanan ini, setelah semua potongan.", True, "money", 16),
+     _c("Komisi", "Biaya administrasi atau komisi marketplace.", kind="money", width=14),
+     _c("Biaya layanan", "Program gratis ongkir, cashback dan layanan lain.", kind="money", width=14),
+     _c("Biaya transaksi", "Biaya proses pesanan atau pembayaran.", kind="money", width=14),
+     _c("Voucher penjual", "Voucher yang Anda tanggung.", kind="money", width=14),
+     _c("Selisih ongkir", "Ongkir yang dipotong dari Anda.", kind="money", width=14),
+     _c("Komisi afiliasi", "Komisi untuk afiliasi.", kind="money", width=14),
+     _c("Biaya iklan", "Iklan yang dipotong dari pesanan ini.", kind="money", width=14),
+     _c("PPh 22", "Pajak yang dipungut marketplace.", kind="money", width=14)],
+    [["2610CONTOH1", "15/12/2026", 178500, 12000, 6000, 1250, "", 1250, "", "", 1000],
+     ["2610CONTOH2", "16/12/2026", 69000, 4500, 1500, "", "", "", "", "", ""]],
+    ["Tulis potongan sebagai angka biasa, tanpa tanda minus. Potongan yang tidak dirinci tetap terhitung sebagai biaya lain.",
+     "Pesanan yang sudah tercatat cair tidak dicatat dua kali."])
+
+MARKETPLACE_WALLET = Template("marketplace_wallet", "Riwayat saldo penjual", "Saldo", "template-riwayat-saldo", "channels.income",
+    "Satu baris per uang masuk atau keluar dari saldo penjual di marketplace, satu file untuk satu toko.",
+    [_c("Tanggal", "Hari transaksinya, 31/12/2026.", True, "date", 14),
+     _c("Jenis transaksi", "Penarikan dana, Isi saldo iklan, Denda, Kompensasi, atau Penghasilan pesanan.", True, width=24),
+     _c("Keterangan", "Mis. ke rekening bank mana.", width=30),
+     _c("No. Pesanan", "Hanya untuk penghasilan pesanan.", kind="text", width=22),
+     _c("Uang masuk", "Isi Uang masuk atau Uang keluar, jangan keduanya.", kind="money", width=16),
+     _c("Uang keluar", "Penarikan, iklan, dan denda.", kind="money", width=16)],
+    [["15/12/2026", "Penarikan dana", "Ke BCA", "", "", 500000],
+     ["16/12/2026", "Isi saldo iklan", "Iklan toko", "", "", 100000],
+     ["17/12/2026", "Kompensasi", "Paket hilang", "", 75000, ""]],
+    ["Penghasilan yang sudah dicatat dari laporan penghasilan tidak dicatat dua kali."])
+
+TEMPLATES = {t.key: t for t in (MARKETPLACE_INCOME, MARKETPLACE_WALLET, SUPPLIERS, CUSTOMERS, BILLS, RECEIPTS, PRODUCTS, TRIAL_BALANCE, OPENING_STOCK,
                                 OPENING_AR, OPENING_AP, CASH_BOOK)}
 
 

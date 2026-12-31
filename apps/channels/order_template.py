@@ -38,8 +38,9 @@ NOTES = {
 }
 
 
-def workbook(store):
-    """The template as ``.xlsx`` bytes, with the company's own SKUs and shops to pick from."""
+def workbook(store, platform=""):
+    """The template as ``.xlsx`` bytes, with the company's own SKUs and shops to pick from. ``platform`` (a
+    reader platform code) only makes its Contoh rows that marketplace's: the file still takes every marketplace."""
     from openpyxl import Workbook
     from openpyxl.comments import Comment
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -86,6 +87,8 @@ def workbook(store):
              "Barang kedua. Pembeli, diskon dan ongkir cukup ditulis sekali."],
             [day, "TikTok Shop", "", "5790CONTOH2", skus[0], 1, 75000, "", "", "Ibu Sari", "", "", "Surabaya", "Jawa Timur", "", "",
              "Batal", "Pesanan batal: dicatat, tetapi bukan penjualan."]):
+        if platform:
+            row[1] = next((label for label, code in reader.MARKETPLACES.items() if code == platform), row[1])
         sample.append(row)
     head(sample, reader.COLUMNS + ["penjelasan"], WIDTHS + [60])
 

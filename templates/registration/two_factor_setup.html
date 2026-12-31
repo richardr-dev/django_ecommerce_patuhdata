@@ -1,0 +1,31 @@
+{% load static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pasang verifikasi dua langkah · {{ platform_name }}</title><meta name="robots" content="noindex">
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/login.css' %}"></head>
+<body class="ln"><main class="ln-wrap">
+  <div class="ln-card">
+    <div class="ln-brand"><img class="ln-logo" src="{% static 'img/brand/logo-accounting.png' %}" alt="{{ platform_name }} Accounting" width="180" height="44"></div>
+    {% if codes %}
+    <h1>Simpan kode pemulihan</h1>
+    <p class="ln-sub">Verifikasi dua langkah aktif. Bila ponsel hilang, setiap kode ini bisa dipakai satu kali untuk masuk. Kode hanya tampil sekarang.</p>
+    <ul class="ln-codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
+    <a class="ln-btn" href="{% url 'platform-home' %}">Sudah saya simpan</a>
+    {% else %}
+    <h1>Pasang verifikasi dua langkah</h1>
+    <p class="ln-sub">{% if must %}Akun ini wajib memakai kode dari ponsel.{% else %}Orang yang tahu kata sandi Anda tetap tidak bisa masuk tanpa kode dari ponsel Anda.{% endif %} Pindai dengan Google Authenticator, Microsoft Authenticator atau Authy, lalu ketik 6 angka yang tampil.</p>
+    {% if error %}<p class="ln-msg bad" role="alert">{{ error }}</p>{% endif %}
+    <div class="ln-qr" role="img" aria-label="Kode QR untuk aplikasi autentikator">{{ qr|safe }}</div>
+    <p class="ln-key">Tidak bisa memindai? Ketik kunci ini: <b>{{ key }}</b></p>
+    <form method="post" novalidate>{% csrf_token %}
+      <label class="ln-field"><span>Kode 6 angka</span><span class="ln-input"><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required maxlength="8" placeholder="123456"></span></label>
+      <button class="ln-btn">Aktifkan</button>
+    </form>
+    {% if not must %}<p class="ln-alt"><a href="{% url 'platform-home' %}">Nanti saja</a></p>
+    {% else %}<form method="post" action="/books/logout/">{% csrf_token %}<p class="ln-alt">Nanti saja? <button type="submit" style="background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0">Keluar</button></p></form>{% endif %}
+    {% endif %}
+  </div>
+  {% include "registration/_legal_foot.html" %}
+</main></body></html>

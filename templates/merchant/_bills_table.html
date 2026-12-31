@@ -1,6 +1,7 @@
-{% load icons books %}<div id="list"><section class="panel">
+{% load icons books %}<div id="list"><nav class="tabs" aria-label="Status tagihan">{% for key, label, count in tabs %}<a class="{% if tab == key %}on{% endif %}"{% if tab == key %} aria-current="page"{% endif %} href="?{% if key %}status={{ key }}{% endif %}{% if lf.others %}&amp;{{ lf.others }}{% endif %}">{{ label }}<span class="count">{{ count }}</span></a>{% endfor %}</nav>
+<section class="panel">
   {% if page.object_list %}
-  <div class="scroll-x"><table class="tbl">
+  <div class="scroll-x"><table class="tbl as-cards">
     <thead><tr><th>Supplier</th><th>No. faktur</th><th>Tanggal</th><th>Jatuh tempo</th><th>Status</th><th class="num">Total</th><th class="num">Sisa</th></tr></thead>
     <tbody>
     {% for b in page %}
@@ -18,6 +19,6 @@
   </table></div>
   {% include "merchant/_list_pager.html" with what="tagihan" %}
   {% else %}
-  <div class="empty-box"><strong>{% if lf.active %}Tidak ada tagihan yang cocok{% else %}Belum ada tagihan{% endif %}</strong>{% if lf.active %}Ubah kata kunci atau status.{% else %}Catat faktur dari supplier agar utang dan stok masuk tercatat.<br><a class="btn-primary" href="{% url 'merchant-bill-new' %}">{% icon "plus" %} Buat tagihan pertama</a>{% endif %}</div>
+  <div class="empty-box"><strong>{% if lf.active or tab %}Tidak ada tagihan yang cocok{% else %}Belum ada tagihan{% endif %}</strong>{% if lf.active or tab %}Ubah kata kunci, periode, atau tab di atas.{% else %}Catat faktur dari supplier agar utang dan stok masuk tercatat.<br><a class="btn-primary" href="{% url 'merchant-bill-new' %}">{% icon "plus" %} Buat tagihan pertama</a>{% endif %}</div>
   {% endif %}
 </section></div>

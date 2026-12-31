@@ -24,10 +24,12 @@ from apps.catalog.models import InventoryLevel, Product, Warehouse
 from apps.channels import recon, wallet
 from apps.channels.adapters import MarketplaceOrder, OrderLine
 from apps.channels.income import import_income
-from apps.channels.models import ChannelOrderIncome, SalesChannel
+from apps.channels.models import ChannelOrder, ChannelOrderIncome, SalesChannel, UnmappedSku
 from apps.channels.parsers.income import IncomeRow
 from apps.channels.services import import_order
+from apps.orders.models import Order
 from apps.shops.models import Store
+from apps.tax.models import Invoice
 from apps.tax.services import issue_pending_invoices
 
 D = Decimal
@@ -212,6 +214,55 @@ class ReconTests(Base):
         self.assertEqual([s["key"] for s in shop["steps"]],
             ["sold", "released", "unreleased", "wallet", "withdrawn"])
         self.assertIsNone(shop["wallet"])
+
+
+class AllShopsTests(Base):
+    """Shop 1: S1 and S2 sold (200.000), S1 paid 93.500 after 6.500 fees. Shop 2: T1 sold (50.000), not paid."""
+    def setUp(self):
+        super().setUp()
+        self.other = SalesChannel.objects.create(store=self.store, platform="tiktok_shop", name="Kopi TikTok")
+        import_order(self.other, MarketplaceOrder(external_id="T1", buyer_name="B", phone="0812", address="x",
+            lines=[OrderLine(sku="KOPI", quantity=1, unit_price=D(50000))]))
+        post_pending_entries()
+        issue_pending_invoices()
+        import_income(self.channel, [IncomeRow(order_id="S1", net=D(93500), released_on=self.today,
+            fees={"commission": D(6500)}, line=2)])
+        self.client.force_login(self.owner)
+        self.url = reverse("merchant-marketplace-recon")
+
+    def test_the_rows_add_up_to_the_total(self):
+        table = self.client.get(self.url).context["overview"]
+        rows = {row["channel"].name: row for row in table["rows"]}
+        figures = ("sold", "fees", "released", "unreleased")
+        self.assertEqual([rows["Kopi Official"][k] for k in figures], [D(200000), D(6500), D(93500), D(100000)])
+        self.assertEqual([rows["Kopi TikTok"][k] for k in figures], [D(50000), 0, 0, D(50000)])
+        self.assertEqual([table["totals"][k] for k in figures], [D(250000), D(6500), D(93500), D(150000)])
+
+    def test_what_is_missing_is_named_and_linked(self):
+        UnmappedSku.objects.create(store=self.store, channel=self.other, sku="X-1", name="Barang baru")
+        page = self.client.get(self.url)
+        self.assertContains(page, "Semua toko</h2>")
+        self.assertContains(page, "1 SKU belum dipetakan")
+        self.assertEqual(page.context["overview"]["ready"], 1)
+
+    def test_one_chosen_shop_needs_no_table(self):
+        self.assertNotIn("overview", self.client.get(self.url + f"?toko={self.channel.pk}").context)
+
+    def test_a_shop_switched_off_keeps_its_money_in_the_total(self):
+        SalesChannel.objects.filter(pk=self.other.pk).update(is_active=False)
+        page = self.client.get(self.url)
+        self.assertEqual(page.context["overview"]["totals"]["sold"], D(250000))
+        self.assertContains(page, "nonaktif")
+
+    def test_more_than_200_waiting_orders_are_all_counted(self):
+        order = ChannelOrder.objects.get(external_order_id="S2").order
+        base = {f.attname: getattr(order, f.attname) for f in Order._meta.concrete_fields if not f.unique}
+        invoice = {f.attname: getattr(order.invoice, f.attname) for f in Invoice._meta.concrete_fields if not f.unique}
+        for n in range(205):
+            copy = Order.objects.create(**{**base, "idempotency_key": f"COPY-{n}"})
+            Invoice.objects.create(**{**invoice, "order_id": copy.pk, "number": f"COPY-{n}"})
+            ChannelOrder.objects.create(channel=self.channel, order=copy, external_order_id=f"COPY-{n}")
+        self.assertEqual(len(recon.unreleased(self.channel)), 206)
 
 
 class PageTests(Base):

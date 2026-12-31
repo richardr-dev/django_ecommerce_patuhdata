@@ -64,6 +64,21 @@ class PartialTests(Base):
         self.assertContains(found, "PT Lestari")
         self.assertNotContains(found, "CV Maju")
 
+    def test_bill_stages_agree_with_their_list(self):
+        late = create_bill(self.store, supplier=Supplier.objects.get(name="CV Maju"), number="LATE",
+            bill_date=self.today - datetime.timedelta(days=40), due_date=self.today - datetime.timedelta(days=1),
+            lines=[{"description": "Lama", "qty": 1, "unit_price": 50_000}])
+        url = reverse("merchant-bills")
+        tabs = {key: count for key, _, count in self.client.get(url).context["tabs"]}
+        self.assertEqual(tabs, {"": 3, "unpaid": 3, "late": 1, "paid": 0})         # no empty Draft or Dibatalkan tab
+        for key, count in tabs.items():
+            self.assertEqual(self.client.get(url, {"status": key}).context["page"].paginator.count, count, key)
+        self.assertEqual(self.client.get(url, {"status": "late"}).context["page"][0].pk, late.pk)
+        found = self.client.get(url, {"status": "unpaid", "q": "Lestari"})
+        self.assertEqual([count for _, _, count in found.context["tabs"]], [1, 1, 0, 0])
+        self.assertContains(found, '<input type="hidden" name="status" value="unpaid">')   # a search keeps the tab
+        self.assertEqual(self.client.get(url, {"status": "open"}).context["page"].paginator.count, 3)   # an older link
+
     def test_bills_tiles_show_overdue(self):
         supplier = Supplier.objects.get(name="CV Maju")
         create_bill(self.store, supplier=supplier, bill_date=self.today - datetime.timedelta(days=40),

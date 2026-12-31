@@ -1,4 +1,6 @@
 """Bulan marketplace (a shop's month as five steps) and Impor data (every import on one page)."""
+from dataclasses import replace
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -9,10 +11,12 @@ from django.utils import timezone
 from apps.catalog.models import InventoryLevel, Product, Warehouse
 from apps.channels import marketplace_month
 from apps.channels.adapters import MarketplaceOrder, OrderLine
+from apps.channels.income import import_income
 from apps.channels.models import SalesChannel, UnmappedSku
+from apps.channels.parsers.income import IncomeRow
 from apps.channels.services import import_orders
 from apps.shops.models import Store, StoreStaff
-from apps.tax.services import month_bounds
+from apps.tax.services import issue_pending_invoices, month_bounds
 
 
 def _order(external_id, sku="KOPI"):
@@ -51,6 +55,26 @@ class MarketplaceMonthTests(TestCase):
         import_orders(self.channel, [_order("SHP-3")], finished_only=True, states={"completed"})
         UnmappedSku.objects.create(store=self.store, channel=self.channel, sku="X-1", name="Barang baru")
         self.assertEqual(self.steps()["check"], "warn")
+
+    def test_sales_paid_out_the_next_month_do_not_wait_for_a_report(self):
+        sold = timezone.now() - timedelta(days=40)          # always an earlier month than today
+        orders = [replace(_order(number), placed_at=sold) for number in ("SHP-5", "SHP-6")]
+        import_orders(self.channel, orders, finished_only=True, states={"completed"})
+        issue_pending_invoices()
+        day = timezone.localdate(sold)
+        self.start, self.end = month_bounds(day.year, day.month)
+
+        def pay(order_id):
+            import_income(self.channel, [IncomeRow(order_id=order_id, net=Decimal(14000),
+                released_on=timezone.localdate(), fees={"commission": Decimal(1000)}, line=2)])
+        pay("SHP-5")
+        shop = marketplace_month.build(self.store, self.start, self.end)["shops"][0]
+        self.assertEqual([shop["row"][k] for k in ("awaiting_count", "later_count", "unreported_count")], [2, 1, 1])
+        step = next(s for s in shop["steps"] if s["key"] == "income")
+        self.assertEqual(step["state"], "warn")
+        self.assertIn("1 invoice (Rp15.000) cair setelah bulan ini", step["text"])
+        pay("SHP-6")
+        self.assertEqual(self.steps()["income"], "ok")
 
     def test_the_pages_open(self):
         import_orders(self.channel, [_order("SHP-4")], finished_only=True, states={"completed"})

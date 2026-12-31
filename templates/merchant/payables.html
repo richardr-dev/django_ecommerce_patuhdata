@@ -20,21 +20,21 @@
 </div>
 {% if soon %}
 <section class="panel"><header><div><h2>Segera dibayar</h2><p>Jatuh tempo dalam 7 hari atau sudah lewat.</p></div></header>
-  <table class="tbl"><tbody>{% for bill in soon %}<tr>
+  <table class="tbl as-cards"><tbody>{% for bill in soon %}<tr>
     <td><a class="rowlink" href="{% url 'merchant-bill-detail' bill.id %}">{{ bill.supplier.name }}</a><small>{{ bill.number|default:"Tanpa nomor" }}</small></td>
     <td>{{ bill.due_date|date:"d M Y" }}{% if bill.due_date < as_of %} <span class="pill pill-overdue">Lewat</span>{% endif %}</td>
     <td class="num"><strong>{{ bill.amount_due|rp }}</strong></td></tr>{% endfor %}</tbody></table></section>
 {% endif %}
 {% if supplier %}
 <section class="panel"><header><div><h2>Tagihan {{ supplier.name }}</h2></div><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">{% icon "back" %} Semua supplier</a></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Tagihan</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Tagihan</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
   <tbody>{% for l in lines %}<tr><td><a class="rowlink" href="{% url 'merchant-bill-detail' l.bill.id %}">{{ l.bill.number|default:"Tanpa nomor" }}</a></td>
     <td class="nowrap">{{ l.bill.bill_date|date:"d M Y" }}</td><td>{{ l.bill.due_date|date:"d M Y"|default:"–" }}</td><td class="num">{{ l.bill.total|rp }}</td><td class="num">{{ l.paid|rp }}</td><td class="num"><strong>{{ l.due|rp }}</strong></td>
     <td class="num {% if l.late_days %}neg{% endif %}">{% if l.late_days %}{{ l.late_days }} hari{% else %}–{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7"><div class="empty-box">Tidak ada tagihan terbuka.</div></td></tr>{% endfor %}</tbody></table></div></section>
 {% endif %}
 <section class="panel">
-  {% if rows %}<div class="scroll-x"><table class="tbl">
+  {% if rows %}<div class="scroll-x"><table class="tbl as-cards">
     <thead><tr><th>Supplier</th>{% for key, label in buckets %}<th class="num">{{ label }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
     <tbody>{% for row in rows %}<tr>
       <td><a class="rowlink" href="?supplier={{ row.supplier_id }}&as_of={{ as_of|date:'Y-m-d' }}">{{ row.name }}</a><small>{{ row.bills }} tagihan</small></td>

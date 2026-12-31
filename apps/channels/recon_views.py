@@ -18,7 +18,7 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.permissions import can, roles
 
-from . import import_file_views, import_files, order_recon, recon, wallet
+from . import import_file_views, import_files, marketplace_month, order_recon, recon, wallet
 from .hub_views import _month
 from .models import SalesChannel
 from .parsers._sheet import rows_of
@@ -49,6 +49,8 @@ def merchant_marketplace_recon(request):
     data["today"] = timezone.localdate()
     from apps.accounting.idempotency import new_key
     data["idem_key"] = new_key()
+    if channel is None and len(data["shops"]) > 1:
+        data["overview"] = marketplace_month.overview(store, data["shops"], start, end)
     if channel is not None:
         data["trend"] = recon.ads_trend(channel, end)
     return render(request, "merchant/marketplace_recon.html", _merchant_context(request, store,

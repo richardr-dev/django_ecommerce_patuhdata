@@ -15,7 +15,7 @@
 
 {% include "merchant/_list_filter.html" with find="Nomor, catatan, gudang" %}
 <div id="list"><section class="panel">
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Alasan</th><th>Gudang</th><th>Dibuat oleh</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Alasan</th><th>Gudang</th><th>Dibuat oleh</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
   {% for a in page %}<tr><td><a href="{% url 'merchant-stock-adjustment' a.pk %}"><b>{{ a.number }}</b></a>{% if a.notes %}<small>{{ a.notes|truncatechars:60 }}</small>{% endif %}</td>
     <td class="nowrap">{{ a.adjusted_on|date:"d M Y" }}</td><td>{{ a.reason_label }}</td><td>{{ a.warehouse.name }}</td><td>{{ a.created_by|person|default:"—" }}</td>
     <td class="num">{{ a.value|signed_rp }}</td>

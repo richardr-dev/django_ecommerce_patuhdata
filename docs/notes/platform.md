@@ -387,3 +387,31 @@ setup (`catalog.edit`). A setup list shows Tambah / Ubah only to people its form
   customer writes it. New code that creates a customer passes `source=`. Customers from before this have none: a
   marketplace buyer or a PLG- number shows where it came from, the rest say "Belum tercatat". Filter `?sumber=`.
 - The Pelanggan table shows every column (`tbl-full`: scrolls sideways, the name stays in view); the export has them too.
+
+## Security review (2026-12-31)
+
+- **Two-step sign-in is a reminder, not a gate** (user: "just notify the user to setup the 2FA"): a bell at the top right of the back office
+  and the partner console (`registration/_two_step_bell.html`, `two_factor.remind`, `session["tf_remind"]`) while it is off; it opens
+  by itself once a day per browser, never in a demo company. A company can still require it. `PLATFORM_TWO_FACTOR=1` makes it compulsory
+  for platform admins (off by default). Platform admins and resellers may belong to no company, so they set it up on
+  `/login/pasang-verifikasi/`. A session that only knows the password never reaches that page once two-step is on. Phone and
+  recovery codes both lost: `manage.py reset_two_step <username>` on the server.
+- **Content-Security-Policy** on `/books/`, `/platform*`, `/login/`, `/kasir/` and the account pages (`ContentPolicyMiddleware`): scripts only from
+  our own server, data sent only to ourselves (and the map's address search). Tailwind, htmx, Leaflet and the QR library are copies in
+  `static/vendor/`. Inline scripts are still allowed, because the pages use them.
+- **Mobile API sign-in**: ten wrong passwords lock that account's sign-in for 15 minutes from any address (it used to count the proxy
+  as the visitor, so one attacker could lock everyone out).
+- Checking the libraries: `pip-audit` against `pip freeze` **of the production container**, not of a laptop.
+
+## Profil saya and access per person (2026-12-31)
+
+- **Profil saya** (`/books/akun/profil/`, `merchant-profile`, `shops/profile_views.py`, tests `tests/test_profile.py`): every person's name, contact
+  email, password, companies, roles and open pages. A new email or password needs the present password; a new password ends the other
+  sessions. The sign-in name does not change. A cashier, reseller or platform admin without a company gets
+  `registration/profile.html` (no back-office menu); it is also served on the cashier host. Limits on pages or locations never close it.
+- **One access page per person** (GET `/books/staff/<id>/`, `merchant/staff_person.html`): role, pages, locations or outlet, password, two-step
+  reset. The Tim table only lists and links ("Atur akses"). The pages are `StoreStaff.menu`, as before.
+- **An admin limited to chosen pages or locations cannot manage staff** (`_can_manage`; `staff_menus.MANAGE` is dropped from any choice):
+  otherwise they could invite an unlimited admin. A role change drops chosen pages the new role lacks (`keep_within_role`).
+- `staff_menus.FOLLOWS`: pages whose address no sidebar link claims (orders.csv, the NPWP invoice page, subscribers, open/close shop).
+- Not built: "only view" per page. Whether a person may change things is the role's (`permissions.MATRIX`).

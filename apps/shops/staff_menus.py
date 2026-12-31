@@ -20,6 +20,11 @@ from django.http import Http404
 from django.urls import Resolver404, resolve
 
 HOME = "merchant-dashboard"
+# Who opens which page is decided only by a person who opens every page: otherwise a limited admin would widen themselves.
+MANAGE = frozenset({"merchant-staff", "merchant-access"})
+# Pages under no sidebar link of their own: they follow the menu they belong to (their address does not show it).
+FOLLOWS = {"merchant-orders-csv": "merchant-orders", "merchant-invoice": "merchant-sales-invoices",
+    "merchant-subscribers-csv": "merchant-customers", "merchant-store-toggle": "merchant-online-store"}
 
 
 class MenuError(ValueError):
@@ -100,6 +105,7 @@ def set_menu(store, member, keys, *, actor):
         raise MenuError("Ada menu yang tidak termasuk peran orang ini.")
     if wanted == possible:
         wanted = set()          # everything ticked = no limit, so a menu added later is not missed
+    wanted -= MANAGE
     order = [key for group in choices(store, member.role) for joined, _label in group["links"]
         for key in joined.split()]
     kept = [key for key in order if key in wanted]
@@ -113,12 +119,39 @@ def set_menu(store, member, keys, *, actor):
 
 
 def label(store, member):
-    """"Semua menu" or "3 menu" for the Staf table."""
+    """"Semua halaman perannya" or "3 halaman" for the Staf table."""
     if not member.menu:
-        return "Semua menu"
+        return "Semua halaman perannya"
     count = sum(1 for group in choices(store, member.role) for joined, _label in group["links"]
         if set(joined.split()) & set(member.menu))
-    return f"{count} menu"
+    return f"{count} halaman"
+
+
+def keep_within_role(store, member):
+    """After a role change: drop the chosen pages the new role does not have. True when none was left, so the person
+    now has every page of the new role and the choice must be made again."""
+    if not member.menu:
+        return False
+    possible = _keys(store, member.role)
+    member.menu = [key for key in member.menu if key in possible]
+    member.save(update_fields=["menu"])
+    return not member.menu
+
+
+def open_pages(user, store):
+    """What ``user`` can open in ``store``, for their own profile: ``[{"label", "links": [label]}]``."""
+    from apps.shops import sites
+    keys, member = allowed(user, store), _member(user, store)
+    everyone = store.owner_id == user.id or user.is_superuser
+    role = "admin" if everyone or member is None else member.role
+    by_site = not everyone and sites.limited(user, store)
+    out = []
+    for group in choices(store, role):
+        links = [label for joined, label in group["links"] if (keys is None or set(joined.split()) & keys)
+            and (not by_site or set(joined.split()) & sites.SITE_LINKS)]
+        if links:
+            out.append({"label": group["label"], "links": links})
+    return out
 
 
 def _claiming(path):
@@ -130,7 +163,9 @@ def page_open(keys, path, url_name):
     """Whether a person limited to the menus ``keys`` may open ``path``."""
     if url_name == HOME:
         return HOME in keys
-    claimed = _claiming(path)
+    claimed = FOLLOWS.get(url_name) or _claiming(path)
+    if claimed is None and path.startswith("/books/setup/"):
+        return False            # a list without a menu of its own (pelanggan newsletter)
     return claimed is None or claimed in keys
 
 

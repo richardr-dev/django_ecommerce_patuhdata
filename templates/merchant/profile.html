@@ -1,0 +1,41 @@
+{% extends "merchant/base.html" %}{% load icons %}
+{% block title %}Profil saya{% endblock %}
+{% block content %}
+<div class="dp-head"><div class="pr-who"><span class="pr-face" aria-hidden="true">{{ full_name|slice:":1"|upper }}</span><div>
+    <h1 class="dp-title">{{ full_name }}</h1>
+    <p class="dp-sub">Masuk dengan <b>{{ request.user.username }}</b></p></div></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'merchant-account-security' %}">{% icon "lock" %} Keamanan akun</a></div></div>
+
+<div class="pr-two">
+<form method="post" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="details">
+  <header><div><h2>Data diri</h2><p>Nama ini tampil di dokumen dan riwayat yang Anda buat.</p></div></header>
+  <div class="dp-card-body pr-form">
+    <label class="field"><span>Nama</span><input name="name" value="{{ request.user.get_full_name }}" maxlength="150" autocomplete="name" required></label>
+    <label class="field"><span>Email</span><input type="email" name="email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" data-pr-email="{{ request.user.email }}"></label>
+    <label class="field" id="pr-check" hidden><span>Kata sandi sekarang</span><input type="password" name="password" autocomplete="current-password"><small class="muted">Diminta karena email dipakai untuk memulihkan kata sandi.</small></label>
+  </div><footer><button class="btn-primary">Simpan</button></footer></form>
+
+<form method="post" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="action" value="password">
+  <header><div><h2>Ganti kata sandi</h2><p>Perangkat lain yang masih masuk akan dikeluarkan.</p></div></header>
+  <div class="dp-card-body pr-form">
+    <label class="field"><span>Kata sandi sekarang</span><input type="password" name="current" autocomplete="current-password" required></label>
+    <label class="field"><span>Kata sandi baru</span><input type="password" name="new" autocomplete="new-password" minlength="8" required><small class="muted">Minimal 8 karakter, jangan hanya angka.</small></label>
+    <label class="field"><span>Ulangi kata sandi baru</span><input type="password" name="again" autocomplete="new-password" minlength="8" required></label>
+  </div><footer><button class="btn">Ganti kata sandi</button></footer></form>
+</div>
+
+<section class="panel"><header><h2>Perusahaan & peran saya</h2></header>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Perusahaan</th><th>Peran</th><th>Halaman</th><th>Lokasi</th></tr></thead><tbody>
+  {% for row in companies %}<tr><td><b>{{ row.store.name }}</b></td><td>{{ row.role }}</td><td>{{ row.pages }}</td><td>{{ row.sites }}</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="panel"><header><div><h2>Halaman yang bisa saya buka di {{ merchant_store.name }}</h2>{% if not merchant_is_owner %}<p>Diatur oleh pemilik atau admin di Staf & akses.</p>{% endif %}</div></header>
+  <div class="dp-card-body pr-pages">{% for group in open_pages %}<div><b>{{ group.label }}</b><small>{{ group.links|join:", " }}</small></div>{% endfor %}</div></section>
+<style>
+.pr-who{display:flex;align-items:center;gap:16px;min-width:0}.pr-who>div{min-width:0;overflow-wrap:anywhere}
+.pr-face{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#012441;color:#fff;font-size:22px;font-weight:700}
+.pr-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}.pr-form{display:grid;gap:14px}.pr-form [hidden]{display:none}
+.pr-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px 24px}.pr-pages small{display:block;margin-top:2px;color:var(--ds-muted);font-size:13px;line-height:1.5}
+</style>
+<script>(function(){var e=document.querySelector("[data-pr-email]"),box=document.getElementById("pr-check");
+e.addEventListener("input",function(){var on=e.value.trim().toLowerCase()!==e.dataset.prEmail.toLowerCase();box.hidden=!on;box.querySelector("input").required=on})})()</script>
+{% endblock %}

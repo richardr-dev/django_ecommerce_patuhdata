@@ -566,6 +566,8 @@ class InvoiceSheetTests(Base):
     def test_an_unknown_code_missing_its_first_letter_is_suggested(self):
         self.assertEqual(batch.suggest_sku("2602-38", ["m2602-38", "w2601-38"]), "m2602-38")
         self.assertEqual(batch.suggest_sku("2602-38", ["m2602-38", "w2602-38"]), "")   # two fit: the person picks
+        self.assertEqual(batch.suggest_sku("M2601-41", ["m2601-41-black", "m2601-42-black"]), "m2601-41-black")
+        self.assertEqual(batch.suggest_sku("M2601-41", ["m2601-41-black", "m2601-41-white"]), "")   # two colours
 
     def test_a_pasted_ongkir_that_is_not_a_number_is_named(self):
         plans = batch.parse_paste(self.store, "A;Budi;03/08/2026;;KBL;1;100000;;;;;;abc")

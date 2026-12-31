@@ -9,7 +9,7 @@
   <label class="field"><span>Catatan <em>(opsional)</em></span><input name="notes" maxlength="300"></label></div>
   <button class="btn-primary">{% icon "plus" %} Mulai stok opname</button></form></section>{% endif %}
 {% include "merchant/_list_filter.html" with find="Nomor, gudang, catatan" %}
-<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Stok opname</th><th>Gudang</th><th>Tanggal</th><th>Dibuat oleh</th><th>Status</th></tr></thead><tbody>
+<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Stok opname</th><th>Gudang</th><th>Tanggal</th><th>Dibuat oleh</th><th>Status</th></tr></thead><tbody>
   {% for c in page %}<tr><td><a class="rowlink" href="{% url 'merchant-stock-count' c.pk %}"><b>{{ c.number }}</b></a></td><td>{{ c.warehouse.name }}</td><td class="nowrap">{{ c.count_date|date:"d M Y" }}</td><td>{{ c.created_by|person|default:"—" }}</td>
     <td>{% if c.status == 'approved' %}<span class="pill pill-ok">{{ c.get_status_display }}</span>{% elif c.status == 'draft' %}<span class="pill pill-pending">{{ c.get_status_display }}</span>{% else %}<span class="pill pill-draft">{{ c.get_status_display }}</span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="5" class="!py-10 text-center text-slate-400">{% if lf.active %}Tidak ada yang cocok dengan filter ini.{% else %}Belum ada stok opname.{% endif %}</td></tr>{% endfor %}</tbody></table></div>

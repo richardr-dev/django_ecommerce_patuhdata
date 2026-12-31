@@ -22,7 +22,7 @@ from apps.shops.dates import local_day
 from apps.shops.models import AuditLog
 from apps.shops.permissions import can, roles
 
-from . import shop_profile, shopee_api
+from . import import_hub, shop_profile, shopee_api
 from .adapters import PLATFORMS
 from .connectors import for_channel
 from .forms import OrdersImportForm, SalesChannelForm
@@ -285,10 +285,7 @@ def merchant_import(request):
     # Step metadata per platform
     IMPORT_PLATFORMS = {
         "shopee": {
-            "label": "Shopee", "icon": "🟠", "file_type": "xlsx", "mark": "S",
-            "color": "#EE4D2D", "text_color": "#fff",
-            "tagline": "Ekspor langsung dari Seller Center",
-            "badge": ".xlsx / .csv",
+            "label": "Shopee", "file_type": "xlsx",
             "instructions": [
                 "Buka Shopee Seller Center → Pesanan Saya",
                 "Pilih rentang tanggal, klik Ekspor Pesanan (semua status juga boleh: yang belum selesai dilewati)",
@@ -298,10 +295,7 @@ def merchant_import(request):
             "accept": ".xlsx,.csv",
         },
         "tokopedia": {
-            "label": "Tokopedia / TikTok Shop", "icon": "🟢", "file_type": "xlsx", "mark": "T",
-            "color": "#42B549", "text_color": "#fff",
-            "tagline": "Satu Seller Center, satu file ekspor untuk keduanya",
-            "badge": ".xlsx",
+            "label": "Tokopedia / TikTok Shop", "file_type": "xlsx",
             "instructions": [
                 "Buka Seller Center Tokopedia / TikTok Shop → Pesanan → Kelola pesanan",
                 "Klik Ekspor, pilih rentang tanggal (semua status juga boleh: yang belum selesai dilewati)",
@@ -311,10 +305,7 @@ def merchant_import(request):
             "accept": ".xlsx,.csv",
         },
         "lazada": {
-            "label": "Lazada", "icon": "🔵", "file_type": "xlsx", "mark": "L",
-            "color": "#0F146D", "text_color": "#fff",
-            "tagline": "Ekspor langsung dari Seller Center",
-            "badge": ".xlsx / .csv",
+            "label": "Lazada", "file_type": "xlsx",
             "instructions": [
                 "Buka Lazada Seller Center → Pesanan → Semua pesanan",
                 "Klik Ekspor, pilih rentang tanggal",
@@ -324,10 +315,7 @@ def merchant_import(request):
             "accept": ".xlsx,.csv",
         },
         "manual": {
-            "label": "Manual / Lainnya", "icon": "📋", "file_type": "csv", "mark": "M",
-            "color": "#6B7280", "text_color": "#fff",
-            "tagline": "Channel lain atau input manual",
-            "badge": ".csv",
+            "label": "Manual / Lainnya", "file_type": "csv",
             "instructions": [
                 "Unduh template CSV Patuhdata",
                 "Isi data pesanan dari channel manapun",
@@ -474,7 +462,7 @@ def merchant_import(request):
                         "penjualan Excel: invoice lamanya dibatalkan dan diganti data file pesanan ini.")
 
     return render(request, "merchant/import.html", _merchant_context(request, store,
-        import_platforms=IMPORT_PLATFORMS,
+        markets=import_hub.MARKETS, market=next((m for m in import_hub.MARKETS if m["code"] == platform), None),
         import_states=[("completed", "Selesai", "Jadi penjualan penuh (invoice, stok, pembayaran)."),
                        ("shipped", "Sedang dikirim", "Invoice dibuat, status pesanan: dikirim."),
                        ("active", "Diproses / dikemas", "Invoice dibuat, pesanan menunggu dikirim."),

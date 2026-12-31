@@ -5,14 +5,25 @@ the password alone opens nothing: every page leads to the code page until the ap
 once; a recovery code works once; five wrong codes sign the person out. The owner then requires it of the team:
 the admin Sari, at her next sign-in, can open only Keamanan akun until she sets it up. Sari loses her phone: the
 owner resets it from Staf & akses. Every sign-in and failed attempt shows in the history."""
+import re
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.test import Client, override_settings
 from django.urls import reverse
 from test_sales_docs import Base
 
 from apps.shops import two_factor as tf
-from apps.shops.models import AuditLog, SignInEvent, StoreStaff, TwoFactor
+from apps.shops.models import (
+    AuditLog,
+    ResellerMember,
+    ResellerPartner,
+    SignInEvent,
+    StoreStaff,
+    TwoFactor,
+)
 
 NOW = 1_800_000_000.0
 
@@ -135,7 +146,7 @@ class TwoStepSignInTests(Base):
         session = self.client.session
         session["tf_pending"] = False
         session.save()
-        staff = self.client.get(reverse("merchant-staff"))
+        staff = self.client.get(reverse("merchant-staff-update", args=[member.pk]))
         self.assertContains(staff, "Reset dua langkah")
         self.client.post(reverse("merchant-staff-update", args=[member.pk]), {"action": "two_factor_reset"})
         self.assertFalse(tf.active_for(sari))
@@ -151,3 +162,110 @@ class TwoStepSignInTests(Base):
         page = self.client.get(reverse("merchant-account-security"))
         self.assertContains(page, "<svg")                                          # the QR code
         self.assertFalse(tf.active_for(self.owner))                                # not until the code is typed
+
+
+@override_settings(PLATFORM_TWO_FACTOR=True)
+class PlatformAdminTests(Base):
+    """PLATFORM_TWO_FACTOR=1: a platform admin opens every company, so the second step is not a choice."""
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_superuser("platform-admin", "admin@contoh.test", "platform-rahasia-1")
+
+    def sign_in(self):
+        client = Client()
+        client.post("/login/", {"username": "platform-admin", "password": "platform-rahasia-1"})
+        return client
+
+    def test_admin_without_a_company_sets_it_up_before_anything_opens(self):
+        client = self.sign_in()
+        for page in (reverse("platform-home"), "/platform-admin/", "/books/"):
+            self.assertRedirects(client.get(page), "/login/pasang-verifikasi/", fetch_redirect_response=False)
+        self.assertContains(client.get("/login/pasang-verifikasi/"), "Pasang verifikasi dua langkah")
+        self.assertContains(client.post("/login/pasang-verifikasi/", {"code": "000"}), "Kode salah")
+        self.assertFalse(tf.active_for(self.admin))
+        secret = client.session["tf_new_secret"]
+        with at(0):
+            done = client.post("/login/pasang-verifikasi/", {"code": tf.code_at(secret, int(NOW // 30))})
+        self.assertEqual(len(done.context["codes"]), 10)
+        self.assertEqual(client.get(reverse("platform-home")).status_code, 200)
+
+    def test_the_password_alone_cannot_register_another_phone(self):
+        secret = tf.start(self.admin)
+        with at(0):
+            tf.confirm(self.admin, secret, tf.code_at(secret, int(NOW // 30)))
+        thief = self.sign_in()
+        for call in (thief.get, thief.post):
+            self.assertTrue(call("/login/pasang-verifikasi/")["Location"].startswith("/login/verifikasi/"))
+        self.assertNotIn("tf_new_secret", thief.session)
+        self.assertTrue(tf.required_for(self.admin))                      # and it cannot be switched off on screen
+        call_command("reset_two_step", "platform-admin", verbosity=0)     # phone and codes both lost: on the server only
+        self.assertFalse(tf.active_for(self.admin))
+
+    def test_company_people_do_not_use_the_admin_page(self):
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.get("/login/pasang-verifikasi/"), reverse("merchant-account-security"),
+            fetch_redirect_response=False)
+
+
+class ReminderTests(Base):
+    """The bell at the top right (2026-12-31, user: "just notify the user to setup the 2FA"): asks, never blocks."""
+    def test_a_company_owner_is_asked_until_it_is_on(self):
+        self.client.force_login(self.owner)
+        page = self.client.get("/books/customers/")
+        self.assertContains(page, 'id="nb"')
+        self.assertContains(page, f'class="nb-go" href="{reverse("merchant-account-security")}"')
+        session = self.client.session                                  # a session from before the bell existed
+        del session["tf_remind"]
+        session.save()
+        self.assertContains(self.client.get("/books/customers/"), 'id="nb"')
+        self.client.post(reverse("merchant-account-security"), {"action": "start"})
+        secret = self.client.session["tf_new_secret"]
+        with at(0):
+            done = self.client.post(reverse("merchant-account-security"), {"action": "confirm",
+                "code": tf.code_at(secret, int(NOW // 30))})
+        self.assertNotContains(done, 'id="nb"')
+        self.assertNotContains(self.client.get("/books/customers/"), 'id="nb"')
+        tf.turn_off(self.owner)                                        # reset elsewhere: asked again from Keamanan akun on
+        self.assertContains(self.client.get(reverse("merchant-account-security")), 'id="nb"')
+
+    def test_a_demo_company_does_not_ask(self):
+        self.store.is_demo = True
+        self.store.save(update_fields=["is_demo"])
+        self.client.force_login(self.owner)
+        self.assertNotContains(self.client.get("/books/customers/"), 'id="nb"')
+
+    def test_a_platform_admin_is_asked_but_not_held(self):
+        User.objects.create_superuser("platform-admin", "admin@contoh.test", "platform-rahasia-1")
+        self.client.post("/login/", {"username": "platform-admin", "password": "platform-rahasia-1"})
+        home = self.client.get(reverse("platform-home"))
+        self.assertContains(home, 'class="nb-go" href="/login/pasang-verifikasi/"')
+        setup = self.client.get("/login/pasang-verifikasi/")
+        self.assertContains(setup, "Nanti saja")
+        self.assertNotContains(setup, "wajib")
+        with at(0):
+            self.client.post("/login/pasang-verifikasi/",
+                {"code": tf.code_at(self.client.session["tf_new_secret"], int(NOW // 30))})
+        self.assertNotContains(self.client.get(reverse("platform-home")), 'id="nb"')
+
+    def test_a_reseller_sets_it_up_without_a_company(self):
+        person = User.objects.create_user("mitra-jual", password="reseller-rahasia-1")
+        partner = ResellerPartner.objects.create(name="Mitra Jual")
+        ResellerMember.objects.create(partner=partner, user=person)
+        self.client.force_login(person)
+        self.assertContains(self.client.get(reverse("platform-home")), "/login/pasang-verifikasi/")
+        self.assertContains(self.client.get("/login/pasang-verifikasi/"), "<svg")
+
+
+class ContentPolicyTests(Base):
+    def test_private_pages_load_scripts_from_ourselves_only(self):
+        self.client.force_login(self.owner)
+        page = self.client.get("/books/customers/")
+        policy = page["Content-Security-Policy"]
+        self.assertIn("script-src 'self' 'unsafe-inline' 'unsafe-eval';", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+        self.assertNotContains(page, '<script src="http')
+        outside = re.compile(r'<script[^>]*src="(https?:)?//', re.IGNORECASE)
+        for path in (settings.BASE_DIR / "templates").rglob("*.html"):
+            if "storefront" not in path.parts:                       # the shop has the seller's own ad pixels
+                self.assertIsNone(outside.search(path.read_text()), f"{path.name}: keep a copy in static/vendor/")
+        self.assertIn("Content-Security-Policy", self.client.get("/login/verifikasi/", follow=True))

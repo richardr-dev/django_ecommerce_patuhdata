@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.core.validators import validate_email
 from django.db import models, transaction
-from django.db.models import Count, F, Max, Sum
+from django.db.models import Count, F, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -1188,20 +1188,19 @@ def _owner_board(request, store):
         "board_channels": [(code, label) for code, label in Order.CHANNELS if code in sold_in]}}
 
 
-def _order_kpis(orders, own=None):
-    """The numbers the page opens with: today's sales and orders (of the orders on screen) and what waits
-    for the seller. ``own`` is what the store packs and ships itself: a marketplace moves its own parcels."""
+def _todays_sales(orders):
+    """Today's sales and orders, of the orders on screen. What waits for the seller is on the stage tabs."""
     from django.utils import timezone as tz
-    today = tz.localdate()
     paid = {"paid", "confirmed", "allocated", "picking", "packed", "shipped", "delivered", "completed"}
-    todays = orders.filter(created_at__date=today)
+    todays = orders.filter(created_at__date=tz.localdate())
     return {
         "revenue": todays.filter(status__in=paid).aggregate(t=Sum("total"))["t"] or 0,
         "orders": todays.exclude(status__in={"cancelled", "payment_failed"}).count(),
-        "to_check": (orders if own is None else own).filter(status="pending").count(),
-        "to_ship": (orders if own is None else own).filter(
-            status__in={"paid", "confirmed", "allocated", "picking", "packed"}).count(),
     }
+
+
+ORDER_STAGE_ICONS = {"check": "clock", "pack": "box", "ship": "clipboard", "shipped": "truck", "done": "check-circle",
+    "other": "undo"}
 
 
 @login_required(login_url="/login/")
@@ -1291,7 +1290,7 @@ def merchant_orders(request):
     counts = dict(scoped.order_by().values_list("status").annotate(total=Count("id")))
     queue_counts = dict(scoped.exclude(pk__in=marketplace_orders(store).values("pk")).order_by()
         .values_list("status").annotate(total=Count("id")))
-    tabs = [{"key": key, "label": label,
+    tabs = [{"key": key, "label": label, "icon": ORDER_STAGE_ICONS[key],
         "count": sum((queue_counts if index < 3 else counts).get(status, 0) for status in statuses)}
         for index, (key, label, statuses) in enumerate(ORDER_GROUPS)]
     group = request.GET.get("tab")
@@ -1340,7 +1339,7 @@ def merchant_orders(request):
         has_printable=any(order.can_print_label for order in page.object_list),
         can_set_resi=store.owner_id == request.user.id or store.staff_members.filter(user=request.user,
             role__in=FULFILMENT_ROLES).exists(),
-        kpi=_order_kpis(all_orders, own=website_orders(store)),
+        kpi=_todays_sales(all_orders),
         range_preset=request.GET.get("range", ""), channel_selected=channel_filter,
         filter_query=urlencode([(k, v) for k in (*KEYS, "sumber", "arsip") if k not in {"inv", "status", "crm"}
             for v in (values(request.GET, k) if k == "channel" else [request.GET.get(k, "")]) if v]),
@@ -1352,7 +1351,7 @@ def merchant_orders(request):
         tracking_sync=bool(settings.BITESHIP_API_KEY or settings.RAJAONGKIR_API_KEY),
         channel_filter=channel_filter, order_type_filter=order_type_filter,
         date_from=date_from, date_to=date_to,
-        channels=Order.CHANNELS, order_types=Order.ORDER_TYPES))
+        channels=Order.SOLD_ON.items(), order_types=Order.ORDER_TYPES))
 
 
 @login_required(login_url="/login/")
@@ -3184,7 +3183,7 @@ def merchant_customer_detail(request, customer_id):
     # Top products this customer bought
     top_products = list(
         OrderItem.objects.filter(order__in=paid_orders)
-        .values("name", "sku")
+        .values("name", "sku", "product_id")
         .annotate(units=Sum("quantity"), revenue=Sum("line_total"))
         .order_by("-revenue")[:8]
     )
@@ -3204,9 +3203,9 @@ def merchant_customer_detail(request, customer_id):
     history, active_filters = apply_filters(orders, request.GET, tz.localdate())
     history = history.order_by("-created_at")
     sold = history.exclude(status__in={"cancelled", "payment_failed"})  # bought, paid or not
-    rows = list(OrderItem.objects.filter(order__in=sold).values("name", "sku").annotate(
-        units=Sum("quantity"), orders=Count("order", distinct=True), revenue=Sum("line_total"),
-        last=Max("order__created_at")).order_by("-units", "-revenue"))
+    from . import customer_activity
+    rows = customer_activity.purchased(sold)
+    may_open_sales = can(request.user, store, "sales.view")
     names = dict(Order.CHANNELS)
     hist_channels = [(code, names.get(code, code)) for code in
         orders.order_by().values_list("channel", flat=True).distinct()]
@@ -3223,6 +3222,9 @@ def merchant_customer_detail(request, customer_id):
             customer_origin=origin(customer), may_edit_customer=can(request.user, store, "customers.edit"),
         history=history, history_count=history.count(), history_spend=spend,
         history_units=sum(row["units"] or 0 for row in rows), purchased=rows,
+        may_open_sales=may_open_sales,
+        may_open_products=any(can(request.user, store, key) for key in ("books.view", "stock.fulfil", "catalog.edit")),
+        documents=customer_activity.documents(store, customer, orders) if may_open_sales else [],
         active_filters=active_filters, presets=PRESETS, range_preset=request.GET.get("range", ""),
         date_from=request.GET.get("date_from") or (start.isoformat() if start and not request.GET.get("range") else ""),
         date_to=request.GET.get("date_to") or (end.isoformat() if end and not request.GET.get("range") else ""),

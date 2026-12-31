@@ -1,0 +1,30 @@
+{% load icons %}{# The bell at the top right (back office and partner console): shown only while two-step sign-in is off. Opens by itself once a day. #}{% if two_step_reminder %}
+<details class="nb" id="nb">
+  <summary aria-label="Pemberitahuan: 1 belum dibaca" title="Pemberitahuan">{% icon "bell" %}<span class="nb-count" aria-hidden="true">1</span></summary>
+  <div class="nb-panel" role="region" aria-label="Pemberitahuan">
+    <b>Amankan akun Anda</b>
+    <p>Aktifkan verifikasi dua langkah, supaya orang yang tahu kata sandi Anda tetap tidak bisa masuk. Pakai Authy, Google Authenticator atau Microsoft Authenticator di ponsel.</p>
+    <div class="nb-row"><a class="nb-go" href="{{ two_step_url }}" data-no-soft>Aktifkan sekarang</a><button type="button" class="nb-later">Nanti saja</button></div>
+  </div>
+</details>
+<style>
+.nb{position:relative;flex:none}.nb>summary{position:relative;display:grid;place-items:center;width:38px;height:38px;border:1.5px solid var(--btn-edge,#9fbfd6);border-radius:999px;background:#fff;color:#0b6fb8;cursor:pointer;list-style:none}
+.nb>summary::-webkit-details-marker{display:none}.nb>summary:hover{background:#eaf7fe}
+.nb-count{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border:2px solid #fff;border-radius:50%;box-sizing:content-box;background:#012441;color:#fff;font-size:12px;font-weight:700;line-height:16px;text-align:center}.nb>summary .ico{width:20px;height:20px}
+.nb-panel{position:absolute;right:0;top:48px;z-index:60;width:min(330px,calc(100vw - 24px));padding:16px;box-sizing:border-box;background:#fff;border:1px solid #d6e6f0;border-radius:16px;box-shadow:0 12px 32px rgba(1,36,65,.16);color:#012441;font-size:14px;line-height:1.5}
+.nb-panel p{margin:4px 0 14px;color:#4f6579}.nb-row{display:flex;gap:8px;flex-wrap:wrap}
+.nb-panel .nb-go,.nb-later{display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:10px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.nb-panel .nb-go,.nb-panel .nb-go:hover{background:#0b6fb8;color:#fff}.nb-later{border:1.5px solid #9fbfd6;background:#fff;color:#0b6fb8}
+@media(max-width:640px){.nb-panel{position:fixed;left:12px;right:12px;top:66px;width:auto}}
+</style>
+<script>
+(function () {
+  var bell = document.getElementById("nb"), key = "pd-two-step-asked", day = new Date().toDateString();
+  try {
+    if (window.localStorage.getItem(key) !== day) { bell.open = true; window.localStorage.setItem(key, day); }
+  } catch (e) {}
+  bell.querySelector(".nb-later").addEventListener("click", function () { bell.open = false; });
+  document.addEventListener("click", function (e) { if (!bell.contains(e.target)) bell.open = false; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") bell.open = false; });
+})();
+</script>{% endif %}

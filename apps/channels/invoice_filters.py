@@ -219,8 +219,7 @@ def apply_filters(qs, params, today=None):
         if params.get("jenis") == "mitra":      # "Shopee" with "Ke mitra": a mitra's sale keeps Shopee elsewhere
             sold |= Q(channel="abshop", ab_shop_source__in=channels)
         qs = qs.filter(sold)
-        names = dict(Order.CHANNELS)
-        active.append({"label": " + ".join(names.get(c, c) for c in channels), "keys": ["channel"]})
+        active.append({"label": " + ".join(SOLD_ON.get(c, c) for c in channels), "keys": ["channel"]})
     kind = params.get("jenis") or ""
     if kind in MITRA_KINDS and not boxes:   # mitra sales against everything else, on any channel
         qs = qs.filter(consignment_partner__isnull=(kind == "non"))

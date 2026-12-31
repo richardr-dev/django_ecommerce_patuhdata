@@ -16,7 +16,7 @@ one matrix, every money form carries an idempotency key.
 | Outlet | `catalog.Warehouse.is_outlet` (address, phone, opening hours, pickup) | The outlet **is** the warehouse. No new outlet entity. |
 | Stock per outlet | `catalog.InventoryLevel` (warehouse × product), append-only `InventoryMovement` | POS sells from the outlet's level only. |
 | Moving stock to an outlet | `orders/stock.py:transfer_stock`, stock requests (`orders/stock_requests.py`), stok opname | Outlet replenishment and counts need nothing new. |
-| Sales channel | `Order.CHANNELS` has `("pos", "POS Retail")` | Every POS ticket is an order with `channel="pos"`. |
+| Sales channel | `Order.CHANNELS` has `("pos", "Kasir")` | Every POS ticket is an order with `channel="pos"`. |
 | Sale + stock + HPP in one transaction | `tax/sales.py:create_sales_invoice` | One call per ticket; add a `warehouse=` parameter (see §4). |
 | Money accounts | `accounting.BankAccount` kind `cash` with its own 11xx account | One cash account per register (the drawer). |
 | Payments | `tax.InvoicePayment` (cash / transfer / qris / other, `bank_account`) | One payment row per tender; split tender is several rows. |

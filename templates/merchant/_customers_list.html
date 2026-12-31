@@ -1,22 +1,22 @@
 {% load icons books merchant_nav order_text %}<p class="muted">{{ page_obj.paginator.count }} pelanggan aktif · {{ segment_label }}</p>
 {% if merchant_role != 'viewer' and merchant_role != 'ops' %}<form method="post" class="segment-tag-form">{% csrf_token %}{% for key, value in segment.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<input class="control" name="add_tag" placeholder="Tag baru untuk semua hasil ini" list="customer-tags" required><button class="btn">Tambahkan tag</button></form>{% endif %}
-<section class="panel"><div class="scroll-x"><table class="tbl tbl-full"><thead><tr><th>Pelanggan</th><th></th><th>Nomor</th><th>Telepon &amp; email</th><th>Alamat</th><th>Sumber</th><th>Beli di</th><th>NPWP</th><th>Termin</th><th class="num">Batas kredit</th><th>Daftar harga</th><th class="num">Pesanan</th><th class="num">Total belanja</th><th>Terakhir belanja</th><th>Tag</th></tr></thead><tbody>
+<section class="panel"><div class="scroll-x"><table class="tbl tbl-full as-cards"><thead><tr><th>Pelanggan</th><th></th><th>Telepon &amp; email</th><th class="num">Pesanan</th><th class="num">Total belanja</th><th>Terakhir belanja</th><th>Sumber</th><th>Beli di</th><th>Alamat</th><th>Nomor</th><th>NPWP</th><th>Termin</th><th class="num">Batas kredit</th><th>Daftar harga</th><th>Tag</th></tr></thead><tbody>
 {% for customer in customers %}<tr>
   <td><a class="rowlink" href="{% url 'merchant-customer-detail' customer.id %}">{{ customer.name }}</a>{% if customer.company_name and customer.company_name != customer.name %}<small>{{ customer.company_name }}</small>{% endif %}{% if customer.status == "pending" %}<small>Menunggu persetujuan</small>{% elif customer.status != "active" %}<small>{{ customer.get_status_display }}</small>{% endif %}</td>
   <td class="nowrap" data-no-row><a class="bo-link" href="{% url 'merchant-customer-detail' customer.id %}">Lihat</a>{% if may_edit and not customer.erased %} · <a class="bo-link" href="{% url 'merchant-customer-detail' customer.id %}?buka=customer-edit" data-no-soft aria-label="Ubah {{ customer.name }}">Ubah</a>{% endif %}</td>
-  <td class="nowrap">{{ customer.customer_code|default:"—"|truncatechars:24 }}</td>
-  <td class="nowrap">{% if customer.phone %}{% contact customer.phone %}{% else %}—{% endif %}{% if customer.email %}<small>{% contact customer.email "email" %}</small>{% endif %}{% if customer.accepts_marketing %}<small>Setuju promo</small>{% endif %}</td>
-  <td class="addr">{% if customer.address %}{% contact customer.address "address" %}{% elif not customer.place.city and not customer.place.province %}—{% endif %}{% if customer.place.city or customer.place.province %}<small>{{ customer.place.city }}{% if customer.place.city and customer.place.province %}, {% endif %}{{ customer.place.province }}</small>{% endif %}</td>
-  <td class="src">{{ customer.origin.label }}{% if customer.origin.note %}<small>{{ customer.origin.note }}</small>{% endif %}<small>{{ customer.created_at|date:"d M Y" }}</small></td>
-  <td>{% for code, label in customer.place.channels %}{{ label }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
-  <td class="nowrap">{{ customer.npwp|default:"—" }}</td>
-  <td class="nowrap">{% if customer.payment_terms_days != None %}{{ customer.payment_terms_days }} hari{% else %}—{% endif %}</td>
-  <td class="num">{% if customer.credit_limit == None %}—{% elif customer.credit_limit == 0 %}Hanya tunai{% else %}{{ customer.credit_limit|rp }}{% endif %}</td>
-  <td>{% if customer.price_list %}{{ customer.price_list.name }}{% else %}—{% endif %}</td>
-  <td class="num">{{ customer.order_count }}</td>
-  <td class="num">{{ customer.total_spent|rp }}</td>
-  <td class="nowrap">{% if customer.last_order_at %}{{ customer.last_order_at|date:"d M Y" }}{% else %}—{% endif %}</td>
-  <td>{{ customer.tag_list|join:", "|default:"—" }}</td></tr>
+  <td class="nowrap{% if not customer.phone and not customer.email %} nil{% endif %}" data-label="Telepon &amp; email">{% if customer.phone %}{% contact customer.phone %}{% else %}—{% endif %}{% if customer.email %}<small>{% contact customer.email "email" %}</small>{% endif %}{% if customer.accepts_marketing %}<small>Setuju promo</small>{% endif %}</td>
+  <td class="num" data-label="Pesanan">{{ customer.order_count }}</td>
+  <td class="num" data-label="Total belanja">{{ customer.total_spent|rp }}</td>
+  <td class="nowrap{% if not customer.last_order_at %} nil{% endif %}" data-label="Terakhir belanja">{% if customer.last_order_at %}{{ customer.last_order_at|date:"d M Y" }}{% else %}—{% endif %}</td>
+  <td class="src" data-label="Sumber">{{ customer.origin.label }}{% if customer.origin.note %}<small>{{ customer.origin.note }}</small>{% endif %}<small>{{ customer.created_at|date:"d M Y" }}</small></td>
+  <td class="c{% if not customer.place.channels %} nil{% endif %}" data-label="Beli di">{% for code, label in customer.place.channels %}{{ label }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+  <td class="addr{% if not customer.address and not customer.place.city and not customer.place.province %} nil{% endif %}" data-label="Alamat">{% if customer.address %}{% contact customer.address "address" %}{% elif not customer.place.city and not customer.place.province %}—{% endif %}{% if customer.place.city or customer.place.province %}<small>{{ customer.place.city }}{% if customer.place.city and customer.place.province %}, {% endif %}{{ customer.place.province }}</small>{% endif %}</td>
+  <td class="nowrap{% if not customer.customer_code %} nil{% endif %}" data-label="Nomor">{{ customer.customer_code|default:"—"|truncatechars:24 }}</td>
+  <td class="nowrap{% if not customer.npwp %} nil{% endif %}" data-label="NPWP">{{ customer.npwp|default:"—" }}</td>
+  <td class="nowrap{% if customer.payment_terms_days == None %} nil{% endif %}" data-label="Termin">{% if customer.payment_terms_days != None %}{{ customer.payment_terms_days }} hari{% else %}—{% endif %}</td>
+  <td class="num{% if customer.credit_limit == None %} nil{% endif %}" data-label="Batas kredit">{% if customer.credit_limit == None %}—{% elif customer.credit_limit == 0 %}Hanya tunai{% else %}{{ customer.credit_limit|rp }}{% endif %}</td>
+  <td class="c{% if not customer.price_list %} nil{% endif %}" data-label="Daftar harga">{% if customer.price_list %}{{ customer.price_list.name }}{% else %}—{% endif %}</td>
+  <td class="c{% if not customer.tag_list %} nil{% endif %}" data-label="Tag">{{ customer.tag_list|join:", "|default:"—" }}</td></tr>
 {% empty %}<tr><td colspan="15" class="dp-empty">{% first_use "customers" as fu %}{% if fu %}{% include "merchant/_first_use.html" with box=fu %}{% else %}Tidak ada pelanggan di segmen ini.{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% include "storefront/pagination.html" %}

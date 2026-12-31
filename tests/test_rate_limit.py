@@ -62,6 +62,14 @@ class RateLimitTests(TestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIn("retry_after", response.json())
 
+    def test_api_token_holds_one_account_across_many_ips(self):
+        def attempt(n, email):
+            return Client(REMOTE_ADDR=f"10.0.5.{n}").post("/api/v1/auth/token/", {"email": email, "password": "x"},
+                content_type="application/json", HTTP_X_STORE_SLUG="limit").status_code
+        self.assertEqual({attempt(n, "a@example.com") for n in range(10)}, {401})
+        self.assertEqual(attempt(99, "a@example.com"), 429)
+        self.assertEqual(attempt(100, "b@example.com"), 401)
+
     @override_settings(RATE_LIMIT_ENABLED=False)
     def test_limits_can_be_disabled(self):
         for _ in range(12):

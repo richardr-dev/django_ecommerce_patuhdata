@@ -36,7 +36,7 @@ SITE_PAGES = frozenset({
     "merchant-invoice", "merchant-customer-search", "merchant-customer-quick-add",
     "merchant-goods-receipt-new", "merchant-purchase-order-new", "merchant-stock-adjustment-new",
     "merchant-stock-request-new", "merchant-pos-register-new", "merchant-help",
-    "merchant-setup-widget",
+    "merchant-setup-widget", "merchant-profile", "merchant-account-security",
 })
 # Pages under a site-aware link that act on many sites at once or on documents without a site.
 SITE_CLOSED = frozenset({

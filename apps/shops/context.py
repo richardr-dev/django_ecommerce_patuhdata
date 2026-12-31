@@ -74,7 +74,9 @@ def asset_version():
 
 
 def platform_context(request):
-    return {"asset_version": asset_version(), "storefront_enabled": settings.STOREFRONT_ENABLED, "platform_name": settings.PLATFORM_NAME,
+    from .two_factor import remind
+    return {"two_step_reminder": lambda: remind(request),        # called only by a page that shows the bell
+        "asset_version": asset_version(), "storefront_enabled": settings.STOREFRONT_ENABLED, "platform_name": settings.PLATFORM_NAME,
         "platform_tagline": settings.PLATFORM_TAGLINE, "platform_home_url": platform_url("/"),
         "platform_company_name": settings.PLATFORM_COMPANY_NAME,
         "platform_company_url": settings.PLATFORM_COMPANY_URL,

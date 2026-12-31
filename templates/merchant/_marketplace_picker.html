@@ -1,0 +1,6 @@
+{% load static icons %}{# The one marketplace picker (import_hub.MARKETS). links=1: each tile opens Impor pesanan; else it opens that marketplace's file guide. #}
+<div class="mkt" role="group" aria-label="Pilih marketplace">{% for m in markets %}
+  {% if m.soon %}<div class="mkt-tile is-soon" aria-disabled="true"><span class="mkt-soon">Segera hadir</span><span class="mkt-logo"><b>{{ m.name }}</b></span><span class="mkt-name">Belum tersedia</span></div>
+  {% elif links %}<a class="mkt-tile" href="?platform={{ m.code }}" aria-label="Impor pesanan dari {{ m.name }} {{ m.note }}"><span class="mkt-logo"><img src="{% static m.logo %}" alt=""></span><span class="mkt-name">{{ m.name }} {{ m.note }}</span></a>
+  {% else %}<button type="button" class="mkt-tile" data-market="{{ m.code }}" aria-pressed="{{ m.picked|yesno:'true,false' }}" aria-controls="mkt-{{ m.code }}"><span class="mkt-on" aria-hidden="true">{% icon "check" %}</span><span class="mkt-logo"><img src="{% static m.logo %}" alt=""></span><span class="mkt-name">{{ m.name }} {{ m.note }}</span>{% if m.mine %}<span class="mkt-count">{{ m.done }} dari {{ m.reports|length }} file {{ start|date:"M Y" }}</span>{% endif %}</button>{% endif %}{% endfor %}
+</div>

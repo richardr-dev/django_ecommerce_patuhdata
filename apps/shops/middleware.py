@@ -204,6 +204,27 @@ class PrivatePagesMiddleware:
         return response
 
 
+class ContentPolicyMiddleware:
+    """Private pages run only our own scripts and send data only to ourselves (2026-12-31). Text that slipped into a
+    page, or a hacked outside library, can then not load a script or post the books elsewhere. The pages use inline
+    scripts and Tailwind compiles in the browser, so those two stay allowed. The online shop has its own ad pixels
+    and is not covered."""
+    PREFIXES = PRIVATE_PREFIXES + ("/login/", "/platform/")
+    POLICY = ("script-src 'self' 'unsafe-inline' 'unsafe-eval'{more}; connect-src 'self' https://nominatim.openstreetmap.org; "
+        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+
+    def __init__(self, get_response): self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        # Only pages: a PDF opened in the browser needs its own viewer.
+        if request.path.startswith(self.PREFIXES) and response.get("Content-Type", "").startswith("text/html") \
+                and not response.has_header("Content-Security-Policy"):
+            docs = request.path.startswith("/books/api/")          # the API manual draws itself with Swagger's files
+            response["Content-Security-Policy"] = self.POLICY.format(more=" https://cdn.jsdelivr.net" if docs else "")
+        return response
+
+
 class CampaignAttributionMiddleware:
     """A store page opened from a seller's campaign link (?lk=<code>) remembers the campaign,
     so the order that follows is counted for it."""

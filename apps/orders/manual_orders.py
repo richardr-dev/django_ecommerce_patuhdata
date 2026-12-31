@@ -40,7 +40,7 @@ class ManualOrderForm(forms.Form):
         widget=forms.TextInput(attrs={"inputmode": "tel", "placeholder": "081234567890"}))
     email = forms.EmailField(label="Email (opsional)", required=False)
     channel = forms.ChoiceField(label="Channel penjualan", required=False,
-        choices=[("manual", "Manual / Chat"), ("abshop", "Mitra / Reseller")])
+        choices=[("manual", "Langsung (chat, telepon)"), ("abshop", "Mitra / Reseller")])
     ab_shop_source = forms.ChoiceField(label="Sub-channel mitra", required=False,
         choices=[("", "— pilih sub-channel —"), ("shopee", "Shopee mitra"),
             ("tokopedia", "Tokopedia mitra"), ("tv", "TV Shopping")])

@@ -38,7 +38,7 @@ ZERO = Decimal(0)
 LATE_DAYS = CheckLimits.LATE_DAYS            # defaults; a company's own are in ``limits``
 LATE_TRANSFER = CheckLimits.TRANSFER_DAYS
 HIGH_FEE = Decimal("0.30")
-NOT_SALES = ["pending", "payment_failed", "cancelled", "expired", "returned", "refunded"]
+NOT_SALES = marketplace_tax.NOT_WAITING
 MARKETPLACES = ("shopee", "tokopedia", "tiktok_shop", "lazada")
 
 
@@ -52,7 +52,7 @@ def shops(store):
         .select_related("payout_bank_account").order_by("platform", "name"))
 
 
-def unreleased(channel, *, end=None, limit=200):
+def unreleased(channel, *, end=None):
     """Sold orders of the shop with no release yet, oldest first: ``[{"order", "number", "placed", "days",
     "amount", "late"}]``."""
     today = timezone.localdate()
@@ -62,7 +62,7 @@ def unreleased(channel, *, end=None, limit=200):
         order__created_at__date__lte=end).exclude(order__status__in=NOT_SALES)
         .exclude(order__invoice__status="void").select_related("order").order_by("order__created_at"))
     rows = []
-    for co in found[:limit]:
+    for co in found:         # every one: the total and the count are read from this list
         placed = timezone.localdate(co.order.created_at)
         days = max((today - placed).days, 0)      # still waiting today, whatever month is shown
         rows.append({"channel_order": co, "order": co.order, "number": co.external_order_id, "placed": placed,
@@ -294,6 +294,10 @@ def build(store, start, end, channel=None):
     pack = marketplace_tax.build(store, start, end)
     rows = {row["channel"].pk: row for row in pack["shops"]}
     every = shops(store)
+    # A shop switched off since still sold in this period: leaving it out would leave its money out of the total.
+    known = {c.pk for c in every}
+    every += [row["channel"] for row in pack["shops"] if row["channel"].pk not in known
+        and row["channel"].platform in MARKETPLACES]
     chosen = [channel] if channel is not None else every
     result = [shop(c, start, end, rows.get(c.pk)) for c in chosen]
     # Ads on the marketplace's Iklan account not explained by any of its shops' releases or wallets (paid from the

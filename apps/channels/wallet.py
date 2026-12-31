@@ -231,6 +231,9 @@ def parse(rows):
             continue
         on = _date(cell(row, when))
         if on is None:
+            if any(char.isdigit() for char in str(cell(row, when))) and any(
+                    _amount(cell(row, index)) for index in (amount, money_in, money_out) if index is not None):
+                raise WalletError(f"Baris {number}: tanggal “{str(cell(row, when))[:30]}” tidak terbaca. Tulis seperti 31/12/2026.")
             continue
         if amount is not None:
             value = _amount(cell(row, amount))

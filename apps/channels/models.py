@@ -135,7 +135,13 @@ class ChannelBuyer(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.name or self.external_id} ({self.get_platform_display()})"
+        return f"{self.name or self.external_id} ({self.platform_label})"
+
+    @property
+    def platform_label(self):
+        """The marketplace's name. The choices above lack ``tiktok_shop``, which imports store."""
+        known = PLATFORMS.get(self.platform)
+        return known.label if known else self.get_platform_display()
 
 
 class ImportBatch(models.Model):

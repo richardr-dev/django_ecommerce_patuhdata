@@ -43,6 +43,7 @@ body.ln.pa { display: block; padding: 0; min-height: 100vh; background: var(--pa
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b7186' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 12px 50%; }
 .pa-search input:focus { outline: 2px solid var(--pa-blue); outline-offset: 1px; }
 .pa-top .pa-btn.primary { margin-left: auto; }
+.pa-top .nb .ico { width: 18px; height: 18px; }
 .pa-content { padding: 24px 28px 60px; max-width: 1280px; }
 
 /* page head */

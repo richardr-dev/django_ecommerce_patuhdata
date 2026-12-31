@@ -1,4 +1,6 @@
 """Impor data (every import on one page) and Impor & rekonsiliasi (a shop's month as five steps)."""
+from dataclasses import replace
+
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
@@ -28,6 +30,7 @@ def merchant_import_template(request, key):
         raise Http404
     store = _staff_store(request)
     _require_roles(request, store, roles(template.permission))
+    template = replace(template, filename=import_hub.file_name(template.filename, import_hub.market(request.GET.get("untuk", ""))))
     return import_templates.download(template, as_csv=request.GET.get("format") == "csv")
 
 
@@ -59,7 +62,7 @@ def merchant_marketplace_month(request):
                 if step["key"] == "close":
                     step["url"] = ""
     return render(request, "merchant/marketplace_month.html", _merchant_context(request, store,
-        month=f"{year}-{month:02d}", start=start, end=end,
+        month=f"{year}-{month:02d}", start=start, end=end, markets=import_hub.markets(store, request.user, data["shops"], start, end),
         latest=None if any(shop["row"]["invoices"] for shop in data["shops"]) else order_recon.latest_month(
             [shop["channel"] for shop in data["shops"]], start), everything=full_books(store),
         may_orders=can(request.user, store, "channels.manage"), may_sales=can(request.user, store, "sales.edit"),

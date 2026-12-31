@@ -96,15 +96,26 @@ def remember_alias(store, code, *, product, variant=None):
 @transaction.atomic
 def resolve_unmapped(row, *, product=None, variant=None, bundle=None):
     """Map a queued SKU and move the orders that used its placeholder onto the real item.
-    Placeholder orders were imported without stock movement, so none is made here either."""
+    Placeholder orders were imported without stock movement, so none is made here either: ``late_stock`` takes it when
+    a person says so. The invoice lines move too, else a later return finds no line to credit; and the placeholder gives
+    its SKU up, else the company's other shops keep selling the placeholder."""
+    from apps.orders.models import InventoryMovement
+    from apps.tax.models import InvoiceItem
     entry = map_sku(row.channel, row.sku, product=product, variant=variant, bundle=bundle)
     moved = 0
     if row.placeholder_id and product and not bundle:
-        moved = OrderItem.objects.filter(product=row.placeholder, sku=row.sku,
+        old = row.placeholder
+        InvoiceItem.objects.filter(product=old, sku=row.sku[:60], invoice__store=row.store,
+            invoice__order__items__product=old).update(product=product, variant=variant)
+        moved = OrderItem.objects.filter(product=old, sku=row.sku,
             order__store=row.store).update(product=product, variant=variant)
-        if not OrderItem.objects.filter(product=row.placeholder).exists():
-            row.placeholder.is_active = False
-            row.placeholder.save(update_fields=["is_active"])
+        if old.pk != product.pk and not OrderItem.objects.filter(product=old).exists():
+            old.is_active = False
+            if not InventoryMovement.objects.filter(inventory_level__product=old).exists():
+                old.sku = f"{old.sku[:60]}~{old.pk}"
+            old.save(update_fields=["is_active", "sku"])
+            remember_alias(row.store, row.sku, product=product, variant=variant)
+        UnmappedSku.objects.filter(store=row.store, sku=row.sku, placeholder=old).update(resolved=True)
     UnmappedSku.objects.filter(channel=row.channel, sku=row.sku).update(resolved=True)
     return entry, moved
 

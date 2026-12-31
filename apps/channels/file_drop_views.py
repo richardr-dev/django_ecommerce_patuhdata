@@ -11,7 +11,15 @@ from apps.orders.views import _merchant_context, _require_roles, _staff_store
 from apps.shops.audit import log as audit_log
 from apps.shops.permissions import can, roles
 
-from . import file_drop, import_check, import_prefs, order_template, status_choice, wallet
+from . import (
+    file_drop,
+    import_check,
+    import_hub,
+    import_prefs,
+    order_template,
+    status_choice,
+    wallet,
+)
 from .parsing import ChannelImportError
 from .recon_views import wallet_context
 from .services import ShopNotChosen, channel_for_import, shops_on
@@ -56,9 +64,10 @@ def merchant_order_template(request):
     store = _staff_store(request)
     _require_roles(request, store, roles("channels.manage"))
     if request.method != "POST":
-        response = HttpResponse(order_template.workbook(store),
+        market = import_hub.market(request.GET.get("untuk", ""))
+        response = HttpResponse(order_template.workbook(store, market["code"] if market else ""),
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        response["Content-Disposition"] = f'attachment; filename="{order_template.FILE}"'
+        response["Content-Disposition"] = f'attachment; filename="{import_hub.file_name(order_template.FILE, market)}"'
         return response
     back = redirect("merchant-marketplace-month")
     upload = request.FILES.get("file")

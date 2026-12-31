@@ -9,20 +9,22 @@
 <div class="mt-3 flex flex-wrap items-center gap-2"><span class="text-xs font-semibold text-slate-500">Filter aktif:</span>
   {% for f in active_filters %}<button type="button" data-clear="{{ f.keys|join:',' }}" class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-100 hover:bg-blue-100">{{ f.label }}<span aria-hidden="true">×</span></button>{% endfor %}
 </div>{% endif %}
-<section class="panel mt-4"><header><div><h2>Apa saja yang dibeli</h2><p>Gabungan semua pesanan pada tampilan ini.</p></div></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Produk</th><th class="num">Unit</th><th class="num">Pesanan</th><th class="num">Nilai</th><th>Terakhir beli</th></tr></thead>
-    <tbody>{% for p in purchased %}<tr><td><b class="rowlink">{{ p.name }}</b>{% if p.sku %}<small>{{ p.sku }}</small>{% endif %}</td><td class="num">{{ p.units }}</td><td class="num">{{ p.orders }}</td><td class="num"><b>{{ p.revenue|rp }}</b></td><td class="nowrap">{{ p.last|date:"d M Y" }}</td></tr>
+<section class="panel mt-4"><header><div><h2>Apa saja yang dibeli</h2><p>Buka jumlah invoice untuk melihat di invoice mana saja barang itu dibeli.</p></div></header>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Produk</th><th class="num">Unit</th><th>Dibeli di</th><th class="num">Nilai</th><th>Terakhir beli</th></tr></thead>
+    <tbody>{% for p in purchased %}<tr><td>{% if may_open_products %}<a class="rowlink" href="{% url 'merchant-product-detail' p.product_id %}"><b>{{ p.name }}</b></a>{% else %}<b>{{ p.name }}</b>{% endif %}{% if p.sku %}<small>{{ p.sku }}</small>{% endif %}</td><td class="num" data-label="Unit">{{ p.units }}</td><td data-label="Dibeli di" data-no-row><button type="button" class="cust-sales" data-sales aria-expanded="false" aria-controls="beli-{{ forloop.counter }}">{{ p.orders }} {% if may_open_sales %}invoice{% else %}pesanan{% endif %} {% icon "chevron" %}</button></td><td class="num" data-label="Nilai"><b>{{ p.revenue|rp }}</b></td><td class="nowrap" data-label="Terakhir beli">{{ p.last|date:"d M Y" }}</td></tr>
+      <tr id="beli-{{ forloop.counter }}" class="cust-sales-row" hidden><td colspan="5" data-no-row><ul>{% for item in p.sales %}<li>
+        <span>{% if item.order.invoice and may_open_sales %}<a href="{% url 'merchant-invoice-detail' item.order.invoice.pk %}"><b>{{ item.order.invoice.number }}</b></a>{% else %}<a href="{% url 'merchant-order-detail' item.order_id %}"><b>{{ item.order.invoice_number|default:"Pesanan" }}</b></a>{% endif %}<small>{{ item.order.created_at|date:"d M Y" }}</small></span>
+        <span class="pill pill-{% if item.order.invoice %}{{ item.order.invoice.status }}{% else %}{{ item.order.status }}{% endif %}">{% if item.order.invoice %}{{ item.order.invoice.get_status_display }}{% else %}{{ item.order.get_status_display }}{% endif %}</span>
+        <span class="num">{{ item.quantity }} × {{ item.unit_price|rp }}</span><b class="num">{{ item.line_total|rp }}</b></li>{% endfor %}
+        {% if p.more %}<li><small>{{ p.more }} pembelian lebih lama ada di Riwayat pembelian di bawah.</small></li>{% endif %}</ul></td></tr>
     {% empty %}<tr><td colspan="5" class="dp-empty">Belum ada pembelian di tampilan ini.</td></tr>{% endfor %}</tbody></table></div></section>
 <section class="panel"><header><h2>Riwayat pembelian</h2><small>{{ history_count }} pesanan{% if active_filters %} (terfilter){% endif %}</small></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Pesanan</th><th>Tanggal</th><th>Channel</th><th>Status</th><th>Produk</th><th class="num">Total</th><th></th></tr></thead><tbody>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Invoice</th><th>Status</th><th>Produk</th><th class="num">Total</th></tr></thead><tbody>
   {% for order in history %}<tr>
-    <td><a href="{% url 'merchant-order-detail' order.id %}"><b>{% if order.invoice_number %}{{ order.invoice_number }}{% else %}{{ order.id|stringformat:"s"|slice:":8" }}{% endif %}</b></a></td>
-    <td class="nowrap">{{ order.created_at|date:"d M Y" }}</td>
-    <td><span class="pill pill-info">{{ order.get_channel_display }}</span></td>
-    <td><span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span></td>
-    <td>{% for item in order.items.all %}<div>{{ item.quantity }} × {{ item.name }}{% if item.sku %} <small class="muted">{{ item.sku }}</small>{% endif %} <small class="muted">· {{ item.line_total|rp }}</small></div>{% empty %}<small class="muted">Tidak ada detail produk.</small>{% endfor %}
-      {% if order.discount or order.shipping_cost %}<small class="muted">{% if order.discount %}Diskon −{{ order.discount|rp }} {% endif %}{% if order.shipping_cost %}Ongkir {{ order.shipping_cost|rp }}{% endif %}</small>{% endif %}</td>
-    <td class="num"><b>{{ order.total|rp }}</b></td>
-    <td data-no-row>{% if order.invoice %}<a href="{% url 'merchant-invoice-detail' order.invoice.id %}">Invoice</a>{% else %}<a href="{% url 'merchant-order-detail' order.id %}">Detail</a>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="7" class="dp-empty">Belum ada riwayat pembelian.</td></tr>{% endfor %}
+    <td>{% if order.invoice and may_open_sales %}<a class="rowlink" href="{% url 'merchant-invoice-detail' order.invoice.pk %}"><b>{{ order.invoice.number }}</b></a>{% else %}<a class="rowlink" href="{% url 'merchant-order-detail' order.id %}"><b>{{ order.invoice_number|default:"Pesanan" }}</b></a>{% endif %}<small class="muted" style="display:block">{{ order.created_at|date:"d M Y" }} · {{ order.get_channel_display }}</small></td>
+    <td data-label="Status"><span>{% if order.invoice %}<span class="pill pill-{{ order.invoice.status }}">{{ order.invoice.get_status_display }}</span>{% else %}<span class="pill pill-{{ order.status }}">{{ order.get_status_display }}</span>{% endif %}<a href="{% url 'merchant-order-detail' order.id %}" style="display:block;margin-top:4px;font-size:12.5px">Buka pesanan</a></span></td>
+    <td data-label="Produk"><div>{% for item in order.items.all %}<div>{{ item.quantity }} × {% if may_open_products %}<a href="{% url 'merchant-product-detail' item.product_id %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}<small class="muted" style="display:block">{% if item.sku %}{{ item.sku }} · {% endif %}{{ item.line_total|rp }}</small></div>{% empty %}<small class="muted">Tidak ada detail produk.</small>{% endfor %}
+      {% if order.discount or order.shipping_cost %}<small class="muted">{% if order.discount %}Diskon −{{ order.discount|rp }} {% endif %}{% if order.shipping_cost %}Ongkir {{ order.shipping_cost|rp }}{% endif %}</small>{% endif %}</div></td>
+    <td class="num" data-label="Total"><b>{{ order.total|rp }}</b></td></tr>
+  {% empty %}<tr><td colspan="4" class="dp-empty">Belum ada riwayat pembelian.</td></tr>{% endfor %}
   </tbody></table></div></section>

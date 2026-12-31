@@ -521,7 +521,10 @@
     document.querySelectorAll("table.as-cards").forEach(function (table) {
       var heads = [].map.call(table.querySelectorAll("thead th"), function (th) { return th.textContent.trim(); });
       table.querySelectorAll("tbody tr").forEach(function (tr) {
-        if (tr.cells.length === heads.length) [].forEach.call(tr.cells, function (td, i) { td.dataset.label = heads[i]; });
+        if (tr.cells.length === heads.length) [].forEach.call(tr.cells, function (td, i) {
+          td.dataset.label = heads[i];
+          if (i && td.textContent.trim() === "—") td.classList.add("nil");   // an empty cell is left out of the card
+        });
       });
     });
   }

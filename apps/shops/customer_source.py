@@ -27,7 +27,7 @@ def origin(customer):
     code = source_of(customer)
     note = customer.source_note
     if not note and code == Customer.SOURCE_MARKETPLACE and customer.channel_buyer_id:
-        note = customer.channel_buyer.get_platform_display()
+        note = customer.channel_buyer.platform_label
     return {"code": code, "label": LABELS.get(code, UNKNOWN_LABEL), "note": note}
 
 

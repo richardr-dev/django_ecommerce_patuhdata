@@ -39,7 +39,7 @@
     #lines tbody td[data-line]::before { text-align: right; }
     #lines tbody td[data-col="note"] { flex-basis: 100%; }
   }
-  .bubble-radio:checked + span { background: #0b6fb8; color: #fff; }
+  .bubble-radio:checked + span { background: var(--ds-ink, #012441); color: #fff; }
 </style>
 
 <nav class="dp-crumb" aria-label="Breadcrumb">
@@ -940,13 +940,13 @@
   border-radius:14px 14px 0 0;box-shadow:0 -8px 24px -16px rgba(1,36,65,.35)}
 .if-bar-total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .if-bar-total span{font-size:12px;font-weight:700;color:var(--ds-muted,#4f6579)}
-.if-bar-total b{font-size:22px;font-weight:800;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums}
+.if-bar-total b{font-size:22px;font-weight:800;color:var(--ds-ink,#012441);font-variant-numeric:tabular-nums}
 .if-bar-total small{font-size:12px;color:var(--ds-muted)}
 .if-bar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .if-bar .if-save{width:auto}.if-pay{border-radius:10px;height:40px;align-items:center}.if-new{height:40px}
 @media (max-width:640px){.if-bar{position:static;border-radius:14px}.if-bar-actions{width:100%}.if-bar .if-save{flex:1 1 100%}.if-bar .if-cancel{order:9;width:100%}}
 .if-total-label{font-size:12px;font-weight:700;color:var(--ds-muted,#4f6579);margin:0}
-.if-total-figure{margin:4px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em;color:var(--ds-primary,#0b6fb8);font-variant-numeric:tabular-nums}
+.if-total-figure{margin:4px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em;color:var(--ds-ink,#012441);font-variant-numeric:tabular-nums}
 .if-total-rows{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--ds-line,#d6e6f0);font-size:14px;color:var(--ds-ink,#012441)}
 .if-total-input{height:34px;width:128px;border:0;border-radius:8px;padding:0 10px;text-align:right;font-weight:600;background:#fff;box-shadow:inset 0 0 0 1px var(--ds-line-strong,#9fbfd6)}
 .if-total-input:focus{outline:none;box-shadow:inset 0 0 0 1px var(--ds-primary,#0b6fb8),0 0 0 3px rgba(11,111,184,.18)}

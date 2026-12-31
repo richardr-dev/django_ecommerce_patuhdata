@@ -14,7 +14,7 @@
 <div id="lf-top"><div class="tabs"><a href="?show=waiting{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if show == 'waiting' %}on{% endif %}">Belum ditagih</a><a href="?show=all{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if show == 'all' %}on{% endif %}">Semua</a></div></div>
 
 {% include "merchant/_list_filter.html" with find="Nomor, supplier, catatan" %}
-<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Penerimaan</th><th>Supplier</th><th>Tanggal</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
+<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Penerimaan</th><th>Supplier</th><th>Tanggal</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
   {% for r in page %}<tr>
     <td><a class="rowlink" href="{% url 'merchant-goods-receipt' r.pk %}"><b>{{ r.number|default:"Tanpa nomor" }}</b></a><small>{{ r.lines.all|length }} barang</small></td>
     <td>{{ r.supplier.name }}</td><td class="nowrap">{{ r.received_on|date:"d M Y" }}</td><td class="num"><b>{{ r.value|rp }}</b></td>

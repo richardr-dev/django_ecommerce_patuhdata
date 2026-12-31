@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profil saya · {{ platform_name }}</title><meta name="robots" content="noindex">
+<link rel="icon" href="{% static 'img/brand/favicon.ico' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'css/login.css' %}"></head>
+<body class="ln"><main class="ln-wrap">
+  <div class="ln-card">
+    <h1>{{ full_name }}</h1>
+    <p class="ln-sub">Masuk dengan {{ request.user.username }}{% for row in companies %}<br>{{ row.role }} di {{ row.store.name }}{% if row.sites != "Semua lokasi" %}, {{ row.sites }}{% endif %}{% endfor %}</p>
+    {% for message in messages %}<p class="ln-msg {% if message.tags == 'error' %}bad{% else %}ok{% endif %}" role="status">{{ message }}</p>{% endfor %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="details">
+      <h2 class="ln-h2">Data diri</h2>
+      <label class="ln-field"><span>Nama</span><span class="ln-input"><input name="name" value="{{ request.user.get_full_name }}" maxlength="150" autocomplete="name" required></span></label>
+      <label class="ln-field"><span>Email</span><span class="ln-input"><input type="email" name="email" value="{{ request.user.email }}" maxlength="254" autocomplete="email"></span></label>
+      <label class="ln-field"><span>Kata sandi sekarang (hanya bila mengganti email)</span><span class="ln-input"><input type="password" name="password" autocomplete="off"></span></label>
+      <button class="ln-btn">Simpan</button></form>
+    <form method="post" style="margin-top:26px">{% csrf_token %}<input type="hidden" name="action" value="password">
+      <h2 class="ln-h2">Ganti kata sandi</h2>
+      <label class="ln-field"><span>Kata sandi sekarang</span><span class="ln-input"><input type="password" name="current" autocomplete="current-password" required></span></label>
+      <label class="ln-field"><span>Kata sandi baru</span><span class="ln-input"><input type="password" name="new" autocomplete="new-password" minlength="8" required></span></label>
+      <label class="ln-field"><span>Ulangi kata sandi baru</span><span class="ln-input"><input type="password" name="again" autocomplete="new-password" minlength="8" required></span></label>
+      <button class="ln-btn">Ganti kata sandi</button></form>
+    <p class="ln-alt">{% if console %}{% if two_step %}Verifikasi dua langkah aktif{% else %}<a href="{% url 'two-factor-setup' %}">Pasang verifikasi dua langkah</a>{% endif %} · {% endif %}<a href="{{ back }}">Kembali</a></p>
+  </div>
+  {% include "registration/_legal_foot.html" %}
+</main></body></html>

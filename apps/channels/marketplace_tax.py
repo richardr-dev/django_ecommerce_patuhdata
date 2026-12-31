@@ -21,6 +21,8 @@ from .models import ChannelOrder, ChannelOrderIncome, UnmappedSku
 
 ZERO = Decimal(0)
 MARKETPLACES = ("shopee", "tokopedia", "tiktok_shop", "lazada")
+# Orders in these states bring no payout, so nobody waits for their money.
+NOT_WAITING = ["pending", "payment_failed", "cancelled", "expired", "returned", "refunded"]
 FEE_NAMES = [name for name, _label in FEE_LABELS]
 
 
@@ -28,7 +30,8 @@ def _blank(channel):
     return {"channel": channel, "invoices": 0, "dpp": ZERO, "vat": ZERO, "total": ZERO, "returns": ZERO,
         "returns_vat": ZERO, "return_count": 0, "released_count": 0, "gross_released": ZERO,
         "fees": {name: ZERO for name in FEE_NAMES}, "fees_total": ZERO, "pph22": ZERO, "net": ZERO,
-        "awaiting_count": 0, "awaiting_value": ZERO}
+        "awaiting_count": 0, "awaiting_value": ZERO, "later_count": 0, "later_value": ZERO, "unreported_count": 0,
+        "unreported_value": ZERO, "net_sales": ZERO}
 
 
 def _invoices(store, start, end):
@@ -95,10 +98,17 @@ def build(store, start, end):
             row = shop(invoice.order.channel_order.channel)
             row["awaiting_count"] += 1
             row["awaiting_value"] += invoice.total
+            if income is not None and income.payout_reference:      # paid out since: its report is in
+                row["later_count"] += 1
+                row["later_value"] += invoice.total
+            elif invoice.order.status not in NOT_WAITING:           # nobody has reported the money yet
+                row["unreported_count"] += 1
+                row["unreported_value"] += invoice.total
 
     table = sorted(shops.values(), key=lambda r: (r["channel"].platform, r["channel"].name))
     numbers = ("invoices", "dpp", "vat", "total", "returns", "returns_vat", "return_count", "released_count",
-        "gross_released", "fees_total", "pph22", "net", "awaiting_count", "awaiting_value")
+        "gross_released", "fees_total", "pph22", "net", "awaiting_count", "awaiting_value", "later_count", "later_value",
+        "unreported_count", "unreported_value")
     totals = {key: sum((r[key] for r in table), ZERO) for key in numbers}
     totals["fees"] = {name: sum((r["fees"][name] for r in table), ZERO) for name in FEE_NAMES}
     for r in table + [totals]:
@@ -127,10 +137,11 @@ def _order_row(invoice, returned):
 def checks(store, start, end, invoices):
     """What to fix before the month goes to the accountant: ``[(level, text, url)]``, worst first."""
     from apps.accounting.ledger import locked_through
+    from apps.tax.services import NOT_INVOICED
     found = []
     missing = ChannelOrder.objects.filter(channel__store=store, order__invoice__isnull=True,
         order__created_at__date__range=(start, end)).exclude(
-        order__status__in=["pending", "payment_failed", "cancelled", "expired"]).count()
+        order__status__in=[*NOT_INVOICED, "pending", "expired"]).count()
     if missing:
         found.append(("bad", (f"{missing} pesanan marketplace bulan ini belum punya invoice. Jalankan pekerja buku "
             "(invoice terbit otomatis) atau periksa pesanan yang ditandai."), reverse("merchant-sales-invoices") + "?inv=none"))

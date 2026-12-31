@@ -255,16 +255,16 @@ def product_detail(request, slug):
 def create_token(request):
     if not request.store:
         return _error("Store not found. Send X-Store-Slug.", 404, "store_not_found")
-    remote = request.META.get("REMOTE_ADDR", "unknown")
-    throttle_key = f"mobile-login:{request.store_id if hasattr(request, 'store_id') else request.store.id}:{remote}"
-    attempts = cache.get(throttle_key, 0)
-    if attempts >= 10:
-        return _error("Too many login attempts. Try again later.", 429, "rate_limited")
     try:
         data = _body(request)
     except (TypeError, ValueError) as error:
         return _error(str(error))
     email, password = str(data.get("email", "")).strip().lower(), str(data.get("password", ""))
+    # The address is limited in urls.py. This holds one account to ten wrong passwords from any number of addresses.
+    throttle_key = f"mobile-login:{request.store.id}:{hashlib.sha256(email.encode()).hexdigest()}"
+    attempts = cache.get(throttle_key, 0)
+    if attempts >= 10:
+        return _error("Too many login attempts. Try again later.", 429, "rate_limited")
     user = authenticate(request, username=email, password=password)
     if not user:
         cache.set(throttle_key, attempts + 1, timeout=900)

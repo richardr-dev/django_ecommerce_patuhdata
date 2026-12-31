@@ -24,7 +24,7 @@
 </form>
 <section class="panel">
   {% if page.object_list %}
-  <div class="scroll-x"><table class="tbl">
+  <div class="scroll-x"><table class="tbl as-cards">
     <thead><tr><th>Tanggal</th><th>No.</th><th>Keterangan</th><th>Sumber</th><th class="num">Jumlah</th></tr></thead>
     <tbody>{% for entry in page %}
       <tr class="{% if entry.superseded %}void{% endif %}">

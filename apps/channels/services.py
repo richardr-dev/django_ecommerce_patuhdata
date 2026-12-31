@@ -561,8 +561,7 @@ def _reserve(item, product, variant, quantity):
 
 
 def _shortage(sku, wanted, available):
-    return (f"Stok SKU {sku} kurang: marketplace menjual {wanted}, tersedia {available}. "
-        "Tambah stok lalu impor ulang.")
+    return (f"Stok SKU {sku} kurang: marketplace menjual {wanted}, tersedia {available}.")
 
 
 # The states a file import records when it takes finished orders only: the sale is done, or it was
@@ -675,7 +674,8 @@ def import_orders(channel, orders, soft: bool = False,
             # without taking stock (as in historical mode) and flag it, so someone corrects the stock
             # or maps the SKU (Pemetaan SKU).
             if not (finished_only and data.state in wanted and data.state not in REVERSING):
-                summary["errors"].append(f"{data.external_id}: {error}")
+                again = " Tambah stok lalu impor ulang." if isinstance(error, StockShortage) else ""
+                summary["errors"].append(f"{data.external_id}: {error}{again}")
                 continue
             try:
                 order, outcome = import_order_outcome(channel, data, soft=True, batch=batch,
@@ -687,7 +687,7 @@ def import_orders(channel, orders, soft: bool = False,
                 note = f"{error} Produk dibuat otomatis: cocokkan di Pemetaan SKU. Stok belum dikurangi."
                 summary["new_products"] += 1
             else:
-                note = f"{error} Penjualan dicatat, stok belum dikurangi."
+                note = f"{error} Penjualan dicatat, stok belum dikurangi: tambah stoknya, lalu kurangi di sini."
                 summary["no_stock"] += 1
             ChannelOrder.objects.filter(order=order).update(attention=note[:300])
         except ChannelImportError as error:

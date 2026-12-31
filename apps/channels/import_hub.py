@@ -28,13 +28,13 @@ CARDS = [
     ("sales", "Penjualan dari Excel", "Setiap baris menjadi invoice lengkap dengan stok keluar, HPP, dan jurnalnya.",
      "merchant-invoice-batch", "merchant-invoice-batch-template", "sales.edit", "Penjualan"),
     ("marketplace", "Pesanan marketplace", "Laporan pesanan dari Seller Center. Pesanan selesai menjadi penjualan.",
-     "merchant-import", "", "channels.manage",
+     "merchant-import", "merchant-order-template", "channels.manage",
      "Marketplace"),
     ("income", "Penghasilan marketplace", "Laporan penghasilan: dana cair, potongan per jenis, dan PPh 22.",
-     "merchant-income-import", "", "channels.income",
+     "merchant-income-import", "@marketplace_income", "channels.income",
      "Marketplace"),
     ("wallet", "Riwayat saldo penjual", "Dana cair, penarikan ke bank, dan iklan yang dibayar dari Saldo Penjual.",
-     "merchant-marketplace-recon", "", "channels.income", "Marketplace"),
+     "merchant-marketplace-recon", "@marketplace_wallet", "channels.income", "Marketplace"),
     ("receipts", "Penerimaan pembayaran", "Pembayaran pelanggan melunasi invoice menurut nomor invoice atau referensinya.",
      "merchant-receipt-import",
      "merchant-receipt-import-template", "sales.edit", "Penjualan"),
@@ -68,11 +68,73 @@ CARDS = [
 # The marketplaces an import reads files from: shown under its name. A logo is used when the official file was put in
 # static/img/marketplaces/<slug>.svg (or .png); otherwise the name is text.
 SOURCES = {
-    "marketplace": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"],
-    "income": ["Shopee", "TikTok Shop", "Tokopedia", "Lazada"], "wallet": ["Shopee", "TikTok Shop"],
+    "marketplace": ["Shopee", "TikTok Shop", "Tokopedia"],
+    "income": ["Shopee", "TikTok Shop", "Tokopedia"], "wallet": ["Shopee", "TikTok Shop"],
     "marketplace_products": ["Shopee", "TikTok Shop"],
 }
 LOGO_DIR = "img/marketplaces"
+# The one list of marketplaces a person picks from (``_marketplace_picker.html``, on Impor & rekonsiliasi and Impor
+# pesanan). ``soon`` ones are shown grey and cannot be pressed. ``paths``: where Seller Center keeps each report
+# (``REPORTS``); a report without a path is one we have not seen there, so the page offers the template instead.
+MARKETS = [
+    {"code": "shopee", "name": "Shopee", "logo": f"{LOGO_DIR}/shopee-full.png", "note": "", "file": "shopee",
+     "platforms": ("shopee",), "paths": {"orders": ("Pesanan Saya", "Ekspor"),
+        "income": ("Keuangan", "Penghasilan Saya", "Unduh"), "wallet": ("Keuangan", "Saldo Penjual", "Unduh")}},
+    {"code": "tokopedia", "name": "TikTok Shop", "logo": f"{LOGO_DIR}/tiktok-shop.png", "note": "dan Tokopedia",
+     "file": "tiktok-tokopedia", "platforms": ("tokopedia", "tiktok_shop"), "paths": {
+        "orders": ("Pesanan", "Kelola pesanan", "Ekspor"), "income": ("Keuangan", "Penghasilan / Settlement", "Ekspor")}},
+    {"code": "lazada", "name": "Lazada", "soon": True},
+    {"code": "blibli", "name": "Blibli", "soon": True},
+]
+REPORTS = [     # key, title, what is in it, how often, icon, permission of its template
+    ("orders", "Laporan pesanan", "Apa saja yang terjual.", "Seminggu sekali", "bag", "channels.manage"),
+    ("income", "Laporan penghasilan", "Uang yang cair dan potongannya.", "Seminggu atau sebulan sekali", "cash", "channels.income"),
+    ("wallet", "Riwayat saldo", "Penarikan ke bank dan iklan.", "Sebulan sekali", "wallet", "channels.income"),
+]
+
+
+def market(code):
+    return next((m for m in MARKETS if m["code"] == code and not m.get("soon")), None)
+
+
+def file_name(name, chosen):
+    """``template-x.xlsx`` as ``template-x-shopee.xlsx`` for the marketplace it was downloaded for."""
+    if not chosen:
+        return name
+    stem, dot, extension = name.partition(".")
+    return f"{stem}-{chosen['file']}{dot}{extension}"
+
+
+def markets(store, user, shops, start, end):
+    """``MARKETS`` for the guide on Impor & rekonsiliasi: each report with its template and whether it is in for the
+    month. ``shops``: ``marketplace_month.build``'s, whose counts are used. ``picked`` is the one opened first."""
+    from apps.accounting.models import CashTransaction
+
+    from .wallet import wallet_of
+    out = []
+    for entry in MARKETS:
+        if entry.get("soon"):
+            out.append(entry)
+            continue
+        mine = [shop for shop in shops if shop["channel"].platform in entry["platforms"]]
+        wallets = [account for account in (wallet_of(shop["channel"]) for shop in mine) if account]
+        counts = {"orders": sum(shop["counts"]["orders"] for shop in mine),
+            "income": sum(shop["row"]["released_count"] for shop in mine),
+            "wallet": CashTransaction.objects.filter(store=store, bank_account__in=wallets, voided=False,
+                reference__startswith="mw-", date__range=(start, end)).count() if wallets else 0}
+        words = {"orders": "pesanan masuk", "income": "pesanan sudah cair", "wallet": "transaksi saldo tercatat"}
+        links = {"orders": _url("merchant-order-template"), "income": _url("merchant-import-template", "marketplace_income"),
+            "wallet": _url("merchant-import-template", "marketplace_wallet")}
+        reports = [{"key": key, "title": title, "what": what, "often": often, "icon": icon, "path": entry["paths"].get(key),
+            "done": f"{counts[key]} {words[key]}" if counts[key] else "",
+            "template": f"{links[key]}?untuk={entry['code']}" if can(user, store, permission) else ""}
+            for key, title, what, often, icon, permission in REPORTS]
+        out.append({**entry, "reports": reports, "mine": bool(mine), "done": sum(bool(r["done"]) for r in reports)})
+    first = next((m for m in out if m.get("mine") and m["done"] < len(REPORTS)), None) or next(
+        (m for m in out if m.get("mine")), None)
+    if first:
+        first["picked"] = True
+    return out
 
 
 def _slug(name):

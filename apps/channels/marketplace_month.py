@@ -14,12 +14,13 @@ from django.urls import reverse
 
 from apps.accounting.ledger import locked_through
 from apps.shops.dates import tgl
+from apps.tax.services import NOT_INVOICED
 
-from . import marketplace_tax
+from . import marketplace_tax, recon
 from .models import ChannelOrder, ImportBatch, SalesChannel, UnmappedSku
 
 ZERO = Decimal(0)
-NOT_SALES = ["pending", "payment_failed", "cancelled", "expired"]
+NOT_SALES = [*NOT_INVOICED, "pending", "expired"]
 
 
 def _rp(value):
@@ -40,6 +41,7 @@ def shop_month(store, channel, start, end, row, locked):
     unmapped = UnmappedSku.objects.filter(channel=channel, resolved=False).count()
     last = ImportBatch.objects.filter(channel=channel).order_by("-imported_at").first()
     row = row or marketplace_tax._blank(channel)
+    later, unreported = row["later_count"], row["unreported_count"]
     import_url = reverse("merchant-import") + f"?platform={channel.platform}&toko={channel.pk}"
     steps = [
         _step("orders", "Impor pesanan",
@@ -56,11 +58,12 @@ def shop_month(store, channel, start, end, row, locked):
             reverse("merchant-sales-invoices") + "?inv=none" if missing else
             reverse("merchant-sales-invoices") + f"?channel={channel.platform}", "Lihat invoice"),
         _step("income", "Impor penghasilan",
-            "todo" if not row["invoices"] else ("warn" if row["awaiting_count"] else "ok"),
+            "todo" if not row["invoices"] else ("warn" if unreported else "ok"),
             f"{row['released_count']} pesanan sudah cair: {_rp(row['net'])} masuk rekening, biaya "
             f"{_rp(row['fees_total'])}, PPh 22 {_rp(row['pph22'])}." +
-            (f" {row['awaiting_count']} invoice ({_rp(row['awaiting_value'])}) belum ada laporan penghasilannya: "
-             "masih piutang marketplace." if row["awaiting_count"] else "")
+            (f" {later} invoice ({_rp(row['later_value'])}) cair setelah bulan ini." if later else "") +
+            (f" {unreported} invoice ({_rp(row['unreported_value'])}) belum ada laporan penghasilannya: "
+             "masih piutang marketplace." if unreported else "")
             if row["invoices"] else "Setelah ada invoice, impor laporan penghasilan / settlement dari marketplace.",
             reverse("merchant-income-import") + f"?toko={channel.pk}", "Impor penghasilan"),
         _step("check", "Cek selisih",
@@ -79,7 +82,43 @@ def shop_month(store, channel, start, end, row, locked):
     ]
     done = sum(step["state"] == "ok" for step in steps)
     return {"channel": channel, "steps": steps, "done": done, "row": row,
-        "next": next((step for step in steps if step["state"] != "ok"), None), "complete": done == len(steps)}
+        "next": next((step for step in steps if step["state"] != "ok"), None), "complete": done == len(steps),
+        "counts": {"orders": order_count, "no_invoice": missing, "unmapped": unmapped, "flagged": flagged}}
+
+
+def overview(store, shops, start, end):
+    """Uang per toko's "Semua toko" table: one row per shop of ``recon.build`` with what is still missing, and the
+    total of the rows shown. No figure is worked out again here, so the table and the shop cards cannot disagree."""
+    lock = locked_through(store)
+    locked = bool(lock and lock >= end)
+    late_days = recon.limits(store).late_days
+    rows = []
+    for item in shops:
+        channel = item["channel"]
+        counts = shop_month(store, channel, start, end, item["row"], locked)["counts"]
+        unmatched = sum(1 for w in item["withdrawals"] if w["late"])
+        gaps = []
+        if not counts["orders"]:
+            gaps.append(("Belum ada pesanan bulan ini", reverse("merchant-import") +
+                f"?platform={channel.platform}&toko={channel.pk}"))
+        if counts["no_invoice"]:
+            gaps.append((f"{counts['no_invoice']} pesanan belum punya invoice", reverse("merchant-sales-invoices") + "?inv=none"))
+        if counts["unmapped"]:
+            gaps.append((f"{counts['unmapped']} SKU belum dipetakan", reverse("merchant-sku-map")))
+        if counts["flagged"]:
+            gaps.append((f"{counts['flagged']} pesanan ditandai untuk dicek", reverse("merchant-orders") + "?sumber=semua"))
+        if item["late"]:
+            gaps.append((f"{len(item['late'])} pesanan belum cair lewat {late_days} hari",
+                reverse("merchant-income-import") + f"?toko={channel.pk}"))
+        if unmatched:
+            gaps.append((f"{unmatched} penarikan belum ada di mutasi bank", f"#toko-{channel.pk}"))
+        rows.append({"channel": channel, "sold": item["row"]["net_sales"], "released": item["row"]["net"],
+            "fees": item["row"]["fees_total"], "pph22": item["row"]["pph22"], "unreleased": item["unreleased_total"],
+            "waiting": len(item["unreleased"]), "withdrawn": item["withdrawn"], "has_wallet": item["wallet"] is not None,
+            "gaps": [{"text": text, "url": url} for text, url in gaps]})
+    totals = {key: sum((row[key] for row in rows), Decimal(0)) for key in
+        ("sold", "released", "fees", "pph22", "unreleased", "withdrawn")}
+    return {"rows": rows, "totals": totals, "ready": sum(not row["gaps"] for row in rows)}
 
 
 def build(store, start, end):

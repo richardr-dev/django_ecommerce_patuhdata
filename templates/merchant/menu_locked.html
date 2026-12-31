@@ -13,12 +13,12 @@
 .tr-btn{display:flex;align-items:center;justify-content:center;height:46px;border:0;border-radius:99px;background:#0b6fb8;color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
 .tr-act a.tr-btn,.tr-act button.tr-btn{color:#fff;text-decoration:none}
 .tr-btn:hover{background:#095f9e}
-.tr-act a.tr-btn.soft,.tr-act button.tr-btn.soft{background:#eaf7fe;color:#0b6fb8}.tr-act a.tr-btn.soft:hover,.tr-act button.tr-btn.soft:hover{background:#dcedf9}
+.tr-act a.tr-btn.soft,.tr-act button.tr-btn.soft{background:#eef2f5;color:#0b6fb8}.tr-act a.tr-btn.soft:hover,.tr-act button.tr-btn.soft:hover{background:#dcedf9}
 </style></head>
 <body class="ln"><div class="tr-back"><div class="tr-dialog" role="alertdialog" aria-modal="true" aria-labelledby="tr-title">
   <div class="tr-badge">{% art "locked" %}</div>
   <h1 id="tr-title">Menu ini tidak dibuka untuk Anda</h1>
-  <p>Pemilik <b>{{ store.name }}</b> mengatur menu yang Anda pakai, dan halaman ini tidak termasuk. Minta pemilik perusahaan membukanya di Pengaturan › Staf bila Anda memerlukannya.</p>
+  <p>Pemilik <b>{{ store.name }}</b> mengatur menu yang Anda pakai, dan halaman ini tidak termasuk. Minta pemilik perusahaan membukanya di Pengaturan › Staf & akses bila Anda memerlukannya.</p>
   <div class="tr-act">
     {% if home %}<a class="tr-btn" href="{{ home }}" data-no-soft>Ke menu saya</a>{% endif %}
     <form method="post" action="{% url 'merchant-logout' %}" style="display:contents">{% csrf_token %}<button class="tr-btn soft">Keluar</button></form>

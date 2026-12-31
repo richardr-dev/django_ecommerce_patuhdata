@@ -2,7 +2,7 @@
 {% block title %}Penghasilan marketplace{% endblock %}
 {% block content %}
 <div class="pg-head"><div><span class="pg-kicker">Marketplace</span><h1>Penghasilan marketplace</h1>
-  <p>Unggah laporan penghasilan marketplace. Potongan dan dana cair langsung tercatat.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a></div></div>
+  <p>Unggah laporan penghasilan marketplace. Potongan dan dana cair langsung tercatat.</p></div><div class="dp-actions"><a class="btn" href="{% url 'merchant-import-files' %}">File impor</a><a class="btn" href="{% url 'merchant-import-template' 'marketplace_income' %}" data-no-soft>{% icon "download" %} Template</a></div></div>
 
 {% marketplace_tabs "file" %}
 <form method="post" enctype="multipart/form-data" class="panel" data-unsaved>{% csrf_token %}

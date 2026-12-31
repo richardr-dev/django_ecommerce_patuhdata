@@ -266,7 +266,7 @@ class InsightTests(Base):
         self.assertIn(reverse("merchant-analysis-channels") + "?range=90d", page)
         self.assertNotIn("Filter aktif", page)                  # the period is already a chip in the filter card
         o = insights.overview(self.store, {"range": "30d"}, self.today)
-        self.assertEqual((o["best_channel"]["label"], o["losing_channels"]), ("Manual / Chat", 0))
+        self.assertEqual((o["best_channel"]["label"], o["losing_channels"]), ("Langsung", 0))
         overview = self.client.get(reverse("merchant-analysis-overview")).content.decode()
         for subject in ("Ringkasan", "Penjualan", "Produk", "Pelanggan", "Stok", "channel terbaik", "asal pembeli"):
             self.assertIn(subject, overview)

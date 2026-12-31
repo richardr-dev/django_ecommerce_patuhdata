@@ -29,7 +29,7 @@
   </div>
   <header><div><h2>Tagihan {{ customer.name }}</h2><p>Surat tagihan: invoice yang belum dibayar per {{ as_of|date:"d M Y" }}.</p></div>
     <div class="dp-actions">{% if may_hand_over and lines %}<a class="btn" href="{% url 'merchant-handover-new' %}?untuk={{ customer.pk }}">Tukar faktur</a>{% endif %}<button class="btn" onclick="window.print()">{% icon "printer" %} Cetak surat tagihan</button><a class="link-btn" href="?as_of={{ as_of|date:'Y-m-d' }}">{% icon "back" %} Semua pelanggan</a></div></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Invoice</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Invoice</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th class="num">Terlambat</th></tr></thead>
   <tbody>{% for line in lines %}<tr><td><a class="rowlink" href="{% url 'merchant-invoice-detail' line.invoice.id %}">{{ line.invoice.number }}</a></td><td class="nowrap">{{ line.invoice.issued_on|date:"d M Y" }}</td><td>{{ line.invoice.due_date|date:"d M Y"|default:"–" }}</td>
     <td class="num">{{ line.invoice.total|rp }}</td><td class="num">{{ line.paid|rp }}</td><td class="num"><strong>{{ line.due|rp }}</strong></td><td class="num {% if line.late_days %}neg{% endif %}">{% if line.late_days %}{{ line.late_days }} hari{% else %}–{% endif %}</td></tr>
   {% empty %}<tr><td colspan="7"><div class="empty-box">Tidak ada tagihan terbuka.</div></td></tr>{% endfor %}</tbody>
@@ -40,12 +40,12 @@
 {% if promises %}
 <section class="panel" id="janji-bayar">
   <header><div><h2>Janji bayar</h2><p>Yang sudah lewat janji dan yang dijanjikan 7 hari ke depan.</p></div></header>
-  <div class="scroll-x"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Tukar faktur</th><th>Janji bayar</th><th>Status</th><th class="num">Sisa</th></tr></thead>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Pelanggan</th><th>Tukar faktur</th><th>Janji bayar</th><th>Status</th><th class="num">Sisa</th></tr></thead>
   <tbody>{% for h in promises %}<tr><td>{{ h.party_name }}</td><td class="nowrap"><a class="rowlink" href="{% url 'merchant-handover' h.pk %}">{{ h.number }}</a></td><td class="nowrap">{{ h.promised_on|date:"d M Y" }}</td><td>{% include "merchant/_handover_status.html" %}</td><td class="num"><strong>{{ h.rest|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endif %}
 <section class="panel">
-  {% if rows %}<div class="scroll-x"><table class="tbl">
+  {% if rows %}<div class="scroll-x"><table class="tbl as-cards">
     <thead><tr><th>Pelanggan</th>{% for key, label in buckets %}<th class="num">{{ label }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
     <tbody>{% for row in rows %}<tr>
       <td>{% if row.customer_id %}<a class="rowlink" href="?customer={{ row.customer_id }}&as_of={{ as_of|date:'Y-m-d' }}">{{ row.name }}</a>{% else %}<strong>{{ row.name }}</strong>{% endif %}</td>

@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Struk {{ sale.number }}</title><meta name="robots" content="noindex">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3fafe;font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;color:#012441}
+*{box-sizing:border-box}body{margin:0;background:#f2f4f7;font-family:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;color:#012441}
 .r{width:{% if o.width == "58" %}58mm{% else %}80mm{% endif %};max-width:100%;margin:16px auto;background:#fff;padding:4mm {% if o.width == "58" %}5mm{% else %}4mm{% endif %};border-radius:14px;box-shadow:0 8px 24px -4px rgba(1,36,65,.08);font-size:{% if o.size == "kecil" %}11px{% elif o.size == "besar" %}14.5px{% else %}12.5px{% endif %};line-height:1.45;font-variant-numeric:tabular-nums}
 .c{text-align:center}.r h1{font-size:1.2em;margin:4px 0 2px}.m{color:#5b7186}.pre{white-space:pre-line}.qr{width:26mm;height:26mm;margin:6px auto 0;display:block}.r-in{display:block}.logo{max-height:44px;max-width:150px}
 hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
@@ -10,8 +10,8 @@ hr{border:0;border-top:1px dashed #9db4c6;margin:9px 0}
 .item{margin-bottom:5px}.total{font-size:1.2em;font-weight:800}
 .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px auto;width:80mm;max-width:100%}
 .bar button,.bar a{border:0;border-radius:8px;padding:11px 16px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;background:#0b6fb8;color:#fff;text-decoration:none}
-.bar a{background:#eaf7fe;color:#0b6fb8}
-.note-bar{width:80mm;max-width:100%;margin:16px auto 0}.note{border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;background:#eaf7fe;color:#095f9e;border:1px solid #bfe8fb}
+.bar a{background:#fff;color:#0b6fb8;box-shadow:inset 0 0 0 1.5px #0b6fb8}
+.note-bar{width:80mm;max-width:100%;margin:16px auto 0}.note{border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;background:#eef2f5;color:#012441;border:1px solid #dde4e9}
 .note-error{background:#ffebeb;color:#c92a2a;border-color:#f5c2c2}
 @media print{.note-bar{display:none}body{background:#fff}.r{box-shadow:none;border-radius:0;margin:0;width:100%;padding:0 2mm}.bar{display:none}.r+.r{break-before:page}@page{size:{{ o.width }}mm auto;margin:3mm}}
 </style>{% if embed %}<style>.r{margin:0 auto}</style>{% endif %}</head><body>

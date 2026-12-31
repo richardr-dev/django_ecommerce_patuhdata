@@ -47,6 +47,11 @@ Glacier blues, 96 x 96, no outlines, no faces, no confetti. `{% art "calm" %}` w
   year closed, import, opening balance, payroll posted, shop connected) is a *moment*: a dark banner in the page until the next one. Do not add
   moments for work done many times a day. Errors stay red, without a drawing, and stay until closed.
 - **Nothing to show**: `.empty-box` with a `<strong>` or `<b>` gets the empty folder by itself; add `is-good` when empty is good news (the mug).
+- **Three colours on every page** (2026-12-31, user: "more elegant, avoid too much blue ... apply it to all pages"):
+  pearl (`--ds-pearl`, ice into warm white) behind the head of a document (`.dp-head`), a row of tabs (`.tabs`, `.bb-tabs`, `.vp`,
+  `.order-tabs`), the guided import and a queue that waits (`.panel.is-pearl`); **navy** (`--ds-ink`, `--ds-deep`) for the chosen
+  one: menu item, tab, chip, card, step; neutral grey (`#eef2f5`) for labels and icon circles; **blue only for what can be
+  clicked**, chart bars and the "selesai" tick. A new chosen state uses navy, never blue. Buttons stay flat.
 - **Not used**: emoji, "→" after a link or button, small capitals above a title, dots in status labels, tinted rows, gradient buttons.
   "→" stays where it means from–to ("Gudang → Toko"). Movement stops under `prefers-reduced-motion`.
 
@@ -333,6 +338,12 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
   names what is inside) and `.fx-panel[data-fold-panel]` for the rest. `merchant-ui.js` (`wireFolds`) opens it, remembers it per
   list on the device and counts what is set inside; `data-fold-skip` leaves out choices that always have a value. A list of 2-3
   fields stays one open row. `tests/test_folded_filters.py`.
+- **Pesanan** (2026-12-31): the channel chips are always in view under the search box (words of `Order.SOLD_ON`, as on Invoice
+  penjualan); the stage bar with its counts is the main navigation and the only place that counts waiting work (the three tiles
+  counted hidden imports too and disagreed); "Tampilkan" (all / no marketplace / hidden imports too) is a field of the filter, so
+  changing another filter keeps it. Label and picking buttons appear once an order is ticked. On a phone each order is a card.
+- **Filter icons**: funnel (`filter`) for a filter button, `columns` for choosing columns, `close` to remove a chip, `copy` to
+  copy. `sliders` is for settings only.
 - **Beranda and Analisis** (2026-12-28): Beranda = how we are today and what to do (money, today, Perlu tindakan, then a glance
   at sales); Analisis (title "Analisis penjualan", before: "Dasbor analisis") = why: product, size, region, profit. The switch
   `_view_pair.html` says so on both pages. A new block goes to the page whose question it answers.
@@ -384,3 +395,12 @@ under its `pg-head`. Blue gradient fills stay for the header and primary buttons
 - **No small-caps labels, typed bullets, arrows or tinted boxes inside a card.** A list inside a card is rows with a line.
 - **Impor data** is a list grouped by area (`channels/import_hub.py`): name, what, last run, Template, Impor.
 - **Serif type** is only on the statement paper (`.cr-paper`); `.ipo` cards use the normal type in black.
+- **Daftar pelanggan** (2026-12-31): contact, orders and spending come first, then source and details; every column stays. On a phone each
+  customer is a card and empty fields (`td.nil`) are left out.
+- **Halaman pelanggan** (2026-12-31): history on the left, the customer's data on the right (`dp-grid`). A card without data is left out;
+  a customer with no purchases gets one empty message and the terms form (`_customer_terms.html`) beside their data.
+  Everything opens its source (`orders/customer_activity.py`): a product its page and, under "2 invoice", every invoice it was
+  bought on; "Dokumen lain" lists quotes, orders, payments and returns. Links are shown only to roles that may open them.
+
+**Document lists on a phone** (2026-12-31): every document table has `as-cards`; `labelCells()` names each value from its header and hides
+an empty cell ("—"). Tagihan supplier has stage tabs whose counts follow the search and the period (`merchant_bills`).

@@ -12,7 +12,7 @@
 </div>
 <div id="lf-top"><div class="tabs"><a href="?show=open{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if show == 'open' %}on{% endif %}">Belum selesai</a><a href="?show=all{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if show == 'all' %}on{% endif %}">Semua</a></div></div>
 {% include "merchant/_list_filter.html" with find="Nomor, supplier, catatan" %}
-<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl"><thead><tr><th>Pesanan</th><th>Supplier</th><th>Tanggal</th><th>Perkiraan tiba</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
+<div id="list"><section class="panel"><div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Pesanan</th><th>Supplier</th><th>Tanggal</th><th>Perkiraan tiba</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
   {% for po in page %}<tr><td><a class="rowlink" href="{% url 'merchant-purchase-order' po.pk %}"><b>{{ po.number }}</b></a><small>{{ po.lines.all|length }} barang</small></td>
     <td>{{ po.supplier.name }}</td><td class="nowrap">{{ po.order_date|date:"d M Y" }}</td>
     <td>{% if po.expected_on %}{{ po.expected_on|date:"d M Y" }}{% if po.expected_on < today and po.is_receivable %} <span class="pill pill-overdue">terlambat</span>{% endif %}{% else %}—{% endif %}</td>

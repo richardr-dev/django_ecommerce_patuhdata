@@ -75,14 +75,20 @@ class OrdersScopeTests(Base):
         found = {o.customer_name for o in page.context["orders"]}
         self.assertTrue({"Pembeli Shopee", "Impor File"} <= found)
 
-    def test_kpi_tiles_follow_the_view_but_the_work_numbers_stay_the_stores_own(self):
+    def test_todays_sales_follow_the_view(self):
         everything = self.client.get(self.url, {"tab": "all"})
         self.assertEqual(everything.context["kpi"]["orders"], 3)                 # today's orders on screen
         self.assertContains(everything, "Penjualan hari ini")
-        Order.objects.filter(pk=self.shopee.pk).update(status="paid")
-        Order.objects.filter(pk=self.web.pk).update(status="paid")
-        self.assertEqual(self.client.get(self.url, {"tab": "all"}).context["kpi"]["to_ship"], 1)   # not the Shopee order
         self.assertEqual(self.client.get(self.url, {"tab": "all", "sumber": "web"}).context["kpi"]["orders"], 1)
+
+    def test_the_filter_keeps_the_view_and_the_channel_row_is_never_folded(self):
+        form = self.client.get(self.url, {"tab": "all", "sumber": "web"}).content.decode().split('id="ord-filter"')[1]
+        form = form.split("</form>")[0]
+        self.assertIn('<option value="web" selected>Tanpa marketplace', form)    # a filter change does not lose it
+        shown, folded = form.split("data-fold-panel")
+        for name in ("Shopee", "Tokopedia", "TikTok Shop", "Lazada", "Langsung", "Kasir", "Mitra / Reseller"):
+            self.assertIn(f"<span>{name}</span>", shown)
+        self.assertNotIn('name="channel"', folded)
 
 
 class CleanupTests(Base):

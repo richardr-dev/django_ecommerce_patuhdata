@@ -1,6 +1,6 @@
 {% load icons books merchant_nav %}<section class="panel">
   {% if suppliers %}
-  <div class="scroll-x"><table class="tbl">
+  <div class="scroll-x"><table class="tbl as-cards">
     <thead><tr><th>Supplier</th><th>Kontak</th><th class="num">Tagihan</th><th class="num">Sisa utang</th></tr></thead>
     <tbody>{% for s in suppliers %}<tr>
       <td><a class="rowlink" href="{% url 'merchant-supplier-detail' s.id %}">{{ s.name }}</a>{% if s.npwp %}<small>NPWP {{ s.npwp }}</small>{% endif %}</td>

@@ -478,7 +478,8 @@ def _squash_code(text):
 def suggest_sku(code, catalog):
     """The catalog SKU an unknown code most likely means: the same letters and digits (``m2601 41`` ↔
     ``M2601-41``), else the longest catalog SKU the code starts with up to a separator (``M2601-41-Black`` →
-    ``M2601-41``). "" when nothing fits."""
+    ``M2601-41``), else the only one that starts with the code (``M2601-41`` → ``M2601-41-Black``; two colours: none).
+    "" when nothing fits."""
     squashed = _squash_code(code)
     lowered = code.lower()
     same = [sku for sku in catalog if _squash_code(sku) == squashed]
@@ -488,6 +489,10 @@ def suggest_sku(code, catalog):
         ".", "/"}]
     if starts:
         return max(starts, key=len)
+    longer = [sku for sku in catalog if sku.startswith(lowered) and sku[len(lowered):len(lowered) + 1] in {"-", "_", " ",
+        ".", "/"}] if any(c.isdigit() for c in lowered) else []
+    if len(longer) == 1:
+        return longer[0]
     # The first letters left off (2602-38 for M2602-38): only when exactly one catalog SKU ends that way.
     ends = [sku for sku in catalog if sku.endswith(lowered) and sku != lowered and sku[:-len(lowered)].isalpha()]
     return ends[0] if len(ends) == 1 else ""

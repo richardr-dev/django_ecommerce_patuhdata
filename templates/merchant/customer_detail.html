@@ -41,49 +41,15 @@
     {% if open_invoice_count %}<span><a href="{% url 'merchant-receivables' %}?customer={{ customer.id }}">{{ open_invoice_count }} invoice terbuka{% if overdue_receivable %} · {{ overdue_receivable|rp }} terlambat{% endif %}</a></span>{% else %}<span>Tidak ada tagihan terbuka</span>{% endif %}</div>
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
-  <section class="panel"><header><h2>Channel pembelian</h2></header>
-    {% if channel_breakdown %}<table class="tbl"><tbody>{% for row in channel_breakdown %}<tr><td><span class="pill pill-info">{{ row.label }}</span></td><td class="num"><b>{{ row.revenue|rp }}</b><br><small class="muted">{{ row.orders }} pesanan</small></td></tr>{% endfor %}</tbody></table>
-    {% else %}<p class="dp-empty">Belum ada data.</p>{% endif %}</section>
-
-  <section class="panel"><header><h2>Produk favorit</h2></header>
-    {% if top_products %}<table class="tbl"><tbody>{% for p in top_products %}<tr><td><b>{{ p.name }}</b>{% if p.sku %}<br><small class="muted">{{ p.sku }}</small>{% endif %}</td><td class="num"><b>{{ p.units }}×</b><br><small class="muted">{{ p.revenue|rp }}</small></td></tr>{% endfor %}</tbody></table>
-    {% else %}<p class="dp-empty">Belum ada data.</p>{% endif %}</section>
-
-  <section class="panel"><header><h2>Info pelanggan</h2></header>
-    <dl class="dp-meta" style="grid-template-columns:1fr;margin:0;border:0;border-radius:0">
-      <div><dt>Nama</dt><dd>{{ customer.name }}</dd></div>
-      <div><dt>Nomor pelanggan</dt><dd>{{ customer.customer_code|default:"Belum diisi" }}</dd></div>
-      <div><dt>Perusahaan</dt><dd>{{ customer.company_name|default:"Belum diisi" }}</dd></div>
-      <div><dt>Telepon</dt><dd>{% if customer.phone %}{% contact customer.phone %}{% else %}Belum diisi{% endif %}</dd></div>
-      <div><dt>Email</dt><dd>{% if customer.email %}{% contact customer.email "email" %}{% else %}Belum diisi{% endif %}</dd></div>
-      <div><dt>Alamat</dt><dd style="white-space:pre-line">{% if customer.address %}{% contact customer.address "address" %}{% else %}Belum diisi{% endif %}</dd></div>
-      <div><dt>NPWP</dt><dd>{{ customer.npwp|default:"Belum diisi" }}</dd></div>
-      <div id="sumber"><dt>Sumber</dt><dd>{{ customer_origin.label }}{% if customer_origin.note %} · {{ customer_origin.note }}{% endif %}<br><small class="muted">{% if customer_origin.code == "unknown" %}Ditambahkan {{ customer.created_at|date:"d M Y" }}, sebelum sumber dicatat.{% else %}Ditambahkan {{ customer.created_at|date:"d M Y" }}{% endif %}</small></dd></div>
-      {% if customer.channel_buyer %}<div><dt>Marketplace</dt><dd>{{ customer.channel_buyer.get_platform_display }}<br><small class="muted">{{ customer.channel_buyer.external_id }}</small></dd></div>
-        {% if customer.channel_buyer.city %}<div><dt>Kota / provinsi</dt><dd>{{ customer.channel_buyer.city }}, {{ customer.channel_buyer.province }}</dd></div>{% endif %}{% endif %}
-      <div><dt>Batas kredit</dt><dd>{% if credit.limit == None %}Tanpa batas{% if credit.owed %} · piutang berjalan {{ credit.owed|rp }}{% endif %}{% elif credit.limit == 0 %}Hanya tunai{% else %}{{ credit.limit|rp }} · terpakai {{ credit.owed|rp }}, sisa <b>{{ credit.available|rp }}</b>
-        <span class="bb-bar" style="display:block;margin-top:8px" data-tip="{{ credit.used_pct }}% terpakai"><i style="width:{{ credit.used_pct|stringformat:'s' }}%"></i></span>{% endif %}
-        {% if credit_hold %}<span style="display:block;margin-top:8px"><span class="pill pill-overdue">Kredit ditahan</span> <a href="{% url 'merchant-invoice-detail' credit_hold.0.pk %}" style="color:var(--ds-primary);font-weight:600">{{ credit_hold.0.number }}</a> terlambat {{ credit_hold.1 }} hari</span>{% endif %}</dd></div>
-      <div><dt>Ketentuan penjualan</dt><dd>{% if customer.payment_terms_days != None %}Termin {{ customer.payment_terms_days }} hari{% else %}Termin ditanyakan tiap invoice{% endif %} · {% if customer.price_list %}Daftar harga <b>{{ customer.price_list.name }}</b>{% else %}Harga jual (retail){% endif %}{% if customer.early_pay_days %} · Diskon bayar cepat {{ customer.early_pay_percent|stringformat:'s' }}/{{ customer.early_pay_days }}{% endif %}{% if customer.salesperson %} · Penjual <b>{{ customer.salesperson.name }}</b>{% endif %}</dd></div>
-    </dl>
-    {% if merchant_role != 'viewer' and merchant_role != 'ops' %}
-    <form method="post" action="{% url 'merchant-customer-terms' customer.id %}" style="display:grid;gap:10px;padding:14px 18px">{% csrf_token %}
-      <label class="field"><span>Termin pembayaran (hari)</span><input name="payment_terms_days" type="number" min="0" max="365" value="{{ customer.payment_terms_days|default_if_none:'' }}" placeholder="kosong: ditanyakan"></label>
-      <label class="field"><span>Diskon bayar cepat (% dan hari)</span><span style="display:flex;gap:8px;align-items:center"><input name="early_pay_percent" inputmode="decimal" value="{% if customer.early_pay_days %}{{ customer.early_pay_percent|stringformat:'s' }}{% endif %}" placeholder="2" style="width:6rem"> % jika lunas dalam <input name="early_pay_days" type="number" min="1" max="365" value="{{ customer.early_pay_days|default_if_none:'' }}" placeholder="10" style="width:6rem"> hari</span></label>
-      {% if may_set_credit %}<label class="field"><span>Batas kredit</span><input name="credit_limit" data-rupiah inputmode="numeric" value="{{ customer.credit_limit|default_if_none:''|floatformat:'0' }}" placeholder="kosong: tanpa batas · 0: hanya tunai"></label>{% endif %}
-      <label class="field"><span>Daftar harga</span><select name="price_list"><option value="">Harga jual (retail)</option>{% for pl in price_lists %}<option value="{{ pl.id }}"{% if customer.price_list_id == pl.id %} selected{% endif %}>{{ pl.name }}{% if pl.discount_percent %} (−{{ pl.discount_percent|floatformat:"-2" }}%){% endif %}</option>{% endfor %}</select></label>
-      {% if salespeople %}<label class="field"><span>Penjual</span><select name="salesperson"><option value="">Tanpa penjual</option>{% for sp in salespeople %}<option value="{{ sp.pk }}"{% if customer.salesperson_id == sp.pk %} selected{% endif %}>{{ sp.name }}</option>{% endfor %}</select></label>{% endif %}
-      <button class="btn">Simpan ketentuan</button>
-    </form>
-    <form method="post" action="{% url 'merchant-customer-tags' customer.id %}" style="display:grid;gap:10px;padding:14px 18px">{% csrf_token %}
-      <label class="field"><span>Tag</span><input name="tags" value="{{ customer.tags }}" placeholder="mis. reseller, vip"></label>
-      <button class="btn">Simpan tag</button>
-    </form>
-    {% endif %}
-  </section>
-</div>
-
+{# What they buy and their history on the left, their data and terms on the right: a card without data is left out. #}
+<div class="dp-grid">
+<div class="cust-main">
+  {% if channel_breakdown or top_products %}<div class="cust-pair">
+    {% if channel_breakdown %}<section class="panel"><header><h2>Channel pembelian</h2></header>
+      <table class="tbl"><tbody>{% for row in channel_breakdown %}<tr><td><span class="pill pill-info">{{ row.label }}</span></td><td class="num"><b>{{ row.revenue|rp }}</b><br><small class="muted">{{ row.orders }} pesanan</small></td></tr>{% endfor %}</tbody></table></section>{% endif %}
+    {% if top_products %}<section class="panel"><header><h2>Produk favorit</h2></header>
+      <table class="tbl"><tbody>{% for p in top_products %}<tr><td>{% if may_open_products %}<a class="rowlink" href="{% url 'merchant-product-detail' p.product_id %}"><b>{{ p.name }}</b></a>{% else %}<b>{{ p.name }}</b>{% endif %}{% if p.sku %}<br><small class="muted">{{ p.sku }}</small>{% endif %}</td><td class="num"><b>{{ p.units }}×</b><br><small class="muted">{{ p.revenue|rp }}</small></td></tr>{% endfor %}</tbody></table></section>{% endif %}
+  </div>{% endif %}
 {% if order_link %}
 <section class="panel" id="tautan-pesan"><header><div><h2>Tautan pesan</h2><p>Halaman khusus pelanggan ini untuk memesan sendiri dengan harganya. Pesanan masuk ke Pesanan penjualan dan menunggu Anda terima; stok baru dicadangkan setelah diterima.</p></div></header>
   <div class="dp-card-body" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
@@ -99,7 +65,9 @@
     <p class="dp-help" style="margin:0;flex:1 1 260px">Harga mengikuti daftar harga pelanggan ini{% if not customer.price_list %} (belum dipilih: memakai harga jual){% endif %} dan harga grosir.</p>
   {% endif %}</div></section>{% endif %}
 {# Order history #}
-<form id="hist-filter" method="get" class="panel" style="display:grid;gap:12px;padding:16px 18px"
+{% if not history_count and not active_filters %}<section class="panel"><div class="empty-box"><b>Belum ada pembelian</b>Produk favorit, channel dan riwayat pembelian muncul di sini setelah invoice pertama.</div></section>
+{% if merchant_role != 'viewer' and merchant_role != 'ops' %}<section class="panel"><header><h2>Ketentuan penjualan</h2></header>{% include "merchant/_customer_terms.html" %}</section>{% endif %}
+{% else %}<form id="hist-filter" method="get" class="panel" style="display:grid;gap:12px;padding:16px 18px"
   hx-get="{% url 'merchant-customer-detail' customer.id %}" hx-target="#cust-history" hx-push-url="true" hx-swap="innerHTML" hx-sync="this:replace"
   hx-trigger="input changed delay:350ms from:#hist-q, change">
   <div class="flex flex-wrap items-center gap-2">
@@ -121,19 +89,50 @@
     {% for code, label in hist_channels %}<label class="cursor-pointer"><input type="checkbox" name="channel" value="{{ code }}" class="peer sr-only"{% if code in hist_selected %} checked{% endif %}><span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-white peer-checked:bg-blue-50 peer-checked:text-blue-700 peer-checked:ring-blue-300">{{ label }}</span></label>{% endfor %}
   </div>{% endif %}
 </form>
-<div id="cust-history">{% include "merchant/_customer_history.html" %}</div>
-<script>
+<div id="cust-history">{% include "merchant/_customer_history.html" %}</div>{% endif %}
+{% if documents %}<section class="panel" id="dokumen"><header><div><h2>Dokumen lain</h2><p>Penawaran, pesanan, pembayaran dan retur pelanggan ini, terbaru di atas.</p></div></header>
+  <div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Dokumen</th><th>Tanggal</th><th>Keterangan</th><th class="num">Nilai</th></tr></thead><tbody>
+  {% for d in documents %}<tr><td><a class="rowlink" href="{{ d.url }}"><b>{{ d.number }}</b></a><small>{{ d.kind }}</small></td><td class="nowrap" data-label="Tanggal">{{ d.date|date:"d M Y" }}</td><td data-label="Keterangan">{{ d.status }}</td><td class="num" data-label="Nilai"><b>{{ d.total|rp }}</b></td></tr>{% endfor %}
+  </tbody></table></div></section>{% endif %}
+</div>
+<div>
+  <section class="panel"><header><h2>Info pelanggan</h2></header>
+    <dl class="dp-meta" style="grid-template-columns:1fr;margin:0;border:0;border-radius:0">
+      <div><dt>Nama</dt><dd>{{ customer.name }}</dd></div>
+      <div><dt>Nomor pelanggan</dt><dd>{{ customer.customer_code|default:"Belum diisi" }}</dd></div>
+      <div><dt>Perusahaan</dt><dd>{{ customer.company_name|default:"Belum diisi" }}</dd></div>
+      <div><dt>Telepon</dt><dd>{% if customer.phone %}{% contact customer.phone %}{% else %}Belum diisi{% endif %}</dd></div>
+      <div><dt>Email</dt><dd>{% if customer.email %}{% contact customer.email "email" %}{% else %}Belum diisi{% endif %}</dd></div>
+      <div><dt>Alamat</dt><dd style="white-space:pre-line">{% if customer.address %}{% contact customer.address "address" %}{% else %}Belum diisi{% endif %}</dd></div>
+      <div><dt>NPWP</dt><dd>{{ customer.npwp|default:"Belum diisi" }}</dd></div>
+      <div id="sumber"><dt>Sumber</dt><dd>{{ customer_origin.label }}{% if customer_origin.note %} · {{ customer_origin.note }}{% endif %}<br><small class="muted">{% if customer_origin.code == "unknown" %}Ditambahkan {{ customer.created_at|date:"d M Y" }}, sebelum sumber dicatat.{% else %}Ditambahkan {{ customer.created_at|date:"d M Y" }}{% endif %}</small></dd></div>
+      {% if customer.channel_buyer %}<div><dt>Marketplace</dt><dd>{{ customer.channel_buyer.platform_label }}<br><small class="muted">{{ customer.channel_buyer.external_id }}</small></dd></div>
+        {% if customer.channel_buyer.city %}<div><dt>Kota / provinsi</dt><dd>{{ customer.channel_buyer.city }}, {{ customer.channel_buyer.province }}</dd></div>{% endif %}{% endif %}
+      <div><dt>Batas kredit</dt><dd>{% if credit.limit == None %}Tanpa batas{% if credit.owed %} · piutang berjalan {{ credit.owed|rp }}{% endif %}{% elif credit.limit == 0 %}Hanya tunai{% else %}{{ credit.limit|rp }} · terpakai {{ credit.owed|rp }}, sisa <b>{{ credit.available|rp }}</b>
+        <span class="bb-bar" style="display:block;margin-top:8px" data-tip="{{ credit.used_pct }}% terpakai"><i style="width:{{ credit.used_pct|stringformat:'s' }}%"></i></span>{% endif %}
+        {% if credit_hold %}<span style="display:block;margin-top:8px"><span class="pill pill-overdue">Kredit ditahan</span> <a href="{% url 'merchant-invoice-detail' credit_hold.0.pk %}" style="color:var(--ds-primary);font-weight:600">{{ credit_hold.0.number }}</a> terlambat {{ credit_hold.1 }} hari</span>{% endif %}</dd></div>
+      <div><dt>Ketentuan penjualan</dt><dd>{% if customer.payment_terms_days != None %}Termin {{ customer.payment_terms_days }} hari{% else %}Termin ditanyakan tiap invoice{% endif %} · {% if customer.price_list %}Daftar harga <b>{{ customer.price_list.name }}</b>{% else %}Harga jual (retail){% endif %}{% if customer.early_pay_days %} · Diskon bayar cepat {{ customer.early_pay_percent|stringformat:'s' }}/{{ customer.early_pay_days }}{% endif %}{% if customer.salesperson %} · Penjual <b>{{ customer.salesperson.name }}</b>{% endif %}</dd></div>
+    </dl>
+    {% if history_count or active_filters %}{% include "merchant/_customer_terms.html" %}{% endif %}
+  </section>
+</div>
+</div>
+{% if history_count or active_filters %}<script>
 (function () {
   var form = document.getElementById("hist-filter"), box = document.getElementById("cust-history");
   function fire() { form.dispatchEvent(new Event("change", {bubbles: true})); }
   function clearField(name) { form.querySelectorAll('[name="' + name + '"]').forEach(function (el) { if (el.type === "radio" || el.type === "checkbox") el.checked = el.value === ""; else el.value = ""; }); }
+  box.addEventListener("click", function (e) {
+    var open = e.target.closest("[data-sales]"); if (!open) return;
+    var row = open.closest("tr").nextElementSibling; row.hidden = !row.hidden; open.setAttribute("aria-expanded", String(!row.hidden));
+  });
   box.addEventListener("click", function (e) { var chip = e.target.closest("[data-clear]"); if (chip) { chip.dataset.clear.split(",").forEach(clearField); fire(); } });
   form.addEventListener("change", function (e) {
     if (e.target.name === "range" && e.target.value) { clearField("date_from"); clearField("date_to"); }
     if ((e.target.name === "date_from" || e.target.name === "date_to") && e.target.value) clearField("range");
   }, true);
 })();
-</script>
+</script>{% endif %}
 
 {% if may_erase_buyer and not customer_erased %}
 <section class="panel" id="hapus-data"><header><div><h2>Hapus data pribadi</h2><p>Untuk pembeli yang meminta datanya dihapus. Nama, kontak, NPWP, dan alamat hilang dari kartu ini, pesanan, penawaran, dan draf invoicenya. Invoice yang sudah terbit dan semua jumlah tidak berubah.</p></div>

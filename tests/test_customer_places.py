@@ -79,6 +79,20 @@ class CustomerPlacesTests(Base):
         self.assertEqual(self.names(pending="1"), {"@dewi", "Rina", "Tono", "Budi"})
         self.assertContains(self.client.get(self.url, {"channel": "tokopedia"}), "Menunggu persetujuan")
 
+    def test_the_sales_figures_come_before_the_details_and_phones_get_cards(self):
+        text = self.client.get(self.url).content.decode()
+        head = text[text.index("tbl-full as-cards"):]
+        self.assertLess(head.index("<th class=\"num\">Total belanja"), head.index("<th>Alamat"))
+        row = head[head.index("<tbody>"):head.index("</tr>", head.index("<tbody>"))]
+        self.assertEqual(head[:head.index("</thead>")].count("<th"), row.count("<td") + 1)      # + thead itself
+
+    def test_tiktok_shop_is_named_in_the_queue(self):
+        ChannelBuyer.objects.filter(pk=self.dewi.channel_buyer_id).update(platform="tiktok_shop")
+        Customer.objects.filter(pk=self.dewi.pk).update(status="pending")
+        page = self.client.get(self.url)
+        self.assertContains(page, "TikTok Shop</span>")
+        self.assertNotContains(page, ">tiktok_shop<")
+
 
 class CustomerExportTests(CustomerPlacesTests):
     def rows(self, **params):

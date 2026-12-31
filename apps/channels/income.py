@@ -278,7 +278,11 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         if returned and not refund:
             # The return may have come after this release (both files uploaded later): it is taken off here only when
             # that is what the figures say, else it stays open for the settlement that carries it.
-            whole = later_settlements.explained(row, [payment.amount - returned, payment.amount])
+            amounts = [payment.amount - returned, payment.amount]
+            whole = later_settlements.explained(row, amounts)
+            if whole is None and order.shipping_cost:      # the total may hold shipping the report took off the courier's
+                whole = next((amount for amount in amounts for gap in [amount - row.net - sum(row.fees.values(), Decimal(0))]
+                    if abs(gap - settlement_lines.buyer_paid_shipping(row, order.shipping_cost, gap)) <= 1), None)
             if whole == payment.amount or (whole is None and row.net > payment.amount - returned):
                 returned = Decimal(0)
         released_on = row.released_on or default_release
@@ -292,6 +296,11 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
         itemised = {name: value for name, value in row.fees.items() if name in
             ChannelOrderIncome.FEE_FIELDS}
         unexplained = fee - pph22 - sum(itemised.values(), Decimal(0))
+        # Shipping the buyer paid is in the order's total and goes on to the courier: a shipping cost, not an unknown fee.
+        shipping = settlement_lines.buyer_paid_shipping(row, order.shipping_cost or Decimal(0), unexplained)
+        lines = [*row.lines, settlement_lines.Line(settlement_lines.BUYER_SHIPPING, "shipping_fee", shipping)]
+        itemised["shipping_fee"] = itemised.get("shipping_fee", Decimal(0)) + shipping
+        unexplained -= shipping
         itemised["other_fee"] = itemised.get("other_fee", Decimal(0)) + unexplained
         if fee < 0:
             summary["warnings"].append(f"{row.order_id}: dana cair {_signed(row.net)} lebih besar dari nilai pesanan "
@@ -301,7 +310,7 @@ def import_income(channel, rows, *, default_release=None, actor=None, bank_accou
                 "yang benar-benar dipotong. Dana dicatat sesuai laporan; selisihnya mengurangi biaya lain.")
         figures = {**{name: Decimal(0) for name in ChannelOrderIncome.FEE_FIELDS}, **itemised,
             "pph22": pph22, "net_released": row.net, "released_on": released_on,
-            "lines": settlement_lines.pack(row.lines)}
+            "lines": settlement_lines.pack(lines)}
         ready.setdefault(released_on, []).append((channel_order, figures, owed, returned, row, fee))
         waiting += [(channel_order, other, f"pencairan pertama {_signed(row.net)} dipakai; penyelesaian berikutnya")
             for other in later]

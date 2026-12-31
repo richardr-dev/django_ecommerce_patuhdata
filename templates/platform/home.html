@@ -21,7 +21,7 @@
 
 <section class="pa-card" id="demo" style="margin-bottom:20px">
   <div class="pa-card-head"><div><h2>Perusahaan demo</h2><p>Untuk presentasi ke calon klien: toko sepatu &amp; kaos dengan varian ukuran, mitra, penjualan Shopee, TikTok Shop, WhatsApp dan B2B 75 hari terakhir, tagihan pembelian, dan mutasi BCA yang siap dicocokkan di Pusat rekonsiliasi. Dibuat dalam ±1 menit, langsung dibuka untuk Anda.</p></div></div>
-  <form method="post" action="{% url 'platform-demo' %}" style="display:grid;grid-template-columns:minmax(200px,320px) auto;gap:8px;align-items:end">{% csrf_token %}
+  <form method="post" action="{% url 'platform-demo' %}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">{% csrf_token %}
     <label><small>Nama perusahaan demo</small><input class="pa-input" name="name" maxlength="60" placeholder="Demo Sport"></label>
     <button class="pa-btn primary" data-confirm="Buat perusahaan demo baru dengan data contoh? Butuh sekitar satu menit." data-confirm-ok="Buat demo">Buat perusahaan demo</button>
   </form>

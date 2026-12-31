@@ -470,8 +470,9 @@ def unidentified(store, today, ledger):
 
 def paid_orders_without_invoice(store, today, ledger):
     from apps.orders.models import Order
+    from apps.tax.services import NOT_INVOICED
     count = Order.objects.filter(store=store, invoice__isnull=True).exclude(
-        status__in=["pending", "payment_failed", "cancelled", "expired"]).count()
+        status__in=[*NOT_INVOICED, "pending", "expired"]).count()
     if not count:
         return Check("no_invoice", "Setiap pesanan dibayar punya invoice", OK,
             "Tidak ada pesanan dibayar tanpa invoice.")

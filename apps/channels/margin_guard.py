@@ -27,6 +27,8 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db.models import F, Sum
 
+from . import settlement_lines
+
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
 LOOKBACK = 90
@@ -197,6 +199,9 @@ def real_rates(store, platform, today):
     base = totals["base"] or ZERO
     if base <= 0:
         return None
+    # Shipping the buyer paid goes on to the courier: left out of the base above, so out of the fees too.
+    totals["shipping"] = (totals["shipping"] or ZERO) - sum((settlement_lines.buyer_shipping_in(lines) for lines in
+        incomes.filter(channel_order__order__shipping_cost__gt=0).values_list("lines", flat=True)), ZERO)
 
     def pct(*names):
         return (sum((totals[name] or ZERO for name in names), ZERO) * HUNDRED / base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

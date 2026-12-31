@@ -5,7 +5,7 @@
   {% if can_edit %}<div class="dp-actions"><a class="btn" href="{% url 'merchant-receipt-import' %}">{% icon "upload" %} Impor Excel</a><a class="btn-primary" href="{% url 'merchant-receive-payment' %}">{% icon "plus" %} Terima pembayaran</a></div>{% endif %}</div>
 <div id="lf-top"><div class="tiles"><div class="tile accent"><small>Total diterima</small><strong>{{ total|rp }}</strong><span>{% if lf.label %}{{ lf.label }}{% else %}semua tanggal{% endif %}</span></div></div></div>
 {% include "merchant/_list_filter.html" with find="Nomor, pelanggan, referensi" %}
-<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl">
+<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl as-cards">
   <thead><tr><th>Nomor</th><th>Tanggal</th><th>Pelanggan</th><th>Rekening</th><th class="num">Diterima</th><th class="num">Jadi kredit</th></tr></thead>
   <tbody>{% for r in page %}<tr class="{% if r.voided %}void{% endif %}"><td><a class="rowlink" href="{% url 'merchant-receipt-detail' r.id %}">{{ r.number }}</a></td><td class="nowrap">{{ r.date|date:"d M Y" }}</td><td>{{ r.buyer_name }}</td><td>{{ r.bank_account.name|default:"Kas utama" }}</td><td class="num"><strong>{{ r.amount|rp }}</strong></td><td class="num">{% if r.deposit %}{{ r.deposit|rp }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   {% include "merchant/_list_pager.html" with what="penerimaan" %}

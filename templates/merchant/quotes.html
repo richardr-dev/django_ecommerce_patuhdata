@@ -6,7 +6,7 @@
 <div class="tiles"><div class="tile accent"><small>Penawaran berjalan</small><strong>{{ open_total|rp }}</strong><span>Draft, terkirim, dan disetujui</span></div></div>
 <div id="lf-top"><nav class="tabs"><a href="?{{ lf.others }}" class="{% if not status %}on{% endif %}">Semua</a>{% for code, label in statuses %}<a href="?status={{ code }}{% if lf.others %}&amp;{{ lf.others }}{% endif %}" class="{% if status == code %}on{% endif %}">{{ label }}</a>{% endfor %}</nav></div>
 {% include "merchant/_list_filter.html" with find="Nomor, pelanggan, perusahaan" %}
-<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl"><thead><tr><th>Penawaran</th><th>Tanggal</th><th>Pelanggan</th><th>Berlaku s/d</th><th class="num">Total</th><th>Status</th></tr></thead>
+<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl as-cards"><thead><tr><th>Penawaran</th><th>Tanggal</th><th>Pelanggan</th><th>Berlaku s/d</th><th class="num">Total</th><th>Status</th></tr></thead>
 <tbody>{% for q in page %}<tr><td><a class="rowlink" href="{% url 'merchant-quote-detail' q.id %}">{{ q.number }}</a></td><td class="nowrap">{{ q.issued_on|date:"d M Y" }}</td><td>{{ q.buyer_name }}</td>
 <td>{{ q.valid_until|date:"d M Y"|default:"—" }}{% if q.expired %} <span class="pill pill-overdue">Kedaluwarsa</span>{% endif %}</td><td class="num"><strong>{{ q.total|rp }}</strong></td>
 <td><span class="pill {% if q.status == 'accepted' or q.status == 'invoiced' %}pill-ok{% elif q.status == 'declined' %}pill-declined{% elif q.status == 'sent' %}pill-issued{% else %}pill-draft{% endif %}">{{ q.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>

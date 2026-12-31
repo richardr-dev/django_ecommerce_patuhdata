@@ -6,7 +6,7 @@
       · {{ job.position }} dari {{ job.total }} pesanan</p></div>
     <span class="pill {% if job.status == 'done' %}pill-ok{% elif job.status == 'failed' %}pill-overdue{% else %}pill-info{% endif %}">{{ job.percent }}%</span></header>
   <div class="dp-card-body">
-    <div style="height:10px;border-radius:99px;background:#eaf7fe;overflow:hidden"><div style="height:100%;width:{{ job.percent|stringformat:'s' }}%;background:#0b6fb8"></div></div>
+    <div style="height:10px;border-radius:99px;background:#eef2f5;overflow:hidden"><div style="height:100%;width:{{ job.percent|stringformat:'s' }}%;background:#0b6fb8"></div></div>
     <div class="tiles ij-tiles">
       <div class="tile accent"><small>Pesanan baru</small><strong>{{ job.summary.created|default:0 }}</strong><span>penjualan</span></div>
       <div class="tile"><small>Diperbarui</small><strong>{{ job.summary.updated|default:0 }}</strong><span>status / resi / retur</span></div>

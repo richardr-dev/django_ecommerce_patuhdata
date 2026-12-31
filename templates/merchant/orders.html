@@ -1,6 +1,7 @@
 {% extends "merchant/base.html" %}{% load icons books %}{% load static %}{% block title %}Pesanan{% endblock %}{% block head_css %}<link rel="stylesheet" href="{% static 'css/orders.css' %}">{% endblock %}{% block content %}
 <section class="pg-head">
-  <div><span class="pg-kicker">Penjualan</span><h1>Pesanan &amp; pengiriman</h1><p>Cek pembayaran, kemas, lalu kirim. Satu tombol untuk setiap langkah.</p></div>
+  <div><span class="pg-kicker">Penjualan</span><h1>Pesanan &amp; pengiriman</h1><p>Cek pembayaran, kemas, lalu kirim. Satu tombol untuk setiap langkah.</p>
+    <p class="ord-today">Penjualan hari ini <b>{{ kpi.revenue|rp }}</b> dari <b>{{ kpi.orders }}</b> pesanan</p></div>
   <div class="dp-actions">
     <a class="btn" href="{% url 'merchant-order-labels' %}?tab={% if tab == 'all' %}pack{% else %}{{ tab }}{% endif %}&print=1" target="_blank" rel="noopener">{% icon "printer" %} Cetak label tab ini</a>
     {% if can_set_resi %}<a class="btn" href="{% url 'merchant-order-picking' %}" target="_blank" rel="noopener" title="Semua barang yang perlu diambil dari rak untuk pesanan yang menunggu dikemas">{% icon "clipboard" %} Daftar ambil barang</a>
@@ -9,36 +10,32 @@
     {% if merchant_role != "viewer" and merchant_role != "warehouse" and merchant_role != "finance" %}<a class="btn-primary" href="{% url 'merchant-order-new' %}">{% icon "plus" %} Buat pesanan</a>{% endif %}
   </div>
 </section>
-<div class="tiles ord-tiles">
-  <div class="tile accent"><span class="bb-bubble">{% icon "cash" %}</span><small>Penjualan hari ini</small><strong>{{ kpi.revenue|rp }}</strong><span class="sub">{{ kpi.orders }} pesanan masuk</span></div>
-  <div class="tile {% if kpi.to_check %}warn{% endif %}"><span class="bb-bubble {% if kpi.to_check %}warn{% endif %}">{% icon "clock" %}</span><small>Perlu dicek pembayarannya</small><strong>{{ kpi.to_check }}</strong><span class="sub">menunggu pembayaran / transfer</span></div>
-  <div class="tile"><span class="bb-bubble">{% icon "truck" %}</span><small>Perlu dikemas &amp; dikirim</small><strong>{{ kpi.to_ship }}</strong><span class="sub">sudah dibayar, belum sampai</span></div>
-</div>
 <form id="ord-filter" method="get" class="bb-filter fx" data-fold="pesanan"
   hx-get="{% url 'merchant-orders' %}" hx-target="#ord-list" hx-push-url="true" hx-swap="innerHTML" hx-sync="this:replace"
   hx-trigger="input changed delay:350ms from:#ord-q, change">
   <input type="hidden" name="tab" value="{{ tab }}">{% if show_archive %}<input type="hidden" name="arsip" value="1">{% endif %}
   <div class="fx-row">
-    <label class="fx-find"><span class="sr-only">Cari pesanan</span><input id="ord-q" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Nama, no. HP, resi, produk, SKU, atau #pesanan"></label>
+    <label class="fx-find"><span class="sr-only">Cari pesanan</span>{% icon "search" %}<input id="ord-q" type="search" name="q" value="{{ query }}" autocomplete="off" placeholder="Nama, no. HP, resi, produk, SKU, atau #pesanan"></label>
     <label class="fx-when"><span class="sr-only">Periode</span><select name="range"><option value="">Semua tanggal</option>{% for code, label in presets %}<option value="{{ code }}"{% if range_preset == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    {% include "merchant/_fold_button.html" with label="Channel & filter lain" %}
-    <details class="ord-more-menu ord-cols" data-no-row><summary class="btn" data-no-loading>{% icon "sliders" %} Kolom</summary><div class="ord-menu-panel">
+    {% include "merchant/_fold_button.html" with label="Filter lain" %}
+    <details class="ord-more-menu ord-cols" data-no-row><summary class="btn" data-no-loading>{% icon "columns" %} Kolom</summary><div class="ord-menu-panel">
       <label><input type="checkbox" data-col-toggle="tanggal" checked> Tanggal</label>
       <label><input type="checkbox" data-col-toggle="channel" checked> Channel</label>
       <label><input type="checkbox" data-col-toggle="produk" checked> Produk</label>
       <label><input type="checkbox" data-col-toggle="kirim" checked> Kurir / resi</label>
     </div></details>
   </div>
+  <div class="fx-picks ord-channels" role="group" aria-label="Channel"><span class="fx-label">Channel</span>
+    <label class="chip"><input type="checkbox" data-channel-all data-fold-skip{% if not channel_selected %} checked{% endif %}><span>Semua</span></label>{% for code, label in channels %}<label class="chip"><input type="checkbox" name="channel" value="{{ code }}"{% if code in channel_selected %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+  </div>
   <div class="fx-panel" data-fold-panel hidden>
-    <div class="fx-picks" role="group" aria-label="Channel"><span class="fx-label">Channel</span>
-      <label class="chip"><input type="checkbox" data-channel-all data-fold-skip{% if not channel_selected %} checked{% endif %}><span>Semua</span></label>{% for code, label in channels %}<label class="chip"><input type="checkbox" name="channel" value="{{ code }}"{% if code in channel_selected %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
-    </div>
     <div class="fx-fields">
       <label>Dari tanggal<input type="date" name="date_from" value="{{ date_from }}"></label>
       <label>Sampai tanggal<input type="date" name="date_to" value="{{ date_to }}"></label>
       {% if outlets %}<label>Outlet<select name="outlet"><option value="">Semua outlet</option>{% for outlet in outlets %}<option value="{{ outlet.id }}"{% if request.GET.outlet == outlet.id|stringformat:'s' %} selected{% endif %}>{{ outlet.name }}</option>{% endfor %}</select></label>{% endif %}
       <label>Tipe pesanan<select name="order_type"><option value="">Semua tipe</option>{% for code, label in order_types %}<option value="{{ code }}"{% if order_type_filter == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       <label>Urutkan<select name="sort">{% for code, label in sorts %}<option value="{{ code }}"{% if sort == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Tampilkan<select name="sumber" data-fold-skip><option value="all">Semua pesanan</option><option value="web"{% if sumber == "web" %} selected{% endif %}>Tanpa marketplace</option><option value="semua"{% if sumber == "semua" %} selected{% endif %}>Termasuk impor yang disembunyikan</option></select></label>
     </div>
   </div>
 </form>
@@ -53,11 +50,10 @@
   function clearField(name) { form.querySelectorAll('[name="' + name + '"]').forEach(function (el) {
     if (el.type === "radio" || el.type === "checkbox") el.checked = el.value === ""; else if (el.type !== "hidden") el.value = ""; }); }
   box.addEventListener("click", function (e) { var chip = e.target.closest("[data-clear]"); if (chip) { chip.dataset.clear.split(",").forEach(clearField); fire(); } });
-  box.addEventListener("change", function (e) { if (e.target.name === "sumber") fire(); });
   box.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-copy]"); if (!btn) return;
-    var text = btn.dataset.copy, done = function () { var was = btn.textContent; btn.textContent = "Tersalin"; btn.classList.add("done");
-      setTimeout(function () { btn.textContent = was; btn.classList.remove("done"); }, 1400); };
+    var text = btn.dataset.copy, done = function () { btn.classList.add("done"); btn.title = "Tersalin";
+      setTimeout(function () { btn.classList.remove("done"); btn.title = "Salin"; }, 1400); };
     if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function () {}); return; }
     var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta);
     ta.select(); try { document.execCommand("copy"); done(); } catch (err) {} document.body.removeChild(ta);
@@ -74,6 +70,7 @@
     var count = picks().filter(function (b) { return b.checked; }).length;
     var n = box.querySelector("[data-selected-count]"); if (n) n.textContent = count; 
     box.querySelectorAll("[data-print-selected]").forEach(function (b) { b.disabled = !count; });
+    var bar = document.getElementById("label-form"); if (bar) bar.classList.toggle("has-picks", !!count);
   }
   box.addEventListener("change", function (e) {
     if (e.target.matches("[data-select-all]")) picks().forEach(function (b) { b.checked = e.target.checked; });

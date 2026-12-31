@@ -11,7 +11,7 @@ body{overflow:auto;height:auto;display:block}
 .ka-brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.ka-brand img{height:32px;width:auto;display:block}
 .ka-brand b{font-size:15px}.ka-brand span{color:var(--muted);font-size:12px;display:block}
 .ka-who{color:var(--muted);font-size:13px;white-space:nowrap}
-.ka-out{border:0;background:var(--nested);color:var(--primary);font-weight:700;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap}
+.ka-out{border:1.5px solid var(--primary);background:#fff;color:var(--primary);font-weight:700;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap}
 .ka-main{max-width:980px;margin:0 auto;padding:28px 20px 60px}
 .ka-main h1{font-size:22px;margin:0 0 4px}.ka-main>p{color:var(--muted);margin:0 0 24px}
 .ka-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
@@ -30,7 +30,7 @@ body{overflow:auto;height:auto;display:block}
 <body>
 <header class="ka-top">
   <div class="ka-brand"><img src="{% static 'img/brand/logo-accounting.png' %}" alt=""><div><b>{{ merchant_store.name }}</b><span>Kasir (POS)</span></div></div>
-  <span class="ka-who">{{ request.user.get_full_name|default:request.user.username }}</span>
+  <a class="ka-who" href="{% url 'merchant-profile' %}">{{ request.user.get_full_name|default:request.user.username }}</a>
   <form method="post" action="{% url 'pos-logout' %}">{% csrf_token %}<button class="ka-out">Keluar</button></form>
 </header>
 <main class="ka-main">

@@ -9,7 +9,7 @@
   <div class="tile"><small>Sudah jatuh tempo</small><strong>{{ figures.ready|rp }}</strong><span>{{ figures.ready_count }} giro perlu ditindak</span></div>
 </div>
 {% include "merchant/_list_filter.html" with find="Nomor giro, bank, nama" %}
-<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl">
+<div id="list"><section class="panel">{% if page.object_list %}<div class="scroll-x"><table class="tbl as-cards">
   <thead><tr><th>Giro</th><th>Dari / untuk</th><th>Jatuh tempo</th><th>Status</th><th class="num">Nilai</th></tr></thead>
   <tbody>{% for g in page %}<tr class="{% if g.status == 'void' %}void{% endif %}"><td><a class="rowlink" href="{% url 'merchant-giro' g.pk %}"><b>{{ g.bank_name }} {{ g.number }}</b></a><small>{{ g.get_kind_display }}</small></td><td>{{ g.party_name }}<small>{{ g.get_direction_display }}</small></td><td class="nowrap">{{ g.due_date|date:"d M Y" }}</td><td>{% include "merchant/_giro_status.html" %}</td><td class="num"><strong>{{ g.amount|rp }}</strong></td></tr>{% endfor %}</tbody></table></div>
   {% include "merchant/_list_pager.html" with what="giro" %}

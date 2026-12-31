@@ -19,7 +19,7 @@ LIVE = [Invoice.STATUS_ISSUED, Invoice.STATUS_PARTIAL, Invoice.STATUS_OVERDUE, I
 
 
 FEE_LABELS = [("commission", "Komisi"), ("service_fee", "Biaya layanan"), ("admin_fee", "Biaya admin"),
-    ("shipping_fee", "Selisih ongkir"), ("voucher", "Voucher penjual"), ("affiliate", "Afiliasi"),
+    ("shipping_fee", "Ongkir"), ("voucher", "Voucher penjual"), ("affiliate", "Afiliasi"),
     ("ads", "Iklan dipotong"), ("other_fee", "Biaya lain")]
 
 

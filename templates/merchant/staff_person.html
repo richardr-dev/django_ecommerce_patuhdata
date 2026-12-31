@@ -1,0 +1,74 @@
+{% extends "merchant/base.html" %}{% load icons %}{% block title %}Akses {{ person }}{% endblock %}{% block content %}
+{% url 'merchant-staff-update' member.id as here %}
+<nav class="dp-crumb" aria-label="Breadcrumb"><a href="{% url 'merchant-staff' %}">Staf & akses</a> › <span>{{ person }}</span></nav>
+<div class="dp-head"><div><h1 class="dp-title">{{ person }}</h1>
+    <p class="dp-sub"><b>{{ member.role_label }}</b> · masuk dengan {{ member.user.username }} · {% if not member.user.has_usable_password %}belum membuat kata sandi{% elif member.user.last_login %}terakhir masuk {{ member.user.last_login|date:"d M Y H.i" }}{% else %}belum pernah masuk{% endif %}</p></div>
+  <div class="dp-actions"><form method="post" action="{{ here }}">{% csrf_token %}<button class="btn btn-danger" name="action" value="remove" data-confirm="Hapus {{ person }} dari perusahaan ini? Dokumen yang ia buat tetap ada." data-confirm-ok="Hapus">Hapus dari perusahaan</button></form></div></div>
+
+<form method="post" action="{{ here }}" class="panel" id="sp-role" data-unsaved>{% csrf_token %}<input type="hidden" name="next" value="person">
+  <header><div><h2>Peran</h2><p>Peran menentukan apa yang boleh dilakukan: melihat, membuat, mengubah atau menyetujui. <a href="{% url 'merchant-access' %}">Lihat rincian tiap peran</a></p></div></header>
+  <div class="dp-card-body sp-role"><label class="field"><span>Peran {{ person }}</span><select name="role">{% for code, label, help in roles %}<option value="{{ code }}" data-help="{{ help }}"{% if code == member.role %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <p class="muted" data-sp-help></p></div>
+  <footer><button class="btn">Simpan peran</button></footer></form>
+
+{% if member.role != "cashier" %}<form method="post" action="{{ here }}" class="panel" id="sp-pages" data-unsaved>{% csrf_token %}<input type="hidden" name="next" value="person"><input type="hidden" name="action" value="menu">
+  <header><div><h2>Halaman yang boleh dibuka</h2><p>Halaman yang tidak dicentang tertutup untuk {{ person }}, juga di menu, pencarian dan tautan langsung.</p></div></header>
+  <div class="dp-card-body">
+    <div class="sp-mode" role="radiogroup" aria-label="Halaman yang boleh dibuka">
+      <label><input type="radio" name="all" value="1"{% if not picked %} checked{% endif %}> <span><b>Semua halaman perannya</b><small>Halaman baru ikut terbuka</small></span></label>
+      <label><input type="radio" name="all" value=""{% if picked %} checked{% endif %}> <span><b>Pilih sendiri</b><small data-sp-count></small></span></label></div>
+    <div id="sp-pick"{% if not picked %} hidden{% endif %}>
+      {% if member.role == "admin" %}<p class="muted" style="margin:14px 0 0">Staf & akses hanya bisa dibuka admin yang membuka semua halaman, supaya ia tidak bisa menambah aksesnya sendiri.</p>{% endif %}
+      <div class="sp-groups">{% for group in page_groups %}<fieldset><legend><label><input type="checkbox" data-sp-all> {{ group.label }}</label></legend>
+        {% for key, label, on in group.links %}<label><input type="checkbox" name="menu" value="{{ key }}"{% if on %} checked{% endif %}> {{ label }}</label>{% endfor %}</fieldset>{% endfor %}</div></div></div>
+  <footer><button class="btn-primary">Simpan halaman</button></footer></form>{% endif %}
+
+{% if member.role == "cashier" and outlets %}<form method="post" action="{{ here }}" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="next" value="person"><input type="hidden" name="action" value="outlet">
+  <header><div><h2>Outlet kasir</h2><p>Kasir hanya memakai layar kasir di outlet ini dan tidak membuka pembukuan.</p></div></header>
+  <div class="dp-card-body sp-list">{% for w in outlets %}<label><input type="radio" name="outlet" value="{{ w.pk }}" required{% if w.pk == member.outlet_id %} checked{% endif %}> {{ w.name }}</label>{% endfor %}</div>
+  <footer><button class="btn">Simpan outlet</button></footer></form>
+{% elif member.role != "cashier" and locations|length > 1 %}<form method="post" action="{{ here }}" class="panel" data-unsaved>{% csrf_token %}<input type="hidden" name="next" value="person"><input type="hidden" name="action" value="sites">
+  <header><div><h2>Lokasi</h2><p>Kosongkan untuk semua lokasi. Bila dibatasi, halaman yang menjumlahkan semua lokasi (laporan, kas, pajak) ikut tertutup.</p></div></header>
+  <div class="dp-card-body sp-list">{% for w in locations %}<label><input type="checkbox" name="sites" value="{{ w.pk }}"{% if w.pk in chosen_sites %} checked{% endif %}> {{ w.name }}{% if w.is_outlet %} (outlet){% endif %}</label>{% endfor %}</div>
+  <footer><button class="btn">Simpan lokasi</button></footer></form>{% endif %}
+
+<section class="panel"><header><div><h2>Cara masuk</h2><p>Verifikasi dua langkah: {% if member.two_factor %}aktif{% else %}belum aktif{% endif %}.{% if not member.password_ok %} Akun ini juga dipakai di perusahaan lain, jadi kata sandinya hanya bisa diubah oleh orangnya sendiri.{% endif %}</p></div></header>
+  <div class="dp-card-body sp-ways">
+    {% if member.password_ok %}<button type="button" class="btn" data-open="pw-{{ member.id }}">{% if member.user.has_usable_password %}Ganti kata sandi{% else %}Buat kata sandi{% endif %}</button>{% endif %}
+    {% if not member.user.has_usable_password %}<form method="post" action="{{ here }}">{% csrf_token %}<input type="hidden" name="next" value="person"><button class="btn" name="action" value="link">Buat link undangan baru</button></form>{% endif %}
+    {% if member.two_factor and member.password_ok %}<form method="post" action="{{ here }}" data-confirm="Reset verifikasi dua langkah {{ person }}? Pakai ini bila ponselnya hilang." data-confirm-ok="Reset">{% csrf_token %}<input type="hidden" name="next" value="person"><input type="hidden" name="action" value="two_factor_reset"><button class="btn">Reset dua langkah</button></form>{% endif %}</div></section>
+
+{% if member.password_ok %}<dialog class="pd-dialog" id="pw-{{ member.id }}" aria-labelledby="pw-title"><form method="post" action="{{ here }}">{% csrf_token %}<input type="hidden" name="next" value="person"><input type="hidden" name="action" value="password">
+  <header><h2 id="pw-title">Kata sandi {{ person }}</h2></header>
+  <div style="display:grid;gap:12px;padding:12px 24px 0">
+    <p style="margin:0;color:var(--ds-muted)">Ia masuk dengan <b>{{ member.user.username }}</b> dan kata sandi ini. Minimal 8 karakter, jangan hanya angka. Ia bisa menggantinya sendiri di Profil saya.</p>
+    <label class="field"><span>Kata sandi baru</span><input class="control" type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+    <label class="field"><span>Ulangi kata sandi</span><input class="control" type="password" name="password2" autocomplete="new-password" minlength="8" required></label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" data-pw-show> Tampilkan kata sandi</label></div>
+  <footer style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button type="button" class="btn" data-close>Batal</button><button class="btn-primary">Simpan kata sandi</button></footer></form></dialog>{% endif %}
+{% include "merchant/_dialog_js.html" %}
+<style>
+.sp-role{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:8px 20px;align-items:end}.sp-role p{margin:0 0 8px}
+.sp-mode{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;max-width:640px}
+.sp-mode label{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1.5px solid var(--ds-line-strong,#9fbfd6);border-radius:14px;cursor:pointer}
+.sp-mode label:has(input:checked){border-color:#012441;box-shadow:inset 0 0 0 .5px #012441}.sp-mode small{display:block;color:var(--ds-muted);min-height:1.4em}
+.sp-groups{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));margin-top:14px;align-items:start}
+.sp-groups fieldset{border:1px solid var(--ds-line);border-radius:14px;padding:6px 14px 10px;margin:0;min-width:0}.sp-groups legend{font-weight:600;padding:0 4px}
+.sp-groups label,.sp-list label{display:flex;gap:9px;align-items:center;min-height:32px;font-size:14px;cursor:pointer}
+.sp-list{display:flex;flex-wrap:wrap;gap:4px 24px}.sp-ways{display:flex;flex-wrap:wrap;gap:8px}
+#sp-pages input,#sp-pages input:checked,.sp-list input{accent-color:#012441;width:17px;height:17px;flex:none}
+#sp-pages>footer{position:sticky;bottom:0;z-index:2}#sp-pages{overflow:visible}#sp-pages>footer{border-radius:0 0 var(--r-card,20px) var(--r-card,20px)}#sp-role header a{color:var(--ds-primary);font-weight:600}
+@media(max-width:640px){.sp-role{grid-template-columns:minmax(0,1fr)}.sp-groups label,.sp-list label{min-height:40px}}
+</style>
+<script>(function(){
+var role=document.querySelector("#sp-role select"),help=document.querySelector("[data-sp-help]");
+function say(){help.textContent=role.selectedOptions[0].dataset.help}role.addEventListener("change",say);say();
+var form=document.getElementById("sp-pages");if(form){var pick=document.getElementById("sp-pick"),count=form.querySelector("[data-sp-count]"),all=[].slice.call(form.querySelectorAll("input[name=menu]"));
+function total(){count.textContent=all.filter(function(b){return b.checked}).length+" dari "+all.length+" halaman dipilih"}
+form.querySelectorAll("input[name=all]").forEach(function(r){r.addEventListener("change",function(){pick.hidden=r.value==="1"})});
+form.querySelectorAll("fieldset").forEach(function(g){var head=g.querySelector("[data-sp-all]"),boxes=[].slice.call(g.querySelectorAll("input[name=menu]"));
+function sync(){var n=boxes.filter(function(b){return b.checked}).length;head.checked=n===boxes.length;head.indeterminate=n>0&&n<boxes.length;total()}
+head.addEventListener("change",function(){boxes.forEach(function(b){b.checked=head.checked});total()});boxes.forEach(function(b){b.addEventListener("change",sync)});sync()})}
+document.querySelectorAll("[data-pw-show]").forEach(function(c){c.addEventListener("change",function(){c.closest("form").querySelectorAll("input[name^=password]").forEach(function(i){i.type=c.checked?"text":"password"})})});
+})()</script>
+{% endblock %}

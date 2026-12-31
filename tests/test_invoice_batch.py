@@ -144,7 +144,7 @@ class BatchPageTests(Base):
         self.assertEqual(Order.objects.filter(show_in_orders=False).count(), 2)
         self.assertEqual(kept_out(Order.objects.all()).count(), 2)
         listed = self.client.get(reverse("merchant-orders") + "?tab=all").content.decode()
-        self.assertIn("2 pesanan dari impor", listed)
+        self.assertIn("2 pesanan impor disembunyikan", listed)
         other = PASTE.replace("PO-1", "PO-11").replace("PO-2", "PO-12")
         self.client.post(self.url, {"cara": "tempel", "rows": other, "action": "create", "idem": "k-on",
             "show_in_orders": "1"})

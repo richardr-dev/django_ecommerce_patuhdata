@@ -6,8 +6,10 @@ a receipt page under Penerimaan barang opens; the search lists no invoice; the s
 answers. "Semua menu perannya" gives him his whole role back. The owner and one's own account cannot be limited, and
 a menu outside the role is refused.
 """
+import re
+
 from django.contrib.auth.models import User
-from django.urls import reverse
+from django.urls import get_resolver, reverse
 from test_sales_docs import Base
 
 from apps.shops import staff_menus
@@ -84,10 +86,83 @@ class StaffMenuTests(Base):
             staff_menus.set_menu(self.store, self.member, [STOCK], actor=self.joko)
         self.assertIsNone(staff_menus.allowed(self.owner, self.store))
 
-    def test_the_staff_page_shows_the_dialog(self):
+    def test_the_person_page_sets_and_shows_the_pages(self):
+        here = reverse("merchant-staff-update", args=[self.member.id])
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.post(here, {"action": "menu", "all": "", "menu": [STOCK, RECEIPTS],
+            "next": "person"}), here)
+        page = self.client.get(here)
+        self.assertContains(page, f'value="{STOCK}" checked')
+        self.assertContains(page, 'value="merchant-stock-counts">')
+        self.client.post(here, {"action": "menu", "all": "", "next": "person"})             # nothing ticked: refused
+        self.member.refresh_from_db()
+        self.assertEqual(len(self.member.menu), 2)
+        self.client.force_login(self.joko)
+        self.assertEqual(self.client.get(here).status_code, 403)
+
+    def test_an_admin_with_chosen_pages_cannot_widen_their_own_access(self):
+        self.member.role = "admin"
+        self.member.save()
+        every = [key for group in staff_menus.choices(self.store, "admin") for key, _l in group["links"]]
+        self.limit([key for key in every if key != "merchant-access"])      # Staf & akses ticked by hand: left out
+        self.member.refresh_from_db()
+        self.assertNotIn("merchant-staff", self.member.menu)
+        self.client.force_login(self.joko)
+        friend = {"name": "Teman", "contact": "teman@example.com", "role": "admin"}
+        for answer in (self.client.get(reverse("merchant-staff")), self.client.get(reverse("merchant-access")),
+                self.client.post(reverse("merchant-staff"), friend)):
+            self.assertEqual(answer.status_code, 403)
+        self.assertFalse(User.objects.filter(username="teman@example.com").exists())
+        self.member.menu = ["merchant-staff", STOCK]                        # chosen before this rule existed
+        self.member.save()
+        self.client.force_login(self.joko)
+        self.assertEqual(self.client.get(reverse("merchant-staff")).status_code, 404)
+
+    def test_downloads_and_loose_pages_follow_their_menu(self):
+        invoice = create_sales_invoice(self.store, buyer_name="Toko Cari", on_credit=True,
+            lines=[{"product": self.kabel, "qty": 1, "unit_price": 1000}])
+        self.member.role = "admin"
+        self.member.save()
+        self.limit([STOCK])
+        self.client.force_login(self.joko)
+        for path in (reverse("merchant-orders-csv"), reverse("merchant-subscribers-csv"),
+                reverse("merchant-invoice", args=[invoice.pk]), reverse("merchant-entity-list", args=["subscribers"])):
+            self.assertEqual(self.client.get(path).status_code, 403, path)
+        self.assertEqual(self.client.post(reverse("merchant-store-toggle")).status_code, 403)
+        self.limit(["merchant-orders"])
+        self.client.force_login(self.joko)
+        self.assertEqual(self.client.get(reverse("merchant-orders-csv")).status_code, 200)
+
+    def test_every_address_is_under_a_menu_or_on_the_known_list(self):
+        """A new page no sidebar link claims is open to a limited person: it must be put here on purpose."""
+        known = {"merchant-account-security", "merchant-profile", "merchant-help", "merchant-logout", "merchant-search",
+            "merchant-start-guide", "merchant-setup-widget", "merchant-quick-defaults", "staff-invite-accept"}
+        def walk(patterns, before=""):
+            for item in patterns:
+                path = before + str(item.pattern)
+                if hasattr(item, "url_patterns"):
+                    yield from walk(item.url_patterns, path)
+                elif path.startswith("books/") and not path.startswith("books/api/"):
+                    yield path, item.name
+        loose = set()
+        for pattern, name in walk(get_resolver().url_patterns):
+            path = "/" + re.sub(r"<(\w+:)?\w+>", lambda m: "1" if m.group(1) == "int:" else "x", pattern)
+            if staff_menus.page_open(frozenset(), path, name):
+                loose.add(name)
+        self.assertEqual(loose - known, set())
+
+    def test_a_new_role_keeps_only_the_pages_it_has(self):
+        self.member.role = "admin"
+        self.member.save()
+        self.limit([STOCK, "merchant-trial-balance"])
+        here = reverse("merchant-staff-update", args=[self.member.id])
+        self.client.post(here, {"role": "warehouse", "next": "person"})
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.menu, [STOCK])
+
+    def test_the_staff_page_links_to_the_person(self):
         self.limit([STOCK, RECEIPTS])
         page = self.client.get(reverse("merchant-staff"))
-        self.assertContains(page, "Atur menu")
-        self.assertContains(page, "2 menu")
-        self.assertContains(page, f'value="{STOCK}" checked')
+        self.assertContains(page, "Atur akses")
+        self.assertContains(page, "2 halaman")
         self.assertContains(page, '<a href="/books/" class="nav-home')     # the owner keeps Beranda

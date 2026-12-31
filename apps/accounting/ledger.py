@@ -398,6 +398,17 @@ def redate_payment(payment, date):
     return post_payment(payment, date=date, link=False)
 
 
+@transaction.atomic
+def repost_payment(payment, *, memo, actor=None):
+    """Book a payment's sale again on the same date because its cost changed (marketplace goods taken off the shelf
+    after the sale was booked). A payment not yet posted needs nothing: the worker books it with the new cost."""
+    entry = live_entry(payment.order.store, "payment", payment.pk)
+    if entry is None:
+        return None
+    reverse_entry(entry, memo=memo, actor=actor)
+    return post_payment(payment, date=entry.date, link=False)
+
+
 def post_refund(refund):
     order = refund.order
     # Reverse the PPN in proportion to the share of the order total refunded.

@@ -32,7 +32,7 @@ that area**, and update the note (not this file) when the feature changes. Add a
 ## Commands
 
 ```
-.venv/bin/pytest -q -n 8                 # full suite: 4,318 passed on 2026-12-31, about 8 minutes on PostgreSQL
+.venv/bin/pytest -q -n 8                 # full suite: 4,388 passed on 2026-12-31, about 8 minutes on PostgreSQL
 .venv/bin/ruff check <files>             # run --fix only on files you wrote or changed
 .venv/bin/python manage.py makemigrations --check --dry-run
 .venv/bin/python manage.py run_books     # daily worker: ledger backlog + recurring invoices + depreciation
@@ -136,10 +136,13 @@ reads more than one company.
 - **Access**: a new page is closed to site-limited staff until it is in `SITE_LINKS` / `SITE_PAGES` with its list scoped.
   A new sidebar group is locked for Starter unless it is in `STARTER_GROUPS`. After adding a role or sidebar link run
   `WRITE_NAV_ACCESS=1 pytest tests/test_nav_access.py`.
+- **Pages per person** (`shops/staff_menus.py`): a new `/books/` page under no sidebar link is open to limited staff; put it in `FOLLOWS`
+  (`tests/test_staff_menus.py` fails otherwise). Staf & akses is only for an admin without limits.
 - **A buyer's phone, email or address** is printed only with `{% contact %}`, and exported only through the masks in
   `shops/buyer_privacy.py` (`customers.contacts`).
 - **A service that locks rows opens its own transaction** (`select_for_update` inside `atomic`).
 - **Migrations never drop or rename a column or table**; stop using it instead. `RunPython` / `RunSQL` need a reverse.
+- **Private pages load scripts only from ourselves** (`ContentPolicyMiddleware`): put a library in `static/vendor/`, never a CDN link.
 - **Parsers in `apps/channels/parsers/` are pure**: no models, services or database.
 - **No other accounting product is named on screen**; old systems are "pembukuan lama". Never write legal text in the app.
 - **Real client files and buyer data never enter the repository** or a test.
@@ -158,7 +161,7 @@ tetap and akumulasi, 2100 PPN keluaran, 2155 utang PPh final, 2157 utang PPh bad
 
 - Glacier tokens are the `--ds-*` values in `merchant-shell.css`: primary `#0b6fb8`, hover `#095f9e`, ink `#012441`, ice
   `#bfe8fb`, frost `#eaf7fe`, muted `#4f6579`, line `#d6e6f0`. The page behind the cards is `#f2f4f7`; cards are white. One
-  hue: blue. Status colours only for meaning. The sidebar is one plain white column with line icons in one colour. No dark mode. Logo and icons: `logo/glacier-disc/`, copied to
+  hue: blue, for what can be clicked; navy ink marks what is chosen. Status colours only for meaning. The sidebar is one plain white column with line icons in one colour. No dark mode. Logo and icons: `logo/glacier-disc/`, copied to
   `static/img/brand/`. Change the look there, never per page.
 - Build from the shell classes (`pg-head`, `panel`, `tile`, `tbl`, `btn`, `btn-primary`, `pill`, `pd-dialog`, `notice`,
   `bb-*`). One primary button per page. Every input has a label. Test at 390 px and 1440 px.

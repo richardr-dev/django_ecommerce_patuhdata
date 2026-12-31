@@ -153,12 +153,26 @@ def codes_left(user):
     return len(record.recovery_codes) if record else 0
 
 
+def remind(request):
+    """Whether the bell at the top right asks this person to turn two-step on. Kept in the session, so a page pays no
+    query; a session from before the bell looks it up once."""
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return False
+    if "tf_remind" not in request.session:
+        request.session["tf_remind"] = not active_for(user)
+    return request.session["tf_remind"]
+
+
 def turn_off(user):
     TwoFactor.objects.filter(user=user).delete()
 
 
 def required_for(user):
-    """Whether a company this person runs (owner) or helps run (admin, manager, finance) requires two-step."""
+    """Whether a company this person runs (owner) or helps run (admin, manager, finance) requires two-step.
+    A platform admin needs it when PLATFORM_TWO_FACTOR is on; otherwise the bell reminds them, like everyone."""
+    if user.is_superuser and settings.PLATFORM_TWO_FACTOR:
+        return True
     if Store.objects.filter(owner=user, require_two_factor=True).exists():
         return True
     from .permissions import roles
@@ -194,6 +208,7 @@ def _signed_in(sender, request, user, **kwargs):
     has = active_for(user)
     request.session["tf_pending"] = has
     request.session["tf_setup"] = (not has) and required_for(user)
+    request.session["tf_remind"] = not has
     record(request, user, SignInEvent.PASSWORD)
 
 
@@ -213,7 +228,7 @@ def _failed(sender, credentials, request=None, **kwargs):
 
 OPEN_WHILE_PENDING = ("/login/verifikasi/", "/books/logout/", "/kasir/keluar/", "/account/logout/", "/static/",
     "/media/", "/healthz/", "/favicon.ico")
-OPEN_WHILE_SETUP = OPEN_WHILE_PENDING + ("/books/akun/keamanan/",)
+OPEN_WHILE_SETUP = OPEN_WHILE_PENDING + ("/books/akun/keamanan/", "/login/pasang-verifikasi/")
 
 
 class TwoFactorMiddleware:
@@ -226,6 +241,8 @@ class TwoFactorMiddleware:
             session, path = request.session, request.path
             if session.get("tf_pending") and not path.startswith(OPEN_WHILE_PENDING):
                 return redirect(f"/login/verifikasi/?next={quote(request.get_full_path())}")
+            if session.get("tf_setup") and user.is_superuser and not path.startswith(OPEN_WHILE_SETUP):
+                return redirect("/login/pasang-verifikasi/")            # often in no company: a page of their own
             if session.get("tf_setup") and not session.get("tf_pending") and path.startswith("/books/") \
                     and not path.startswith(OPEN_WHILE_SETUP):
                 return redirect("/books/akun/keamanan/?wajib=1")

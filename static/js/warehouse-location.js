@@ -108,7 +108,10 @@
     if (!map) return;
     if (pin) pin.setLatLng([lat, lng]);
     else {
-      pin = window.L.marker([lat, lng], { draggable: true }).addTo(map);
+      // The marker's pictures carry a hash in their names in production, which Leaflet cannot guess.
+      const [iconUrl, iconRetinaUrl, shadowUrl] = document.querySelector("script[data-icons]").dataset.icons.split("|");
+      const icon = window.L.icon({ ...window.L.Icon.Default.prototype.options, iconUrl, iconRetinaUrl, shadowUrl });
+      pin = window.L.marker([lat, lng], { draggable: true, icon }).addTo(map);
       pin.on("dragend", () => {
         const point = pin.getLatLng();
         say("Pin dipindahkan. Jangan lupa simpan perubahan.");

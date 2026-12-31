@@ -5,25 +5,39 @@
 
 {% marketplace_tabs "file" %}
 {% if can_upload %}
-<form method="post" enctype="multipart/form-data" class="panel" id="fd-form">{% csrf_token %}
-  <header><div><h2>Unggah file</h2><p>Satu kotak untuk semua file. Sistem mengenali jenisnya dan menunjukkan hasilnya dulu; belum ada yang dicatat sebelum Anda menekan tombolnya.</p></div></header>
-  <div class="dp-card-body">
+<form method="post" enctype="multipart/form-data" class="panel gx" id="fd-form">{% csrf_token %}
+  <div class="gx-head"><div><h2>Impor dalam 4 langkah</h2><p>Ikuti dari atas ke bawah. Tidak ada yang dicatat sebelum Anda menekan tombol simpan.</p></div>
+    <ol class="gx-rail"><li data-rail="1"><span class="gx-n"><b>1</b>{% icon "check" %}</span>Pilih</li><li data-rail="2"><span class="gx-n"><b>2</b>{% icon "check" %}</span>Unduh</li><li data-rail="3"><span class="gx-n"><b>3</b>{% icon "check" %}</span>Unggah</li><li data-rail="4"><span class="gx-n"><b>4</b>{% icon "check" %}</span>Periksa</li></ol></div>
+
+  <section class="gx-step"><h3>1. Pilih marketplace</h3>
+    {% include "merchant/_marketplace_picker.html" %}</section>
+
+  <section class="gx-step"><h3>2. Unduh filenya</h3>
+    <p class="gx-sub" data-mkt-hint>Tekan logo di atas untuk melihat letak filenya di Seller Center.</p>
+    {% for m in markets %}{% if not m.soon %}<div class="gx-guide" id="mkt-{{ m.code }}"{% if not m.picked %} hidden{% endif %}>
+      <p class="gx-sub">Buka Seller Center {{ m.name }}, lalu unduh file ini. Mulai dari laporan pesanan. Tidak bisa mengunduh? Isi templatenya.</p>
+      <ol class="gx-files">{% for r in m.reports %}<li class="gx-file{% if r.done %} is-in{% endif %}">
+        <div class="gx-top"><span class="gx-ico">{% icon r.icon %}</span><div><b>{{ r.title }}</b><small>{{ r.what }}</small></div></div>
+        {% if r.path %}<p class="gx-path" aria-label="Letaknya">{% for part in r.path %}<span>{{ part }}</span>{% if not forloop.last %}{% icon "chevron" %}{% endif %}{% endfor %}</p>{% else %}<p class="gx-path is-none">Isi lewat template</p>{% endif %}
+        <p class="gx-state">{% if r.done %}{% icon "check-circle" %} {{ r.done }}{% else %}{% icon "clock" %} Belum ada untuk {{ start|date:"F Y" }}{% endif %}</p>
+        <div class="gx-foot"><small>{{ r.often }}</small>{% if r.template %}<a class="btn" href="{{ r.template }}" data-no-soft aria-label="Unduh template {{ r.title }} {{ m.name }}">{% icon "download" %} Template</a>{% endif %}</div></li>{% endfor %}</ol></div>{% endif %}{% endfor %}</section>
+
+  <section class="gx-step"><h3>3. Unggah di sini</h3>
     <label class="fd-box"><input type="file" name="file" accept=".xlsx,.csv" class="sr-only" hx-post="{% url 'merchant-file-drop' %}" hx-encoding="multipart/form-data" hx-target="#fd-plan" hx-swap="outerHTML" hx-params="file,csrfmiddlewaretoken" hx-trigger="change" hx-indicator="#fd-form">
-      {% icon "upload" %}<b data-fd-name>Pilih file atau tarik ke sini</b><small>File Shopee, TikTok Shop, Tokopedia, Lazada, atau template yang sudah diisi (.xlsx / .csv)</small></label>
-    <div id="fd-plan"></div>
-    <div class="fd-ways">
-      <div><b>Punya file dari Seller Center?</b><p>Unggah apa adanya: laporan pesanan, laporan penghasilan, atau riwayat saldo. Harga, potongan dan dana cair ikut terbaca.</p></div>
-      {% if may_orders %}<div><b>Ketik sendiri</b><p>Isi template pesanan marketplace: barang, harga, nama, nomor HP dan alamat pembeli. Pembelinya tersimpan di Pelanggan.</p>
-        <a class="btn" href="{% url 'merchant-order-template' %}" data-no-soft>{% icon "download" %} Template pesanan marketplace</a></div>{% endif %}
-      {% if may_sales %}<div><b>Penjualan dari semua saluran</b><p>Mitra, WhatsApp, toko dan marketplace dalam satu file: pakai template penjualan.</p>
-        <a class="btn" href="{% url 'merchant-invoice-batch-template' %}" data-no-soft>{% icon "download" %} Template penjualan</a></div>{% endif %}
-    </div>
-    <details class="fd-help"{% if not shops %} open{% endif %}><summary>Di mana mengunduh file Seller Center?</summary>
-      <ol><li><b>Laporan pesanan</b> (seminggu sekali): apa yang terjual. Shopee: Pesanan Saya → Ekspor. TikTok Shop / Tokopedia: Pesanan → Kelola pesanan → Ekspor.</li>
-        <li><b>Laporan penghasilan</b> (seminggu atau sebulan sekali): uang yang cair dan potongannya. Shopee: Keuangan → Penghasilan Saya → Unduh. TikTok Shop / Tokopedia: Keuangan → Penghasilan / Settlement → Ekspor.</li>
-        <li><b>Riwayat saldo</b> (sebulan sekali): penarikan ke bank dan iklan. Shopee: Keuangan → Saldo Penjual → Unduh.</li></ol>
-      <p>Mulai dari laporan pesanan. File yang sama boleh diunggah lagi, tidak akan dobel.</p></details>
-  </div>
+      <span class="gx-pick">{% icon "upload" %} Pilih file</span><b data-fd-name>atau tarik filenya ke kotak ini</b><small>Semua file masuk lewat kotak ini, asli maupun template. Jenisnya dikenali sendiri. .xlsx atau .csv, maksimal 10 MB.</small></label></section>
+
+  <section class="gx-step"><h3>4. Periksa, lalu simpan</h3>
+    <p class="gx-sub" data-fd-wait>Hasil pemeriksaan muncul di sini setelah Anda memilih file.</p>
+    <div id="fd-plan"></div></section>
+
+  <details class="gx-help"><summary>{% icon "help" %} Kendala yang sering terjadi</summary><dl>
+    <div><dt>File belum dikenali</dt><dd>Unggah file asli, jangan disimpan ulang dulu di Excel. Bila tetap ditolak, isi template laporannya.</dd></div>
+    <div><dt>Pesanan di laporan penghasilan belum ada</dt><dd>Unggah laporan pesanan untuk tanggal yang lebih lama, lalu unggah laporan penghasilannya sekali lagi.</dd></div>
+    <div><dt>SKU belum dikenal</dt><dd>Penjualan tetap tercatat. Cocokkan kodenya sekali di <a href="{% url 'merchant-sku-map' %}">Pemetaan SKU</a>, lalu kurangi stoknya di halaman yang sama.</dd></div>
+    <div><dt>Takut tercatat dua kali</dt><dd>File yang sama boleh diunggah lagi. Pesanan dan pencairan yang sudah tercatat dilewati.</dd></div>
+    <div><dt>Punya beberapa toko</dt><dd>Unduh dan unggah satu file untuk setiap toko. Bila tokonya tidak bisa dikenali, Anda diminta memilih.</dd></div>
+    {% if may_sales %}<div><dt>Menjual juga lewat mitra, WhatsApp, atau toko</dt><dd>Semua saluran bisa masuk dalam satu file: <a href="{% url 'merchant-invoice-batch-template' %}" data-no-soft>unduh template penjualan</a>.</dd></div>{% endif %}
+  </dl></details>
 </form>
 {% endif %}
 
@@ -49,7 +63,7 @@
     <div><dt>Biaya marketplace</dt><dd>{{ shop.row.fees_total|rp }}</dd></div>
     <div><dt>PPh 22 dipungut</dt><dd>{{ shop.row.pph22|rp }}</dd></div>
     <div><dt>Dana cair</dt><dd>{{ shop.row.net|rp }}</dd></div>
-    <div><dt>Belum cair</dt><dd>{{ shop.row.awaiting_value|rp }}</dd></div>
+    <div><dt>Belum cair</dt><dd>{{ shop.row.unreported_value|rp }}</dd></div>
   </dl>
   {% endif %}
 </details>
@@ -57,23 +71,21 @@
 <div class="empty-box"><strong>Belum ada toko marketplace</strong>{% if can_upload %}Unggah laporan pesanan di atas: tokonya dibuat otomatis. Atau <a href="{% url 'merchant-channels' %}">tambah toko sendiri</a>.{% else %}Toko muncul di sini setelah pesanannya diimpor.{% endif %}</div>
 {% endfor %}
 {% if can_upload %}<script>(function(){var f=document.getElementById("fd-form"),box=f.querySelector(".fd-box"),input=box.querySelector("input"),name=f.querySelector("[data-fd-name]");
+var tiles=f.querySelectorAll("[data-market]"),hint=f.querySelector("[data-mkt-hint]"),wait=f.querySelector("[data-fd-wait]");
+function rail(){var picked=!!f.querySelector('[data-market][aria-pressed="true"]'),file=!!input.files[0],plan=document.getElementById("fd-plan"),ready=!!plan.querySelector(".btn-primary"),now=ready?4:file?3:picked?2:1;
+  hint.hidden=picked;wait.hidden=!!plan.children.length;
+  f.querySelectorAll("[data-rail]").forEach(function(li){var n=+li.dataset.rail;li.classList.toggle("is-done",n<now);li.classList.toggle("is-now",n===now);if(n===now)li.setAttribute("aria-current","step");else li.removeAttribute("aria-current")})}
+tiles.forEach(function(b){b.addEventListener("click",function(){tiles.forEach(function(x){x.setAttribute("aria-pressed",x===b);document.getElementById("mkt-"+x.dataset.market).hidden=x!==b});rail()})});
+f.addEventListener("htmx:afterSettle",rail);input.addEventListener("change",rail);rail();
 document.querySelectorAll("[data-pick-file]").forEach(function(b){b.addEventListener("click",function(){box.scrollIntoView({block:"center",behavior:"smooth"});input.click()})});
-input.addEventListener("change",function(){if(input.files[0])name.textContent=input.files[0].name});
+input.addEventListener("change",function(){name.textContent=input.files[0]?input.files[0].name:"atau tarik filenya ke kotak ini"});
 ["dragover","dragleave","drop"].forEach(function(t){box.addEventListener(t,function(e){e.preventDefault();box.classList.toggle("over",t==="dragover");
   if(t==="drop"&&e.dataTransfer.files.length){var d=new DataTransfer();d.items.add(e.dataTransfer.files[0]);input.files=d.files;input.dispatchEvent(new Event("change",{bubbles:true}))}})})})()</script>{% endif %}
 <style>
-.fd-box{display:grid;justify-items:center;gap:4px;padding:26px 16px;border:2px dashed #9fbfd6;border-radius:14px;background:#f7fbfe;color:var(--ds-ink,#012441);text-align:center;cursor:pointer}
-.fd-box:hover,.fd-box.over,.fd-box:focus-within{border-color:var(--ds-primary,#0b6fb8);background:#eaf7fe}
-.fd-box svg{width:26px;height:26px;color:var(--ds-primary,#0b6fb8)}.fd-box small{color:var(--ds-muted,#4f6579)}
-.fd-box b{overflow-wrap:anywhere}#fd-form.htmx-request .fd-box{opacity:.55}
-.fd-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}.fd-plan:empty{display:none}.fd-plan .tiles,.fd-plan .notice{margin:0}
+.fd-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.fd-plan:empty{display:none}.fd-plan .tiles,.fd-plan .notice{margin:0}
 .fd-plan .dp-card-body{padding:0}.fd-what{margin:0;font-size:14px;line-height:1.5}.fd-what svg{display:inline-block;vertical-align:-4px;width:18px;height:18px;color:var(--ds-ok,#095f9e)}
 .fd-go{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:13px}
-.fd-ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.fd-ways>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px;border:1px solid var(--ds-line,#d6e6f0);border-radius:var(--r-in,12px)}
-.fd-ways b{font-size:14px}.fd-ways p{margin:0;font-size:13px;line-height:1.45;color:var(--ds-muted,#4f6579)}.fd-ways .btn{margin-top:auto}
 .fd-problems{margin:8px 0 0;padding-left:18px;list-style:disc;display:grid;gap:3px;max-height:260px;overflow:auto}
-.fd-help{margin-top:14px;font-size:13px;color:var(--ds-muted,#4f6579)}.fd-help summary{cursor:pointer;font-weight:600;color:var(--ds-primary,#0b6fb8)}
-.fd-help ol{margin:10px 0 8px;padding-left:18px;display:grid;gap:6px;list-style:decimal}.fd-help p{margin:0}
 .mm-shop>summary{display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;list-style:none}.mm-shop>summary::-webkit-details-marker{display:none}
 .mm-shop>summary>div{flex:1;min-width:0}.mm-shop>summary h2{margin:0;font-size:17px;font-weight:600;color:var(--ds-ink,#012441)}.mm-shop>summary p{margin:3px 0 0;font-size:13px;color:var(--ds-muted,#4f6579)}
 .mm-shop[open]>summary{border-bottom:1px solid var(--ds-line,#d6e6f0)}.mm-more svg{width:18px;height:18px;color:var(--ds-muted,#4f6579);transition:transform .15s}.mm-shop[open] .mm-more svg{transform:rotate(90deg)}
@@ -83,7 +95,7 @@ input.addEventListener("change",function(){if(input.files[0])name.textContent=in
 .mm-step b{font-size:14.5px;color:var(--ds-ink,#012441)}
 .mm-step p{margin:2px 0 0;font-size:13px;color:var(--ds-muted,#4f6579);line-height:1.45}
 .mm-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:700;font-size:13px;background:#eef3f7;color:var(--ds-muted,#4f6579)}
-.mm-step.ok .mm-mark{background:var(--ds-ok-bg,#eaf7fe);color:var(--ds-ok,#095f9e)}
+.mm-step.ok .mm-mark{background:var(--ds-ok-bg,#eef2f5);color:var(--ds-ok,#095f9e)}
 .mm-step.warn .mm-mark{background:var(--ds-warn-bg,#eef3f7);color:var(--ds-warn,#012441)}
 .mm-step.ok b{color:var(--ds-muted,#4f6579)}
 .mm-link{font-size:13px;font-weight:600}

@@ -483,3 +483,81 @@ class IncomePageTests(ImportTests):
             page = self.client.get(reverse("merchant-channel-detail", args=[shop.pk])).content.decode()
             self.assertIn("lalu unggah di sini tanpa diubah", page)
             self.assertNotIn("salin ke", page)
+
+
+class BuyerPaidShippingTests(TestCase):
+    """The order's total holds the shipping the buyer paid (2026-12-31, found with two real monthly reports). The report
+    takes it off the courier's charge, so the gap was booked as an unknown fee (6100) and raised "Tarif nyata".
+
+    Worked example: goods 100.000 + ongkir 20.000 = 120.000; the courier takes 22.000, admin 8.000 + 1.250 proses.
+    Released 120.000 - 22.000 - 9.250 = 88.750. Shipping cost 22.000, marketplace fees 9.250, nothing unexplained."""
+
+    def setUp(self):
+        self.store = Store.objects.create(owner=User.objects.create_user("ongkir-owner"), name="T", slug="toko-ongkir")
+        gudang = Warehouse.objects.create(store=self.store, name="G", code="G1")
+        kopi = Product.objects.create(store=self.store, name="Kopi", slug="kopi", sku="KOPI", price=50000)
+        InventoryLevel.objects.create(warehouse=gudang, product=kopi, on_hand=50)
+        self.channel = SalesChannel.objects.create(store=self.store, platform="shopee", name="S")
+        self.order("S1")
+
+    def order(self, number, **extra):
+        import_order(self.channel, MarketplaceOrder(external_id=number, buyer_name="B", phone="0812", address="x",
+            shipping_cost=Decimal(20000), lines=[OrderLine(sku="KOPI", quantity=2, unit_price=Decimal(50000))], **extra))
+        post_pending_entries()
+
+    def test_it_is_a_shipping_cost_and_not_an_unknown_fee(self):
+        from apps.channels import settlement_lines
+        summary = import_income(self.channel, parse_income(_shopee([
+            {"id": "S1", "net": 88750, "price": 100000, "ship": 20000, "extra_ship": 2000, "admin": 8000}])))
+        self.assertEqual((summary["errors"], summary["warnings"]), ([], []))
+        income = ChannelOrderIncome.objects.get()
+        self.assertEqual((income.shipping_fee, income.admin_fee, income.other_fee),
+            (Decimal(22000), Decimal(9250), Decimal(0)))
+        lines, rest = settlement_lines.of(income)
+        self.assertEqual((sum(line.amount for line in lines), rest), (Decimal(31250), Decimal(0)))
+        self.assertEqual([_balance(self.store, code) for code in (MARKETPLACE, "6100", "6130", CASH)],
+            [0, 0, Decimal(22000), Decimal(88750)])
+
+    def test_the_real_rate_leaves_it_out(self):
+        from datetime import timedelta
+
+        from apps.channels import margin_guard
+        import_income(self.channel, parse_income(_shopee([
+            {"id": "S1", "net": 88750, "price": 100000, "ship": 20000, "extra_ship": 2000, "admin": 8000}])))
+        day = ChannelOrderIncome.objects.get().released_on
+        real = margin_guard.real_rates(self.store, "shopee", day + timedelta(days=1))
+        self.assertEqual((real["admin_pct"], real["service_pct"], real["payment_pct"], real["cut_pct"]),
+            (Decimal("9.25"), Decimal("2.00"), Decimal(0), Decimal("11.25")))
+
+    def test_a_report_that_does_not_name_it_counts_only_the_exact_amount(self):
+        self.order("S2")
+        import_income(self.channel, parse_income(_xlsx([["S1", "2026-11-10", 94000, -6000, 0, 0, 0, 0, 100000],
+            ["S2", "2026-11-10", 93000, -6000, 0, 0, 0, 0, 100000]])))
+        found = {i.channel_order.external_order_id: (i.shipping_fee, i.other_fee) for i in ChannelOrderIncome.objects.all()}
+        self.assertEqual(found, {"S1": (Decimal(20000), Decimal(0)), "S2": (Decimal(0), Decimal(21000))})
+        self.assertEqual(_balance(self.store, MARKETPLACE), 0)
+
+
+class ReturnedBeforeImportTests(TestCase):
+    def test_an_order_returned_before_it_was_imported_does_not_ask_for_an_invoice(self):
+        from django.utils import timezone
+
+        from apps.accounting import controls
+        from apps.channels import marketplace_month, marketplace_tax
+        from apps.channels.models import ChannelOrder
+        from apps.orders.models import Order
+        store = Store.objects.create(owner=User.objects.create_user("retur-owner"), name="T", slug="toko-retur")
+        channel = SalesChannel.objects.create(store=store, platform="shopee", name="S")
+        order = Order.objects.create(store=store, customer_name="B", phone="1", shipping_address="-", channel="shopee",
+            subtotal=Decimal(100), total=Decimal(100), status="returned", idempotency_key="r-1")
+        ChannelOrder.objects.create(channel=channel, order=order, external_order_id="R1")
+        today = timezone.localdate()
+        self.assertEqual(controls.paid_orders_without_invoice(store, today, {}).status, "ok")
+        self.assertFalse([text for _level, text, _url in marketplace_tax.checks(store, today, today, [])
+            if "belum punya invoice" in text])
+        month = marketplace_month.build(store, today, today)      # nothing sold in the month: this used to crash
+        self.assertNotIn("belum punya invoice", str(month["shops"][0]["steps"]))
+        self.client.force_login(store.owner)
+        self.assertEqual(self.client.get(f"/books/marketplace/bulan/?month={today:%Y-%m}").status_code, 200)
+        Order.objects.filter(pk=order.pk).update(status="completed")      # a sale still does
+        self.assertEqual(controls.paid_orders_without_invoice(store, today, {}).status, "warn")

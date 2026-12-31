@@ -43,8 +43,8 @@ class StaffPasswordTests(Base):
     def test_the_owner_changes_it_later(self):
         self.invite()
         member = StoreStaff.objects.get(store=self.store, user__username="081298765432")
-        self.assertContains(self.client.get(reverse("merchant-staff")), "Buat kata sandi")
         url = reverse("merchant-staff-update", args=[member.id])
+        self.assertContains(self.client.get(url), "Buat kata sandi")
         self.client.post(url, {"action": "password", "password": "rak-biru-2026", "password2": "rak-biru-20"})
         member.user.refresh_from_db()
         self.assertFalse(member.user.has_usable_password())          # not the same twice: nothing saved
@@ -62,7 +62,7 @@ class StaffPasswordTests(Base):
         member = StoreStaff.objects.create(store=self.store, user=sari, role="warehouse")
         with self.assertRaises(PasswordError):
             set_staff_password(self.store, member, "baru-sekali-99", actor=self.owner)
-        page = self.client.get(reverse("merchant-staff")) if self.client.force_login(self.owner) is None else None
+        page = self.client.get(reverse("merchant-staff-update", args=[member.id])) if self.client.force_login(self.owner) is None else None
         self.assertNotContains(page, f'data-open="pw-{member.id}"')
         page = self.invite(contact="sari@example.com", password="baru-sekali-99")
         self.assertContains(page, "perusahaan lain")

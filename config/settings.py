@@ -94,6 +94,7 @@ MIDDLEWARE = [
     "apps.shops.staff_menus.MenuScopeMiddleware",
     "apps.shops.middleware.SellerShortcutMiddleware",
     "apps.shops.middleware.PrivatePagesMiddleware",
+    "apps.shops.middleware.ContentPolicyMiddleware",
     "apps.shops.middleware.CampaignAttributionMiddleware",
 ]
 # Sellers sign in with their email or WhatsApp number (apps/shops/auth.py).
@@ -170,6 +171,9 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = not DEBUG
+# Two-step sign-in is a reminder (the bell at the top right) for everyone, platform admins too (2026-12-31, user).
+# PLATFORM_TWO_FACTOR=1 makes it compulsory for platform admins, who can open every company (apps/shops/two_factor.py).
+PLATFORM_TWO_FACTOR = os.getenv("PLATFORM_TWO_FACTOR", "0") == "1"
 SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "0" if DEBUG else "1") == "1"
 SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0" if DEBUG else "31536000"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("SECURE_HSTS_INCLUDE_SUBDOMAINS", "0") == "1"

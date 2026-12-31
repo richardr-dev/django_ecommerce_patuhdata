@@ -174,7 +174,7 @@
 {% elif tab == 'rules' %}
 <section class="panel">
   <div class="panel-head"><h2>Aturan mutasi</h2><p>Mutasi yang keterangannya memuat semua kata di aturan langsung dicatat ke akunnya, misalnya "biaya admin" ke biaya bank, "bunga" ke pendapatan bunga. Aturan otomatis dijalankan oleh Cocokkan otomatis dan setiap impor mutasi, setelah pencocokan dengan pembukuan dan invoice.</p></div>
-  <table class="tbl">
+  <table class="tbl as-cards">
     <thead><tr><th>Kata di keterangan</th><th>Arah</th><th>Akun</th><th>Rekening</th><th>Otomatis</th><th class="num">Dipakai</th><th></th></tr></thead>
     <tbody>
     {% for rule in rules %}
@@ -206,7 +206,7 @@
 <div id="list"><section class="panel">
   {% if page.object_list %}
   <div class="scroll-x">
-  <table class="tbl">
+  <table class="tbl as-cards">
     <thead><tr><th>Tanggal</th><th>Keterangan</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for line in page %}
@@ -234,7 +234,7 @@
   <header><div><h2>Dicatat di pembukuan, belum ada di mutasi bank</h2><p>Biasanya transfer yang belum masuk (dalam perjalanan) atau transaksi yang tanggal/jumlahnya salah dicatat.</p></div></header>
   {% if open_lines %}
   <div class="scroll-x">
-  <table class="tbl">
+  <table class="tbl as-cards">
     <thead><tr><th>Tanggal</th><th>Jurnal</th><th>Keterangan</th><th class="num">Masuk</th><th class="num">Keluar</th></tr></thead>
     <tbody>
     {% for line in open_lines %}

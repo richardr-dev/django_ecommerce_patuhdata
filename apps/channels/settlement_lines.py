@@ -18,6 +18,7 @@ KINDS = {"commission": "Komisi", "service_fee": "Biaya layanan", "admin_fee": "B
     "shipping_fee": "Ongkir", "voucher": "Voucher & diskon", "affiliate": "Afiliasi", "ads": "Iklan",
     "other_fee": "Biaya lain", TAX: "PPh 22", CREDIT: "Pengurang ongkir", UNKNOWN: "Belum dikenal"}
 NOT_ITEMISED = "Tidak dirinci di laporan"
+BUYER_SHIPPING = "Ongkir dari pembeli yang sudah masuk nilai pesanan"
 
 Line = namedtuple("Line", "name kind amount")
 
@@ -28,6 +29,24 @@ def merged(lines):
     for name, kind, amount in lines:
         found[(name, kind)] = found.get((name, kind), ZERO) + amount
     return [Line(name, kind, amount) for (name, kind), amount in found.items() if amount]
+
+
+def buyer_paid_shipping(row, shipping, unexplained):
+    """How much of what the report leaves ``unexplained`` is shipping the buyer paid. The order's total includes that
+    shipping (``shipping``, ongkir on the invoice), while the report already took it off the courier's charge, or did not
+    name it at all: then only the exact amount counts. Never more than the report, the order or the gap says."""
+    if shipping <= 0 or unexplained <= 0:
+        return ZERO
+    if abs(unexplained - shipping) <= 1:
+        return unexplained
+    credited = sum((-line.amount for line in merged(row.lines) if line.kind == CREDIT
+        and "dibayar pembeli" in line.name.lower()), ZERO)
+    return max(min(credited, shipping, unexplained), ZERO)
+
+
+def buyer_shipping_in(lines):
+    """The buyer-paid shipping inside an order's stored ``lines``: a cost of the order, but not the marketplace's fee."""
+    return sum((Decimal(line["amount"]) for line in lines or [] if line["name"] == BUYER_SHIPPING), ZERO)
 
 
 def pack(lines):

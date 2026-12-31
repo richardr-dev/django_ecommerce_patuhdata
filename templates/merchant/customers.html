@@ -12,15 +12,15 @@
   {% endactions %}</div>
 {# ── Pending approval queue ──────────────────────────────────────────── #}
 {% if pending %}
-<section class="panel"><header><div><h2>Antrean konfirmasi pelanggan baru</h2><small>{{ pending_count }} pelanggan baru dari marketplace menunggu persetujuan.</small></div>
+<section class="panel is-pearl"><header><div><h2>Antrean konfirmasi pelanggan baru</h2><small>{{ pending_count }} pelanggan baru dari marketplace menunggu persetujuan.</small></div>
   {% actions %}{% action "Setujui semua" post="approve_all" icon="check" kind="main" %}{% endactions %}</header>
-  <div class="scroll-x"><table class="tbl" data-queue><thead><tr><th>Pelanggan</th><th>Platform</th><th>Lokasi</th><th class="num">Pesanan</th><th class="num">Total belanja</th><th class="num">Aksi</th></tr></thead><tbody>
+  <div class="scroll-x"><table class="tbl as-cards" data-queue><thead><tr><th>Pelanggan</th><th>Platform</th><th>Lokasi</th><th class="num">Pesanan</th><th class="num">Total belanja</th><th class="num">Aksi</th></tr></thead><tbody>
     {% for customer in pending %}<tr>
       <td><a class="rowlink" href="{% url 'merchant-customer-detail' customer.id %}">{{ customer.name }}</a>{% if customer.channel_buyer %}<br><small class="muted">ID: {{ customer.channel_buyer.external_id|truncatechars:30 }}</small>{% endif %}</td>
-      <td>{% if customer.channel_buyer %}<span class="pill pill-info">{{ customer.channel_buyer.get_platform_display }}</span>{% else %}—{% endif %}</td>
-      <td>{% if customer.channel_buyer.city %}{{ customer.channel_buyer.city }}{% if customer.channel_buyer.province %}, {{ customer.channel_buyer.province }}{% endif %}{% else %}—{% endif %}</td>
-      <td class="num">{% if customer.channel_buyer %}{{ customer.channel_buyer.order_count }}{% else %}—{% endif %}</td>
-      <td class="num">{% if customer.channel_buyer and customer.channel_buyer.total_spent %}{{ customer.channel_buyer.total_spent|rp }}{% else %}—{% endif %}</td>
+      <td data-label="Platform">{% if customer.channel_buyer %}<span class="pill pill-info">{{ customer.channel_buyer.platform_label }}</span>{% else %}—{% endif %}</td>
+      <td data-label="Lokasi">{% if customer.channel_buyer.city %}{{ customer.channel_buyer.city }}{% if customer.channel_buyer.province %}, {{ customer.channel_buyer.province }}{% endif %}{% else %}—{% endif %}</td>
+      <td class="num" data-label="Pesanan">{% if customer.channel_buyer %}{{ customer.channel_buyer.order_count }}{% else %}—{% endif %}</td>
+      <td class="num" data-label="Total belanja">{% if customer.channel_buyer and customer.channel_buyer.total_spent %}{{ customer.channel_buyer.total_spent|rp }}{% else %}—{% endif %}</td>
       <td class="num">{% url 'merchant-customer-detail' customer.id as customer_url %}{% actions row=True %}
         {% action "Lihat" customer_url kind="quiet" %}
         {% action "Blokir" post="block" customer_id=customer.id kind="danger" %}

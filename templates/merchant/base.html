@@ -10,14 +10,14 @@
   <link rel="stylesheet" href="{% static 'css/backoffice.css' %}">
   {% block head_css %}{% endblock %}
   <link rel="stylesheet" href="{% static 'css/admin.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="{% static 'vendor/tailwind-3.4.17.js' %}"></script>
   {# Page accents (indigo/brand in the page templates) follow the Patuhdata blue. #}
   <script>tailwind.config={theme:{extend:{fontFamily:{sans:['Plus Jakarta Sans','Inter','ui-sans-serif','system-ui','sans-serif']},colors:{
-    blue:{'50':'#eaf7fe','100':'#bfe8fb','200':'#bfe8fb','500':'#1f84cc','600':'#0b6fb8','700':'#095f9e','800':'#07518a'},
+    blue:{'50':'#eef2f5','100':'#dde5eb','200':'#cfdbe4','500':'#1f84cc','600':'#0b6fb8','700':'#095f9e','800':'#07518a','900':'#012441'},
     sky:{'400':'#6cc0ee','500':'#3aa0e0','600':'#1f84cc'},
-    brand:{'50':'#eaf7fe','100':'#d6eefb','500':'#2c8ed0','600':'#0b6fb8','700':'#095f9e','900':'#012441'},
-    indigo:{'50':'#eaf7fe','100':'#d6eefb','200':'#bfe8fb','300':'#7cc4ee','400':'#4aaae3','500':'#2c8ed0','600':'#0b6fb8','700':'#095f9e','800':'#07518a','900':'#012441'}}}}}</script>
-  <script src="https://unpkg.com/htmx.org@1.9.12" defer></script>
+    brand:{'50':'#eef2f5','100':'#dde5eb','500':'#2c8ed0','600':'#0b6fb8','700':'#095f9e','900':'#012441'},
+    indigo:{'50':'#eef2f5','100':'#dde5eb','200':'#cfdbe4','300':'#7cc4ee','400':'#4aaae3','500':'#2c8ed0','600':'#0b6fb8','700':'#095f9e','800':'#07518a','900':'#012441'}}}}}</script>
+  <script src="{% static 'vendor/htmx-1.9.12.min.js' %}" defer></script>
   <link rel="stylesheet" href="{% static 'css/merchant-shell.css' %}?v={{ asset_version }}">
 </head>
 <body class="pd-body font-sans antialiased"{% if merchant_stores|length > 1 %} data-store="{{ merchant_store.id }}"{% endif %}{% if book_currency %} data-currency="{{ book_currency.code }}" data-currency-symbol="{{ book_currency.symbol }}" data-currency-decimals="{{ book_currency.decimals }}" data-currency-thousands="{{ book_currency.thousands }}" data-currency-decimal="{{ book_currency.decimal_mark }}"{% endif %}>
@@ -93,6 +93,7 @@ window.pdMoney = function (value) {
       </form>
       <a class="pd-icon-link" href="{% url 'merchant-portfolio' %}" title="Semua perusahaan" aria-label="Semua perusahaan">{% icon "building" %}</a>
       {% endif %}
+      {% if not merchant_store.is_demo %}{% url "merchant-account-security" as two_step_url %}{% include "registration/_two_step_bell.html" %}{% endif %}
       <details class="pd-help" id="pd-help" data-url="{% url 'merchant-help' %}">
         <summary aria-label="Bantuan" title="Bantuan untuk halaman ini">{% icon "help" %}</summary>
         <div class="menu-panel ph-panel" id="pd-help-panel" aria-live="polite"><p class="ph-what">Memuat…</p></div>
@@ -101,6 +102,7 @@ window.pdMoney = function (value) {
         <summary aria-label="Akun"><span class="avatar">{{ request.user.username|slice:':1'|upper }}</span></summary>
         <div class="menu-panel">
           <div class="pd-user-head"><strong>{{ request.user.username }}</strong><small>{{ merchant_role_label|default:merchant_role|title }} · {{ merchant_store.name }}</small></div>
+          <a href="{% url 'merchant-profile' %}">{% icon "user" %}<span>Profil saya</span></a>
           <a href="{% url 'merchant-billing' %}">{% icon "wallet" %}<span>Paket langganan{% if plan_term %}<small class="pd-plan-term{% if plan_term.soon or plan_term.ended %} is-soon{% endif %}">{{ plan_term.name }} · {% if plan_term.ended %}berakhir{% else %}aktif s.d.{% endif %} {{ plan_term.ends_at|date:"d M Y" }}{% if plan_term.soon %} ({{ plan_term.days_left }} hari lagi){% endif %}</small>{% endif %}</span></a>
           <a href="{% url 'merchant-start-guide' %}">{% icon "book" %}<span>Mulai di sini (panduan)</span></a>
           <a href="{% url 'merchant-account-security' %}">{% icon "lock" %}<span>Keamanan akun</span></a>

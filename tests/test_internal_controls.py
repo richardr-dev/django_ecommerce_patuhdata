@@ -61,7 +61,7 @@ class AccountantRoleTests(Base):
     def test_role_can_be_given_from_the_staff_page(self):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("merchant-staff"))
-        self.assertContains(page, "Auditor (hanya lihat)")
+        self.assertContains(page, '<option value="accountant">Auditor</option>', html=True)
 
 
 class AuditTrailTests(Base):

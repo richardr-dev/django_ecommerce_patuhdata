@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -382,12 +382,20 @@ def merchant_bills(request):
     _require_roles(request, store, VIEW_ROLES)
     status_filter = request.GET.get("status", "")
     qs = Bill.objects.filter(store=store).select_related("supplier").prefetch_related("payments")
-    if status_filter:
-        qs = qs.filter(status=status_filter)
-    qs, lf = listing.narrow(request, qs, day="bill_date", search=("supplier__name", "number", "notes"),
-        picks=[("status", "Status", Bill.STATUS_CHOICES)])
-    bills = listing.page(request, qs)
     today = timezone.localdate()
+    qs, lf = listing.narrow(request, qs, day="bill_date", search=("supplier__name", "number", "notes"), keep=("status",))
+    # The stages count what the search and the period leave, so a tab and its list always agree.
+    unpaid = Q(status__in=("open", "partial", "overdue"))
+    stages = {"unpaid": ("Belum lunas", unpaid), "late": ("Lewat jatuh tempo", unpaid & Q(due_date__lt=today)),
+        "paid": ("Lunas", Q(status="paid")), "draft": ("Draft", Q(status="draft")), "void": ("Dibatalkan", Q(status="void"))}
+    counts = qs.aggregate(all=Count("pk"), **{key: Count("pk", filter=rule) for key, (_, rule) in stages.items()})
+    tabs = [("", "Semua", counts["all"])] + [(key, label, counts[key]) for key, (label, _) in stages.items()
+        if counts[key] or key not in ("draft", "void") or key == status_filter]
+    if status_filter in stages:
+        qs = qs.filter(stages[status_filter][1])
+    elif status_filter:                                 # an older link: one status of the bill itself
+        qs = qs.filter(status=status_filter)
+    bills = listing.page(request, qs)
     for bill in bills:
         bill.late = bool(bill.due_date and bill.due_date < today and bill.amount_due > 0
             and bill.status not in ("void", "paid"))
@@ -398,7 +406,7 @@ def merchant_bills(request):
         "overdue": sum((b.amount_due for b in open_bills if b.due_date and b.due_date < today),
             Decimal(0))}
     totals["overdue_count"] = sum(1 for b in open_bills if b.due_date and b.due_date < today)
-    context = _merchant_context(request, store, page=bills, lf=lf, totals=totals)
+    context = _merchant_context(request, store, page=bills, lf=lf, totals=totals, tabs=tabs, tab=status_filter)
     return render_partial(request, "merchant/bills.html", "merchant/_bills_table.html", context)
 
 
