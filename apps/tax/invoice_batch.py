@@ -51,7 +51,8 @@ COLUMNS = ["No. ref", "Pelanggan", "Tanggal", "Jatuh tempo", "Barang (SKU) atau 
 MARKETPLACES = {"shopee", "tokopedia", "tiktok_shop", "lazada"}
 SHIPPING_COST_CATEGORY = "6700"   # Transportasi & ongkos kirim
 # Order.channel for the words a sales sheet uses ("Shopee Toko Mitra", "Tokopedia", "TikTok"...).
-CHANNEL_WORDS = (("shopee", "shopee"), ("tokopedia", "tokopedia"), ("tiktok", "tiktok_shop"), ("lazada", "lazada"),
+CHANNEL_WORDS = (("shopee", "shopee"), ("tokopedia", "tokopedia"), ("tokped", "tokopedia"),
+    ("tiktok", "tiktok_shop"), ("tik tok", "tiktok_shop"), ("lazada", "lazada"),
     ("pos", "pos"), ("kasir", "pos"), ("web", "web"), ("tv", "tv"))
 
 

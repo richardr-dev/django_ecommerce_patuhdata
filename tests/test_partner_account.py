@@ -1,4 +1,4 @@
-"""Rekening mitra: a mitra's open invoices and settlements, its statement, and one payment spread over many."""
+"""Laporan tagihan mitra: a mitra's open invoices and settlements, its statement, and one payment spread over many."""
 from datetime import timedelta
 from decimal import Decimal
 
@@ -45,6 +45,41 @@ class PartnerAccountTests(Base):
         self.assertEqual((info["open"], info["overdue"]), (Decimal(383_000), Decimal(111_000)))
         self.assertEqual(partner_account.auto_allocate(items, Decimal(150_000)),
             {f"i{late.pk}": Decimal(111_000), f"s{settlement.pk}": Decimal(39_000)})
+
+    def test_one_mitra_on_two_marketplaces_is_one_account_split_per_marketplace(self):
+        def sale(channel, qty, days_ago=0):
+            issued = self.today - timedelta(days=days_ago)
+            return create_sales_invoice(self.store, lines=[{"product": self.kabel, "qty": qty,
+                "unit_price": Decimal(100_000)}], buyer_name="Sari", issued_on=issued, on_credit=True,
+                due_date=issued, partner=self.partner, channel=channel)
+        sale("shopee", 1, days_ago=5)                                 # before the period: opening
+        shopee, tokopedia = sale("shopee", 2), sale("tokopedia", 1)
+        self.settlement()
+        partner_account.receive(self.store, self.partner, date=self.today, amount=Decimal(150_000),
+            allocations={f"i{shopee.pk}": Decimal(50_000), f"i{tokopedia.pk}": Decimal(100_000)}, bank_account=self.main)
+
+        s = partner_account.statement(self.store, self.partner, self.today, self.today)
+        self.assertEqual([tuple(int(v) if k != "name" else v for k, v in row.items()) for row in s.channels], [
+            ("Shopee", 111_000, 222_000, 50_000, 283_000), ("Tokopedia", 0, 111_000, 100_000, 11_000),
+            ("Settlement", 0, 50_000, 0, 50_000)])
+        for key in ("opening", "invoiced", "received", "closing"):
+            self.assertEqual(sum(row[key] for row in s.channels), getattr(s, key), key)
+        self.assertEqual(s.closing, partner_account.summary(self.store, self.partner)["open"])
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("partner-statement", args=[self.partner.pk]))
+        self.assertContains(page, "Per marketplace")
+        self.assertContains(page, "<small>Tokopedia</small>")
+        for name in ("settlement-partner-detail", "partner-receive"):
+            self.assertContains(self.client.get(reverse(name, args=[self.partner.pk])), "Tokopedia")
+
+    def test_the_sheets_channel_words_name_the_mitra_and_its_marketplace(self):
+        from apps.tax.invoice_batch import _partners, channel_for, partner_for
+        partners = _partners(self.store)
+        for text, code in (("Shopee ABShop", "shopee"), ("Tiktokshop ABShop", "tiktok_shop"),
+                ("Mitra AB Shop TikTok Shop", "tiktok_shop"), ("Tik Tok ABShop", "tiktok_shop"),
+                ("Tokopedia ABShop", "tokopedia"), ("Tokped ABShop", "tokopedia"), ("TV ABShop", "tv")):
+            self.assertEqual((channel_for(text), partner_for(partners, text)), (code, self.partner), text)
+        self.assertIsNone(partner_for(partners, "Tiktokshop Zenko"))       # the own shop on the same marketplace
 
     def test_one_payment_settles_invoices_of_different_buyers_and_a_settlement(self):
         a, b = self.sale("Sari"), self.sale("Dodi", qty=2)
@@ -156,7 +191,7 @@ class PartnerAccountTests(Base):
         self.assertContains(detail, invoice.number)
         self.assertContains(detail, "Terima pembayaran")
         statement = self.client.get(reverse("partner-statement", args=[self.partner.pk]))
-        self.assertContains(statement, "LAPORAN REKENING MITRA")
+        self.assertContains(statement, "LAPORAN TAGIHAN MITRA")
         self.assertContains(statement, invoice.number)
 
         url = reverse("partner-receive", args=[self.partner.pk])

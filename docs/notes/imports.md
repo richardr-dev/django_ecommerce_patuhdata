@@ -150,7 +150,7 @@ Detailed notes: sales sheet, customers, suppliers, bills, receipts, cash book, p
   customer's list, then retail), as "Jual ke mitra" on the invoice form; "Harga dari katalog" shows each SKU per
   "Dasar harga" (`Planned.price_basis`). FUFUFAFA's sheet has no Penjualan, so its ABShop orders were at retail. A mitra's sale that still falls to retail (no mitra price at all) gets basis `MITRA_AT_RETAIL` and Periksa
   shows "n SKU dijual ke mitra dengan harga jual" (`#ib-mitra-retail`, 2026-12-22,
-  `test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged`). The invoice page shows "Mitra: <name> · harga mitra · rekening mitra" and the
+  `test_a_mitra_sale_at_retail_because_no_mitra_price_is_flagged`). The invoice page shows "Mitra: <name> · harga mitra · laporan tagihan mitra" and the
   invoice list a "Mitra <name>" pill (`consignment_partner` joined in the list query); the template's Contoh mitra row
   has no Penjualan (priced from Harga mitra), `test_a_mitra_sale_is_named_on_the_invoice_*`. **Harga jual beside harga mitra**
   (2026-12-22, `tax/mitra_lines.annotate`, `test_a_mitra_invoice_shows_harga_jual_beside_harga_mitra`): a mitra's

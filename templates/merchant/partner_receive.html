@@ -4,7 +4,7 @@
 <div class="dp-crumb"><a href="{% url 'settlement-partners' %}">Mitra</a> / <a href="{% url 'settlement-partner-detail' partner.pk %}">{{ partner.name }}</a> / Terima pembayaran</div>
 <div class="pg-head"><div><h1>Terima pembayaran {{ partner.name }}</h1>
   <p>Satu transfer dari mitra untuk banyak invoice dan settlement sekaligus.</p></div>
-  <div class="dp-actions"><a class="btn" href="{% url 'partner-statement' partner.pk %}" data-no-soft target="_blank">{% icon "file" %} Rekening mitra</a></div></div>
+  <div class="dp-actions"><a class="btn" href="{% url 'partner-statement' partner.pk %}" data-no-soft target="_blank">{% icon "file" %} Laporan tagihan mitra</a></div></div>
 
 {% if not info.items %}
 <section class="panel"><div class="dp-card-body"><p>Tidak ada tagihan terbuka untuk {{ partner.name }}. Semua invoice dan settlement mitra ini sudah lunas.</p>
@@ -31,7 +31,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="pr-auto" data-no-loading>{% icon "list" %} Bagi otomatis</button><button type="button" class="btn" id="pr-clear" data-no-loading>Kosongkan</button></div></header>
       <div class="scroll-x"><table class="tbl" id="pr-items"><thead><tr><th>Dokumen</th><th>Jatuh tempo</th><th class="num">Sisa tagihan</th><th class="num" style="width:180px">Dibayar</th></tr></thead><tbody>
         {% for item in info.items %}<tr data-due="{{ item.due|stringformat:'s' }}">
-          <td data-no-row><b>{{ item.number }}</b> <small class="muted">{% if item.kind == "invoice" %}{{ item.obj.buyer_name }}{% else %}Settlement {{ item.obj.period_start|date:"d/m" }}–{{ item.obj.period_end|date:"d/m/Y" }}{% endif %}</small></td>
+          <td data-no-row><b>{{ item.number }}</b> <small class="muted">{% if item.kind == "invoice" %}{{ item.sold_on }} · {{ item.obj.buyer_name }}{% else %}Settlement {{ item.obj.period_start|date:"d/m" }}–{{ item.obj.period_end|date:"d/m/Y" }}{% endif %}</small></td>
           <td>{% if item.due_date %}{{ item.due_date|date:"d M Y" }}{% if item.overdue %} <span class="pill pill-overdue">Lewat</span>{% endif %}{% else %}–{% endif %}</td>
           <td class="num">{{ item.due|rp }}</td>
           <td class="num" data-no-row><label class="sr-only" for="pay-{{ item.key }}">Dibayar untuk {{ item.number }}</label><input type="text" id="pay-{{ item.key }}" name="pay_{{ item.key }}" data-rupiah inputmode="numeric" class="num pr-pay" value="{{ item.typed }}" placeholder="0" style="width:150px"></td></tr>{% endfor %}

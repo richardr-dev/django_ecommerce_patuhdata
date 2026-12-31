@@ -183,7 +183,7 @@ def _sales_lines(money, sold):
         + (f" (lewat jatuh tempo {money(sold['overdue'])})" if sold["overdue"] else "")
         + (f", masih di marketplace {money(sold['at_marketplace'])}" if sold["at_marketplace"] else "")
         + (f", dipotong marketplace {money(sold['kept'])}" if sold["kept"] else "")
-        + (f", rekening mitra terbuka {money(sold['mitra_open'])}" if sold["mitra_open"] else ""))
+        + (f", tagihan mitra terbuka {money(sold['mitra_open'])}" if sold["mitra_open"] else ""))
     lines += [f"Perlu dicek: {issue}" for issue in sold["issues"]]
     return lines
 

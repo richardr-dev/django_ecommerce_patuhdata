@@ -26,7 +26,7 @@
       <tr><td style="padding:8px 0;color:#5b7186;border-top:1px solid #eef4f9">Belum dibayar pembeli</td><td align="right" style="padding:8px 0;border-top:1px solid #eef4f9">{{ m.s_outstanding }}{% if s.overdue %} <span style="color:#c92a2a">({{ m.s_overdue }} lewat jatuh tempo)</span>{% endif %}</td></tr>
       {% if s.at_marketplace %}<tr><td style="padding:8px 0;color:#5b7186;border-top:1px solid #eef4f9">Masih di marketplace</td><td align="right" style="padding:8px 0;border-top:1px solid #eef4f9">{{ m.s_at_marketplace }}</td></tr>{% endif %}
       {% if s.kept %}<tr><td style="padding:8px 0;color:#5b7186;border-top:1px solid #eef4f9">Dipotong marketplace (biaya, ongkir)</td><td align="right" style="padding:8px 0;border-top:1px solid #eef4f9">{{ m.s_kept }}</td></tr>{% endif %}
-      {% if s.mitra_open %}<tr><td style="padding:8px 0;color:#5b7186;border-top:1px solid #eef4f9">Rekening mitra terbuka (semua periode)</td><td align="right" style="padding:8px 0;border-top:1px solid #eef4f9">{{ m.s_mitra_open }}</td></tr>{% endif %}
+      {% if s.mitra_open %}<tr><td style="padding:8px 0;color:#5b7186;border-top:1px solid #eef4f9">Tagihan mitra terbuka (semua periode)</td><td align="right" style="padding:8px 0;border-top:1px solid #eef4f9">{{ m.s_mitra_open }}</td></tr>{% endif %}
     </table></td></tr>
   {% if s.issues %}<tr><td style="padding:12px 24px 0">
     <div style="background:#eef3f7;border-radius:8px;padding:12px 14px;font-size:14px;color:#012441"><b>Perlu dicek ({{ s.issue_count }})</b>

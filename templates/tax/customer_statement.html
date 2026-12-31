@@ -1,6 +1,6 @@
 {% load order_text branding books %}<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>{% if doc_title %}Rekening mitra{% else %}Laporan rekening{% endif %} {{ customer.name }}</title>{% include "platform/favicon.html" %}
+<title>{% if doc_title %}Laporan tagihan mitra{% else %}Laporan rekening{% endif %} {{ customer.name }}</title>{% include "platform/favicon.html" %}
 {% brand store as b %}<style>
 {% include "tax/_doc_css.html" %}
   body { font-variant-numeric:tabular-nums; }
@@ -31,9 +31,15 @@ NPWP {{ customer.npwp }}{% endif %}</p></div>
     <div><small>Pembayaran &amp; kredit</small><b>{{ s.received|rp }}</b></div>
     <div class="end"><small>Saldo akhir</small><b>{{ s.closing|rp }}</b></div>
   </div>
+  {% if s.channels %}<h2>Per marketplace</h2>
+  <div class="scroll" style="margin-bottom:1.125em"><table><thead><tr><th>Dijual di</th><th class="n">Saldo awal</th><th class="n">Tagihan baru</th><th class="n">Pembayaran &amp; kredit</th><th class="n">Saldo akhir</th></tr></thead><tbody>
+    {% for c in s.channels %}<tr><td><b>{{ c.name }}</b></td><td class="n">{{ c.opening|rp }}</td><td class="n">{{ c.invoiced|rp }}</td><td class="n">{{ c.received|rp }}</td><td class="n">{{ c.closing|rp }}</td></tr>{% endfor %}
+    <tr class="close"><td>Total</td><td class="n">{{ s.opening|rp }}</td><td class="n">{{ s.invoiced|rp }}</td><td class="n">{{ s.received|rp }}</td><td class="n">{{ s.closing|rp }}</td></tr>
+  </tbody></table></div>
+  <h2>Rincian</h2>{% endif %}
   <div class="scroll"><table><thead><tr><th>Tanggal</th><th>Dokumen</th><th>Keterangan</th><th class="n">Tagihan</th><th class="n">Pembayaran</th><th class="n">Saldo</th></tr></thead><tbody>
     <tr class="open"><td>{{ s.start|date:"d/m/Y" }}</td><td colspan="4">Saldo awal</td><td class="n">{{ s.opening|rp }}</td></tr>
-    {% for l in s.lines %}<tr><td>{{ l.date|date:"d/m/Y" }}</td><td><b>{{ l.number }}</b></td><td>{{ l.text }}</td><td class="n">{% if l.debit %}{{ l.debit|rp }}{% endif %}</td><td class="n">{% if l.credit %}{{ l.credit|rp }}{% endif %}</td><td class="n">{{ l.balance|rp }}</td></tr>
+    {% for l in s.lines %}<tr><td>{{ l.date|date:"d/m/Y" }}</td><td><b>{{ l.number }}</b>{% if l.sold_on %}<br><small>{{ l.sold_on }}</small>{% endif %}</td><td>{{ l.text }}</td><td class="n">{% if l.debit %}{{ l.debit|rp }}{% endif %}</td><td class="n">{% if l.credit %}{{ l.credit|rp }}{% endif %}</td><td class="n">{{ l.balance|rp }}</td></tr>
     {% empty %}<tr><td colspan="6"><small>Tidak ada transaksi pada periode ini.</small></td></tr>{% endfor %}
     <tr class="close"><td colspan="5">Saldo akhir per {{ s.end|date:"d M Y" }}</td><td class="n">{{ s.closing|rp }}</td></tr>
   </tbody></table></div>

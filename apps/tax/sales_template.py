@@ -115,7 +115,7 @@ def examples(store, catalog=None, channels=None):
         ([day(4), "NOTA-0012", two, 3, "CV Maju Jaya", "", "Jl. Gatot Subroto No. 31", "Comal", "Jawa Tengah",
           mitra or "WhatsApp", "Penjualan", "" if mitra else price(p2, 3), "", ""],
          (f"Penjualan lewat mitra ({mitra.split(' ', 1)[1]}) tanpa kolom Penjualan: harganya diambil dari Harga "
-          "mitra produk (atau ukurannya), dicatat atas mitra itu dan masuk rekening mitra. Bila kolom Penjualan "
+          "mitra produk (atau ukurannya), dicatat atas mitra itu dan masuk tagihan mitra. Bila kolom Penjualan "
           "diisi, harga itu yang dipakai." if mitra else "Penjualan lewat WhatsApp dengan nomor nota sendiri.")),
         ([day(3), f"{stamp}2FGHIJ", three, 1, "Dewi", "", "", "", "", "Shopee", "Retur", price(p3), "", ""],
          "Barang kembali: invoice dibuat lalu nota kredit, barang masuk stok lagi."),

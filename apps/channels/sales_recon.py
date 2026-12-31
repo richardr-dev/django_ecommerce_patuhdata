@@ -7,7 +7,7 @@ three groups, each followed to where its money is.
   report. Money at the marketplace is Piutang marketplace 1300, not the customer's debt.
 - **Mitra** (``Order.consignment_partner``): sold at the mitra's price, worth at the catalog price, so the special
   price given away is visible; lines sold above the mitra price or for a product without one are named; received
-  and still owed, and the mitra's whole open account (Rekening mitra).
+  and still owed, and the mitra's whole open account (Laporan tagihan mitra).
 - **Langsung** (manual invoices, kasir, toko online, WhatsApp, the company's own channels): sold, returned,
   received, still owed, overdue.
 

@@ -28,6 +28,7 @@ class Statement:
     invoiced: Decimal = ZERO
     received: Decimal = ZERO
     credit_available: Decimal = ZERO
+    channels: list = field(default_factory=list)      # a mitra's statement only: the same figures per marketplace
 
     @property
     def closing(self):

@@ -715,11 +715,11 @@ def _can_edit(request, store):
         user=request.user, role__in=SETTLEMENT_ROLES).exists()
 
 
-# ── Rekening mitra and one payment for many documents ────────────────────────
+# ── Laporan tagihan mitra and one payment for many documents ────────────────────────
 
 @login_required(login_url="/login/")
 def partner_statement(request, pk):
-    """Laporan rekening mitra for a period: invoices and settlements with their payments, a branded page to print."""
+    """Laporan tagihan mitra for a period: invoices and settlements with their payments, a branded page to print."""
     from django.utils import timezone
 
     from apps.accounting.models import BankAccount
@@ -738,7 +738,7 @@ def partner_statement(request, pk):
         "address": partner.contact_name and f"u.p. {partner.contact_name}" or ""}
     return render(request, "tax/customer_statement.html", {"may_see_contacts": True, "store": store, "customer": party,
         "s": partner_account.statement(store, partner, start, end), "banks": banks, "today": today,
-        "doc_title": "LAPORAN REKENING MITRA"})
+        "doc_title": "LAPORAN TAGIHAN MITRA"})
 
 
 @login_required(login_url="/login/")

@@ -180,7 +180,7 @@ class PartialImportTests(Base):
         self.assertNotContains(self.post(rows), 'id="ib-mitra-retail"')
 
     def test_a_mitra_sale_is_named_on_the_invoice_and_the_contoh_shows_it_priced_by_harga_mitra(self):
-        """The invoice page says which mitra bought (with its Rekening mitra), the list marks the row, and the
+        """The invoice page says which mitra bought (with its Laporan tagihan mitra), the list marks the row, and the
         template's Contoh has a mitra row without Penjualan, priced from Harga mitra as the explanation says."""
         from apps.tax import sales_template
         partner = ConsignmentPartner.objects.create(store=self.store, name="ABShop")

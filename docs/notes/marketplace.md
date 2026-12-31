@@ -21,7 +21,7 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   released, at marketplace = net − kept − released − still open on the invoice, orders waiting for their income
   report; the sheet's all-time `owed_by_marketplace` below), **mitra** (`consignment_partner`: sold at the mitra price,
   `retail` = goods at today's catalog price, `given` = retail − line totals; lines above `partner_price` and products
-  without one are named and listed in "Yang perlu dicek"; open Rekening mitra), **langsung** (every other channel:
+  without one are named and listed in "Yang perlu dicek"; open Laporan tagihan mitra), **langsung** (every other channel:
   received, owed, overdue). With full books, "Cocok dengan pembukuan?" runs `BOOK_CHECKS` from `controls` (1250, 1300,
   per invoice, unposted, marketplace). Starter sees no links to locked pages. Reads only.
   **Monthly email to the owner** (2026-12-20, user: "can it be scheduled email to the user if it turned on? so
@@ -421,7 +421,7 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
   order with `consignment_partner`, type `reseller_sell_in`, billed on this invoice (so a settlement
   never bills it again). A settlement only takes that mitra's unbilled orders. Courier and resi are
   stored on the order and print on every invoice document.
-  **Rekening mitra and one payment for many documents** (built 2026-11-27).
+  **Laporan tagihan mitra (called Rekening mitra until 2026-12-31) and one payment for many documents** (built 2026-11-27).
   - Where: `settlements/partner_account.py`; pages `/books/mitra/<id>/rekening/` (`partner-statement`, reuses
     `tax/customer_statement.html` with `doc_title`) and `/books/mitra/<id>/terima/` (`partner-receive`,
     `partner_receive.html`); tiles and a "Tagihan terbuka" table on the mitra page; permission `settlement.manage`; idem
@@ -430,7 +430,10 @@ Detailed notes: order and income files, reconciliation, settlements, fees, flash
     plus settlements from "Sudah ditagih" on. `open_items` lists both, oldest due first (`OpenItem.key` is `i<id>` or
     `s<id>`).
   - Statement: `customer_statement.invoice_events` (pass `events=` to `build`) plus the settlements and their payments.
-    Its closing balance equals the open total (pinned by the tests).
+    Its closing balance equals the open total (pinned by the tests). **One mitra on several marketplaces stays one mitra**
+    (2026-12-31, user: "should it be 2 mitra? the data recap should be one"): the statement has a "Per marketplace" table
+    (`Statement.channels`, by `Order.sold_on`; settlements are their own row) that adds up to the one balance, and each
+    line, open invoice and row on Terima pembayaran names the marketplace.
   - One payment (`receive`): one transfer, with allocations that must add up to it exactly and never exceed a balance
     (no credit is left with a mitra). The invoice part is one ordinary `CustomerReceipt` (payer = the mitra's name,
     `keep_rest=False`), so voiding it reopens those invoices. Each settlement part is a `SettlementPayment` with the same

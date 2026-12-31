@@ -109,7 +109,7 @@ def merchant_sales_recon(request):
         writer = csv.writer(response)
         writer.writerow(["Kelompok", "Sumber", "Invoice", "Penjualan", "Retur", "Bersih", "Potongan marketplace",
             "Dana cair", "Masih di marketplace", "Nilai harga jual (mitra)", "Potongan harga mitra", "Diterima",
-            "Belum dibayar", "Lewat jatuh tempo", "Sisa rekening mitra"])
+            "Belum dibayar", "Lewat jatuh tempo", "Sisa tagihan mitra"])
         for group in data["groups"]:
             for r in group["rows"]:
                 mitra = r["group"] == "mitra"

@@ -1,4 +1,4 @@
-"""Rekening mitra: everything a mitra (reseller) owes, and one payment that settles many of its documents.
+"""Laporan tagihan mitra: everything a mitra (reseller) owes, and one payment that settles many of its documents.
 
 A mitra owes through two kinds of document:
 - **invoices** sold to it on the invoice form ("Jual ke mitra") or by the sales sheet import (the order carries
@@ -29,6 +29,7 @@ from .models import Settlement
 from .services import SettlementError, record_payment
 
 ZERO = Decimal(0)
+SETTLEMENT = "Settlement"      # one settlement may cover sales of several marketplaces
 BILLED = [Settlement.STATUS_INVOICED, Settlement.STATUS_PARTIAL, Settlement.STATUS_PAID, Settlement.STATUS_CLOSED]
 SETTLEMENT_OPEN = [Settlement.STATUS_INVOICED, Settlement.STATUS_PARTIAL]
 # An invoice payment method → the closest settlement payment method.
@@ -52,6 +53,10 @@ class OpenItem:
     @property
     def key(self):
         return f"{'i' if self.kind == 'invoice' else 's'}{self.obj.pk}"
+
+    @property
+    def sold_on(self):
+        return str(self.obj.order.sold_on) if self.kind == "invoice" else SETTLEMENT
 
     @property
     def overdue(self):
@@ -99,8 +104,29 @@ def _settlement_events(store, partner):
 
 
 def statement(store, partner, start, end):
-    events = list(invoice_events(partner_invoices(store, partner))) + list(_settlement_events(store, partner))
-    return build(store, partner, start, end, events=events)
+    """The mitra's account over a period. ``channels`` splits its four totals per marketplace (one mitra selling on
+    Shopee, Tokopedia… is one account); the rows add up to the statement, a payment under its invoice's marketplace."""
+    invoices = partner_invoices(store, partner)
+    events = list(invoice_events(invoices)) + list(_settlement_events(store, partner))
+    result = build(store, partner, start, end, events=events)
+    sold_on = {invoice.pk: str(invoice.order.sold_on) for invoice in invoices.select_related("order")}
+    rows = {}
+    for when, _order, _kind, _number, _text, debit, credit, link in events:
+        if when > end:
+            continue
+        name = sold_on.get(link, SETTLEMENT)
+        row = rows.setdefault(name, {"name": name, "opening": ZERO, "invoiced": ZERO, "received": ZERO, "closing": ZERO})
+        row["closing"] += debit - credit
+        if when < start:
+            row["opening"] += debit - credit
+        else:
+            row["invoiced"] += debit
+            row["received"] += credit
+    for line in result.lines:
+        line["sold_on"] = sold_on.get(line["invoice_id"], SETTLEMENT)
+    result.channels = sorted((row for row in rows.values() if any(v for k, v in row.items() if k != "name")),
+        key=lambda row: (row["name"] == SETTLEMENT, -row["invoiced"], row["name"]))
+    return result
 
 
 def auto_allocate(items, amount):
