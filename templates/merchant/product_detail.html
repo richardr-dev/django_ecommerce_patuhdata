@@ -1,0 +1,54 @@
+{% extends "merchant/base.html" %}{% load icons books actions %}
+{% block title %}{{ product.name }}{% endblock %}
+{% block content %}
+{% url 'merchant-entity-edit' 'products' product.pk as edit_url %}
+<nav class="dp-crumb"><a href="{% url 'merchant-entity-list' 'products' %}">Produk</a> › <span>{{ product.name }}</span></nav>
+<div class="pg-head pv-head"><div class="pv-id">
+    <span class="pl-pic pv-pic">{% if row.photo %}<img src="{{ row.photo }}" alt="Foto {{ product.name }}">{% else %}{{ product.name|slice:":1"|upper }}{% endif %}</span>
+    <div><h1 class="dp-title">{{ product.name }} {% if product.is_active %}<span class="pill pill-ok">Aktif</span>{% else %}<span class="pill pill-draft">Nonaktif</span>{% endif %}</h1>
+      <p>{% if d.skus %}{% if row.colours %}{{ row.colours }} warna · {% endif %}{{ row.sizes }} SKU{% else %}SKU {{ product.sku }}{% endif %}{% if row.category %} · {{ row.category }}{% endif %}</p></div></div>
+  {% actions %}
+    {% if can_edit %}{% url 'merchant-product-labels' as label_url %}<a class="btn" href="{{ label_url }}?ids={{ product.pk }}" target="_blank" rel="noopener">{% icon "printer" %} Cetak label</a>{% endif %}
+    {% if can_stock and not product.is_digital %}<a class="btn" href="{% url 'merchant-stock' %}?q={{ activity.query|urlencode }}">Atur stok</a>{% endif %}
+    {% if can_edit %}<a class="btn-primary" href="{{ edit_url }}">Ubah produk</a>{% endif %}
+  {% endactions %}</div>
+{% if product.merged_into_id %}<div class="notice"><span>SKU ini sudah digabung ke <a href="{% url 'merchant-product-detail' product.merged_into.product_id %}">{{ product.merged_into.product.name }}</a> sebagai {{ product.merged_into.sku }}. Halaman ini disimpan untuk riwayatnya.</span></div>{% endif %}
+
+<div class="tiles">
+  {% if not product.is_digital %}<div class="tile"><small>Stok tersedia</small><strong{% if row.stock < 0 %} class="stock-minus"{% endif %}>{{ row.stock|floatformat:"0g" }}</strong><span>{% if split %}Fisik: gudang {{ row.at.gudang|floatformat:"0g" }}, toko {{ row.at.toko|floatformat:"0g" }}{% elif activity.short %}{{ activity.short }} terjual melebihi stok{% else %}{{ product.base_unit|default:"pcs" }} siap dijual{% endif %}</span></div>{% endif %}
+  <div class="tile"><small>Terjual {{ d.days }} hari</small><strong>{{ d.sold|floatformat:"0g" }}</strong><span>{% if can_money and d.sold %}Omzet {{ d.omzet|rp }}{% elif activity.last %}terakhir {{ activity.last|date:"d M Y" }}{% else %}belum pernah terjual{% endif %}</span></div>
+  <div class="tile"><small>Harga jual</small><strong class="pv-price">{{ row.low|rp }}{% if row.low != row.high %} – {{ row.high|rp }}{% endif %}</strong><span>{% if product.ab_shop_price %}harga mitra {{ product.ab_shop_price|rp }}{% else %}per {{ product.base_unit|default:"pcs" }}{% endif %}</span></div>
+  <div class="tile"><small>Harga pokok</small><strong class="pv-price">{% if d.cost_low is None %}Belum diisi{% else %}{{ d.cost_low|rp }}{% if d.cost_low != d.cost_high %} – {{ d.cost_high|rp }}{% endif %}{% endif %}</strong><span>{% if d.no_cost and d.skus %}{{ d.no_cost }} SKU belum diisi{% elif d.no_cost %}laba belum bisa dihitung{% else %}Nilai stok {{ activity.stock_value|rp }}{% endif %}</span></div>
+</div>
+
+<div class="dp-grid"><div class="space-y-5">
+  {% if d.matrix and not product.is_digital %}<section class="panel"><header><h2>Stok per ukuran</h2><small>Tersedia, sudah dikurangi pesanan</small></header>
+    <div class="scroll-x"><table class="tbl pv-matrix"><thead><tr><th>Warna</th>{% for s in d.matrix.sizes %}<th class="num">{{ s }}</th>{% endfor %}<th class="num">Total</th></tr></thead><tbody>
+      {% for r in d.matrix.rows %}<tr><th scope="row">{{ r.name }}</th>{% for n in r.cells %}<td class="num">{% if n is None %}<span class="pl-muted" title="Tidak ada ukuran ini">–</span>{% elif n < 0 %}<b class="stock-minus">{{ n }}</b>{% elif n == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ n|floatformat:"0g" }}{% endif %}</td>{% endfor %}<td class="num"><b{% if r.total < 0 %} class="stock-minus"{% endif %}>{{ r.total|floatformat:"0g" }}</b></td></tr>{% endfor %}
+    </tbody>{% if d.matrix.many %}<tfoot><tr><td>Total</td>{% for n in d.matrix.totals %}<td class="num">{{ n|floatformat:"0g" }}</td>{% endfor %}<td class="num">{{ d.matrix.total|floatformat:"0g" }}</td></tr></tfoot>{% endif %}</table></div></section>{% endif %}
+
+  {% if d.skus %}<section class="panel"><header><h2>Daftar SKU</h2><small>{{ d.skus|length }} SKU</small></header>
+    <div class="scroll-x"><table class="tbl pv-skus"><thead><tr><th>SKU</th><th>{% if d.colours %}Warna &amp; ukuran{% else %}Ukuran{% endif %}</th><th class="num">Harga jual</th><th class="num">Harga pokok</th>{% if split %}<th class="num" title="Jumlah fisik">Gudang</th><th class="num" title="Jumlah fisik">Toko</th>{% endif %}<th class="num">Tersedia</th><th class="num"><span title="{{ d.days }} hari terakhir">Terjual</span></th></tr></thead><tbody>
+      {% for s in d.skus %}<tr{% if not s.variant.is_active %} class="pv-off"{% endif %}><td class="nowrap"><b>{{ s.variant.sku }}</b>{% if s.variant.barcode %}<small title="Barcode">{{ s.variant.barcode }}</small>{% endif %}{% if not s.variant.is_active %}<small>Nonaktif</small>{% endif %}</td><td>{% if s.colour %}{{ s.colour }} · {% endif %}{{ s.size }}</td>
+        <td class="num nowrap">{{ s.variant.effective_price|rp }}</td><td class="num nowrap">{% if s.cost is not None %}{{ s.cost|rp }}{% else %}<span class="pl-muted">Belum diisi</span>{% endif %}</td>
+        {% if split %}<td class="num">{{ s.at.gudang|floatformat:"0g" }}</td><td class="num">{{ s.at.toko|floatformat:"0g" }}</td>{% endif %}
+        <td class="num">{% if s.stock < 0 %}<b class="stock-minus">{{ s.stock }}</b>{% elif s.stock == 0 %}<span class="pl-muted">Habis</span>{% else %}{{ s.stock|floatformat:"0g" }}{% endif %}</td><td class="num">{{ s.sold|floatformat:"0g" }}</td></tr>{% endfor %}
+    </tbody></table></div></section>{% endif %}
+
+  {% if not product.is_digital %}<section class="panel"><header><h2>Pergerakan stok terakhir</h2><a class="btn btn-sm" href="{% url 'merchant-stock-log' %}?q={{ activity.query|urlencode }}">Lihat semua</a></header>
+    <div class="scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Dokumen</th><th>SKU</th><th>Jenis</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Stok setelah</th></tr></thead><tbody>
+      {% for r in d.moves %}<tr><td class="nowrap">{{ r.move.created_at|date:"d M Y H:i" }}</td><td>{% if r.url and not limited %}<a href="{{ r.url }}">{{ r.document|default:"Buka" }}</a>{% else %}{{ r.document|default:"–" }}{% endif %}<small>{{ r.warehouse }}</small></td><td class="nowrap">{{ r.sku }}</td><td>{{ r.move.get_kind_display }}</td><td class="num">{% if r.in %}{{ r.in|floatformat:"0g" }}{% endif %}</td><td class="num">{% if r.out %}{{ r.out|floatformat:"0g" }}{% endif %}</td><td class="num">{{ r.after|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td colspan="7" class="pl-empty">Belum ada stok masuk atau keluar.</td></tr>{% endfor %}
+    </tbody></table></div></section>{% endif %}
+</div><aside class="dp-stack">
+  {% if not limited %}<section class="dp-card"><header><h2>Terjual di mana</h2><small>{{ d.days }} hari terakhir</small></header><div class="dp-card-body">
+    {% for c in d.channels %}<div class="pv-channel" title="{{ c.label }}{% if c.mitra %} lewat {{ c.mitra }}{% endif %} · {{ c.units }} terjual{% if can_money %} · {{ c.value|rp }}{% endif %}"><span>{{ c.label }}{% if c.mitra %}<small>lewat {{ c.mitra }}</small>{% endif %}</span><b>{{ c.units|floatformat:"0g" }}</b><span class="sa-bar"><i style="width:{{ c.bar|stringformat:'s' }}%"></i></span></div>
+    {% empty %}<p class="dp-help">Belum ada penjualan dalam {{ d.days }} hari terakhir.</p>{% endfor %}
+    {% if d.channels %}<p class="dp-help">Retur belum dikurangkan.</p>{% endif %}</div></section>{% endif %}
+  <section class="dp-card"><header><h2>Detail barang</h2></header><div class="dp-card-body"><div class="kv">
+    <div><span>SKU produk</span><span>{{ product.sku }}</span></div>
+    {% if product.barcode %}<div><span>Barcode</span><span>{{ product.barcode }}</span></div>{% endif %}
+    {% for k, v in d.facts %}<div><span>{{ k }}</span><span>{{ v }}</span></div>{% endfor %}</div>
+    {% if product.description %}<p class="pv-text">{{ product.description|striptags|truncatechars:600|linebreaksbr }}</p>{% endif %}</div></section>
+</aside></div>
+{% endblock %}

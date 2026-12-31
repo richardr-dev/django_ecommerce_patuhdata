@@ -53,7 +53,7 @@ def search(store, query, *, contacts=True):
     products = Product.objects.filter(store=store).filter(Q(name__icontains=query)
         | Q(sku__icontains=query))[:LIMIT]
     groups.append(_group("Produk", [{"label": p.name, "hint": p.sku,
-        "url": reverse("merchant-entity-edit", args=["products", p.id])} for p in products]))
+        "url": reverse("merchant-product-detail", args=[p.id])} for p in products]))
     bills = Bill.objects.filter(store=store).filter(Q(number__icontains=query)
         | Q(supplier__name__icontains=query)).select_related("supplier")[:LIMIT]
     groups.append(_group("Tagihan supplier", [{"label": b.number or "Tanpa nomor",

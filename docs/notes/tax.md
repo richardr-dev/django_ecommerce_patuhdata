@@ -68,3 +68,6 @@ Detailed notes: PPN, PPh, Coretax, tax calendar, advances with PPN. The short ru
   (`InvoicePayment.vat_settled` debits 2100 back), so the sale's PPN counts once. `controls.customer_credit` compares 2400
   with amount − vat. SPT Masa PPN lists `advances` and `advances_used`. Not built: the faktur uang muka itself in the
   Coretax XML (the worksheet only lists it); a refunded uang muka needs its faktur cancelled in Coretax by hand.
+- **PKP or not** is `TaxProfile.is_pkp` (Pajak › PPN & PPh), and it is the status of today: an issued invoice keeps its own
+  (`seller_is_pkp`), but older sales imported after the tick are charged PPN too, because there is no "PKP sejak" date.
+  Set it before importing history. `tests/test_pkp_and_non_pkp.py` sells the same item both ways, down to the ledger.

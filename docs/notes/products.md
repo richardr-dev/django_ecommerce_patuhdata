@@ -204,3 +204,10 @@ Detailed notes: SKU rule, sizes, product list, merging, categories, attributes. 
   (etalase), `video_url`, `size_chart_url`, `shopee_category`, `tokopedia_category`. Impor produk reads them in English or
   Indonesian and maps sellers' words (`CHOICE_WORDS`: "Bekas", "Garansi toko", "Baterai", Ya/Tidak); an unknown word or
   number names the row. Its bulk update writes only the columns the file filled (`used`), so batches stay large.
+- **Halaman produk** (2026-12-31, `catalog/product_detail.py`, `merchant_product_detail`, `/books/products/<id>/`, tests
+  `tests/test_product_detail.py`): the read-only page behind a product's name in Semua produk, Stok gudang & toko and the
+  search box; the form stays behind "Ubah produk" (`catalog.edit`). Free stock per warna × ukuran, the SKU table, units per
+  channel over 30 days (a mitra's Shopee apart from the shop's own), the last 10 stock movements and the filled-in details.
+  Stock comes from `_product_rows` + `add_sides` and sales from `product_activity.sold_lines`, the same as the list, so the
+  two cannot disagree. Roles `PRODUCT_VIEWERS`; omzet needs `reports.view`; someone limited to certain sites sees only
+  those sites' movements and no sales per channel. No model change.

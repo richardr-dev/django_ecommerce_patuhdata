@@ -2539,6 +2539,36 @@ def merchant_entity_list(request, section):
 
 
 @login_required(login_url="/login/")
+def merchant_product_detail(request, product_id):
+    """Halaman produk: stock per warna and size, prices, sales per channel and the last movements, to read
+    (``catalog/product_detail.py``). Someone limited to certain sites sees the movements of those sites only and no
+    company-wide sales; omzet needs ``reports.view``."""
+    from apps.accounting.inventory_reports import movement_log
+    from apps.catalog import product_activity, product_detail, product_list
+    from apps.shops import permissions
+
+    from .stock_overview import add_sides
+    store = _staff_store(request)
+    _require_roles(request, store, PRODUCT_VIEWERS)
+    product = get_object_or_404(product_list.annotate(Product.objects.filter(store=store)).select_related(
+        "category__parent__parent", "merged_into__product").prefetch_related("images", models.Prefetch("variants",
+            queryset=ProductVariant.objects.select_related("group").order_by("-is_active", "group__position",
+                "group_id", "id"))), pk=product_id)
+    rows = _product_rows([product], show_off=True)
+    split = add_sides(rows, store, list(sites.warehouses(request.user, store).filter(is_active=True)))
+    limited = sites.limited(request.user, store)
+    moves = movement_log(store).filter(models.Q(inventory_level__product=product) | models.Q(variant__product=product))
+    if limited:
+        moves = sites.scope(moves, request.user, store, "inventory_level__warehouse", "warehouse")
+    return render(request, "merchant/product_detail.html", _merchant_context(request, store, title=product.name,
+        product=product, row=rows[0], split=split, d=product_detail.build(product, rows[0], moves=moves),
+        activity=product_activity.summary(product), limited=limited,
+        can_money=not limited and permissions.can(request.user, store, "reports.view"),
+        can_stock=permissions.can(request.user, store, "stock.fulfil"),
+        can_edit=permissions.can(request.user, store, "catalog.edit")))
+
+
+@login_required(login_url="/login/")
 @require_POST
 def merchant_product_delete(request, product_id):
     """Hapus produk: only one without history (``catalog/product_delete.py``); otherwise it says why."""
@@ -2607,6 +2637,9 @@ def merchant_product_labels(request):
         "each": [item for item in items if item.wanted != item.usual]} | {key: f"{value:g}" for key, value in sizes.items()})
 
 
+PRODUCT_VIEWERS = roles("books.view") | roles("stock.fulfil") | roles("catalog.edit")
+
+
 def _product_list(request, store, section, title):
     """Produk: search, filters, sort, tiles, bulk changes and CSV (``catalog/product_list.py``)."""
     from apps.catalog import product_list
@@ -2648,6 +2681,8 @@ def _product_list(request, store, section, title):
         stock_filters=product_list.STOCK_FILTERS, data_filters=product_list.DATA_FILTERS,
         sorts=product_list.SORTS, bulk_actions=product_list.BULK_ACTIONS, can_edit=may_edit,
         price_modes=product_list.PRICE_MODES, roundings=product_list.ROUNDINGS,
+        can_open=permissions.can(request.user, store, "books.view") or permissions.can(request.user, store,
+            "stock.fulfil") or may_edit,
         csv_query=request.GET.urlencode()))
 
 
